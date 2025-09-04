@@ -540,7 +540,16 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                       </p>
                     ) : (
                       <div className="space-y-2">
-                        {memberTodos.slice(0, todosToShow[member.id] || 2).map((todo) => {
+                        {memberTodos
+                          .sort((a, b) => {
+                            // Sort by due date: todos with due dates first (oldest first), then todos without due dates
+                            if (!a.dueDate && !b.dueDate) return 0;
+                            if (!a.dueDate) return 1; // a goes after b
+                            if (!b.dueDate) return -1; // a goes before b
+                            return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+                          })
+                          .slice(0, todosToShow[member.id] || 2)
+                          .map((todo) => {
                           const isOverdue = todo.dueDate && !todo.completed && new Date(todo.dueDate) < new Date();
                           const createdDate = new Date(todo.createdAt);
                           const dueDate = todo.dueDate ? new Date(todo.dueDate) : null;
