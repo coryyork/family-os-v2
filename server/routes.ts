@@ -481,7 +481,13 @@ export function registerRoutes(app: Express): Server {
 
   app.post("/api/todos", requireAuth, async (req, res, next) => {
     try {
-      const validatedData = insertTodoSchema.parse(req.body);
+      // Transform dueDate from string to Date if present
+      const body = { ...req.body };
+      if (body.dueDate && typeof body.dueDate === 'string') {
+        body.dueDate = new Date(body.dueDate);
+      }
+      
+      const validatedData = insertTodoSchema.parse(body);
       const todo = await storage.createTodo(validatedData);
       res.status(201).json(todo);
     } catch (error) {
