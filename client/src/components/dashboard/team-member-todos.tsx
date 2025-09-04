@@ -59,7 +59,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
     queryFn: async () => {
       if (selectedMemberIds.length === 0) return [];
       const params = new URLSearchParams();
-      selectedMemberIds.forEach(id => params.append('userIds', id));
+      selectedMemberIds.forEach(id => params.append('userIds[]', id));
       const response = await fetch(`/api/dashboard/team-todos?${params}`);
       if (!response.ok) throw new Error('Failed to fetch todos');
       return response.json();

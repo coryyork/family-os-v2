@@ -572,11 +572,18 @@ export function registerRoutes(app: Express): Server {
 
   app.get("/api/dashboard/team-todos", requireAuth, async (req, res, next) => {
     try {
-      const userIds = req.query.userIds as string[];
+      let userIds = req.query.userIds || req.query['userIds[]'];
+      
+      // Handle both userIds and userIds[] formats
+      if (typeof userIds === 'string') {
+        userIds = [userIds];
+      }
+      
       if (!userIds || !Array.isArray(userIds)) {
         return res.status(400).json({ message: "userIds query parameter is required and must be an array" });
       }
-      const todos = await storage.getTodosByUsers(userIds);
+      
+      const todos = await storage.getTodosByUsers(userIds as string[]);
       res.json(todos);
     } catch (error) {
       next(error);
