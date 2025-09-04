@@ -1,0 +1,364 @@
+import { useState } from "react";
+import { useAuth } from "@/hooks/use-auth";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Team, InsertTeam, User } from "@shared/schema";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Plus, Users, Settings, Crown, Loader2 } from "lucide-react";
+
+const createTeamSchema = z.object({
+  name: z.string().min(1, "Team name is required"),
+  description: z.string().optional(),
+});
+
+type CreateTeamFormData = z.infer<typeof createTeamSchema>;
+
+interface TeamWithMembers extends Team {
+  memberCount?: number;
+  members?: User[];
+}
+
+export default function TeamsPage() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [selectedTeamId, setSelectedTeamId] = useState<string>("");
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showMembersDialog, setShowMembersDialog] = useState(false);
+  const [selectedTeamForMembers, setSelectedTeamForMembers] = useState<string>("");
+
+  // Fetch all teams in the user's company
+  const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
+    queryKey: ["/api/teams"],
+  });
+
+  // Fetch all teams in the company (not just user's teams)
+  const { data: companyTeams, isLoading: companyTeamsLoading } = useQuery<Team[]>({
+    queryKey: ["/api/companies", user?.companyId, "teams"],
+    enabled: !!user?.companyId,
+  });
+
+  // Fetch team members for the selected team
+  const { data: teamMembers, isLoading: membersLoading } = useQuery<User[]>({
+    queryKey: ["/api/teams", selectedTeamForMembers, "members"],
+    enabled: !!selectedTeamForMembers,
+  });
+
+  const createTeamForm = useForm<CreateTeamFormData>({
+    resolver: zodResolver(createTeamSchema),
+    defaultValues: {
+      name: "",
+      description: "",
+    },
+  });
+
+  const createTeamMutation = useMutation({
+    mutationFn: async (data: CreateTeamFormData) => {
+      const res = await apiRequest("POST", "/api/teams", data);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/companies"] });
+      setShowCreateDialog(false);
+      createTeamForm.reset();
+      toast({
+        title: "Success",
+        description: "Team created successfully",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const onCreateTeam = (data: CreateTeamFormData) => {
+    createTeamMutation.mutate(data);
+  };
+
+  const openMembersDialog = (teamId: string) => {
+    setSelectedTeamForMembers(teamId);
+    setShowMembersDialog(true);
+  };
+
+  const closeMembersDialog = () => {
+    setSelectedTeamForMembers("");
+    setShowMembersDialog(false);
+  };
+
+  // Auto-select first team if available
+  if (teams?.length && !selectedTeamId) {
+    setSelectedTeamId(teams[0].id);
+  }
+
+  if (teamsLoading || companyTeamsLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  const displayTeams = companyTeams || teams || [];
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-background">
+      <Sidebar 
+        user={user} 
+        teams={teams || []} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={setSelectedTeamId}
+      />
+      
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <Header onNewItem={() => setShowCreateDialog(true)} />
+        
+        <main className="flex-1 overflow-y-auto p-6">
+          <div className="max-w-6xl mx-auto space-y-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-3xl font-bold text-foreground">Teams</h1>
+                <p className="text-muted-foreground mt-1">
+                  Manage teams and team members in your organization
+                </p>
+              </div>
+              
+              <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+                <DialogTrigger asChild>
+                  <Button data-testid="button-create-team">
+                    <Plus className="h-4 w-4 mr-2" />
+                    Create Team
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Create New Team</DialogTitle>
+                    <DialogDescription>
+                      Create a new team in your organization
+                    </DialogDescription>
+                  </DialogHeader>
+                  
+                  <Form {...createTeamForm}>
+                    <form onSubmit={createTeamForm.handleSubmit(onCreateTeam)} className="space-y-4">
+                      <FormField
+                        control={createTeamForm.control}
+                        name="name"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Team Name</FormLabel>
+                            <FormControl>
+                              <Input 
+                                placeholder="Enter team name" 
+                                data-testid="input-team-name"
+                                {...field} 
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      
+                      <FormField
+                        control={createTeamForm.control}
+                        name="description"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Description (Optional)</FormLabel>
+                            <FormControl>
+                              <Textarea 
+                                placeholder="Enter team description" 
+                                data-testid="input-team-description"
+                                {...field} 
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      
+                      <div className="flex justify-end space-x-2">
+                        <Button 
+                          type="button" 
+                          variant="outline" 
+                          onClick={() => setShowCreateDialog(false)}
+                          data-testid="button-cancel-create-team"
+                        >
+                          Cancel
+                        </Button>
+                        <Button 
+                          type="submit" 
+                          disabled={createTeamMutation.isPending}
+                          data-testid="button-submit-create-team"
+                        >
+                          {createTeamMutation.isPending ? (
+                            <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                          ) : null}
+                          Create Team
+                        </Button>
+                      </div>
+                    </form>
+                  </Form>
+                </DialogContent>
+              </Dialog>
+            </div>
+
+            {displayTeams.length === 0 ? (
+              <Card>
+                <CardContent className="p-8">
+                  <div className="text-center">
+                    <Users className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                    <h3 className="text-lg font-semibold text-foreground mb-2">No Teams Yet</h3>
+                    <p className="text-muted-foreground mb-4">
+                      Create your first team to start collaborating with your organization
+                    </p>
+                    <Button onClick={() => setShowCreateDialog(true)} data-testid="button-create-first-team">
+                      <Plus className="h-4 w-4 mr-2" />
+                      Create Your First Team
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {displayTeams.map((team, index) => {
+                  const isUserTeamLeader = team.leaderId === user?.id;
+                  const isUserMember = teams?.some(userTeam => userTeam.id === team.id);
+                  
+                  return (
+                    <Card key={team.id} data-testid={`card-team-${index}`}>
+                      <CardHeader className="pb-3">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center space-x-2">
+                            <CardTitle className="text-lg font-semibold" data-testid={`text-team-name-${index}`}>
+                              {team.name}
+                            </CardTitle>
+                            {isUserTeamLeader && (
+                              <Badge variant="secondary" className="text-xs" data-testid={`badge-leader-${index}`}>
+                                <Crown className="h-3 w-3 mr-1" />
+                                Leader
+                              </Badge>
+                            )}
+                          </div>
+                          
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openMembersDialog(team.id)}
+                            data-testid={`button-manage-members-${index}`}
+                          >
+                            <Settings className="h-4 w-4" />
+                          </Button>
+                        </div>
+                        
+                        {team.description && (
+                          <CardDescription data-testid={`text-team-description-${index}`}>
+                            {team.description}
+                          </CardDescription>
+                        )}
+                      </CardHeader>
+                      
+                      <CardContent className="pt-0">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center space-x-2">
+                            <Users className="h-4 w-4 text-muted-foreground" />
+                            <span className="text-sm text-muted-foreground">
+                              Team Members
+                            </span>
+                          </div>
+                          
+                          <div className="flex items-center space-x-1">
+                            {isUserMember && (
+                              <Badge variant="outline" className="text-xs" data-testid={`badge-member-${index}`}>
+                                Member
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+
+      {/* Team Members Management Dialog */}
+      <Dialog open={showMembersDialog} onOpenChange={closeMembersDialog}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Manage Team Members</DialogTitle>
+            <DialogDescription>
+              Add or remove members from this team
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            {membersLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : teamMembers && teamMembers.length > 0 ? (
+              <div className="space-y-3">
+                <h4 className="font-medium text-foreground">Current Members</h4>
+                {teamMembers.map((member, index) => (
+                  <div 
+                    key={member.id} 
+                    className="flex items-center justify-between p-3 bg-muted rounded-lg"
+                    data-testid={`member-item-${index}`}
+                  >
+                    <div className="flex items-center space-x-3">
+                      <Avatar className="h-8 w-8">
+                        <AvatarFallback className="text-xs">
+                          {member.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div>
+                        <p className="font-medium text-foreground" data-testid={`text-member-name-${index}`}>
+                          {member.name}
+                        </p>
+                        <p className="text-sm text-muted-foreground" data-testid={`text-member-email-${index}`}>
+                          {member.username}
+                        </p>
+                      </div>
+                    </div>
+                    
+                    <div className="flex items-center space-x-2">
+                      <Badge variant="outline" className="text-xs">
+                        {member.role}
+                      </Badge>
+                      {/* Add remove member functionality here if needed */}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-8">
+                <Users className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
+                <p className="text-muted-foreground">No members in this team</p>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

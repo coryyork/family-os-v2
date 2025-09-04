@@ -1,5 +1,6 @@
 import { User, Team } from "@shared/schema";
 import { cn } from "@/lib/utils";
+import { Link, useLocation } from "wouter";
 import { 
   Gauge, 
   Target, 
@@ -23,20 +24,21 @@ interface SidebarProps {
 }
 
 const navigation = [
-  { name: "Dashboard", icon: Gauge, href: "#", active: true, count: null },
-  { name: "Goals", icon: Target, href: "#", active: false, count: 12 },
-  { name: "Projects", icon: FolderKanban, href: "#", active: false, count: 5 },
-  { name: "Todos", icon: CheckSquare, href: "#", active: false, count: 23 },
-  { name: "Issues", icon: Bug, href: "#", active: false, count: 7, variant: "destructive" as const },
+  { name: "Dashboard", icon: Gauge, href: "/", count: null },
+  { name: "Goals", icon: Target, href: "#", count: 12 },
+  { name: "Projects", icon: FolderKanban, href: "#", count: 5 },
+  { name: "Todos", icon: CheckSquare, href: "#", count: 23 },
+  { name: "Issues", icon: Bug, href: "#", count: 7, variant: "destructive" as const },
 ];
 
 const management = [
-  { name: "Team Members", icon: Users, href: "#" },
+  { name: "Team Members", icon: Users, href: "/teams" },
   { name: "Reports", icon: BarChart3, href: "#" },
   { name: "Settings", icon: Settings, href: "#" },
 ];
 
 export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: SidebarProps) {
+  const [location] = useLocation();
   const selectedTeam = teams.find(team => team.id === selectedTeamId);
 
   const getUserInitials = (name: string) => {
@@ -101,13 +103,14 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
         <div className="space-y-2">
           {navigation.map((item) => {
             const Icon = item.icon;
+            const isActive = location === item.href;
             return (
-              <a
+              <Link
                 key={item.name}
                 href={item.href}
                 className={cn(
                   "flex items-center space-x-3 px-3 py-2 rounded-md transition-colors",
-                  item.active
+                  isActive
                     ? "bg-primary text-primary-foreground"
                     : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
                 )}
@@ -124,7 +127,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
                     {item.count}
                   </Badge>
                 )}
-              </a>
+              </Link>
             );
           })}
         </div>
@@ -136,16 +139,22 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
           <div className="space-y-2">
             {management.map((item) => {
               const Icon = item.icon;
+              const isActive = location === item.href;
               return (
-                <a
+                <Link
                   key={item.name}
                   href={item.href}
-                  className="flex items-center space-x-3 px-3 py-2 rounded-md text-card-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                  className={cn(
+                    "flex items-center space-x-3 px-3 py-2 rounded-md transition-colors",
+                    isActive
+                      ? "bg-primary text-primary-foreground"
+                      : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
+                  )}
                   data-testid={`nav-${item.name.toLowerCase().replace(' ', '-')}`}
                 >
                   <Icon className="w-4 h-4" />
                   <span>{item.name}</span>
-                </a>
+                </Link>
               );
             })}
           </div>
