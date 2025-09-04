@@ -195,6 +195,24 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
     },
   });
 
+  const toggleTodoMutation = useMutation({
+    mutationFn: async ({ todoId, completed }: { todoId: string; completed: boolean }) => {
+      const response = await fetch(`/api/todos/${todoId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ completed }),
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) {
+        throw new Error('Failed to toggle todo');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.removeQueries({ queryKey: ["/api/dashboard/teammates"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
+    },
+  });
+
   const handleStartEditDate = (todoId: string, currentDueDate: string | null) => {
     setEditingTodoId(todoId);
     if (currentDueDate) {
@@ -514,13 +532,33 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                               }`} 
                               data-testid={`todo-item-${todo.id}`}
                             >
-                              {todo.completed ? (
-                                <CheckCircle2 className="h-3 w-3 text-green-500 mt-0.5 flex-shrink-0" />
-                              ) : isOverdue ? (
-                                <AlertCircle className="h-3 w-3 text-red-400 mt-0.5 flex-shrink-0 animate-pulse drop-shadow-[0_0_4px_rgba(248,113,113,0.8)]" />
-                              ) : (
-                                <Circle className="h-3 w-3 text-muted-foreground mt-0.5 flex-shrink-0" />
-                              )}
+                              <button
+                                onClick={() => toggleTodoMutation.mutate({ todoId: todo.id, completed: !todo.completed })}
+                                className={`relative group transition-all duration-300 transform hover:scale-110 active:scale-95 rounded-full p-1 ${
+                                  todo.completed 
+                                    ? 'hover:bg-green-500/20 animate-pulse' 
+                                    : 'hover:bg-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30'
+                                } ${
+                                  toggleTodoMutation.isPending ? 'animate-spin' : ''
+                                }`}
+                                disabled={toggleTodoMutation.isPending}
+                                data-testid={`button-toggle-todo-${todo.id}`}
+                              >
+                                {todo.completed ? (
+                                  <CheckCircle2 className="h-5 w-5 text-green-500 drop-shadow-[0_0_6px_rgba(34,197,94,0.8)] transition-all duration-300 group-hover:text-green-400 group-hover:drop-shadow-[0_0_12px_rgba(34,197,94,1)]" />
+                                ) : isOverdue ? (
+                                  <AlertCircle className="h-5 w-5 text-red-400 animate-pulse drop-shadow-[0_0_6px_rgba(248,113,113,0.8)] transition-all duration-300 group-hover:text-red-300 group-hover:drop-shadow-[0_0_12px_rgba(248,113,113,1)]" />
+                                ) : (
+                                  <Circle className="h-5 w-5 text-muted-foreground transition-all duration-300 group-hover:text-blue-400 group-hover:drop-shadow-[0_0_8px_rgba(59,130,246,0.6)]" />
+                                )}
+                                
+                                {/* Ripple effect on click */}
+                                <div className={`absolute inset-0 rounded-full bg-gradient-to-r ${
+                                  todo.completed 
+                                    ? 'from-green-400/30 to-emerald-400/30' 
+                                    : 'from-blue-400/30 to-cyan-400/30'
+                                } opacity-0 group-active:opacity-100 group-active:animate-ping`} />
+                              </button>
                               <div className="flex-1 min-w-0">
                                 <p className={`text-xs font-medium leading-tight line-clamp-1 ${
                                   isOverdue ? 'text-red-300 drop-shadow-[0_0_2px_rgba(248,113,113,0.6)]' : ''
