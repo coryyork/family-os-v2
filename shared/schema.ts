@@ -34,6 +34,7 @@ export const teams = pgTable("teams", {
   description: text("description"),
   companyId: varchar("company_id").references(() => companies.id).notNull(),
   leaderId: varchar("leader_id").references(() => users.id),
+  qrCode: text("qr_code"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

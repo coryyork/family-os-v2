@@ -38,6 +38,7 @@ export interface IStorage {
   createTeam(team: InsertTeam): Promise<Team>;
   addTeamMember(teamMember: InsertTeamMember): Promise<TeamMember>;
   getTeamMembers(teamId: string): Promise<User[]>;
+  updateTeamQRCode(teamId: string, qrCode: string): Promise<Team>;
   
   // Goal methods
   getGoalsByTeam(teamId: string): Promise<Goal[]>;
@@ -168,6 +169,15 @@ export class DatabaseStorage implements IStorage {
       .where(eq(teamMembers.teamId, teamId));
     
     return result.map(r => r.user);
+  }
+
+  async updateTeamQRCode(teamId: string, qrCode: string): Promise<Team> {
+    const [team] = await db
+      .update(teams)
+      .set({ qrCode })
+      .where(eq(teams.id, teamId))
+      .returning();
+    return team;
   }
 
   async getGoalsByTeam(teamId: string): Promise<Goal[]> {

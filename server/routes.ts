@@ -6,6 +6,7 @@ import { insertTeamSchema, insertGoalSchema, insertProjectSchema, insertTodoSche
 import { z } from "zod";
 import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
+import * as QRCode from "qrcode";
 
 const scryptAsync = promisify(scrypt);
 
@@ -152,7 +153,47 @@ export function registerRoutes(app: Express): Server {
         userId: req.user!.id,
       });
       
-      res.status(201).json(team);
+      // Generate QR code for the team
+      const qrData = `${process.env.REPL_SLUG || 'localhost:5000'}/team-invite/${team.id}`;
+      const qrCodeDataURL = await QRCode.toDataURL(qrData);
+      
+      // Update team with QR code
+      const updatedTeam = await storage.updateTeamQRCode(team.id, qrCodeDataURL);
+      
+      res.status(201).json(updatedTeam);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/teams/:teamId/qr", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const team = await storage.getTeam(teamId);
+      
+      if (!team) {
+        return res.status(404).json({ message: "Team not found" });
+      }
+      
+      // Check if user has access to this team
+      const teamMembers = await storage.getTeamMembers(teamId);
+      const hasAccess = teamMembers.some(member => member.id === req.user?.id) || 
+                       team.companyId === req.user?.companyId;
+      
+      if (!hasAccess) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      // Generate QR code if not exists
+      if (!team.qrCode) {
+        const qrData = `${process.env.REPL_SLUG || 'localhost:5000'}/team-invite/${team.id}`;
+        const qrCodeDataURL = await QRCode.toDataURL(qrData);
+        await storage.updateTeamQRCode(teamId, qrCodeDataURL);
+        
+        res.json({ qrCode: qrCodeDataURL });
+      } else {
+        res.json({ qrCode: team.qrCode });
+      }
     } catch (error) {
       next(error);
     }
