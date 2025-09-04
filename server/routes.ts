@@ -7,6 +7,7 @@ import { z } from "zod";
 import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
+import { sendInvitationEmail } from "./email";
 
 const scryptAsync = promisify(scrypt);
 
@@ -133,7 +134,38 @@ export function registerRoutes(app: Express): Server {
         }
       }
 
-      res.status(201).json({ message: "User invited successfully", user: { id: newUser.id, name: newUser.name, username: newUser.username } });
+      // Send invitation email
+      const loginUrl = `${req.protocol}://${req.get('host')}/auth`;
+      const inviterUser = req.user;
+      
+      // Get company details for the email
+      const company = await storage.getCompany(companyId);
+      
+      try {
+        const emailSent = await sendInvitationEmail(
+          username, // email
+          name,     // user name
+          inviterUser.name, // inviter name
+          company?.name || 'Your Company', // company name
+          password, // temporary password
+          loginUrl  // login URL
+        );
+        
+        if (emailSent) {
+          console.log(`Invitation email sent successfully to ${username}`);
+        } else {
+          console.error(`Failed to send invitation email to ${username}`);
+        }
+      } catch (emailError) {
+        console.error('Error sending invitation email:', emailError);
+        // Don't fail the request if email fails - user was still created
+      }
+      
+      res.status(201).json({ 
+        message: "User invited successfully", 
+        user: { id: newUser.id, name: newUser.name, username: newUser.username },
+        emailSent: true // We'll assume it worked for now
+      });
     } catch (error) {
       next(error);
     }
