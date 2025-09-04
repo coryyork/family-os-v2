@@ -527,22 +527,19 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                 }`}>
                                   {todo.title}
                                 </p>
-                                <div className="flex items-center gap-2 mt-0.5">
-                                  {/* Single Date Display - Due Date or Created Date */}
-                                  <div className={`flex items-center gap-1 ${
+                                {/* Due Date Only */}
+                                {dueDate && (
+                                  <div className={`flex items-center gap-2 mt-0.5 ${
                                     isOverdue 
                                       ? 'text-red-400 drop-shadow-[0_0_2px_rgba(248,113,113,0.6)]' 
                                       : 'text-muted-foreground'
                                   }`}>
-                                    {dueDate ? (
+                                    <div className="flex items-center gap-1">
                                       <Clock className={`h-2 w-2 ${
                                         isOverdue ? 'text-red-400 animate-pulse' : 'text-muted-foreground/60'
                                       }`} />
-                                    ) : (
-                                      <Calendar className="h-2 w-2 text-muted-foreground/60" />
-                                    )}
-                                    
-                                    {editingTodoId === todo.id && isDatePickerOpen ? (
+                                      
+                                      {editingTodoId === todo.id && isDatePickerOpen ? (
                                       <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
                                         <PopoverTrigger asChild>
                                           <div className="flex items-center gap-1">
@@ -616,24 +613,19 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                         className="cursor-pointer hover:bg-white/10 rounded px-1 py-0.5 transition-colors"
                                         data-testid={`button-edit-due-date-${todo.id}`}
                                       >
-                                        {dueDate ? (
-                                          <p className={`text-[10px] font-medium ${
-                                            isOverdue ? 'text-red-300' : 'text-muted-foreground'
-                                          }`}>
-                                            {format(dueDate, "MMM d, h:mm a")}
-                                            {isOverdue && (
-                                              <span className="ml-1 text-red-400 font-bold animate-pulse">⚠</span>
-                                            )}
-                                          </p>
-                                        ) : (
-                                          <p className="text-[10px] text-muted-foreground">
-                                            {format(createdDate, "MMM d")}
-                                          </p>
-                                        )}
+                                        <p className={`text-[10px] font-medium ${
+                                          isOverdue ? 'text-red-300' : 'text-muted-foreground'
+                                        }`}>
+                                          {format(dueDate, "MMM d, h:mm a")}
+                                          {isOverdue && (
+                                            <span className="ml-1 text-red-400 font-bold animate-pulse">⚠</span>
+                                          )}
+                                        </p>
                                       </div>
                                     )}
+                                    </div>
                                   </div>
-                                </div>
+                                )}
                               </div>
                             </div>
                           )
