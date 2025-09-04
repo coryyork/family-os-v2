@@ -31,10 +31,9 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
     queryKey: ["/api/dashboard/preferences"],
   });
 
-  // Get team members
+  // Get all teammates (users who share any team with current user)
   const { data: teamMembers } = useQuery<UserType[]>({
-    queryKey: ["/api/teams", teamId, "members"],
-    enabled: !!teamId,
+    queryKey: ["/api/dashboard/teammates"],
   });
 
   // Get todos for selected team members

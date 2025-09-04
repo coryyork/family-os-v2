@@ -11,7 +11,7 @@ import {
   type DashboardPreferences, type InsertDashboardPreferences
 } from "@shared/schema";
 import { db, pool } from "./db";
-import { eq, and, desc, count, isNull, inArray } from "drizzle-orm";
+import { eq, and, desc, count, isNull, inArray, ne } from "drizzle-orm";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
 
@@ -76,6 +76,7 @@ export interface IStorage {
   getDashboardPreferences(userId: string): Promise<DashboardPreferences | undefined>;
   updateDashboardPreferences(userId: string, preferences: InsertDashboardPreferences): Promise<DashboardPreferences>;
   getTodosByUsers(userIds: string[]): Promise<Todo[]>;
+  getTeammatesForUser(userId: string): Promise<User[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -431,6 +432,38 @@ export class DatabaseStorage implements IStorage {
         eq(todos.completed, false)
       ))
       .orderBy(desc(todos.dueDate));
+  }
+
+  async getTeammatesForUser(userId: string): Promise<User[]> {
+    // Find all teams that this user belongs to
+    const userTeams = await db
+      .select({ teamId: teamMembers.teamId })
+      .from(teamMembers)
+      .where(eq(teamMembers.userId, userId));
+
+    if (userTeams.length === 0) return [];
+
+    const teamIds = userTeams.map(t => t.teamId);
+
+    // Find all users who belong to any of these teams, excluding the current user
+    const teammates = await db
+      .select({ user: users })
+      .from(teamMembers)
+      .innerJoin(users, eq(teamMembers.userId, users.id))
+      .where(and(
+        inArray(teamMembers.teamId, teamIds),
+        ne(users.id, userId) // Exclude current user
+      ));
+
+    // Remove duplicates by user ID
+    const uniqueTeammates = teammates.reduce((acc, { user }) => {
+      if (!acc.find(u => u.id === user.id)) {
+        acc.push(user);
+      }
+      return acc;
+    }, [] as User[]);
+
+    return uniqueTeammates;
   }
 }
 

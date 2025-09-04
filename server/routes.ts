@@ -583,6 +583,16 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  app.get("/api/dashboard/teammates", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const teammates = await storage.getTeammatesForUser(userId);
+      res.json(teammates);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
