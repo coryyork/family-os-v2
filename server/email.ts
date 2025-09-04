@@ -149,7 +149,7 @@ export async function sendInvitationEmail(
 
   return await sendEmail({
     to: userEmail,
-    from: 'noreply@dayzero.team', // You might want to make this configurable
+    from: 'cory@webware.io',
     subject,
     text: textContent,
     html: htmlContent,
@@ -212,7 +212,7 @@ DayZero.TEAM`;
 
   return sendEmail({
     to: assigneeEmail,
-    from: 'noreply@dayzero.team',
+    from: 'cory@webware.io',
     subject,
     text,
     html,
