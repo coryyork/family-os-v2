@@ -183,17 +183,17 @@ export default function DirectoryPage() {
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header onNewItem={() => {}} />
         
-        <main className="flex-1 overflow-y-auto p-6">
-          <div className="max-w-6xl mx-auto space-y-6">
-            <div className="flex items-center justify-between">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h1 className="text-3xl font-bold text-foreground">Directory</h1>
-                <p className="text-muted-foreground mt-1">
+                <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Directory</h1>
+                <p className="text-muted-foreground mt-1 text-sm sm:text-base">
                   All users in your organization
                 </p>
               </div>
               
-              <div className="flex items-center space-x-4">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
                 <div className="flex items-center space-x-2 text-muted-foreground">
                   <Users className="h-5 w-5" />
                   <span className="text-sm font-medium">
@@ -398,7 +398,7 @@ export default function DirectoryPage() {
             </div>
 
             {/* Search Bar and QR Code Section */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
               <Card className="lg:col-span-2">
                 <CardContent className="p-6">
                   <div className="relative">
@@ -482,7 +482,7 @@ export default function DirectoryPage() {
                             <Input
                               value={getShareableLink(selectedQRTeamId)}
                               readOnly
-                              className="text-xs"
+                              className="text-xs flex-1 min-w-0"
                               data-testid="input-shareable-link"
                             />
                             <Button
@@ -490,6 +490,7 @@ export default function DirectoryPage() {
                               size="sm"
                               onClick={() => copyLinkToClipboard(selectedQRTeamId)}
                               data-testid="button-copy-link"
+                              className="flex-shrink-0"
                             >
                               {linkCopied ? (
                                 <Check className="h-3 w-3 text-green-600" />
@@ -512,7 +513,7 @@ export default function DirectoryPage() {
             {/* Users Grid */}
             {filteredUsers.length === 0 ? (
               <Card>
-                <CardContent className="p-8">
+                <CardContent className="p-4 sm:p-8">
                   <div className="text-center">
                     <Users className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
                     <h3 className="text-lg font-semibold text-foreground mb-2">
@@ -528,7 +529,7 @@ export default function DirectoryPage() {
                 </CardContent>
               </Card>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
                 {filteredUsers.map((companyUser, index) => {
                   const isCurrentUser = companyUser.id === user?.id;
                   

@@ -47,10 +47,10 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
   };
 
   return (
-    <div className="w-64 bg-card border-r border-border flex flex-col">
+    <div className="hidden md:flex w-64 bg-card border-r border-border flex-col">
       {/* Company Header */}
-      <div className="p-4 border-b border-border">
-        <div className="flex items-center space-x-3">
+      <div className="p-3 sm:p-4 border-b border-border">
+        <div className="flex items-center space-x-2 sm:space-x-3">
           <div className="w-8 h-8 bg-black rounded flex items-center justify-center">
             <span className="text-white font-bold text-sm">0</span>
           </div>
@@ -73,7 +73,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
       </div>
 
       {/* Team Selector */}
-      <div className="p-4 border-b border-border">
+      <div className="p-3 sm:p-4 border-b border-border">
         <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
           Current Team
         </label>
@@ -100,7 +100,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 p-4">
+      <nav className="flex-1 p-3 sm:p-4">
         <div className="space-y-2">
           {navigation.map((item) => {
             const Icon = item.icon;

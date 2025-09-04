@@ -174,23 +174,23 @@ export default function TeamInvitePage() {
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
+      <Card className="w-full max-w-md mx-4 sm:mx-0">
+        <CardHeader className="text-center px-4 sm:px-6">
           <div className="flex items-center justify-center space-x-2 mb-2">
             <Users className="h-6 w-6 text-primary" />
-            <CardTitle className="text-2xl">Join Team</CardTitle>
+            <CardTitle className="text-xl sm:text-2xl">Join Team</CardTitle>
           </div>
-          <CardDescription>
+          <CardDescription className="text-sm sm:text-base">
             You've been invited to join <strong>{team.name}</strong>
           </CardDescription>
           {team.description && (
-            <p className="text-sm text-muted-foreground mt-2">
+            <p className="text-xs sm:text-sm text-muted-foreground mt-2">
               {team.description}
             </p>
           )}
         </CardHeader>
         
-        <CardContent>
+        <CardContent className="px-4 sm:px-6">
           {user ? (
             // User is already logged in
             <div className="space-y-4">
@@ -287,12 +287,12 @@ export default function TeamInvitePage() {
           )}
           
           <div className="mt-4 pt-4 border-t border-border text-center">
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground px-2">
               Already have an account?{" "}
               <Button 
                 variant="link" 
                 className="h-auto p-0 text-xs"
-                onClick={() => setLocation("/login")}
+                onClick={() => setLocation("/auth")}
               >
                 Sign in instead
               </Button>
