@@ -106,7 +106,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   });
 
   const createTodoMutation = useMutation({
-    mutationFn: async (todoData: { title: string; description?: string; assigneeId: string; teamId: string }) => {
+    mutationFn: async (todoData: { title: string; description?: string; assigneeId: string; teamId: string; dueDate?: string }) => {
       const response = await fetch("/api/todos", {
         method: "POST",
         body: JSON.stringify(todoData),
@@ -370,14 +370,25 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" data-testid="list-member-todos">
             {selectedMembers.map((member) => {
               const memberTodos = todosByMember[member.id] || [];
-              const stats = member.stats || {
-                pendingTodos: 0,
-                openProjects: 0,
-                openIssues: 0,
-                completedTodos: 0
-              };
-              const totalTasks = stats.pendingTodos + stats.completedTodos;
-              const completionRate = totalTasks > 0 ? (stats.completedTodos / totalTasks) * 100 : 0;
+              
+              // Calculate todo-specific stats
+              const now = new Date();
+              const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+              const tomorrow = new Date(today);
+              tomorrow.setDate(tomorrow.getDate() + 1);
+              
+              const openTodos = memberTodos.filter(todo => !todo.completed).length;
+              const overdueTodos = memberTodos.filter(todo => 
+                !todo.completed && todo.dueDate && new Date(todo.dueDate) < today
+              ).length;
+              const dueTodayTodos = memberTodos.filter(todo => 
+                !todo.completed && todo.dueDate && 
+                new Date(todo.dueDate) >= today && new Date(todo.dueDate) < tomorrow
+              ).length;
+              const completedTodos = memberTodos.filter(todo => todo.completed).length;
+              
+              const totalTasks = openTodos + completedTodos;
+              const completionRate = totalTasks > 0 ? (completedTodos / totalTasks) * 100 : 0;
               
               return (
                 <Card key={member.id} className="p-4 hover:shadow-lg transition-shadow" data-testid={`player-card-${member.id}`}>
@@ -408,63 +419,63 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                     <Progress value={completionRate} className="h-2" />
                   </div>
 
-                  {/* Futuristic Stats Grid */}
+                  {/* Todo Stats Grid */}
                   <div className="grid grid-cols-2 gap-3 mb-4">
-                    {/* Pending Todos */}
-                    <div className="group relative overflow-hidden bg-gradient-to-br from-cyan-500/10 to-blue-600/10 border border-cyan-500/20 rounded-xl p-3 hover:from-cyan-500/20 hover:to-blue-600/20 transition-all duration-300">
-                      <div className="absolute inset-0 bg-gradient-to-br from-cyan-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                    {/* Open Todos */}
+                    <div className="group relative overflow-hidden bg-gradient-to-br from-blue-500/10 to-cyan-600/10 border border-blue-500/20 rounded-xl p-3 hover:from-blue-500/20 hover:to-cyan-600/20 transition-all duration-300">
+                      <div className="absolute inset-0 bg-gradient-to-br from-blue-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                       <div className="relative z-10 flex items-center gap-2">
                         <div className="relative">
-                          <Zap className="h-3 w-3 text-cyan-400 drop-shadow-[0_0_6px_rgba(34,211,238,0.6)] animate-pulse" />
-                          <div className="absolute inset-0 bg-cyan-400/20 rounded-full blur-sm" />
+                          <Circle className="h-3 w-3 text-blue-400 drop-shadow-[0_0_6px_rgba(59,130,246,0.6)] animate-pulse" />
+                          <div className="absolute inset-0 bg-blue-400/20 rounded-full blur-sm" />
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-cyan-300 drop-shadow-[0_0_4px_rgba(34,211,238,0.8)]">{stats.pendingTodos}</p>
-                          <p className="text-[10px] text-cyan-500/80 font-medium tracking-wide">ACTIVE</p>
+                          <p className="text-xs font-bold text-blue-300 drop-shadow-[0_0_4px_rgba(59,130,246,0.8)]">{openTodos}</p>
+                          <p className="text-[10px] text-blue-500/80 font-medium tracking-wide">OPEN</p>
                         </div>
                       </div>
                     </div>
                     
-                    {/* Open Projects */}
-                    <div className="group relative overflow-hidden bg-gradient-to-br from-violet-500/10 to-purple-600/10 border border-violet-500/20 rounded-xl p-3 hover:from-violet-500/20 hover:to-purple-600/20 transition-all duration-300">
-                      <div className="absolute inset-0 bg-gradient-to-br from-violet-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                    {/* Overdue Todos */}
+                    <div className="group relative overflow-hidden bg-gradient-to-br from-red-500/10 to-orange-600/10 border border-red-500/20 rounded-xl p-3 hover:from-red-500/20 hover:to-orange-600/20 transition-all duration-300">
+                      <div className="absolute inset-0 bg-gradient-to-br from-red-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                       <div className="relative z-10 flex items-center gap-2">
                         <div className="relative">
-                          <Cpu className="h-3 w-3 text-violet-400 drop-shadow-[0_0_6px_rgba(139,92,246,0.6)] animate-pulse" />
-                          <div className="absolute inset-0 bg-violet-400/20 rounded-full blur-sm" />
+                          <AlertTriangle className="h-3 w-3 text-red-400 drop-shadow-[0_0_6px_rgba(248,113,113,0.6)] animate-pulse" />
+                          <div className="absolute inset-0 bg-red-400/20 rounded-full blur-sm" />
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-violet-300 drop-shadow-[0_0_4px_rgba(139,92,246,0.8)]">{stats.openProjects}</p>
-                          <p className="text-[10px] text-violet-500/80 font-medium tracking-wide">DEPLOY</p>
+                          <p className="text-xs font-bold text-red-300 drop-shadow-[0_0_4px_rgba(248,113,113,0.8)]">{overdueTodos}</p>
+                          <p className="text-[10px] text-red-500/80 font-medium tracking-wide">OVERDUE</p>
                         </div>
                       </div>
                     </div>
                     
-                    {/* Open Issues */}
-                    <div className="group relative overflow-hidden bg-gradient-to-br from-orange-500/10 to-red-600/10 border border-orange-500/20 rounded-xl p-3 hover:from-orange-500/20 hover:to-red-600/20 transition-all duration-300">
-                      <div className="absolute inset-0 bg-gradient-to-br from-orange-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                    {/* Due Today */}
+                    <div className="group relative overflow-hidden bg-gradient-to-br from-yellow-500/10 to-amber-600/10 border border-yellow-500/20 rounded-xl p-3 hover:from-yellow-500/20 hover:to-amber-600/20 transition-all duration-300">
+                      <div className="absolute inset-0 bg-gradient-to-br from-yellow-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                       <div className="relative z-10 flex items-center gap-2">
                         <div className="relative">
-                          <Activity className="h-3 w-3 text-orange-400 drop-shadow-[0_0_6px_rgba(251,146,60,0.6)] animate-pulse" />
-                          <div className="absolute inset-0 bg-orange-400/20 rounded-full blur-sm" />
+                          <Clock className="h-3 w-3 text-yellow-400 drop-shadow-[0_0_6px_rgba(251,191,36,0.6)] animate-pulse" />
+                          <div className="absolute inset-0 bg-yellow-400/20 rounded-full blur-sm" />
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-orange-300 drop-shadow-[0_0_4px_rgba(251,146,60,0.8)]">{stats.openIssues}</p>
-                          <p className="text-[10px] text-orange-500/80 font-medium tracking-wide">ALERTS</p>
+                          <p className="text-xs font-bold text-yellow-300 drop-shadow-[0_0_4px_rgba(251,191,36,0.8)]">{dueTodayTodos}</p>
+                          <p className="text-[10px] text-yellow-500/80 font-medium tracking-wide">DUE TODAY</p>
                         </div>
                       </div>
                     </div>
                     
-                    {/* Completed Tasks */}
+                    {/* Completed Todos */}
                     <div className="group relative overflow-hidden bg-gradient-to-br from-emerald-500/10 to-green-600/10 border border-emerald-500/20 rounded-xl p-3 hover:from-emerald-500/20 hover:to-green-600/20 transition-all duration-300">
                       <div className="absolute inset-0 bg-gradient-to-br from-emerald-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                       <div className="relative z-10 flex items-center gap-2">
                         <div className="relative">
-                          <CheckCheck className="h-3 w-3 text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.6)] animate-pulse" />
+                          <CheckCircle2 className="h-3 w-3 text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.6)] animate-pulse" />
                           <div className="absolute inset-0 bg-emerald-400/20 rounded-full blur-sm" />
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-emerald-300 drop-shadow-[0_0_4px_rgba(52,211,153,0.8)]">{stats.completedTodos}</p>
+                          <p className="text-xs font-bold text-emerald-300 drop-shadow-[0_0_4px_rgba(52,211,153,0.8)]">{completedTodos}</p>
                           <p className="text-[10px] text-emerald-500/80 font-medium tracking-wide">DONE</p>
                         </div>
                       </div>
@@ -551,7 +562,6 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                           .slice(0, todosToShow[member.id] || 2)
                           .map((todo) => {
                           const isOverdue = todo.dueDate && !todo.completed && new Date(todo.dueDate) < new Date();
-                          const createdDate = new Date(todo.createdAt);
                           const dueDate = todo.dueDate ? new Date(todo.dueDate) : null;
                           
                           return (
@@ -696,7 +706,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                       </Popover>
                                     ) : (
                                       <div 
-                                        onClick={() => handleStartEditDate(todo.id, todo.dueDate)}
+                                        onClick={() => handleStartEditDate(todo.id, todo.dueDate ? todo.dueDate.toISOString() : null)}
                                         className="cursor-pointer hover:bg-white/10 rounded px-1 py-0.5 transition-colors"
                                         data-testid={`button-edit-due-date-${todo.id}`}
                                       >
