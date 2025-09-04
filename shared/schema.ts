@@ -24,6 +24,7 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   companyId: varchar("company_id").references(() => companies.id).notNull(),
   role: userRoleEnum("role").default("team_member"),
+  profilePhotoPath: text("profile_photo_path"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

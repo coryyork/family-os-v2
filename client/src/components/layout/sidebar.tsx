@@ -38,7 +38,7 @@ const management = [
   { name: "Team Members", icon: Users, href: "/teams" },
   { name: "Directory", icon: Users, href: "/directory" },
   { name: "Reports", icon: BarChart3, href: "#" },
-  { name: "Settings", icon: Settings, href: "#" },
+  { name: "Settings", icon: Settings, href: "/settings" },
 ];
 
 export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: SidebarProps) {

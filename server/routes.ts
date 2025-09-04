@@ -612,6 +612,66 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Profile Photo Upload Routes
+  app.post("/api/profile-photo/upload", requireAuth, async (req, res, next) => {
+    try {
+      const { ObjectStorageService } = await import('./objectStorage');
+      const objectStorageService = new ObjectStorageService();
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      res.json({ uploadURL });
+    } catch (error) {
+      console.error('Error getting profile photo upload URL:', error);
+      next(error);
+    }
+  });
+
+  app.put("/api/profile-photo", requireAuth, async (req, res, next) => {
+    try {
+      if (!req.body.profilePhotoURL) {
+        return res.status(400).json({ error: "profilePhotoURL is required" });
+      }
+
+      const userId = req.user!.id;
+      const { ObjectStorageService } = await import('./objectStorage');
+      const objectStorageService = new ObjectStorageService();
+      
+      // Set ACL policy for the uploaded profile photo
+      const objectPath = await objectStorageService.trySetObjectEntityAclPolicy(
+        req.body.profilePhotoURL,
+        {
+          owner: userId,
+          visibility: "public", // Profile photos are public
+        }
+      );
+
+      // Update user's profile photo path in database
+      await storage.updateUser(userId, { profilePhotoPath: objectPath });
+
+      res.json({ profilePhotoPath: objectPath });
+    } catch (error) {
+      console.error('Error updating profile photo:', error);
+      next(error);
+    }
+  });
+
+  // Serve profile photos
+  app.get("/objects/:objectPath(*)", async (req, res, next) => {
+    try {
+      const { ObjectStorageService, ObjectNotFoundError } = await import('./objectStorage');
+      const objectStorageService = new ObjectStorageService();
+      
+      const objectFile = await objectStorageService.getObjectEntityFile(req.path);
+      objectStorageService.downloadObject(objectFile, res);
+    } catch (error) {
+      console.error("Error serving object:", error);
+      const { ObjectNotFoundError } = await import('./objectStorage');
+      if (error instanceof ObjectNotFoundError) {
+        return res.sendStatus(404);
+      }
+      return res.sendStatus(500);
+    }
+  });
+
   // Dashboard preferences
   app.get("/api/dashboard/preferences", requireAuth, async (req, res, next) => {
     try {
