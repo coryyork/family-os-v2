@@ -1,0 +1,303 @@
+import { 
+  companies, teams, teamMembers, goals, projects, todos, issues, users,
+  type Company, type InsertCompany,
+  type Team, type InsertTeam,
+  type TeamMember, type InsertTeamMember,
+  type Goal, type InsertGoal,
+  type Project, type InsertProject,
+  type Todo, type InsertTodo,
+  type Issue, type InsertIssue,
+  type User, type InsertUser
+} from "@shared/schema";
+import { db, pool } from "./db";
+import { eq, and, desc, count, isNull } from "drizzle-orm";
+import session from "express-session";
+import connectPg from "connect-pg-simple";
+
+const PostgresSessionStore = connectPg(session);
+
+export interface IStorage {
+  sessionStore: session.SessionStore;
+  
+  // User methods
+  getUser(id: string): Promise<User | undefined>;
+  getUserByUsername(username: string): Promise<User | undefined>;
+  createUser(user: InsertUser): Promise<User>;
+  
+  // Company methods
+  getCompany(id: string): Promise<Company | undefined>;
+  createCompany(company: InsertCompany): Promise<Company>;
+  getUserCompanies(userId: string): Promise<Company[]>;
+  
+  // Team methods
+  getTeam(id: string): Promise<Team | undefined>;
+  getTeamsByCompany(companyId: string): Promise<Team[]>;
+  getUserTeams(userId: string): Promise<Team[]>;
+  createTeam(team: InsertTeam): Promise<Team>;
+  addTeamMember(teamMember: InsertTeamMember): Promise<TeamMember>;
+  getTeamMembers(teamId: string): Promise<User[]>;
+  
+  // Goal methods
+  getGoalsByTeam(teamId: string): Promise<Goal[]>;
+  createGoal(goal: InsertGoal): Promise<Goal>;
+  updateGoal(id: string, updates: Partial<Goal>): Promise<Goal>;
+  
+  // Project methods
+  getProjectsByTeam(teamId: string): Promise<Project[]>;
+  createProject(project: InsertProject): Promise<Project>;
+  updateProject(id: string, updates: Partial<Project>): Promise<Project>;
+  
+  // Todo methods
+  getTodosByTeam(teamId: string): Promise<Todo[]>;
+  createTodo(todo: InsertTodo): Promise<Todo>;
+  updateTodo(id: string, updates: Partial<Todo>): Promise<Todo>;
+  
+  // Issue methods
+  getIssuesByTeam(teamId: string): Promise<Issue[]>;
+  createIssue(issue: InsertIssue): Promise<Issue>;
+  updateIssue(id: string, updates: Partial<Issue>): Promise<Issue>;
+  
+  // Dashboard methods
+  getDashboardStats(teamId: string): Promise<{
+    activeGoals: number;
+    totalProjects: number;
+    openTodos: number;
+    openIssues: number;
+    criticalIssues: number;
+  }>;
+}
+
+export class DatabaseStorage implements IStorage {
+  sessionStore: session.SessionStore;
+
+  constructor() {
+    this.sessionStore = new PostgresSessionStore({ 
+      pool, 
+      createTableIfMissing: true 
+    });
+  }
+
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user || undefined;
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(insertUser)
+      .returning();
+    return user;
+  }
+
+  async getCompany(id: string): Promise<Company | undefined> {
+    const [company] = await db.select().from(companies).where(eq(companies.id, id));
+    return company || undefined;
+  }
+
+  async createCompany(insertCompany: InsertCompany): Promise<Company> {
+    const [company] = await db
+      .insert(companies)
+      .values(insertCompany)
+      .returning();
+    return company;
+  }
+
+  async getUserCompanies(userId: string): Promise<Company[]> {
+    const user = await this.getUser(userId);
+    if (!user) return [];
+    
+    return await db.select().from(companies).where(eq(companies.id, user.companyId));
+  }
+
+  async getTeam(id: string): Promise<Team | undefined> {
+    const [team] = await db.select().from(teams).where(eq(teams.id, id));
+    return team || undefined;
+  }
+
+  async getTeamsByCompany(companyId: string): Promise<Team[]> {
+    return await db.select().from(teams).where(eq(teams.companyId, companyId));
+  }
+
+  async getUserTeams(userId: string): Promise<Team[]> {
+    const result = await db
+      .select({ team: teams })
+      .from(teamMembers)
+      .innerJoin(teams, eq(teamMembers.teamId, teams.id))
+      .where(eq(teamMembers.userId, userId));
+    
+    return result.map(r => r.team);
+  }
+
+  async createTeam(insertTeam: InsertTeam): Promise<Team> {
+    const [team] = await db
+      .insert(teams)
+      .values(insertTeam)
+      .returning();
+    return team;
+  }
+
+  async addTeamMember(insertTeamMember: InsertTeamMember): Promise<TeamMember> {
+    const [teamMember] = await db
+      .insert(teamMembers)
+      .values(insertTeamMember)
+      .returning();
+    return teamMember;
+  }
+
+  async getTeamMembers(teamId: string): Promise<User[]> {
+    const result = await db
+      .select({ user: users })
+      .from(teamMembers)
+      .innerJoin(users, eq(teamMembers.userId, users.id))
+      .where(eq(teamMembers.teamId, teamId));
+    
+    return result.map(r => r.user);
+  }
+
+  async getGoalsByTeam(teamId: string): Promise<Goal[]> {
+    return await db
+      .select()
+      .from(goals)
+      .where(eq(goals.teamId, teamId))
+      .orderBy(desc(goals.createdAt));
+  }
+
+  async createGoal(insertGoal: InsertGoal): Promise<Goal> {
+    const [goal] = await db
+      .insert(goals)
+      .values(insertGoal)
+      .returning();
+    return goal;
+  }
+
+  async updateGoal(id: string, updates: Partial<Goal>): Promise<Goal> {
+    const [goal] = await db
+      .update(goals)
+      .set(updates)
+      .where(eq(goals.id, id))
+      .returning();
+    return goal;
+  }
+
+  async getProjectsByTeam(teamId: string): Promise<Project[]> {
+    return await db
+      .select()
+      .from(projects)
+      .where(eq(projects.teamId, teamId))
+      .orderBy(desc(projects.createdAt));
+  }
+
+  async createProject(insertProject: InsertProject): Promise<Project> {
+    const [project] = await db
+      .insert(projects)
+      .values(insertProject)
+      .returning();
+    return project;
+  }
+
+  async updateProject(id: string, updates: Partial<Project>): Promise<Project> {
+    const [project] = await db
+      .update(projects)
+      .set(updates)
+      .where(eq(projects.id, id))
+      .returning();
+    return project;
+  }
+
+  async getTodosByTeam(teamId: string): Promise<Todo[]> {
+    return await db
+      .select()
+      .from(todos)
+      .where(eq(todos.teamId, teamId))
+      .orderBy(desc(todos.createdAt));
+  }
+
+  async createTodo(insertTodo: InsertTodo): Promise<Todo> {
+    const [todo] = await db
+      .insert(todos)
+      .values(insertTodo)
+      .returning();
+    return todo;
+  }
+
+  async updateTodo(id: string, updates: Partial<Todo>): Promise<Todo> {
+    const [todo] = await db
+      .update(todos)
+      .set(updates)
+      .where(eq(todos.id, id))
+      .returning();
+    return todo;
+  }
+
+  async getIssuesByTeam(teamId: string): Promise<Issue[]> {
+    return await db
+      .select()
+      .from(issues)
+      .where(eq(issues.teamId, teamId))
+      .orderBy(desc(issues.createdAt));
+  }
+
+  async createIssue(insertIssue: InsertIssue): Promise<Issue> {
+    const [issue] = await db
+      .insert(issues)
+      .values(insertIssue)
+      .returning();
+    return issue;
+  }
+
+  async updateIssue(id: string, updates: Partial<Issue>): Promise<Issue> {
+    const [issue] = await db
+      .update(issues)
+      .set(updates)
+      .where(eq(issues.id, id))
+      .returning();
+    return issue;
+  }
+
+  async getDashboardStats(teamId: string) {
+    const [activeGoalsResult] = await db
+      .select({ count: count() })
+      .from(goals)
+      .where(and(eq(goals.teamId, teamId), eq(goals.status, "in_progress")));
+
+    const [totalProjectsResult] = await db
+      .select({ count: count() })
+      .from(projects)
+      .where(eq(projects.teamId, teamId));
+
+    const [openTodosResult] = await db
+      .select({ count: count() })
+      .from(todos)
+      .where(and(eq(todos.teamId, teamId), eq(todos.completed, false)));
+
+    const [openIssuesResult] = await db
+      .select({ count: count() })
+      .from(issues)
+      .where(and(eq(issues.teamId, teamId), eq(issues.status, "open")));
+
+    const [criticalIssuesResult] = await db
+      .select({ count: count() })
+      .from(issues)
+      .where(and(
+        eq(issues.teamId, teamId), 
+        eq(issues.priority, "critical"),
+        eq(issues.status, "open")
+      ));
+
+    return {
+      activeGoals: activeGoalsResult.count,
+      totalProjects: totalProjectsResult.count,
+      openTodos: openTodosResult.count,
+      openIssues: openIssuesResult.count,
+      criticalIssues: criticalIssuesResult.count,
+    };
+  }
+}
+
+export const storage = new DatabaseStorage();

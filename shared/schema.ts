@@ -1,0 +1,259 @@
+import { sql, relations } from "drizzle-orm";
+import { pgTable, text, varchar, timestamp, integer, boolean, pgEnum } from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod";
+
+// Enums
+export const userRoleEnum = pgEnum("user_role", ["company_admin", "team_leader", "team_member"]);
+export const priorityEnum = pgEnum("priority", ["low", "medium", "high", "critical"]);
+export const statusEnum = pgEnum("status", ["todo", "in_progress", "review", "completed", "cancelled"]);
+export const issueStatusEnum = pgEnum("issue_status", ["open", "in_progress", "resolved", "closed"]);
+
+// Companies table
+export const companies = pgTable("companies", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Users table
+export const users = pgTable("users", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  username: text("username").notNull().unique(), // email
+  password: text("password").notNull(),
+  name: text("name").notNull(),
+  companyId: varchar("company_id").references(() => companies.id).notNull(),
+  role: userRoleEnum("role").default("team_member"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Teams table
+export const teams = pgTable("teams", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  description: text("description"),
+  companyId: varchar("company_id").references(() => companies.id).notNull(),
+  leaderId: varchar("leader_id").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Team members junction table
+export const teamMembers = pgTable("team_members", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  joinedAt: timestamp("joined_at").defaultNow(),
+});
+
+// Goals table
+export const goals = pgTable("goals", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(),
+  description: text("description"),
+  progress: integer("progress").default(0),
+  dueDate: timestamp("due_date"),
+  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  assigneeId: varchar("assignee_id").references(() => users.id),
+  status: statusEnum("status").default("todo"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Projects table
+export const projects = pgTable("projects", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  description: text("description"),
+  progress: integer("progress").default(0),
+  dueDate: timestamp("due_date"),
+  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  status: statusEnum("status").default("todo"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Todos table
+export const todos = pgTable("todos", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(),
+  description: text("description"),
+  completed: boolean("completed").default(false),
+  dueDate: timestamp("due_date"),
+  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  assigneeId: varchar("assignee_id").references(() => users.id),
+  projectId: varchar("project_id").references(() => projects.id),
+  priority: priorityEnum("priority").default("medium"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Issues table
+export const issues = pgTable("issues", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(),
+  description: text("description"),
+  priority: priorityEnum("priority").default("medium"),
+  status: issueStatusEnum("status").default("open"),
+  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  assigneeId: varchar("assignee_id").references(() => users.id),
+  reporterId: varchar("reporter_id").references(() => users.id),
+  projectId: varchar("project_id").references(() => projects.id),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Relations
+export const companiesRelations = relations(companies, ({ many }) => ({
+  users: many(users),
+  teams: many(teams),
+}));
+
+export const usersRelations = relations(users, ({ one, many }) => ({
+  company: one(companies, {
+    fields: [users.companyId],
+    references: [companies.id],
+  }),
+  teamMemberships: many(teamMembers),
+  ledTeams: many(teams),
+  assignedGoals: many(goals),
+  assignedTodos: many(todos),
+  assignedIssues: many(issues),
+  reportedIssues: many(issues, { relationName: "reporter" }),
+}));
+
+export const teamsRelations = relations(teams, ({ one, many }) => ({
+  company: one(companies, {
+    fields: [teams.companyId],
+    references: [companies.id],
+  }),
+  leader: one(users, {
+    fields: [teams.leaderId],
+    references: [users.id],
+  }),
+  members: many(teamMembers),
+  goals: many(goals),
+  projects: many(projects),
+  todos: many(todos),
+  issues: many(issues),
+}));
+
+export const teamMembersRelations = relations(teamMembers, ({ one }) => ({
+  team: one(teams, {
+    fields: [teamMembers.teamId],
+    references: [teams.id],
+  }),
+  user: one(users, {
+    fields: [teamMembers.userId],
+    references: [users.id],
+  }),
+}));
+
+export const goalsRelations = relations(goals, ({ one }) => ({
+  team: one(teams, {
+    fields: [goals.teamId],
+    references: [teams.id],
+  }),
+  assignee: one(users, {
+    fields: [goals.assigneeId],
+    references: [users.id],
+  }),
+}));
+
+export const projectsRelations = relations(projects, ({ one, many }) => ({
+  team: one(teams, {
+    fields: [projects.teamId],
+    references: [teams.id],
+  }),
+  todos: many(todos),
+  issues: many(issues),
+}));
+
+export const todosRelations = relations(todos, ({ one }) => ({
+  team: one(teams, {
+    fields: [todos.teamId],
+    references: [teams.id],
+  }),
+  assignee: one(users, {
+    fields: [todos.assigneeId],
+    references: [users.id],
+  }),
+  project: one(projects, {
+    fields: [todos.projectId],
+    references: [projects.id],
+  }),
+}));
+
+export const issuesRelations = relations(issues, ({ one }) => ({
+  team: one(teams, {
+    fields: [issues.teamId],
+    references: [teams.id],
+  }),
+  assignee: one(users, {
+    fields: [issues.assigneeId],
+    references: [users.id],
+  }),
+  reporter: one(users, {
+    fields: [issues.reporterId],
+    references: [users.id],
+    relationName: "reporter",
+  }),
+  project: one(projects, {
+    fields: [issues.projectId],
+    references: [projects.id],
+  }),
+}));
+
+// Insert schemas
+export const insertUserSchema = createInsertSchema(users).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertCompanySchema = createInsertSchema(companies).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertTeamSchema = createInsertSchema(teams).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertTeamMemberSchema = createInsertSchema(teamMembers).omit({
+  id: true,
+  joinedAt: true,
+});
+
+export const insertGoalSchema = createInsertSchema(goals).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertProjectSchema = createInsertSchema(projects).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertTodoSchema = createInsertSchema(todos).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertIssueSchema = createInsertSchema(issues).omit({
+  id: true,
+  createdAt: true,
+});
+
+// Types
+export type Company = typeof companies.$inferSelect;
+export type InsertCompany = z.infer<typeof insertCompanySchema>;
+export type User = typeof users.$inferSelect;
+export type InsertUser = z.infer<typeof insertUserSchema>;
+export type Team = typeof teams.$inferSelect;
+export type InsertTeam = z.infer<typeof insertTeamSchema>;
+export type TeamMember = typeof teamMembers.$inferSelect;
+export type InsertTeamMember = z.infer<typeof insertTeamMemberSchema>;
+export type Goal = typeof goals.$inferSelect;
+export type InsertGoal = z.infer<typeof insertGoalSchema>;
+export type Project = typeof projects.$inferSelect;
+export type InsertProject = z.infer<typeof insertProjectSchema>;
+export type Todo = typeof todos.$inferSelect;
+export type InsertTodo = z.infer<typeof insertTodoSchema>;
+export type Issue = typeof issues.$inferSelect;
+export type InsertIssue = z.infer<typeof insertIssueSchema>;

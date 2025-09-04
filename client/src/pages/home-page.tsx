@@ -1,0 +1,83 @@
+import { useState } from "react";
+import { useAuth } from "@/hooks/use-auth";
+import { useQuery } from "@tanstack/react-query";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
+import StatsCards from "@/components/dashboard/stats-cards";
+import RecentGoals from "@/components/dashboard/recent-goals";
+import TeamActivity from "@/components/dashboard/team-activity";
+import ActiveProjects from "@/components/dashboard/active-projects";
+import UrgentTodos from "@/components/dashboard/urgent-todos";
+import CriticalIssues from "@/components/dashboard/critical-issues";
+import { Loader2 } from "lucide-react";
+
+export default function HomePage() {
+  const { user } = useAuth();
+  const [selectedTeamId, setSelectedTeamId] = useState<string>("");
+
+  const { data: teams, isLoading: teamsLoading } = useQuery({
+    queryKey: ["/api/teams"],
+  });
+
+  const { data: dashboardStats, isLoading: statsLoading } = useQuery({
+    queryKey: ["/api/dashboard/stats", selectedTeamId],
+    enabled: !!selectedTeamId,
+  });
+
+  // Auto-select first team if available
+  if (teams?.length && !selectedTeamId) {
+    setSelectedTeamId(teams[0].id);
+  }
+
+  if (teamsLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!teams?.length) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-center">
+          <h2 className="text-xl font-semibold text-foreground mb-2">No Teams Found</h2>
+          <p className="text-muted-foreground">You need to be assigned to a team to access the dashboard.</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-background">
+      <Sidebar 
+        user={user} 
+        teams={teams} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={setSelectedTeamId}
+      />
+      
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <Header onNewItem={() => console.log("New item clicked")} />
+        
+        <main className="flex-1 overflow-y-auto p-6 space-y-6">
+          <StatsCards stats={dashboardStats} isLoading={statsLoading} />
+          
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="lg:col-span-2">
+              <RecentGoals teamId={selectedTeamId} />
+            </div>
+            <TeamActivity teamId={selectedTeamId} />
+          </div>
+
+          <ActiveProjects teamId={selectedTeamId} />
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <UrgentTodos teamId={selectedTeamId} />
+            <CriticalIssues teamId={selectedTeamId} />
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,224 @@
+import type { Express } from "express";
+import { createServer, type Server } from "http";
+import { setupAuth } from "./auth";
+import { storage } from "./storage";
+import { insertTeamSchema, insertGoalSchema, insertProjectSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema } from "@shared/schema";
+import { z } from "zod";
+
+export function registerRoutes(app: Express): Server {
+  // Setup authentication routes
+  setupAuth(app);
+
+  // Middleware to ensure user is authenticated
+  const requireAuth = (req: any, res: any, next: any) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: "Authentication required" });
+    }
+    next();
+  };
+
+  // Dashboard stats
+  app.get("/api/dashboard/stats/:teamId", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const stats = await storage.getDashboardStats(teamId);
+      res.json(stats);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Companies
+  app.post("/api/companies", requireAuth, async (req, res, next) => {
+    try {
+      const validatedData = insertCompanySchema.parse(req.body);
+      const company = await storage.createCompany(validatedData);
+      res.status(201).json(company);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/companies", requireAuth, async (req, res, next) => {
+    try {
+      const companies = await storage.getUserCompanies(req.user.id);
+      res.json(companies);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Teams
+  app.get("/api/teams", requireAuth, async (req, res, next) => {
+    try {
+      const teams = await storage.getUserTeams(req.user.id);
+      res.json(teams);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/teams", requireAuth, async (req, res, next) => {
+    try {
+      const validatedData = insertTeamSchema.parse({
+        ...req.body,
+        companyId: req.user.companyId,
+      });
+      const team = await storage.createTeam(validatedData);
+      
+      // Add creator as team member
+      await storage.addTeamMember({
+        teamId: team.id,
+        userId: req.user.id,
+      });
+      
+      res.status(201).json(team);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/teams/:teamId/members", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const members = await storage.getTeamMembers(teamId);
+      res.json(members);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Goals
+  app.get("/api/teams/:teamId/goals", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const goals = await storage.getGoalsByTeam(teamId);
+      res.json(goals);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/goals", requireAuth, async (req, res, next) => {
+    try {
+      const validatedData = insertGoalSchema.parse(req.body);
+      const goal = await storage.createGoal(validatedData);
+      res.status(201).json(goal);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/goals/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      const goal = await storage.updateGoal(id, updates);
+      res.json(goal);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Projects
+  app.get("/api/teams/:teamId/projects", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const projects = await storage.getProjectsByTeam(teamId);
+      res.json(projects);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/projects", requireAuth, async (req, res, next) => {
+    try {
+      const validatedData = insertProjectSchema.parse(req.body);
+      const project = await storage.createProject(validatedData);
+      res.status(201).json(project);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/projects/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      const project = await storage.updateProject(id, updates);
+      res.json(project);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Todos
+  app.get("/api/teams/:teamId/todos", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const todos = await storage.getTodosByTeam(teamId);
+      res.json(todos);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/todos", requireAuth, async (req, res, next) => {
+    try {
+      const validatedData = insertTodoSchema.parse(req.body);
+      const todo = await storage.createTodo(validatedData);
+      res.status(201).json(todo);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/todos/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      const todo = await storage.updateTodo(id, updates);
+      res.json(todo);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Issues
+  app.get("/api/teams/:teamId/issues", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const issues = await storage.getIssuesByTeam(teamId);
+      res.json(issues);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/issues", requireAuth, async (req, res, next) => {
+    try {
+      const validatedData = insertIssueSchema.parse({
+        ...req.body,
+        reporterId: req.user.id,
+      });
+      const issue = await storage.createIssue(validatedData);
+      res.status(201).json(issue);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/issues/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      const issue = await storage.updateIssue(id, updates);
+      res.json(issue);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  const httpServer = createServer(app);
+  return httpServer;
+}

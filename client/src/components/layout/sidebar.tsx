@@ -1,0 +1,178 @@
+import { User, Team } from "@shared/schema";
+import { cn } from "@/lib/utils";
+import { 
+  Gauge, 
+  Target, 
+  FolderKanban, 
+  CheckSquare, 
+  Bug, 
+  Users, 
+  BarChart3, 
+  Settings,
+  MoreVertical
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+interface SidebarProps {
+  user: User | null;
+  teams: Team[];
+  selectedTeamId: string;
+  onTeamChange: (teamId: string) => void;
+}
+
+const navigation = [
+  { name: "Dashboard", icon: Gauge, href: "#", active: true, count: null },
+  { name: "Goals", icon: Target, href: "#", active: false, count: 12 },
+  { name: "Projects", icon: FolderKanban, href: "#", active: false, count: 5 },
+  { name: "Todos", icon: CheckSquare, href: "#", active: false, count: 23 },
+  { name: "Issues", icon: Bug, href: "#", active: false, count: 7, variant: "destructive" as const },
+];
+
+const management = [
+  { name: "Team Members", icon: Users, href: "#" },
+  { name: "Reports", icon: BarChart3, href: "#" },
+  { name: "Settings", icon: Settings, href: "#" },
+];
+
+export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: SidebarProps) {
+  const selectedTeam = teams.find(team => team.id === selectedTeamId);
+
+  const getUserInitials = (name: string) => {
+    return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  };
+
+  return (
+    <div className="w-64 bg-card border-r border-border flex flex-col">
+      {/* Company Header */}
+      <div className="p-4 border-b border-border">
+        <div className="flex items-center space-x-3">
+          <div className="w-8 h-8 bg-black rounded flex items-center justify-center">
+            <span className="text-white font-bold text-sm">0</span>
+          </div>
+          <div>
+            <div className="font-semibold text-card-foreground">DayZero</div>
+            <div className="text-xs text-muted-foreground">.TEAM</div>
+          </div>
+        </div>
+
+        <div className="mt-3">
+          <Select value={user?.companyId || ""}>
+            <SelectTrigger className="w-full" data-testid="select-company">
+              <SelectValue placeholder="Select company" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={user?.companyId || ""}>Current Company</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {/* Team Selector */}
+      <div className="p-4 border-b border-border">
+        <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+          Current Team
+        </label>
+        <div className="mt-2">
+          <Select value={selectedTeamId} onValueChange={onTeamChange}>
+            <SelectTrigger data-testid="select-team">
+              <SelectValue placeholder="Select a team" />
+            </SelectTrigger>
+            <SelectContent>
+              {teams.map((team) => (
+                <SelectItem key={team.id} value={team.id}>
+                  {team.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {selectedTeam && (
+          <div className="mt-2 text-xs text-muted-foreground">
+            {/* Team member count would need separate API call */}
+            Team: {selectedTeam.name}
+          </div>
+        )}
+      </div>
+
+      {/* Navigation */}
+      <nav className="flex-1 p-4">
+        <div className="space-y-2">
+          {navigation.map((item) => {
+            const Icon = item.icon;
+            return (
+              <a
+                key={item.name}
+                href={item.href}
+                className={cn(
+                  "flex items-center space-x-3 px-3 py-2 rounded-md transition-colors",
+                  item.active
+                    ? "bg-primary text-primary-foreground"
+                    : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
+                )}
+                data-testid={`nav-${item.name.toLowerCase()}`}
+              >
+                <Icon className="w-4 h-4" />
+                <span className="font-medium">{item.name}</span>
+                {item.count !== null && (
+                  <Badge 
+                    variant={item.variant || "secondary"} 
+                    className="ml-auto"
+                    data-testid={`badge-${item.name.toLowerCase()}-count`}
+                  >
+                    {item.count}
+                  </Badge>
+                )}
+              </a>
+            );
+          })}
+        </div>
+
+        <div className="mt-8">
+          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
+            Management
+          </div>
+          <div className="space-y-2">
+            {management.map((item) => {
+              const Icon = item.icon;
+              return (
+                <a
+                  key={item.name}
+                  href={item.href}
+                  className="flex items-center space-x-3 px-3 py-2 rounded-md text-card-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                  data-testid={`nav-${item.name.toLowerCase().replace(' ', '-')}`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{item.name}</span>
+                </a>
+              );
+            })}
+          </div>
+        </div>
+      </nav>
+
+      {/* User Profile */}
+      <div className="p-4 border-t border-border">
+        <div className="flex items-center space-x-3">
+          <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center">
+            <span className="text-primary-foreground font-medium text-sm">
+              {user?.name ? getUserInitials(user.name) : "??"}
+            </span>
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="font-medium text-card-foreground truncate" data-testid="text-user-name">
+              {user?.name || "Unknown User"}
+            </div>
+            <div className="text-xs text-muted-foreground truncate" data-testid="text-user-role">
+              {user?.role?.replace('_', ' ') || "Member"}
+            </div>
+          </div>
+          <Button variant="ghost" size="sm" className="p-1" data-testid="button-user-menu">
+            <MoreVertical className="w-4 h-4" />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
