@@ -13,6 +13,8 @@ import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 
 type TeammateWithStats = UserType & {
   stats: {
@@ -48,6 +50,9 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [editingTodoId, setEditingTodoId] = useState<string | null>(null);
   const [editingDueDate, setEditingDueDate] = useState("");
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
+  const [selectedTime, setSelectedTime] = useState("");
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const queryClient = useQueryClient();
 
   // Get dashboard preferences
@@ -192,26 +197,44 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
 
   const handleStartEditDate = (todoId: string, currentDueDate: string | null) => {
     setEditingTodoId(todoId);
-    setEditingDueDate(currentDueDate ? format(new Date(currentDueDate), "yyyy-MM-dd'T'HH:mm") : "");
+    if (currentDueDate) {
+      const date = new Date(currentDueDate);
+      setSelectedDate(date);
+      setSelectedTime(format(date, "HH:mm"));
+    } else {
+      setSelectedDate(new Date());
+      setSelectedTime("09:00");
+    }
+    setIsDatePickerOpen(true);
   };
 
-  const handleSaveDueDate = (todoId: string) => {
+  const handleSaveDueDate = () => {
+    if (!editingTodoId) return;
+    
     const updates: { dueDate?: string } = {};
-    if (editingDueDate) {
-      updates.dueDate = new Date(editingDueDate).toISOString();
+    if (selectedDate && selectedTime) {
+      const [hours, minutes] = selectedTime.split(':');
+      const finalDate = new Date(selectedDate);
+      finalDate.setHours(parseInt(hours), parseInt(minutes));
+      updates.dueDate = finalDate.toISOString();
     } else {
       updates.dueDate = null as any; // Remove due date if empty
     }
     
     updateTodoMutation.mutate({
-      todoId,
+      todoId: editingTodoId,
       updates,
     });
+    
+    setIsDatePickerOpen(false);
   };
 
   const handleCancelEdit = () => {
     setEditingTodoId(null);
     setEditingDueDate("");
+    setSelectedDate(undefined);
+    setSelectedTime("");
+    setIsDatePickerOpen(false);
   };
 
   // Group todos by assignee
@@ -519,29 +542,74 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                       <Calendar className="h-2 w-2 text-muted-foreground/60" />
                                     )}
                                     
-                                    {editingTodoId === todo.id ? (
-                                      <div className="flex items-center gap-1">
-                                        <Input
-                                          type="datetime-local"
-                                          value={editingDueDate}
-                                          onChange={(e) => setEditingDueDate(e.target.value)}
-                                          onKeyDown={(e) => {
-                                            if (e.key === 'Enter') {
-                                              handleSaveDueDate(todo.id);
-                                            }
-                                            if (e.key === 'Escape') {
-                                              handleCancelEdit();
-                                            }
-                                          }}
-                                          onBlur={() => handleSaveDueDate(todo.id)}
-                                          className="h-4 w-32 text-[10px] px-1 py-0 border-0 bg-transparent focus:bg-white/10 focus:border focus:border-blue-500"
-                                          autoFocus
-                                          data-testid={`input-edit-due-date-${todo.id}`}
-                                        />
-                                        {updateTodoMutation.isPending && (
-                                          <Loader2 className="h-2 w-2 animate-spin" />
-                                        )}
-                                      </div>
+                                    {editingTodoId === todo.id && isDatePickerOpen ? (
+                                      <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
+                                        <PopoverTrigger asChild>
+                                          <div className="flex items-center gap-1">
+                                            <p className="text-[10px] font-medium text-blue-400">
+                                              Editing...
+                                            </p>
+                                            {updateTodoMutation.isPending && (
+                                              <Loader2 className="h-2 w-2 animate-spin" />
+                                            )}
+                                          </div>
+                                        </PopoverTrigger>
+                                        <PopoverContent 
+                                          className="w-auto p-4 bg-gradient-to-br from-slate-900/95 to-slate-800/95 backdrop-blur-sm border border-blue-500/30 shadow-2xl shadow-blue-500/20"
+                                          align="start"
+                                        >
+                                          <div className="space-y-4">
+                                            <div className="text-center">
+                                              <h3 className="text-sm font-semibold text-white mb-1">Set Due Date & Time</h3>
+                                              <p className="text-xs text-muted-foreground">for "{todo.title}"</p>
+                                            </div>
+                                            
+                                            <CalendarComponent
+                                              mode="single"
+                                              selected={selectedDate}
+                                              onSelect={setSelectedDate}
+                                              className="rounded-md border-blue-500/20"
+                                              classNames={{
+                                                day_selected: "bg-blue-500 text-white hover:bg-blue-600",
+                                                day_today: "bg-blue-500/20 text-blue-400",
+                                              }}
+                                            />
+                                            
+                                            <div className="space-y-2">
+                                              <label className="text-xs font-medium text-white">Time</label>
+                                              <Input
+                                                type="time"
+                                                value={selectedTime}
+                                                onChange={(e) => setSelectedTime(e.target.value)}
+                                                className="h-8 bg-slate-800/50 border-blue-500/20 text-white focus:border-blue-500"
+                                              />
+                                            </div>
+                                            
+                                            <div className="flex gap-2 justify-end">
+                                              <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={handleCancelEdit}
+                                                className="h-7 px-3 text-xs border-slate-600 hover:bg-slate-700"
+                                              >
+                                                Cancel
+                                              </Button>
+                                              <Button
+                                                size="sm"
+                                                onClick={handleSaveDueDate}
+                                                disabled={!selectedDate || updateTodoMutation.isPending}
+                                                className="h-7 px-3 text-xs bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
+                                              >
+                                                {updateTodoMutation.isPending ? (
+                                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                                ) : (
+                                                  "Save"
+                                                )}
+                                              </Button>
+                                            </div>
+                                          </div>
+                                        </PopoverContent>
+                                      </Popover>
                                     ) : (
                                       <div 
                                         onClick={() => handleStartEditDate(todo.id, todo.dueDate)}
