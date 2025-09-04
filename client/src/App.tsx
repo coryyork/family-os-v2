@@ -10,6 +10,7 @@ import AuthPage from "@/pages/auth-page";
 import HomePage from "@/pages/home-page";
 import TeamsPage from "@/pages/teams-page";
 import DirectoryPage from "@/pages/directory-page";
+import TeamInvitePage from "@/pages/team-invite-page";
 
 function Router() {
   return (
@@ -17,6 +18,7 @@ function Router() {
       <ProtectedRoute path="/" component={HomePage} />
       <ProtectedRoute path="/teams" component={TeamsPage} />
       <ProtectedRoute path="/directory" component={DirectoryPage} />
+      <Route path="/team-invite/:teamId" component={TeamInvitePage} />
       <Route path="/auth" component={AuthPage} />
       <Route component={NotFound} />
     </Switch>

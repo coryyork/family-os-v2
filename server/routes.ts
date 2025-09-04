@@ -211,6 +211,103 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get team info for invite page (no auth required for public invites)
+  app.get("/api/teams/:teamId", async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const team = await storage.getTeam(teamId);
+      
+      if (!team) {
+        return res.status(404).json({ message: "Team not found" });
+      }
+      
+      res.json(team);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Join team as new user
+  app.post("/api/join-team", async (req, res, next) => {
+    try {
+      const { name, username, password, teamId, companyId } = req.body;
+      
+      // Check if user already exists
+      const existingUser = await storage.getUserByUsername(username);
+      if (existingUser) {
+        return res.status(400).json({ message: "User with this email already exists" });
+      }
+
+      // Create the new user
+      const hashedPassword = await hashPassword(password);
+      const newUser = await storage.createUser({
+        name,
+        username,
+        role: "team_member",
+        companyId,
+        password: hashedPassword,
+      });
+
+      // Create a private team for the new user
+      const privateTeam = await storage.createTeam({
+        name: `${name}'s Private Space`,
+        description: `Private workspace for ${name}`,
+        companyId,
+        leaderId: newUser.id,
+      });
+
+      // Add the user to their private team
+      await storage.addTeamMember({
+        teamId: privateTeam.id,
+        userId: newUser.id,
+      });
+
+      // Add user to the invited team
+      await storage.addTeamMember({
+        teamId,
+        userId: newUser.id,
+      });
+
+      res.status(201).json({ 
+        message: "Successfully joined team", 
+        user: { id: newUser.id, name: newUser.name, username: newUser.username, companyId: newUser.companyId }
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Join team as existing user
+  app.post("/api/join-existing-user", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId, userId } = req.body;
+      
+      // Verify the team exists
+      const team = await storage.getTeam(teamId);
+      if (!team) {
+        return res.status(404).json({ message: "Team not found" });
+      }
+      
+      // Check if user is already a member
+      const teamMembers = await storage.getTeamMembers(teamId);
+      const isAlreadyMember = teamMembers.some(member => member.id === userId);
+      
+      if (isAlreadyMember) {
+        return res.status(400).json({ message: "You are already a member of this team" });
+      }
+      
+      // Add user to the team
+      await storage.addTeamMember({
+        teamId,
+        userId,
+      });
+      
+      res.json({ message: "Successfully joined team" });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Goals
   app.get("/api/teams/:teamId/goals", requireAuth, async (req, res, next) => {
     try {
