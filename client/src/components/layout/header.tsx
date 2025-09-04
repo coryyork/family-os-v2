@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 interface HeaderProps {
   onNewItem: () => void;
@@ -15,6 +16,7 @@ export default function Header({ onNewItem }: HeaderProps) {
           <p className="text-sm text-muted-foreground hidden sm:block">Welcome back! Here's what's happening with your team.</p>
         </div>
         <div className="flex items-center space-x-2 sm:space-x-4 flex-shrink-0">
+          <ThemeToggle />
           <Button 
             onClick={onNewItem}
             className="bg-primary text-primary-foreground hover:opacity-90"
