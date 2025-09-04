@@ -187,9 +187,25 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
       }
       return response.json();
     },
-    onSuccess: () => {
-      queryClient.removeQueries({ queryKey: ["/api/dashboard/teammates"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
+    onSuccess: (updatedTodo) => {
+      // Update the specific todo in cache without full refresh
+      queryClient.setQueryData(["/api/dashboard/team-todos"], (oldData: any) => {
+        if (!oldData) return oldData;
+        return oldData.map((todo: any) => 
+          todo.id === updatedTodo.id ? updatedTodo : todo
+        );
+      });
+      
+      queryClient.setQueryData(["/api/dashboard/teammates"], (oldData: any) => {
+        if (!oldData) return oldData;
+        return oldData.map((member: any) => ({
+          ...member,
+          todos: member.todos?.map((todo: any) => 
+            todo.id === updatedTodo.id ? updatedTodo : todo
+          ) || []
+        }));
+      });
+      
       setEditingTodoId(null);
       setEditingDueDate("");
     },
@@ -207,9 +223,24 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
       }
       return response.json();
     },
-    onSuccess: () => {
-      queryClient.removeQueries({ queryKey: ["/api/dashboard/teammates"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
+    onSuccess: (updatedTodo) => {
+      // Update the specific todo in cache without full refresh
+      queryClient.setQueryData(["/api/dashboard/team-todos"], (oldData: any) => {
+        if (!oldData) return oldData;
+        return oldData.map((todo: any) => 
+          todo.id === updatedTodo.id ? updatedTodo : todo
+        );
+      });
+      
+      queryClient.setQueryData(["/api/dashboard/teammates"], (oldData: any) => {
+        if (!oldData) return oldData;
+        return oldData.map((member: any) => ({
+          ...member,
+          todos: member.todos?.map((todo: any) => 
+            todo.id === updatedTodo.id ? updatedTodo : todo
+          ) || []
+        }));
+      });
     },
   });
 
