@@ -369,13 +369,13 @@ export default function TodosPage() {
                   </Form>
                 </DialogContent>
               </Dialog>
-            )}
+            </div>
           </div>
-        </div>
 
             {selectedTeamId ? (
-            {/* Search and Filters */}
-            <div className="flex flex-col sm:flex-row gap-4 mb-6">
+            <div className="space-y-6">
+              {/* Search and Filters */}
+              <div className="flex flex-col sm:flex-row gap-4 mb-6">
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
@@ -530,6 +530,7 @@ export default function TodosPage() {
                 </CardContent>
               </Card>
             )}
+            </div>
             ) : (
               <div className="flex items-center justify-center py-12">
                 <div className="text-center">
