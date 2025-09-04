@@ -4,12 +4,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
-import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck } from "lucide-react";
+import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck, Plus, Send } from "lucide-react";
 import { format } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import type { Todo, User as UserType, TeamMember, DashboardPreferences } from "@shared/schema";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Progress } from "@/components/ui/progress";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
 type TeammateWithStats = UserType & {
   stats: {
@@ -35,6 +37,9 @@ interface TeamMemberTodosProps {
 
 export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [quickTodoForm, setQuickTodoForm] = useState<{ memberId: string | null; isOpen: boolean }>({ memberId: null, isOpen: false });
+  const [todoTitle, setTodoTitle] = useState("");
+  const [todoDescription, setTodoDescription] = useState("");
   const queryClient = useQueryClient();
 
   // Get dashboard preferences
@@ -74,6 +79,27 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
     },
   });
 
+  const createTodoMutation = useMutation({
+    mutationFn: async (todoData: { title: string; description?: string; assigneeId: string; teamId: string }) => {
+      const response = await fetch("/api/todos", {
+        method: "POST",
+        body: JSON.stringify(todoData),
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) {
+        throw new Error('Failed to create todo');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/teammates"] });
+      setQuickTodoForm({ memberId: null, isOpen: false });
+      setTodoTitle("");
+      setTodoDescription("");
+    },
+  });
+
   const handleMemberToggle = (memberId: string, checked: boolean) => {
     const currentSelected = preferences?.selectedTeamMemberIds || [];
     const newSelected = checked
@@ -81,6 +107,21 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
       : currentSelected.filter(id => id !== memberId);
     
     updatePreferencesMutation.mutate({ selectedTeamMemberIds: newSelected });
+  };
+
+  const handleQuickTodo = (memberId: string) => {
+    setQuickTodoForm({ memberId, isOpen: true });
+  };
+
+  const handleSubmitQuickTodo = () => {
+    if (!todoTitle.trim() || !quickTodoForm.memberId) return;
+    
+    createTodoMutation.mutate({
+      title: todoTitle.trim(),
+      description: todoDescription.trim() || undefined,
+      assigneeId: quickTodoForm.memberId,
+      teamId: teamId,
+    });
   };
 
   // Group todos by assignee
