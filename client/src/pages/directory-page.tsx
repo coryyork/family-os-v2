@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Search, Users, Mail, UserCheck, Crown, Plus, UserPlus } from "lucide-react";
+import { Search, Users, Mail, UserCheck, Crown, Plus, UserPlus, QrCode, Link, Copy, Check } from "lucide-react";
 import { Loader2 } from "lucide-react";
 
 const inviteUserSchema = z.object({
@@ -36,6 +36,8 @@ export default function DirectoryPage() {
   const [selectedTeamId, setSelectedTeamId] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [showInviteDialog, setShowInviteDialog] = useState(false);
+  const [selectedQRTeamId, setSelectedQRTeamId] = useState<string>("");
+  const [linkCopied, setLinkCopied] = useState(false);
 
   // Fetch user's teams for sidebar
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -52,6 +54,12 @@ export default function DirectoryPage() {
   const { data: companyTeams } = useQuery<Team[]>({
     queryKey: ["/api/companies", user?.companyId, "teams"],
     enabled: !!user?.companyId,
+  });
+
+  // Fetch QR code for selected team
+  const { data: qrCodeData } = useQuery<{ qrCode: string }>({
+    queryKey: ["/api/teams", selectedQRTeamId, "qr"],
+    enabled: !!selectedQRTeamId,
   });
 
   // Auto-select first team if available
@@ -126,6 +134,30 @@ export default function DirectoryPage() {
 
   const onInviteUser = (data: InviteUserFormData) => {
     inviteUserMutation.mutate(data);
+  };
+
+  const getShareableLink = (teamId: string) => {
+    const baseUrl = window.location.origin;
+    return `${baseUrl}/team-invite/${teamId}`;
+  };
+
+  const copyLinkToClipboard = async (teamId: string) => {
+    const link = getShareableLink(teamId);
+    try {
+      await navigator.clipboard.writeText(link);
+      setLinkCopied(true);
+      toast({
+        title: "Link copied!",
+        description: "The shareable team link has been copied to your clipboard",
+      });
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch (error) {
+      toast({
+        title: "Failed to copy",
+        description: "Could not copy link to clipboard",
+        variant: "destructive",
+      });
+    }
   };
 
   if (teamsLoading || usersLoading) {
@@ -362,21 +394,117 @@ export default function DirectoryPage() {
               </div>
             </div>
 
-            {/* Search Bar */}
-            <Card>
-              <CardContent className="p-6">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search by name, email, or role..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-10"
-                    data-testid="input-search-users"
-                  />
-                </div>
-              </CardContent>
-            </Card>
+            {/* Search Bar and QR Code Section */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <Card className="lg:col-span-2">
+                <CardContent className="p-6">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      placeholder="Search by name, email, or role..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-10"
+                      data-testid="input-search-users"
+                    />
+                  </div>
+                </CardContent>
+              </Card>
+              
+              {/* QR Code and Shareable Link Display */}
+              <Card>
+                <CardHeader className="pb-3">
+                  <div className="flex items-center space-x-2">
+                    <QrCode className="h-5 w-5 text-primary" />
+                    <CardTitle className="text-lg">Team Invite</CardTitle>
+                  </div>
+                  <CardDescription>
+                    Select a team to get its QR code and shareable link
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    <Select 
+                      value={selectedQRTeamId} 
+                      onValueChange={(value) => {
+                        setSelectedQRTeamId(value);
+                        setLinkCopied(false);
+                      }}
+                      data-testid="select-qr-team"
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Choose a team" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {companyTeams?.map((team) => (
+                          <SelectItem key={team.id} value={team.id}>
+                            {team.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    
+                    {selectedQRTeamId && (
+                      <div className="space-y-4">
+                        {/* QR Code */}
+                        <div className="flex flex-col items-center space-y-2">
+                          {qrCodeData?.qrCode ? (
+                            <div className="bg-white p-3 rounded-lg border">
+                              <img 
+                                src={qrCodeData.qrCode} 
+                                alt="Team QR Code" 
+                                className="w-24 h-24"
+                                data-testid="img-team-qr"
+                              />
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-center w-24 h-24 bg-muted rounded-lg">
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            </div>
+                          )}
+                          {companyTeams && (
+                            <p className="text-xs text-muted-foreground text-center">
+                              {companyTeams.find(t => t.id === selectedQRTeamId)?.name}
+                            </p>
+                          )}
+                        </div>
+                        
+                        {/* Shareable Link */}
+                        <div className="space-y-2">
+                          <div className="flex items-center space-x-1">
+                            <Link className="h-4 w-4 text-muted-foreground" />
+                            <span className="text-sm font-medium">Shareable Link</span>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <Input
+                              value={getShareableLink(selectedQRTeamId)}
+                              readOnly
+                              className="text-xs"
+                              data-testid="input-shareable-link"
+                            />
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => copyLinkToClipboard(selectedQRTeamId)}
+                              data-testid="button-copy-link"
+                            >
+                              {linkCopied ? (
+                                <Check className="h-3 w-3 text-green-600" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                            </Button>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            Share this link to invite people to the team
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
 
             {/* Users Grid */}
             {filteredUsers.length === 0 ? (
