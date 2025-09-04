@@ -32,7 +32,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   });
 
   // Get team members
-  const { data: teamMembers } = useQuery<(TeamMember & { user: UserType })[]>({
+  const { data: teamMembers } = useQuery<UserType[]>({
     queryKey: ["/api/teams", teamId, "members"],
     enabled: !!teamId,
   });
@@ -86,7 +86,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   }, {} as Record<string, Todo[]>) || {};
 
   const selectedMembers = teamMembers?.filter(member => 
-    selectedMemberIds.includes(member.user.id)
+    selectedMemberIds.includes(member.id)
   ) || [];
 
   return (
@@ -111,18 +111,18 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                 {teamMembers?.map((member) => (
                   <div key={member.id} className="flex items-center space-x-2">
                     <Checkbox
-                      id={member.user.id}
-                      checked={selectedMemberIds.includes(member.user.id)}
+                      id={member.id}
+                      checked={selectedMemberIds.includes(member.id)}
                       onCheckedChange={(checked) =>
-                        handleMemberToggle(member.user.id, checked as boolean)
+                        handleMemberToggle(member.id, checked as boolean)
                       }
-                      data-testid={`checkbox-member-${member.user.id}`}
+                      data-testid={`checkbox-member-${member.id}`}
                     />
                     <label
-                      htmlFor={member.user.id}
+                      htmlFor={member.id}
                       className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
                     >
-                      {member.user.username}
+                      {member.username}
                     </label>
                     <Badge variant="secondary" className="text-xs">
                       Member
@@ -153,20 +153,20 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
         ) : (
           <div className="space-y-6" data-testid="list-member-todos">
             {selectedMembers.map((member) => {
-              const memberTodos = todosByMember[member.user.id] || [];
+              const memberTodos = todosByMember[member.id] || [];
               return (
-                <div key={member.user.id} className="space-y-2">
+                <div key={member.id} className="space-y-2">
                   <div className="flex items-center gap-2 pb-2 border-b">
                     <User className="h-4 w-4" />
-                    <h4 className="font-medium" data-testid={`text-member-name-${member.user.id}`}>
-                      {member.user.username}
+                    <h4 className="font-medium" data-testid={`text-member-name-${member.id}`}>
+                      {member.username}
                     </h4>
                     <Badge variant="outline" className="text-xs">
                       {memberTodos.length} todos
                     </Badge>
                   </div>
                   {memberTodos.length === 0 ? (
-                    <p className="text-sm text-muted-foreground pl-6" data-testid={`text-no-todos-${member.user.id}`}>
+                    <p className="text-sm text-muted-foreground pl-6" data-testid={`text-no-todos-${member.id}`}>
                       No pending todos
                     </p>
                   ) : (
@@ -199,7 +199,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                         </div>
                       ))}
                       {memberTodos.length > 3 && (
-                        <p className="text-xs text-muted-foreground pl-6" data-testid={`text-more-todos-${member.user.id}`}>
+                        <p className="text-xs text-muted-foreground pl-6" data-testid={`text-more-todos-${member.id}`}>
                           +{memberTodos.length - 3} more todos
                         </p>
                       )}
