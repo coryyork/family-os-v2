@@ -262,6 +262,7 @@ export const insertDashboardPreferencesSchema = createInsertSchema(dashboardPref
   id: true,
   createdAt: true,
   updatedAt: true,
+  userId: true, // We'll set this server-side
 });
 
 // Types
