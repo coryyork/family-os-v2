@@ -211,14 +211,14 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   const handleSaveDueDate = () => {
     if (!editingTodoId) return;
     
-    const updates: { dueDate?: string } = {};
+    const updates: { dueDate?: string | null } = {};
     if (selectedDate && selectedTime) {
       const [hours, minutes] = selectedTime.split(':');
       const finalDate = new Date(selectedDate);
       finalDate.setHours(parseInt(hours), parseInt(minutes));
       updates.dueDate = finalDate.toISOString();
     } else {
-      updates.dueDate = null as any; // Remove due date if empty
+      updates.dueDate = null; // Remove due date if empty
     }
     
     updateTodoMutation.mutate({

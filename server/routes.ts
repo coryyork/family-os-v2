@@ -508,7 +508,23 @@ export function registerRoutes(app: Express): Server {
   app.patch("/api/todos/:id", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
-      const updates = req.body;
+      const updates = { ...req.body };
+      
+      // Transform dueDate from string to Date if present, or set to null if explicitly null
+      if ('dueDate' in updates) {
+        if (updates.dueDate === null) {
+          // Keep null as null
+          updates.dueDate = null;
+        } else if (typeof updates.dueDate === 'string') {
+          if (updates.dueDate.trim() === '') {
+            // Remove empty string dueDate
+            updates.dueDate = null;
+          } else {
+            updates.dueDate = new Date(updates.dueDate);
+          }
+        }
+      }
+      
       const todo = await storage.updateTodo(id, updates);
       res.json(todo);
     } catch (error) {
