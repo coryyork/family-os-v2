@@ -310,7 +310,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-lg font-medium flex items-center gap-2">
           <User className="h-5 w-5" />
-          Team Member Todos
+          Team Members
         </CardTitle>
         <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
           <DialogTrigger asChild>
