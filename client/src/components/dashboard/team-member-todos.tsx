@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
-import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp } from "lucide-react";
+import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck } from "lucide-react";
 import { format } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import type { Todo, User as UserType, TeamMember, DashboardPreferences } from "@shared/schema";
@@ -202,37 +202,65 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                     <Progress value={completionRate} className="h-2" />
                   </div>
 
-                  {/* Stats Grid */}
-                  <div className="grid grid-cols-2 gap-2 mb-4">
-                    <div className="flex items-center gap-2 p-2 bg-blue-50 dark:bg-blue-950/20 rounded-lg">
-                      <Target className="h-4 w-4 text-blue-600" />
-                      <div>
-                        <p className="text-xs font-medium text-blue-700 dark:text-blue-400">{stats.pendingTodos}</p>
-                        <p className="text-xs text-blue-600 dark:text-blue-500">Todos</p>
+                  {/* Futuristic Stats Grid */}
+                  <div className="grid grid-cols-2 gap-3 mb-4">
+                    {/* Pending Todos */}
+                    <div className="group relative overflow-hidden bg-gradient-to-br from-cyan-500/10 to-blue-600/10 border border-cyan-500/20 rounded-xl p-3 hover:from-cyan-500/20 hover:to-blue-600/20 transition-all duration-300">
+                      <div className="absolute inset-0 bg-gradient-to-br from-cyan-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                      <div className="relative z-10 flex items-center gap-2">
+                        <div className="relative">
+                          <Zap className="h-3 w-3 text-cyan-400 drop-shadow-[0_0_6px_rgba(34,211,238,0.6)] animate-pulse" />
+                          <div className="absolute inset-0 bg-cyan-400/20 rounded-full blur-sm" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-cyan-300 drop-shadow-[0_0_4px_rgba(34,211,238,0.8)]">{stats.pendingTodos}</p>
+                          <p className="text-[10px] text-cyan-500/80 font-medium tracking-wide">ACTIVE</p>
+                        </div>
                       </div>
                     </div>
                     
-                    <div className="flex items-center gap-2 p-2 bg-purple-50 dark:bg-purple-950/20 rounded-lg">
-                      <FolderOpen className="h-4 w-4 text-purple-600" />
-                      <div>
-                        <p className="text-xs font-medium text-purple-700 dark:text-purple-400">{stats.openProjects}</p>
-                        <p className="text-xs text-purple-600 dark:text-purple-500">Projects</p>
+                    {/* Open Projects */}
+                    <div className="group relative overflow-hidden bg-gradient-to-br from-violet-500/10 to-purple-600/10 border border-violet-500/20 rounded-xl p-3 hover:from-violet-500/20 hover:to-purple-600/20 transition-all duration-300">
+                      <div className="absolute inset-0 bg-gradient-to-br from-violet-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                      <div className="relative z-10 flex items-center gap-2">
+                        <div className="relative">
+                          <Cpu className="h-3 w-3 text-violet-400 drop-shadow-[0_0_6px_rgba(139,92,246,0.6)] animate-pulse" />
+                          <div className="absolute inset-0 bg-violet-400/20 rounded-full blur-sm" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-violet-300 drop-shadow-[0_0_4px_rgba(139,92,246,0.8)]">{stats.openProjects}</p>
+                          <p className="text-[10px] text-violet-500/80 font-medium tracking-wide">DEPLOY</p>
+                        </div>
                       </div>
                     </div>
                     
-                    <div className="flex items-center gap-2 p-2 bg-orange-50 dark:bg-orange-950/20 rounded-lg">
-                      <AlertTriangle className="h-4 w-4 text-orange-600" />
-                      <div>
-                        <p className="text-xs font-medium text-orange-700 dark:text-orange-400">{stats.openIssues}</p>
-                        <p className="text-xs text-orange-600 dark:text-orange-500">Issues</p>
+                    {/* Open Issues */}
+                    <div className="group relative overflow-hidden bg-gradient-to-br from-orange-500/10 to-red-600/10 border border-orange-500/20 rounded-xl p-3 hover:from-orange-500/20 hover:to-red-600/20 transition-all duration-300">
+                      <div className="absolute inset-0 bg-gradient-to-br from-orange-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                      <div className="relative z-10 flex items-center gap-2">
+                        <div className="relative">
+                          <Activity className="h-3 w-3 text-orange-400 drop-shadow-[0_0_6px_rgba(251,146,60,0.6)] animate-pulse" />
+                          <div className="absolute inset-0 bg-orange-400/20 rounded-full blur-sm" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-orange-300 drop-shadow-[0_0_4px_rgba(251,146,60,0.8)]">{stats.openIssues}</p>
+                          <p className="text-[10px] text-orange-500/80 font-medium tracking-wide">ALERTS</p>
+                        </div>
                       </div>
                     </div>
                     
-                    <div className="flex items-center gap-2 p-2 bg-green-50 dark:bg-green-950/20 rounded-lg">
-                      <TrendingUp className="h-4 w-4 text-green-600" />
-                      <div>
-                        <p className="text-xs font-medium text-green-700 dark:text-green-400">{stats.completedTodos}</p>
-                        <p className="text-xs text-green-600 dark:text-green-500">Done</p>
+                    {/* Completed Tasks */}
+                    <div className="group relative overflow-hidden bg-gradient-to-br from-emerald-500/10 to-green-600/10 border border-emerald-500/20 rounded-xl p-3 hover:from-emerald-500/20 hover:to-green-600/20 transition-all duration-300">
+                      <div className="absolute inset-0 bg-gradient-to-br from-emerald-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                      <div className="relative z-10 flex items-center gap-2">
+                        <div className="relative">
+                          <CheckCheck className="h-3 w-3 text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.6)] animate-pulse" />
+                          <div className="absolute inset-0 bg-emerald-400/20 rounded-full blur-sm" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-emerald-300 drop-shadow-[0_0_4px_rgba(52,211,153,0.8)]">{stats.completedTodos}</p>
+                          <p className="text-[10px] text-emerald-500/80 font-medium tracking-wide">DONE</p>
+                        </div>
                       </div>
                     </div>
                   </div>
