@@ -90,7 +90,7 @@ export function registerRoutes(app: Express): Server {
 
   app.post("/api/invite-user", requireAuth, async (req, res, next) => {
     try {
-      const { name, username, role, password, companyId } = req.body;
+      const { name, username, role, password, companyId, teamIds } = req.body;
       
       // Check if user already exists
       const existingUser = await storage.getUserByUsername(username);
@@ -121,6 +121,16 @@ export function registerRoutes(app: Express): Server {
         teamId: privateTeam.id,
         userId: newUser.id,
       });
+
+      // Add user to selected teams if any
+      if (teamIds && Array.isArray(teamIds)) {
+        for (const teamId of teamIds) {
+          await storage.addTeamMember({
+            teamId,
+            userId: newUser.id,
+          });
+        }
+      }
 
       res.status(201).json({ message: "User invited successfully", user: { id: newUser.id, name: newUser.name, username: newUser.username } });
     } catch (error) {

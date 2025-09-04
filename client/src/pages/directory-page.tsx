@@ -25,6 +25,7 @@ const inviteUserSchema = z.object({
   username: z.string().email("Please enter a valid email address"),
   role: z.enum(["team_member", "team_leader", "company_admin"]),
   password: z.string().min(6, "Password must be at least 6 characters"),
+  teamIds: z.array(z.string()).optional(),
 });
 
 type InviteUserFormData = z.infer<typeof inviteUserSchema>;
@@ -44,6 +45,12 @@ export default function DirectoryPage() {
   // Fetch all users in the company
   const { data: companyUsers, isLoading: usersLoading } = useQuery<User[]>({
     queryKey: ["/api/companies", user?.companyId, "users"],
+    enabled: !!user?.companyId,
+  });
+
+  // Fetch all teams in the company for team selection
+  const { data: companyTeams } = useQuery<Team[]>({
+    queryKey: ["/api/companies", user?.companyId, "teams"],
     enabled: !!user?.companyId,
   });
 
@@ -87,6 +94,7 @@ export default function DirectoryPage() {
       username: "",
       role: "team_member",
       password: "",
+      teamIds: [],
     },
   });
 
@@ -231,6 +239,79 @@ export default function DirectoryPage() {
                                 </SelectContent>
                               </Select>
                               <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <FormField
+                          control={inviteForm.control}
+                          name="teamIds"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Teams (Optional)</FormLabel>
+                              <FormControl>
+                                <Select
+                                  onValueChange={(value) => {
+                                    const currentTeams = field.value || [];
+                                    if (currentTeams.includes(value)) {
+                                      field.onChange(currentTeams.filter(id => id !== value));
+                                    } else {
+                                      field.onChange([...currentTeams, value]);
+                                    }
+                                  }}
+                                >
+                                  <SelectTrigger data-testid="select-invite-teams">
+                                    <SelectValue placeholder={
+                                      field.value?.length 
+                                        ? `${field.value.length} team${field.value.length > 1 ? 's' : ''} selected`
+                                        : "Select teams to join"
+                                    } />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {companyTeams?.map((team) => {
+                                      const isSelected = field.value?.includes(team.id) || false;
+                                      return (
+                                        <SelectItem key={team.id} value={team.id}>
+                                          <div className="flex items-center space-x-2">
+                                            <div className={`w-3 h-3 rounded border ${
+                                              isSelected 
+                                                ? 'bg-primary border-primary' 
+                                                : 'border-muted-foreground'
+                                            }`}>
+                                              {isSelected && (
+                                                <div className="w-full h-full flex items-center justify-center text-primary-foreground text-xs">✓</div>
+                                              )}
+                                            </div>
+                                            <span>{team.name}</span>
+                                          </div>
+                                        </SelectItem>
+                                      );
+                                    })}
+                                  </SelectContent>
+                                </Select>
+                              </FormControl>
+                              <FormMessage />
+                              {field.value?.length ? (
+                                <div className="flex flex-wrap gap-1 mt-2">
+                                  {field.value.map((teamId) => {
+                                    const team = companyTeams?.find(t => t.id === teamId);
+                                    return team ? (
+                                      <Badge key={teamId} variant="secondary" className="text-xs">
+                                        {team.name}
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            field.onChange(field.value?.filter(id => id !== teamId));
+                                          }}
+                                          className="ml-1 hover:text-destructive"
+                                        >
+                                          ×
+                                        </button>
+                                      </Badge>
+                                    ) : null;
+                                  })}
+                                </div>
+                              ) : null}
                             </FormItem>
                           )}
                         />
