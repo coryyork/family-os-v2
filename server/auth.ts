@@ -91,6 +91,20 @@ export function setupAuth(app: Express) {
         password: await hashPassword(req.body.password),
       });
 
+      // Create a private team for the user named after them
+      const privateTeam = await storage.createTeam({
+        name: `${req.body.name}'s Private Space`,
+        description: `Private workspace for ${req.body.name}`,
+        companyId: company.id,
+        leaderId: user.id,
+      });
+
+      // Add the user to their private team
+      await storage.addTeamMember({
+        teamId: privateTeam.id,
+        userId: user.id,
+      });
+
       req.login(user, (err) => {
         if (err) return next(err);
         res.status(201).json(user);
