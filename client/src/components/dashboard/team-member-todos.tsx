@@ -4,8 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
-import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck, Plus, Send } from "lucide-react";
-import { format } from "date-fns";
+import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck, Plus, Send, Clock, AlertCircle } from "lucide-react";
+import { format, isToday, isYesterday, formatDistanceToNow } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import type { Todo, User as UserType, TeamMember, DashboardPreferences } from "@shared/schema";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -40,6 +40,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   const [quickTodoForm, setQuickTodoForm] = useState<{ memberId: string | null; isOpen: boolean }>({ memberId: null, isOpen: false });
   const [todoTitle, setTodoTitle] = useState("");
   const [todoDescription, setTodoDescription] = useState("");
+  const [todoDueDate, setTodoDueDate] = useState("");
   const queryClient = useQueryClient();
 
   // Get dashboard preferences
@@ -107,6 +108,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
       setQuickTodoForm({ memberId: null, isOpen: false });
       setTodoTitle("");
       setTodoDescription("");
+      setTodoDueDate("");
     },
   });
 
@@ -131,6 +133,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
       description: todoDescription.trim() || undefined,
       assigneeId: quickTodoForm.memberId,
       teamId: teamId,
+      dueDate: todoDueDate ? new Date(todoDueDate).toISOString() : undefined,
     });
   };
 
@@ -327,25 +330,68 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                       </p>
                     ) : (
                       <div className="space-y-2">
-                        {memberTodos.slice(0, 2).map((todo) => (
-                          <div key={todo.id} className="flex items-start gap-2 p-2 bg-muted/30 rounded" data-testid={`todo-item-${todo.id}`}>
-                            {todo.completed ? (
-                              <CheckCircle2 className="h-3 w-3 text-green-500 mt-0.5 flex-shrink-0" />
-                            ) : (
-                              <Circle className="h-3 w-3 text-muted-foreground mt-0.5 flex-shrink-0" />
-                            )}
-                            <div className="flex-1 min-w-0">
-                              <p className="text-xs font-medium leading-tight line-clamp-1">
-                                {todo.title}
-                              </p>
-                              {todo.dueDate && (
-                                <p className="text-xs text-muted-foreground mt-0.5">
-                                  Due {format(new Date(todo.dueDate), "MMM d")}
-                                </p>
+                        {memberTodos.slice(0, 2).map((todo) => {
+                          const isOverdue = todo.dueDate && !todo.completed && new Date(todo.dueDate) < new Date();
+                          const createdDate = new Date(todo.createdAt);
+                          const dueDate = todo.dueDate ? new Date(todo.dueDate) : null;
+                          
+                          return (
+                            <div 
+                              key={todo.id} 
+                              className={`flex items-start gap-2 p-2 rounded transition-all duration-300 ${
+                                isOverdue 
+                                  ? 'bg-gradient-to-r from-red-500/20 to-orange-500/20 border border-red-500/30 shadow-lg shadow-red-500/20 animate-pulse' 
+                                  : 'bg-muted/30 hover:bg-muted/50'
+                              }`} 
+                              data-testid={`todo-item-${todo.id}`}
+                            >
+                              {todo.completed ? (
+                                <CheckCircle2 className="h-3 w-3 text-green-500 mt-0.5 flex-shrink-0" />
+                              ) : isOverdue ? (
+                                <AlertCircle className="h-3 w-3 text-red-400 mt-0.5 flex-shrink-0 animate-pulse drop-shadow-[0_0_4px_rgba(248,113,113,0.8)]" />
+                              ) : (
+                                <Circle className="h-3 w-3 text-muted-foreground mt-0.5 flex-shrink-0" />
                               )}
+                              <div className="flex-1 min-w-0">
+                                <p className={`text-xs font-medium leading-tight line-clamp-1 ${
+                                  isOverdue ? 'text-red-300 drop-shadow-[0_0_2px_rgba(248,113,113,0.6)]' : ''
+                                }`}>
+                                  {todo.title}
+                                </p>
+                                <div className="flex items-center gap-2 mt-0.5">
+                                  {/* Created Date */}
+                                  <div className="flex items-center gap-1">
+                                    <Calendar className="h-2 w-2 text-muted-foreground/60" />
+                                    <p className="text-[10px] text-muted-foreground">
+                                      {format(createdDate, "MMM d")}
+                                    </p>
+                                  </div>
+                                  
+                                  {/* Due Date */}
+                                  {dueDate && (
+                                    <div className={`flex items-center gap-1 ${
+                                      isOverdue 
+                                        ? 'text-red-400 drop-shadow-[0_0_2px_rgba(248,113,113,0.6)]' 
+                                        : 'text-muted-foreground'
+                                    }`}>
+                                      <Clock className={`h-2 w-2 ${
+                                        isOverdue ? 'text-red-400 animate-pulse' : 'text-muted-foreground/60'
+                                      }`} />
+                                      <p className={`text-[10px] font-medium ${
+                                        isOverdue ? 'text-red-300' : 'text-muted-foreground'
+                                      }`}>
+                                        Due {format(dueDate, "MMM d")}
+                                        {isOverdue && (
+                                          <span className="ml-1 text-red-400 font-bold animate-pulse">⚠</span>
+                                        )}
+                                      </p>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          )
+                        })}
                         {memberTodos.length > 2 && (
                           <p className="text-xs text-muted-foreground text-center py-1" data-testid={`text-more-todos-${member.id}`}>
                             +{memberTodos.length - 2} more tasks
@@ -399,6 +445,18 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                 onChange={(e) => setTodoDescription(e.target.value)}
                 rows={2}
                 data-testid="textarea-quick-todo-description"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium" htmlFor="quick-todo-due-date">
+                Due Date (optional)
+              </label>
+              <Input
+                id="quick-todo-due-date"
+                type="date"
+                value={todoDueDate}
+                onChange={(e) => setTodoDueDate(e.target.value)}
+                data-testid="input-quick-todo-due-date"
               />
             </div>
             <div className="flex gap-2 justify-end">
