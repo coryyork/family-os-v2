@@ -80,6 +80,7 @@ export const todos = pgTable("todos", {
   dueDate: timestamp("due_date"),
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   assigneeId: varchar("assignee_id").references(() => users.id),
+  createdBy: varchar("created_by").references(() => users.id).notNull(),
   projectId: varchar("project_id").references(() => projects.id),
   priority: priorityEnum("priority").default("medium"),
   createdAt: timestamp("created_at").defaultNow(),
@@ -123,6 +124,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   ledTeams: many(teams),
   assignedGoals: many(goals),
   assignedTodos: many(todos),
+  createdTodos: many(todos, { relationName: "creator" }),
   assignedIssues: many(issues),
   reportedIssues: many(issues, { relationName: "reporter" }),
   dashboardPreferences: many(dashboardPreferences),
@@ -183,6 +185,11 @@ export const todosRelations = relations(todos, ({ one }) => ({
   assignee: one(users, {
     fields: [todos.assigneeId],
     references: [users.id],
+  }),
+  createdBy: one(users, {
+    fields: [todos.createdBy],
+    references: [users.id],
+    relationName: "creator",
   }),
   project: one(projects, {
     fields: [todos.projectId],

@@ -494,7 +494,10 @@ export function registerRoutes(app: Express): Server {
         }
       }
       
-      const validatedData = insertTodoSchema.parse(body);
+      const validatedData = insertTodoSchema.parse({
+        ...body,
+        createdBy: req.user!.id,
+      });
       const todo = await storage.createTodo(validatedData);
       res.status(201).json(todo);
     } catch (error) {
