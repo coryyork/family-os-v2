@@ -171,10 +171,11 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Delete user endpoint
+  // Delete user endpoint with reassignment
   app.delete("/api/users/:userId", requireAuth, async (req, res, next) => {
     try {
       const { userId } = req.params;
+      const { reassignTo } = req.body;
       const currentUser = req.user;
       
       // Check if current user is a company admin
@@ -187,21 +188,32 @@ export function registerRoutes(app: Express): Server {
         return res.status(400).json({ message: "You cannot delete your own account" });
       }
       
+      // Validate reassignment user is provided
+      if (!reassignTo) {
+        return res.status(400).json({ message: "Must specify a user to reassign work to" });
+      }
+      
       // Get the user to be deleted to check if they're in the same company
       const userToDelete = await storage.getUser(userId);
       if (!userToDelete) {
         return res.status(404).json({ message: "User not found" });
       }
       
-      // Check if the user to delete is in the same company
-      if (userToDelete.companyId !== currentUser.companyId) {
-        return res.status(403).json({ message: "You can only delete users from your own company" });
+      // Get the reassignment target user
+      const reassignUser = await storage.getUser(reassignTo);
+      if (!reassignUser) {
+        return res.status(404).json({ message: "Reassignment target user not found" });
       }
       
-      // Delete the user
-      await storage.deleteUser(userId);
+      // Check if both users are in the same company
+      if (userToDelete.companyId !== currentUser.companyId || reassignUser.companyId !== currentUser.companyId) {
+        return res.status(403).json({ message: "You can only manage users from your own company" });
+      }
       
-      res.status(200).json({ message: "User deleted successfully" });
+      // Delete the user with reassignment
+      await storage.deleteUserWithReassignment(userId, reassignTo);
+      
+      res.status(200).json({ message: "User deleted successfully and work reassigned" });
     } catch (error) {
       next(error);
     }

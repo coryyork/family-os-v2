@@ -25,6 +25,7 @@ export interface IStorage {
   createUser(user: InsertUser): Promise<User>;
   getUsersByCompany(companyId: string): Promise<User[]>;
   deleteUser(userId: string): Promise<void>;
+  deleteUserWithReassignment(userId: string, reassignToUserId: string): Promise<void>;
   
   // Company methods
   getCompany(id: string): Promise<Company | undefined>;
@@ -142,6 +143,39 @@ export class DatabaseStorage implements IStorage {
     await db.delete(teams).where(eq(teams.leaderId, userId));
     
     // Finally, delete the user
+    await db.delete(users).where(eq(users.id, userId));
+  }
+
+  async deleteUserWithReassignment(userId: string, reassignToUserId: string): Promise<void> {
+    // Reassign todos to the new user
+    await db.update(todos)
+      .set({ assigneeId: reassignToUserId })
+      .where(eq(todos.assigneeId, userId));
+    
+    // Reassign issues where user is assignee
+    await db.update(issues)
+      .set({ assigneeId: reassignToUserId })
+      .where(eq(issues.assigneeId, userId));
+    
+    // Reassign issues where user is reporter
+    await db.update(issues)
+      .set({ reporterId: reassignToUserId })
+      .where(eq(issues.reporterId, userId));
+    
+    // Reassign goals to the new user
+    await db.update(goals)
+      .set({ assigneeId: reassignToUserId })
+      .where(eq(goals.assigneeId, userId));
+    
+    // Reassign team leadership
+    await db.update(teams)
+      .set({ leaderId: reassignToUserId })
+      .where(eq(teams.leaderId, userId));
+    
+    // Remove user from all teams
+    await db.delete(teamMembers).where(eq(teamMembers.userId, userId));
+    
+    // Finally, delete the user account
     await db.delete(users).where(eq(users.id, userId));
   }
 

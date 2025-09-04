@@ -40,6 +40,7 @@ export default function DirectoryPage() {
   const [linkCopied, setLinkCopied] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
+  const [reassignToUserId, setReassignToUserId] = useState<string>("");
 
   // Fetch user's teams for sidebar
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -135,14 +136,15 @@ export default function DirectoryPage() {
   });
 
   const deleteUserMutation = useMutation({
-    mutationFn: async (userId: string) => {
-      const res = await apiRequest("DELETE", `/api/users/${userId}`);
+    mutationFn: async ({ userId, reassignTo }: { userId: string; reassignTo: string }) => {
+      const res = await apiRequest("DELETE", `/api/users/${userId}`, { reassignTo });
       return await res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/companies", user?.companyId, "users"] });
       setShowDeleteDialog(false);
       setUserToDelete(null);
+      setReassignToUserId("");
       toast({
         title: "Success",
         description: "User deleted successfully",
@@ -655,9 +657,27 @@ export default function DirectoryPage() {
             <DialogTitle>Delete User</DialogTitle>
             <DialogDescription>
               Are you sure you want to delete {userToDelete?.name}? This action cannot be undone.
-              All their data including todos, issues, and projects will be permanently removed.
+              All their assigned work (todos, issues, goals, and team leadership) will be reassigned to another user.
             </DialogDescription>
           </DialogHeader>
+          
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium">Reassign work to:</label>
+              <Select value={reassignToUserId} onValueChange={setReassignToUserId}>
+                <SelectTrigger className="mt-2" data-testid="select-reassign-user">
+                  <SelectValue placeholder="Select a team member" />
+                </SelectTrigger>
+                <SelectContent>
+                  {companyUsers?.filter(u => u.id !== userToDelete?.id).map((companyUser) => (
+                    <SelectItem key={companyUser.id} value={companyUser.id}>
+                      {companyUser.name} ({companyUser.username})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
           <div className="flex gap-3 mt-6">
             <Button
               variant="outline"
@@ -670,11 +690,11 @@ export default function DirectoryPage() {
             <Button
               variant="destructive"
               onClick={() => {
-                if (userToDelete) {
-                  deleteUserMutation.mutate(userToDelete.id);
+                if (userToDelete && reassignToUserId) {
+                  deleteUserMutation.mutate({ userId: userToDelete.id, reassignTo: reassignToUserId });
                 }
               }}
-              disabled={deleteUserMutation.isPending}
+              disabled={deleteUserMutation.isPending || !reassignToUserId}
               className="flex-1"
               data-testid="button-confirm-delete"
             >
