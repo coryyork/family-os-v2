@@ -92,8 +92,10 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
       return response.json();
     },
     onSuccess: () => {
+      // Force refetch teammates to get updated stats
+      queryClient.removeQueries({ queryKey: ["/api/dashboard/teammates"] });
       queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/teammates"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
       setQuickTodoForm({ memberId: null, isOpen: false });
       setTodoTitle("");
       setTodoDescription("");
