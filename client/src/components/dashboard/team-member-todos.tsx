@@ -56,6 +56,14 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   const selectedMemberIds = preferences?.selectedTeamMemberIds || [];
   const { data: todos, isLoading: todosLoading } = useQuery<Todo[]>({
     queryKey: ["/api/dashboard/team-todos", selectedMemberIds],
+    queryFn: async () => {
+      if (selectedMemberIds.length === 0) return [];
+      const params = new URLSearchParams();
+      selectedMemberIds.forEach(id => params.append('userIds', id));
+      const response = await fetch(`/api/dashboard/team-todos?${params}`);
+      if (!response.ok) throw new Error('Failed to fetch todos');
+      return response.json();
+    },
     enabled: selectedMemberIds.length > 0,
   });
 
