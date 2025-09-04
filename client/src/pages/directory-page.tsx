@@ -1,20 +1,40 @@
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { User, Team } from "@shared/schema";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Search, Users, Mail, UserCheck, Crown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Search, Users, Mail, UserCheck, Crown, Plus, UserPlus } from "lucide-react";
 import { Loader2 } from "lucide-react";
+
+const inviteUserSchema = z.object({
+  name: z.string().min(1, "Name is required"),
+  username: z.string().email("Please enter a valid email address"),
+  role: z.enum(["team_member", "team_leader", "company_admin"]),
+  password: z.string().min(6, "Password must be at least 6 characters"),
+});
+
+type InviteUserFormData = z.infer<typeof inviteUserSchema>;
 
 export default function DirectoryPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [selectedTeamId, setSelectedTeamId] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [showInviteDialog, setShowInviteDialog] = useState(false);
 
   // Fetch user's teams for sidebar
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -60,6 +80,46 @@ export default function DirectoryPage() {
     ).join(' ');
   };
 
+  const inviteForm = useForm<InviteUserFormData>({
+    resolver: zodResolver(inviteUserSchema),
+    defaultValues: {
+      name: "",
+      username: "",
+      role: "team_member",
+      password: "",
+    },
+  });
+
+  const inviteUserMutation = useMutation({
+    mutationFn: async (data: InviteUserFormData) => {
+      const res = await apiRequest("POST", "/api/invite-user", {
+        ...data,
+        companyId: user?.companyId,
+      });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/companies", user?.companyId, "users"] });
+      setShowInviteDialog(false);
+      inviteForm.reset();
+      toast({
+        title: "Success",
+        description: "User invited successfully",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const onInviteUser = (data: InviteUserFormData) => {
+    inviteUserMutation.mutate(data);
+  };
+
   if (teamsLoading || usersLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -90,11 +150,134 @@ export default function DirectoryPage() {
                 </p>
               </div>
               
-              <div className="flex items-center space-x-2 text-muted-foreground">
-                <Users className="h-5 w-5" />
-                <span className="text-sm font-medium">
-                  {filteredUsers.length} user{filteredUsers.length !== 1 ? 's' : ''}
-                </span>
+              <div className="flex items-center space-x-4">
+                <div className="flex items-center space-x-2 text-muted-foreground">
+                  <Users className="h-5 w-5" />
+                  <span className="text-sm font-medium">
+                    {filteredUsers.length} user{filteredUsers.length !== 1 ? 's' : ''}
+                  </span>
+                </div>
+                
+                <Dialog open={showInviteDialog} onOpenChange={setShowInviteDialog}>
+                  <DialogTrigger asChild>
+                    <Button data-testid="button-invite-user">
+                      <UserPlus className="h-4 w-4 mr-2" />
+                      Invite User
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Invite New User</DialogTitle>
+                      <DialogDescription>
+                        Add a new user to your organization
+                      </DialogDescription>
+                    </DialogHeader>
+                    
+                    <Form {...inviteForm}>
+                      <form onSubmit={inviteForm.handleSubmit(onInviteUser)} className="space-y-4">
+                        <FormField
+                          control={inviteForm.control}
+                          name="name"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Full Name</FormLabel>
+                              <FormControl>
+                                <Input 
+                                  placeholder="Enter full name" 
+                                  data-testid="input-invite-name"
+                                  {...field} 
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <FormField
+                          control={inviteForm.control}
+                          name="username"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Email Address</FormLabel>
+                              <FormControl>
+                                <Input 
+                                  type="email"
+                                  placeholder="Enter email address" 
+                                  data-testid="input-invite-email"
+                                  {...field} 
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <FormField
+                          control={inviteForm.control}
+                          name="role"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Role</FormLabel>
+                              <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                <FormControl>
+                                  <SelectTrigger data-testid="select-invite-role">
+                                    <SelectValue placeholder="Select a role" />
+                                  </SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                  <SelectItem value="team_member">Team Member</SelectItem>
+                                  <SelectItem value="team_leader">Team Leader</SelectItem>
+                                  <SelectItem value="company_admin">Company Admin</SelectItem>
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <FormField
+                          control={inviteForm.control}
+                          name="password"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Temporary Password</FormLabel>
+                              <FormControl>
+                                <Input 
+                                  type="password"
+                                  placeholder="Create temporary password" 
+                                  data-testid="input-invite-password"
+                                  {...field} 
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        <div className="flex justify-end space-x-2">
+                          <Button 
+                            type="button" 
+                            variant="outline" 
+                            onClick={() => setShowInviteDialog(false)}
+                            data-testid="button-cancel-invite"
+                          >
+                            Cancel
+                          </Button>
+                          <Button 
+                            type="submit" 
+                            disabled={inviteUserMutation.isPending}
+                            data-testid="button-submit-invite"
+                          >
+                            {inviteUserMutation.isPending ? (
+                              <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                            ) : null}
+                            Invite User
+                          </Button>
+                        </div>
+                      </form>
+                    </Form>
+                  </DialogContent>
+                </Dialog>
               </div>
             </div>
 

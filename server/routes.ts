@@ -2,8 +2,18 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { insertTeamSchema, insertGoalSchema, insertProjectSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertProjectSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema } from "@shared/schema";
 import { z } from "zod";
+import { scrypt, randomBytes } from "crypto";
+import { promisify } from "util";
+
+const scryptAsync = promisify(scrypt);
+
+async function hashPassword(password: string) {
+  const salt = randomBytes(16).toString("hex");
+  const buf = (await scryptAsync(password, salt, 64)) as Buffer;
+  return `${buf.toString("hex")}.${salt}`;
+}
 
 export function registerRoutes(app: Express): Server {
   // Setup authentication routes
@@ -73,6 +83,46 @@ export function registerRoutes(app: Express): Server {
       const { companyId } = req.params;
       const users = await storage.getUsersByCompany(companyId);
       res.json(users);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/invite-user", requireAuth, async (req, res, next) => {
+    try {
+      const { name, username, role, password, companyId } = req.body;
+      
+      // Check if user already exists
+      const existingUser = await storage.getUserByUsername(username);
+      if (existingUser) {
+        return res.status(400).json({ message: "User with this email already exists" });
+      }
+
+      // Create the new user
+      const hashedPassword = await hashPassword(password);
+      const newUser = await storage.createUser({
+        name,
+        username,
+        role,
+        companyId,
+        password: hashedPassword,
+      });
+
+      // Create a private team for the new user
+      const privateTeam = await storage.createTeam({
+        name: `${name}'s Private Space`,
+        description: `Private workspace for ${name}`,
+        companyId,
+        leaderId: newUser.id,
+      });
+
+      // Add the user to their private team
+      await storage.addTeamMember({
+        teamId: privateTeam.id,
+        userId: newUser.id,
+      });
+
+      res.status(201).json({ message: "User invited successfully", user: { id: newUser.id, name: newUser.name, username: newUser.username } });
     } catch (error) {
       next(error);
     }
