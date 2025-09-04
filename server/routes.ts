@@ -154,7 +154,7 @@ export function registerRoutes(app: Express): Server {
       });
       
       // Generate QR code for the team
-      const baseUrl = process.env.REPL_SLUG ? `https://${process.env.REPL_SLUG}.replit.app` : 'http://localhost:5000';
+      const baseUrl = process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : 'http://localhost:5000';
       const qrData = `${baseUrl}/team-invite/${team.id}`;
       const qrCodeDataURL = await QRCode.toDataURL(qrData);
       
@@ -187,7 +187,7 @@ export function registerRoutes(app: Express): Server {
       
       // Generate QR code if not exists
       if (!team.qrCode) {
-        const baseUrl = process.env.REPL_SLUG ? `https://${process.env.REPL_SLUG}.replit.app` : 'http://localhost:5000';
+        const baseUrl = process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : 'http://localhost:5000';
         const qrData = `${baseUrl}/team-invite/${team.id}`;
         const qrCodeDataURL = await QRCode.toDataURL(qrData);
         await storage.updateTeamQRCode(teamId, qrCodeDataURL);
@@ -303,6 +303,22 @@ export function registerRoutes(app: Express): Server {
       });
       
       res.json({ message: "Successfully joined team" });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Regenerate all QR codes (for fixing URL issues)
+  app.post("/api/regenerate-qr-codes", requireAuth, async (req, res, next) => {
+    try {
+      // Clear all existing QR codes so they get regenerated with correct URLs
+      const teams = await storage.getTeamsByCompany(req.user!.companyId);
+      
+      for (const team of teams) {
+        await storage.updateTeamQRCode(team.id, ""); // Clear QR code
+      }
+      
+      res.json({ message: "QR codes will be regenerated on next access" });
     } catch (error) {
       next(error);
     }
