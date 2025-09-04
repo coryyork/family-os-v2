@@ -154,7 +154,8 @@ export function registerRoutes(app: Express): Server {
       });
       
       // Generate QR code for the team
-      const qrData = `${process.env.REPL_SLUG || 'localhost:5000'}/team-invite/${team.id}`;
+      const baseUrl = process.env.REPL_SLUG ? `https://${process.env.REPL_SLUG}.replit.app` : 'http://localhost:5000';
+      const qrData = `${baseUrl}/team-invite/${team.id}`;
       const qrCodeDataURL = await QRCode.toDataURL(qrData);
       
       // Update team with QR code
@@ -186,7 +187,8 @@ export function registerRoutes(app: Express): Server {
       
       // Generate QR code if not exists
       if (!team.qrCode) {
-        const qrData = `${process.env.REPL_SLUG || 'localhost:5000'}/team-invite/${team.id}`;
+        const baseUrl = process.env.REPL_SLUG ? `https://${process.env.REPL_SLUG}.replit.app` : 'http://localhost:5000';
+        const qrData = `${baseUrl}/team-invite/${team.id}`;
         const qrCodeDataURL = await QRCode.toDataURL(qrData);
         await storage.updateTeamQRCode(teamId, qrCodeDataURL);
         

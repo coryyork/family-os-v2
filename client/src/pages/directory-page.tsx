@@ -137,7 +137,10 @@ export default function DirectoryPage() {
   };
 
   const getShareableLink = (teamId: string) => {
-    const baseUrl = window.location.origin;
+    // Use the actual Replit app URL in production, localhost in development
+    const baseUrl = window.location.hostname === 'localhost' 
+      ? window.location.origin 
+      : `https://${window.location.hostname}`;
     return `${baseUrl}/team-invite/${teamId}`;
   };
 
