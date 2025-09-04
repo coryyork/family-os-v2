@@ -44,6 +44,7 @@ const createTodoSchema = z.object({
   title: z.string().min(1, "Title is required"),
   description: z.string().optional(),
   priority: z.enum(["critical", "high", "medium", "low"]),
+  teamId: z.string().min(1, "Team selection is required"),
   assigneeId: z.string(),
   projectId: z.string(),
   dueDate: z.string().optional(),
@@ -59,6 +60,7 @@ export default function TodosPage() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
+  const [formTeamId, setFormTeamId] = useState<string>("");
 
   // Fetch user's teams for sidebar
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -71,16 +73,28 @@ export default function TodosPage() {
     enabled: !!selectedTeamId,
   });
 
-  // Fetch team members for assignee selection
+  // Fetch team members for assignee selection (for current team view)
   const { data: teamMembers } = useQuery<User[]>({
     queryKey: ["/api/teams", selectedTeamId, "members"],
     enabled: !!selectedTeamId,
   });
 
-  // Fetch team projects for project selection
+  // Fetch team projects for project selection (for current team view)
   const { data: teamProjects } = useQuery<Project[]>({
     queryKey: ["/api/teams", selectedTeamId, "projects"],
     enabled: !!selectedTeamId,
+  });
+
+  // Fetch team members for the form's selected team
+  const { data: formTeamMembers } = useQuery<User[]>({
+    queryKey: ["/api/teams", formTeamId, "members"],
+    enabled: !!formTeamId,
+  });
+
+  // Fetch team projects for the form's selected team
+  const { data: formTeamProjects } = useQuery<Project[]>({
+    queryKey: ["/api/teams", formTeamId, "projects"],
+    enabled: !!formTeamId,
   });
 
   // Auto-select first team if available
@@ -94,6 +108,7 @@ export default function TodosPage() {
       title: "",
       description: "",
       priority: "medium",
+      teamId: "",
       assigneeId: "unassigned",
       projectId: "no-project",
       dueDate: "",
@@ -104,18 +119,18 @@ export default function TodosPage() {
     mutationFn: async (data: CreateTodoFormData) => {
       const todoData = {
         ...data,
-        teamId: selectedTeamId,
         assigneeId: data.assigneeId === "unassigned" ? undefined : data.assigneeId,
         projectId: data.projectId === "no-project" ? undefined : data.projectId,
         dueDate: data.dueDate ? new Date(data.dueDate).toISOString() : undefined,
       };
       const res = await apiRequest("POST", "/api/todos", todoData);
-      return await res.json();
+      return { ...await res.json(), teamId: data.teamId };
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
+    onSuccess: (createdTodo) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", createdTodo.teamId, "todos"] });
       setShowCreateDialog(false);
       createTodoForm.reset();
+      setFormTeamId("");
       toast({
         title: "Success",
         description: "Todo created successfully",
@@ -260,6 +275,40 @@ export default function TodosPage() {
 
                       <FormField
                         control={createTodoForm.control}
+                        name="teamId"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Team *</FormLabel>
+                            <Select 
+                              onValueChange={(value) => {
+                                field.onChange(value);
+                                setFormTeamId(value);
+                                // Reset assignee and project when team changes
+                                createTodoForm.setValue("assigneeId", "unassigned");
+                                createTodoForm.setValue("projectId", "no-project");
+                              }} 
+                              value={field.value}
+                            >
+                              <FormControl>
+                                <SelectTrigger data-testid="select-todo-team">
+                                  <SelectValue placeholder="Select team" />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                {teams?.map((team) => (
+                                  <SelectItem key={team.id} value={team.id}>
+                                    {team.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+
+                      <FormField
+                        control={createTodoForm.control}
                         name="priority"
                         render={({ field }) => (
                           <FormItem>
@@ -296,7 +345,7 @@ export default function TodosPage() {
                               </FormControl>
                               <SelectContent>
                                 <SelectItem value="unassigned">Unassigned</SelectItem>
-                                {teamMembers?.map((member) => (
+                                {formTeamMembers?.map((member) => (
                                   <SelectItem key={member.id} value={member.id}>
                                     {member.name}
                                   </SelectItem>
@@ -322,7 +371,7 @@ export default function TodosPage() {
                               </FormControl>
                               <SelectContent>
                                 <SelectItem value="no-project">No Project</SelectItem>
-                                {teamProjects?.map((project) => (
+                                {formTeamProjects?.map((project) => (
                                   <SelectItem key={project.id} value={project.id}>
                                     {project.name}
                                   </SelectItem>
