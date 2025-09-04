@@ -44,6 +44,9 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   const [todoTitle, setTodoTitle] = useState("");
   const [todoDescription, setTodoDescription] = useState("");
   const [todoDueDate, setTodoDueDate] = useState("");
+  const [quickAddTodo, setQuickAddTodo] = useState("");
+  const [quickAddDueDate, setQuickAddDueDate] = useState("");
+  const [showQuickAddForMember, setShowQuickAddForMember] = useState<string | null>(null);
   const [editingTodoId, setEditingTodoId] = useState<string | null>(null);
   const [editingDueDate, setEditingDueDate] = useState("");
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
@@ -148,6 +151,21 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
       teamId: teamId,
       dueDate: todoDueDate ? new Date(todoDueDate).toISOString() : undefined,
     });
+  };
+
+  const handleQuickAddTodo = (memberId: string) => {
+    if (!quickAddTodo.trim()) return;
+    
+    createTodoMutation.mutate({
+      title: quickAddTodo.trim(),
+      assigneeId: memberId, // Use the specific member ID
+      teamId: teamId,
+      dueDate: quickAddDueDate ? new Date(quickAddDueDate).toISOString() : undefined,
+    });
+    
+    setQuickAddTodo("");
+    setQuickAddDueDate("");
+    setShowQuickAddForMember(null);
   };
 
 
@@ -453,7 +471,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => handleQuickTodo(member.id)}
+                        onClick={() => setShowQuickAddForMember(showQuickAddForMember === member.id ? null : member.id)}
                         className="h-6 px-2 text-xs hover:bg-primary/10"
                         data-testid={`button-quick-add-${member.id}`}
                       >
@@ -461,6 +479,51 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                         Add
                       </Button>
                     </div>
+                    
+                    {/* Quick Add Todo Interface - only show for this specific member */}
+                    {showQuickAddForMember === member.id && (
+                      <div className="space-y-2 mb-3 p-2 bg-gradient-to-r from-blue-500/10 to-cyan-500/10 border border-blue-500/20 rounded-lg">
+                        <Input
+                          placeholder="Type new task..."
+                          value={quickAddTodo}
+                          onChange={(e) => setQuickAddTodo(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && quickAddTodo.trim()) {
+                              handleQuickAddTodo(member.id);
+                            }
+                            if (e.key === 'Escape') {
+                              setShowQuickAddForMember(null);
+                              setQuickAddTodo("");
+                            }
+                          }}
+                          className="text-xs h-8"
+                          data-testid={`input-quick-add-todo-${member.id}`}
+                          autoFocus
+                        />
+                        <div className="flex gap-2">
+                          <Input
+                            type="date"
+                            value={quickAddDueDate}
+                            onChange={(e) => setQuickAddDueDate(e.target.value)}
+                            className="text-xs h-7 flex-1"
+                            data-testid={`input-quick-add-due-date-${member.id}`}
+                          />
+                          <div className="text-xs h-7 flex-1 px-2 py-1 bg-blue-500/20 border border-blue-500/30 rounded text-center flex items-center justify-center">
+                            <Users className="h-3 w-3 mr-1" />
+                            {member.name}
+                          </div>
+                          <Button
+                            size="sm"
+                            onClick={() => handleQuickAddTodo(member.id)}
+                            disabled={!quickAddTodo.trim() || createTodoMutation.isPending}
+                            className="h-7 px-2 text-xs bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
+                            data-testid={`button-quick-add-submit-${member.id}`}
+                          >
+                            <Send className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                     
                     {memberTodos.length === 0 ? (
                       <p className="text-xs text-muted-foreground italic" data-testid={`text-no-todos-${member.id}`}>
