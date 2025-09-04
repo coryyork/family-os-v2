@@ -71,6 +71,8 @@ export default function HomePage() {
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
           <StatsCards stats={dashboardStats} isLoading={statsLoading} />
           
+          <TeamMemberTodos teamId={selectedTeamId} />
+          
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2">
               <RecentGoals teamId={selectedTeamId} />
@@ -84,8 +86,6 @@ export default function HomePage() {
             <UrgentTodos teamId={selectedTeamId} />
             <CriticalIssues teamId={selectedTeamId} />
           </div>
-
-          <TeamMemberTodos teamId={selectedTeamId} />
         </main>
       </div>
     </div>
