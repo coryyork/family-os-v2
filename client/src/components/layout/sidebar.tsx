@@ -28,7 +28,7 @@ const navigation = [
   { name: "Goals", icon: Target, href: "#", count: 12 },
   { name: "Projects", icon: FolderKanban, href: "#", count: 5 },
   { name: "Todos", icon: CheckSquare, href: "#", count: 23 },
-  { name: "Issues", icon: Bug, href: "#", count: 7, variant: "destructive" as const },
+  { name: "Issues", icon: Bug, href: "/issues", count: 7, variant: "destructive" as const },
 ];
 
 const management = [
