@@ -192,7 +192,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
 
   const handleStartEditDate = (todoId: string, currentDueDate: string | null) => {
     setEditingTodoId(todoId);
-    setEditingDueDate(currentDueDate ? format(new Date(currentDueDate), "yyyy-MM-dd") : "");
+    setEditingDueDate(currentDueDate ? format(new Date(currentDueDate), "yyyy-MM-dd'T'HH:mm") : "");
   };
 
   const handleSaveDueDate = (todoId: string) => {
@@ -505,27 +505,24 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                   {todo.title}
                                 </p>
                                 <div className="flex items-center gap-2 mt-0.5">
-                                  {/* Created Date */}
-                                  <div className="flex items-center gap-1">
-                                    <Calendar className="h-2 w-2 text-muted-foreground/60" />
-                                    <p className="text-[10px] text-muted-foreground">
-                                      {format(createdDate, "MMM d")}
-                                    </p>
-                                  </div>
-                                  
-                                  {/* Due Date - Editable */}
+                                  {/* Single Date Display - Due Date or Created Date */}
                                   <div className={`flex items-center gap-1 ${
                                     isOverdue 
                                       ? 'text-red-400 drop-shadow-[0_0_2px_rgba(248,113,113,0.6)]' 
                                       : 'text-muted-foreground'
                                   }`}>
-                                    <Clock className={`h-2 w-2 ${
-                                      isOverdue ? 'text-red-400 animate-pulse' : 'text-muted-foreground/60'
-                                    }`} />
+                                    {dueDate ? (
+                                      <Clock className={`h-2 w-2 ${
+                                        isOverdue ? 'text-red-400 animate-pulse' : 'text-muted-foreground/60'
+                                      }`} />
+                                    ) : (
+                                      <Calendar className="h-2 w-2 text-muted-foreground/60" />
+                                    )}
+                                    
                                     {editingTodoId === todo.id ? (
                                       <div className="flex items-center gap-1">
                                         <Input
-                                          type="date"
+                                          type="datetime-local"
                                           value={editingDueDate}
                                           onChange={(e) => setEditingDueDate(e.target.value)}
                                           onKeyDown={(e) => {
@@ -537,7 +534,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                             }
                                           }}
                                           onBlur={() => handleSaveDueDate(todo.id)}
-                                          className="h-4 w-20 text-[10px] px-1 py-0 border-0 bg-transparent focus:bg-white/10 focus:border focus:border-blue-500"
+                                          className="h-4 w-32 text-[10px] px-1 py-0 border-0 bg-transparent focus:bg-white/10 focus:border focus:border-blue-500"
                                           autoFocus
                                           data-testid={`input-edit-due-date-${todo.id}`}
                                         />
@@ -555,14 +552,14 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                           <p className={`text-[10px] font-medium ${
                                             isOverdue ? 'text-red-300' : 'text-muted-foreground'
                                           }`}>
-                                            Due {format(dueDate, "MMM d")}
+                                            {format(dueDate, "MMM d, h:mm a")}
                                             {isOverdue && (
                                               <span className="ml-1 text-red-400 font-bold animate-pulse">⚠</span>
                                             )}
                                           </p>
                                         ) : (
-                                          <p className="text-[10px] text-muted-foreground/50 italic hover:text-muted-foreground">
-                                            + due date
+                                          <p className="text-[10px] text-muted-foreground">
+                                            {format(createdDate, "MMM d")}
                                           </p>
                                         )}
                                       </div>
