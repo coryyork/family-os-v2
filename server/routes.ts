@@ -502,11 +502,14 @@ export function registerRoutes(app: Express): Server {
       
       // Send notification and email if there's an assignee
       if (todo.assigneeId && todo.assigneeId !== req.user!.id) {
+        console.log(`🔔 Todo assigned to different user (${todo.assigneeId}), sending notification...`);
         try {
           // Get assignee and team details
           const assignee = await storage.getUser(todo.assigneeId);
           const team = await storage.getTeam(todo.teamId);
           const creator = req.user!;
+          
+          console.log(`📨 Assignee: ${assignee?.name} (${assignee?.username}), Team: ${team?.name}`);
           
           if (assignee && team) {
             // Create in-app notification
@@ -521,7 +524,7 @@ export function registerRoutes(app: Express): Server {
 
             // Send email notification
             const { sendTodoAssignmentEmail } = await import('./email');
-            await sendTodoAssignmentEmail(
+            const emailSent = await sendTodoAssignmentEmail(
               assignee.username, // email
               assignee.name,
               todo.title,
@@ -529,11 +532,16 @@ export function registerRoutes(app: Express): Server {
               team.name,
               todo.dueDate?.toISOString()
             );
+            console.log(`📧 Email notification result: ${emailSent ? 'SUCCESS' : 'FAILED'}`);
+          } else {
+            console.log(`⚠️ Could not send notification - assignee or team not found`);
           }
         } catch (emailError) {
-          console.error('Failed to send todo assignment notification:', emailError);
+          console.error('❌ Failed to send todo assignment notification:', emailError);
           // Don't fail the todo creation if notification fails
         }
+      } else {
+        console.log(`ℹ️ No email notification needed - todo assigned to creator or no assignee`);
       }
       
       res.status(201).json(todo);
