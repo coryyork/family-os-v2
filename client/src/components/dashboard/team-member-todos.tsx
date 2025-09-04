@@ -46,6 +46,8 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   const [quickAddDueDate, setQuickAddDueDate] = useState("");
   const [quickAddAssignee, setQuickAddAssignee] = useState("");
   const [showQuickAdd, setShowQuickAdd] = useState(false);
+  const [editingTodoId, setEditingTodoId] = useState<string | null>(null);
+  const [editingDueDate, setEditingDueDate] = useState("");
   const queryClient = useQueryClient();
 
   // Get dashboard preferences
@@ -166,6 +168,50 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
     setQuickAddDueDate("");
     setQuickAddAssignee("");
     setShowQuickAdd(false);
+  };
+
+  const updateTodoMutation = useMutation({
+    mutationFn: async ({ todoId, updates }: { todoId: string; updates: { dueDate?: string } }) => {
+      const response = await fetch(`/api/todos/${todoId}`, {
+        method: "PATCH",
+        body: JSON.stringify(updates),
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) {
+        throw new Error('Failed to update todo');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.removeQueries({ queryKey: ["/api/dashboard/teammates"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
+      setEditingTodoId(null);
+      setEditingDueDate("");
+    },
+  });
+
+  const handleStartEditDate = (todoId: string, currentDueDate: string | null) => {
+    setEditingTodoId(todoId);
+    setEditingDueDate(currentDueDate ? format(new Date(currentDueDate), "yyyy-MM-dd") : "");
+  };
+
+  const handleSaveDueDate = (todoId: string) => {
+    const updates: { dueDate?: string } = {};
+    if (editingDueDate) {
+      updates.dueDate = new Date(editingDueDate).toISOString();
+    } else {
+      updates.dueDate = null as any; // Remove due date if empty
+    }
+    
+    updateTodoMutation.mutate({
+      todoId,
+      updates,
+    });
+  };
+
+  const handleCancelEdit = () => {
+    setEditingTodoId(null);
+    setEditingDueDate("");
   };
 
   // Group todos by assignee
@@ -467,26 +513,61 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                     </p>
                                   </div>
                                   
-                                  {/* Due Date */}
-                                  {dueDate && (
-                                    <div className={`flex items-center gap-1 ${
-                                      isOverdue 
-                                        ? 'text-red-400 drop-shadow-[0_0_2px_rgba(248,113,113,0.6)]' 
-                                        : 'text-muted-foreground'
-                                    }`}>
-                                      <Clock className={`h-2 w-2 ${
-                                        isOverdue ? 'text-red-400 animate-pulse' : 'text-muted-foreground/60'
-                                      }`} />
-                                      <p className={`text-[10px] font-medium ${
-                                        isOverdue ? 'text-red-300' : 'text-muted-foreground'
-                                      }`}>
-                                        Due {format(dueDate, "MMM d")}
-                                        {isOverdue && (
-                                          <span className="ml-1 text-red-400 font-bold animate-pulse">⚠</span>
+                                  {/* Due Date - Editable */}
+                                  <div className={`flex items-center gap-1 ${
+                                    isOverdue 
+                                      ? 'text-red-400 drop-shadow-[0_0_2px_rgba(248,113,113,0.6)]' 
+                                      : 'text-muted-foreground'
+                                  }`}>
+                                    <Clock className={`h-2 w-2 ${
+                                      isOverdue ? 'text-red-400 animate-pulse' : 'text-muted-foreground/60'
+                                    }`} />
+                                    {editingTodoId === todo.id ? (
+                                      <div className="flex items-center gap-1">
+                                        <Input
+                                          type="date"
+                                          value={editingDueDate}
+                                          onChange={(e) => setEditingDueDate(e.target.value)}
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                              handleSaveDueDate(todo.id);
+                                            }
+                                            if (e.key === 'Escape') {
+                                              handleCancelEdit();
+                                            }
+                                          }}
+                                          onBlur={() => handleSaveDueDate(todo.id)}
+                                          className="h-4 w-20 text-[10px] px-1 py-0 border-0 bg-transparent focus:bg-white/10 focus:border focus:border-blue-500"
+                                          autoFocus
+                                          data-testid={`input-edit-due-date-${todo.id}`}
+                                        />
+                                        {updateTodoMutation.isPending && (
+                                          <Loader2 className="h-2 w-2 animate-spin" />
                                         )}
-                                      </p>
-                                    </div>
-                                  )}
+                                      </div>
+                                    ) : (
+                                      <div 
+                                        onClick={() => handleStartEditDate(todo.id, todo.dueDate)}
+                                        className="cursor-pointer hover:bg-white/10 rounded px-1 py-0.5 transition-colors"
+                                        data-testid={`button-edit-due-date-${todo.id}`}
+                                      >
+                                        {dueDate ? (
+                                          <p className={`text-[10px] font-medium ${
+                                            isOverdue ? 'text-red-300' : 'text-muted-foreground'
+                                          }`}>
+                                            Due {format(dueDate, "MMM d")}
+                                            {isOverdue && (
+                                              <span className="ml-1 text-red-400 font-bold animate-pulse">⚠</span>
+                                            )}
+                                          </p>
+                                        ) : (
+                                          <p className="text-[10px] text-muted-foreground/50 italic hover:text-muted-foreground">
+                                            + due date
+                                          </p>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
                             </div>
