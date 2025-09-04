@@ -47,6 +47,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   const [quickAddTodo, setQuickAddTodo] = useState("");
   const [quickAddDueDate, setQuickAddDueDate] = useState("");
   const [showQuickAddForMember, setShowQuickAddForMember] = useState<string | null>(null);
+  const [todosToShow, setTodosToShow] = useState<Record<string, number>>({});
   const [editingTodoId, setEditingTodoId] = useState<string | null>(null);
   const [editingDueDate, setEditingDueDate] = useState("");
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
@@ -166,6 +167,14 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
     setQuickAddTodo("");
     setQuickAddDueDate("");
     setShowQuickAddForMember(null);
+  };
+
+  const handleShowMoreTodos = (memberId: string) => {
+    const currentShowing = todosToShow[memberId] || 2;
+    setTodosToShow(prev => ({
+      ...prev,
+      [memberId]: currentShowing + 5
+    }));
   };
 
 
@@ -531,7 +540,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                       </p>
                     ) : (
                       <div className="space-y-2">
-                        {memberTodos.slice(0, 2).map((todo) => {
+                        {memberTodos.slice(0, todosToShow[member.id] || 2).map((todo) => {
                           const isOverdue = todo.dueDate && !todo.completed && new Date(todo.dueDate) < new Date();
                           const createdDate = new Date(todo.createdAt);
                           const dueDate = todo.dueDate ? new Date(todo.dueDate) : null;
@@ -704,10 +713,14 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                             </div>
                           )
                         })}
-                        {memberTodos.length > 2 && (
-                          <p className="text-xs text-muted-foreground text-center py-1" data-testid={`text-more-todos-${member.id}`}>
-                            +{memberTodos.length - 2} more tasks
-                          </p>
+                        {memberTodos.length > (todosToShow[member.id] || 2) && (
+                          <button 
+                            onClick={() => handleShowMoreTodos(member.id)}
+                            className="text-xs text-muted-foreground hover:text-primary text-center py-1 w-full transition-colors cursor-pointer" 
+                            data-testid={`button-more-todos-${member.id}`}
+                          >
+                            +{memberTodos.length - (todosToShow[member.id] || 2)} more tasks
+                          </button>
                         )}
                       </div>
                     )}
