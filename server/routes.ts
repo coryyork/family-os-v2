@@ -499,6 +499,43 @@ export function registerRoutes(app: Express): Server {
         createdBy: req.user!.id,
       });
       const todo = await storage.createTodo(validatedData);
+      
+      // Send notification and email if there's an assignee
+      if (todo.assigneeId && todo.assigneeId !== req.user!.id) {
+        try {
+          // Get assignee and team details
+          const assignee = await storage.getUser(todo.assigneeId);
+          const team = await storage.getTeam(todo.teamId);
+          const creator = req.user!;
+          
+          if (assignee && team) {
+            // Create in-app notification
+            await storage.createNotification({
+              userId: assignee.id,
+              type: 'todo_assigned',
+              title: 'New Task Assigned',
+              message: `${creator.name} assigned you a new task: "${todo.title}"`,
+              relatedEntityId: todo.id,
+              relatedEntityType: 'todo'
+            });
+
+            // Send email notification
+            const { sendTodoAssignmentEmail } = await import('./email');
+            await sendTodoAssignmentEmail(
+              assignee.username, // email
+              assignee.name,
+              todo.title,
+              creator.name,
+              team.name,
+              todo.dueDate?.toISOString()
+            );
+          }
+        } catch (emailError) {
+          console.error('Failed to send todo assignment notification:', emailError);
+          // Don't fail the todo creation if notification fails
+        }
+      }
+      
       res.status(201).json(todo);
     } catch (error) {
       next(error);
@@ -623,6 +660,47 @@ export function registerRoutes(app: Express): Server {
       );
       
       res.json(teammatesWithStats);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Notifications
+  app.get("/api/notifications", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const notifications = await storage.getUserNotifications(userId);
+      res.json(notifications);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/notifications/unread-count", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const count = await storage.getUnreadNotificationCount(userId);
+      res.json({ count });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/notifications/:id/read", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const notification = await storage.markNotificationAsRead(id);
+      res.json(notification);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/notifications/mark-all-read", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      await storage.markAllNotificationsAsRead(userId);
+      res.json({ success: true });
     } catch (error) {
       next(error);
     }

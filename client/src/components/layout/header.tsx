@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
-import { Plus, Bell } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Plus } from "lucide-react";
+import { NotificationsCenter } from "@/components/notifications/notifications-center";
 
 interface HeaderProps {
   onNewItem: () => void;
@@ -24,22 +24,7 @@ export default function Header({ onNewItem }: HeaderProps) {
             <Plus className="w-4 h-4 sm:mr-2" />
             <span className="hidden sm:inline">New Item</span>
           </Button>
-          <div className="relative">
-            <Button 
-              variant="ghost" 
-              size="icon"
-              className="relative text-muted-foreground hover:text-card-foreground"
-              data-testid="button-notifications"
-            >
-              <Bell className="w-5 h-5" />
-              <Badge 
-                variant="destructive" 
-                className="absolute -top-1 -right-1 w-5 h-5 p-0 flex items-center justify-center text-xs"
-              >
-                3
-              </Badge>
-            </Button>
-          </div>
+          <NotificationsCenter />
         </div>
       </div>
     </header>

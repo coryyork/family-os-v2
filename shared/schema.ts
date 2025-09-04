@@ -109,6 +109,19 @@ export const dashboardPreferences = pgTable("dashboard_preferences", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Notifications table
+export const notifications = pgTable("notifications", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  type: text("type").notNull(), // 'todo_assigned', 'todo_completed', 'todo_overdue', etc.
+  title: text("title").notNull(),
+  message: text("message").notNull(),
+  read: boolean("read").default(false),
+  relatedEntityId: varchar("related_entity_id"), // ID of the todo, issue, etc.
+  relatedEntityType: text("related_entity_type"), // 'todo', 'issue', 'goal', etc.
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Relations
 export const companiesRelations = relations(companies, ({ many }) => ({
   users: many(users),
@@ -128,6 +141,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   assignedIssues: many(issues),
   reportedIssues: many(issues, { relationName: "reporter" }),
   dashboardPreferences: many(dashboardPreferences),
+  notifications: many(notifications),
 }));
 
 export const teamsRelations = relations(teams, ({ one, many }) => ({
@@ -291,3 +305,20 @@ export type Issue = typeof issues.$inferSelect;
 export type InsertIssue = z.infer<typeof insertIssueSchema>;
 export type DashboardPreferences = typeof dashboardPreferences.$inferSelect;
 export type InsertDashboardPreferences = z.infer<typeof insertDashboardPreferencesSchema>;
+
+// Notifications relations
+export const notificationsRelations = relations(notifications, ({ one }) => ({
+  user: one(users, {
+    fields: [notifications.userId],
+    references: [users.id],
+  }),
+}));
+
+// Notifications schema
+export const insertNotificationSchema = createInsertSchema(notifications).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type Notification = typeof notifications.$inferSelect;
+export type InsertNotification = z.infer<typeof insertNotificationSchema>;

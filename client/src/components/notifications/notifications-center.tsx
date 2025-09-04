@@ -1,0 +1,216 @@
+import { useState, useEffect } from "react";
+import { Bell, BellRing, X, Check, Clock } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { cn } from "@/lib/utils";
+import { Notification } from "@shared/schema";
+
+export function NotificationsCenter() {
+  const [isOpen, setIsOpen] = useState(false);
+  const queryClient = useQueryClient();
+
+  // Fetch notifications
+  const { data: notifications = [], isLoading } = useQuery<Notification[]>({
+    queryKey: ["/api/notifications"],
+    enabled: isOpen,
+  });
+
+  // Fetch unread count
+  const { data: unreadCountData } = useQuery<{ count: number }>({
+    queryKey: ["/api/notifications/unread-count"],
+    refetchInterval: 30000, // Refetch every 30 seconds
+  });
+
+  const unreadCount = unreadCountData?.count || 0;
+
+  // Mark notification as read
+  const markAsReadMutation = useMutation({
+    mutationFn: async (notificationId: string) => {
+      const response = await fetch(`/api/notifications/${notificationId}/read`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) throw new Error('Failed to mark notification as read');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/notifications"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/notifications/unread-count"] });
+    },
+  });
+
+  // Mark all as read
+  const markAllAsReadMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch("/api/notifications/mark-all-read", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) throw new Error('Failed to mark all notifications as read');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/notifications"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/notifications/unread-count"] });
+    },
+  });
+
+  const unreadNotifications = notifications.filter(n => !n.read);
+
+  return (
+    <Popover open={isOpen} onOpenChange={setIsOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative hover:bg-cyan-500/10 hover:scale-105 transition-all"
+          data-testid="button-notifications"
+        >
+          {unreadCount > 0 ? (
+            <BellRing className="h-5 w-5 text-cyan-400 animate-pulse" />
+          ) : (
+            <Bell className="h-5 w-5 text-cyan-400" />
+          )}
+          {unreadCount > 0 && (
+            <span className="absolute -top-1 -right-1 bg-gradient-to-r from-orange-500 to-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center animate-pulse shadow-lg shadow-orange-500/50">
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </span>
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        className="w-80 p-0 bg-gray-900/95 border border-cyan-500/30 shadow-xl shadow-cyan-500/20"
+        align="end"
+        data-testid="popup-notifications"
+      >
+        <div className="flex items-center justify-between p-4 border-b border-cyan-500/20">
+          <h3 className="font-semibold text-cyan-400 text-lg">Notifications</h3>
+          {unreadNotifications.length > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => markAllAsReadMutation.mutate()}
+              disabled={markAllAsReadMutation.isPending}
+              className="text-cyan-400 hover:text-cyan-300 hover:bg-cyan-500/10"
+              data-testid="button-mark-all-read"
+            >
+              <Check className="h-4 w-4 mr-1" />
+              Mark all read
+            </Button>
+          )}
+        </div>
+        
+        <div className="max-h-96 overflow-y-auto">
+          {isLoading ? (
+            <div className="p-4 text-center text-gray-400">
+              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-cyan-400 mx-auto"></div>
+              <p className="mt-2">Loading notifications...</p>
+            </div>
+          ) : notifications.length === 0 ? (
+            <div className="p-8 text-center text-gray-400">
+              <Bell className="h-12 w-12 mx-auto mb-4 opacity-50" />
+              <p className="text-lg font-medium">No notifications yet</p>
+              <p className="text-sm mt-1">You'll see notifications here when team members assign you tasks</p>
+            </div>
+          ) : (
+            <div className="divide-y divide-cyan-500/10">
+              {notifications.map((notification) => (
+                <NotificationItem
+                  key={notification.id}
+                  notification={notification}
+                  onMarkAsRead={markAsReadMutation.mutate}
+                  isMarking={markAsReadMutation.isPending}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+interface NotificationItemProps {
+  notification: Notification;
+  onMarkAsRead: (id: string) => void;
+  isMarking: boolean;
+}
+
+function NotificationItem({ notification, onMarkAsRead, isMarking }: NotificationItemProps) {
+  const timeAgo = getTimeAgo(notification.createdAt ? new Date(notification.createdAt) : new Date());
+
+  return (
+    <div
+      className={cn(
+        "p-4 hover:bg-cyan-500/5 transition-colors cursor-pointer",
+        !notification.read && "bg-gradient-to-r from-cyan-500/10 to-transparent border-l-2 border-cyan-400"
+      )}
+      data-testid={`notification-${notification.id}`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 mb-1">
+            <h4 className="font-medium text-white text-sm truncate">
+              {notification.title}
+            </h4>
+            {!notification.read && (
+              <span className="w-2 h-2 bg-cyan-400 rounded-full animate-pulse"></span>
+            )}
+          </div>
+          <p className="text-gray-300 text-xs leading-relaxed mb-2">
+            {notification.message}
+          </p>
+          <div className="flex items-center gap-2 text-xs text-gray-500">
+            <Clock className="h-3 w-3" />
+            <span>{timeAgo}</span>
+            {notification.type && (
+              <>
+                <span>•</span>
+                <span className="text-cyan-400 capitalize">
+                  {notification.type.replace('_', ' ')}
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+        
+        {!notification.read && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              onMarkAsRead(notification.id);
+            }}
+            disabled={isMarking}
+            className="h-8 w-8 p-0 hover:bg-cyan-500/20 text-cyan-400 hover:text-cyan-300"
+            data-testid={`button-mark-read-${notification.id}`}
+          >
+            <Check className="h-4 w-4" />
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function getTimeAgo(date: Date): string {
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffMinutes = Math.floor(diffMs / (1000 * 60));
+  const diffHours = Math.floor(diffMinutes / 60);
+  const diffDays = Math.floor(diffHours / 24);
+
+  if (diffMinutes < 1) return "Just now";
+  if (diffMinutes < 60) return `${diffMinutes}m ago`;
+  if (diffHours < 24) return `${diffHours}h ago`;
+  if (diffDays < 7) return `${diffDays}d ago`;
+  
+  return date.toLocaleDateString();
+}

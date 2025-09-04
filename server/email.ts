@@ -155,3 +155,66 @@ export async function sendInvitationEmail(
     html: htmlContent,
   });
 }
+
+export async function sendTodoAssignmentEmail(
+  assigneeEmail: string,
+  assigneeName: string,
+  todoTitle: string,
+  assignerName: string,
+  teamName: string,
+  dueDate?: string
+): Promise<boolean> {
+  const dueDateText = dueDate ? ` due ${new Date(dueDate).toLocaleDateString()}` : '';
+  
+  const subject = `New Task Assigned: ${todoTitle}`;
+  const text = `Hi ${assigneeName},
+
+You have been assigned a new task: "${todoTitle}"${dueDateText}
+
+Assigned by: ${assignerName}
+Team: ${teamName}
+
+Please log in to DayZero.TEAM to view more details and manage your tasks.
+
+Best regards,
+DayZero.TEAM`;
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: white; border-radius: 12px; overflow: hidden;">
+      <div style="background: linear-gradient(90deg, #3b82f6 0%, #06b6d4 100%); padding: 20px; text-align: center;">
+        <h1 style="margin: 0; font-size: 24px; color: white;">DayZero.TEAM</h1>
+        <p style="margin: 10px 0 0 0; color: #e2e8f0;">Task Assignment Notification</p>
+      </div>
+      
+      <div style="padding: 30px;">
+        <h2 style="color: #3b82f6; margin-top: 0;">New Task Assigned</h2>
+        
+        <div style="background: rgba(59, 130, 246, 0.1); border-left: 4px solid #3b82f6; padding: 16px; margin: 20px 0; border-radius: 4px;">
+          <h3 style="margin: 0 0 10px 0; color: #60a5fa;">"${todoTitle}"</h3>
+          ${dueDateText ? `<p style="margin: 5px 0; color: #fbbf24;"><strong>Due:</strong> ${new Date(dueDate!).toLocaleDateString()}</p>` : ''}
+        </div>
+        
+        <div style="margin: 20px 0;">
+          <p style="margin: 5px 0;"><strong>Assigned by:</strong> ${assignerName}</p>
+          <p style="margin: 5px 0;"><strong>Team:</strong> ${teamName}</p>
+        </div>
+        
+        <div style="text-align: center; margin: 30px 0;">
+          <p style="color: #94a3b8; margin-bottom: 20px;">Log in to DayZero.TEAM to view more details and manage your tasks.</p>
+        </div>
+      </div>
+      
+      <div style="background: #1e293b; padding: 15px; text-align: center; color: #64748b; font-size: 12px;">
+        <p style="margin: 0;">This is an automated message from DayZero.TEAM</p>
+      </div>
+    </div>
+  `;
+
+  return sendEmail({
+    to: assigneeEmail,
+    from: 'noreply@dayzero.team',
+    subject,
+    text,
+    html,
+  });
+}
