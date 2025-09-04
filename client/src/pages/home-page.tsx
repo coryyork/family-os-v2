@@ -67,7 +67,7 @@ export default function HomePage() {
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header onNewItem={() => console.log("New item clicked")} />
         
-        <main className="flex-1 overflow-y-auto p-6 space-y-6">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
           <StatsCards stats={dashboardStats} isLoading={statsLoading} />
           
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

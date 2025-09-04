@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { User, Team } from "@shared/schema";
 import { cn } from "@/lib/utils";
 import { Link, useLocation } from "wouter";
@@ -10,7 +11,9 @@ import {
   Users, 
   BarChart3, 
   Settings,
-  MoreVertical
+  MoreVertical,
+  Menu,
+  X
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,14 +43,17 @@ const management = [
 
 export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: SidebarProps) {
   const [location] = useLocation();
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const selectedTeam = teams.find(team => team.id === selectedTeamId);
 
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
   };
 
-  return (
-    <div className="hidden md:flex w-64 bg-card border-r border-border flex-col">
+  const closeMobileMenu = () => setIsMobileMenuOpen(false);
+
+  const SidebarContent = () => (
+    <div className="flex flex-col h-full">
       {/* Company Header */}
       <div className="p-3 sm:p-4 border-b border-border">
         <div className="flex items-center space-x-2 sm:space-x-3">
@@ -93,7 +99,6 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
         </div>
         {selectedTeam && (
           <div className="mt-2 text-xs text-muted-foreground">
-            {/* Team member count would need separate API call */}
             Team: {selectedTeam.name}
           </div>
         )}
@@ -116,6 +121,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
                     : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
                 )}
                 data-testid={`nav-${item.name.toLowerCase()}`}
+                onClick={closeMobileMenu}
               >
                 <Icon className="w-4 h-4" />
                 <span className="font-medium">{item.name}</span>
@@ -152,6 +158,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
                       : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
                   )}
                   data-testid={`nav-${item.name.toLowerCase().replace(' ', '-')}`}
+                  onClick={closeMobileMenu}
                 >
                   <Icon className="w-4 h-4" />
                   <span>{item.name}</span>
@@ -184,5 +191,49 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
         </div>
       </div>
     </div>
+  );
+
+  return (
+    <>
+      {/* Mobile Menu Button */}
+      <div className="md:hidden fixed top-4 left-4 z-50">
+        <Button 
+          variant="outline" 
+          size="icon"
+          onClick={() => setIsMobileMenuOpen(true)}
+          data-testid="button-mobile-menu"
+        >
+          <Menu className="h-4 w-4" />
+        </Button>
+      </div>
+
+      {/* Desktop Sidebar */}
+      <div className="hidden md:flex w-64 bg-card border-r border-border flex-col">
+        <SidebarContent />
+      </div>
+
+      {/* Mobile Sidebar Overlay */}
+      {isMobileMenuOpen && (
+        <div className="md:hidden fixed inset-0 z-50 bg-black/50" onClick={closeMobileMenu}>
+          <div 
+            className="fixed left-0 top-0 h-full w-80 bg-card border-r border-border"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Mobile Close Button */}
+            <div className="flex justify-end p-4 border-b border-border">
+              <Button 
+                variant="ghost" 
+                size="icon"
+                onClick={closeMobileMenu}
+                data-testid="button-close-mobile-menu"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            <SidebarContent />
+          </div>
+        </div>
+      )}
+    </>
   );
 }
