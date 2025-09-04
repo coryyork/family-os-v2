@@ -32,11 +32,6 @@ export default function AuthPage() {
   const { user, loginMutation, registerMutation } = useAuth();
   const [activeTab, setActiveTab] = useState("login");
 
-  // Redirect if already authenticated
-  if (user) {
-    return <Redirect to="/" />;
-  }
-
   const loginForm = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
@@ -56,6 +51,11 @@ export default function AuthPage() {
       role: "team_member",
     },
   });
+
+  // Redirect if already authenticated
+  if (user) {
+    return <Redirect to="/" />;
+  }
 
   const onLoginSubmit = (data: LoginFormData) => {
     loginMutation.mutate(data);
