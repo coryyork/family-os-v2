@@ -17,7 +17,7 @@ import connectPg from "connect-pg-simple";
 const PostgresSessionStore = connectPg(session);
 
 export interface IStorage {
-  sessionStore: session.SessionStore;
+  sessionStore: any;
   
   // User methods
   getUser(id: string): Promise<User | undefined>;
@@ -28,6 +28,7 @@ export interface IStorage {
   getCompany(id: string): Promise<Company | undefined>;
   createCompany(company: InsertCompany): Promise<Company>;
   getUserCompanies(userId: string): Promise<Company[]>;
+  getAllCompanies(): Promise<Company[]>;
   
   // Team methods
   getTeam(id: string): Promise<Team | undefined>;
@@ -68,7 +69,7 @@ export interface IStorage {
 }
 
 export class DatabaseStorage implements IStorage {
-  sessionStore: session.SessionStore;
+  sessionStore: any;
 
   constructor() {
     this.sessionStore = new PostgresSessionStore({ 
@@ -113,6 +114,10 @@ export class DatabaseStorage implements IStorage {
     if (!user) return [];
     
     return await db.select().from(companies).where(eq(companies.id, user.companyId));
+  }
+
+  async getAllCompanies(): Promise<Company[]> {
+    return await db.select().from(companies);
   }
 
   async getTeam(id: string): Promise<Team | undefined> {

@@ -87,7 +87,7 @@ export default function UrgentTodos({ teamId }: UrgentTodosProps) {
               return (
                 <div key={todo.id} className="flex items-center space-x-3 p-3 bg-muted rounded-lg" data-testid={`card-todo-${index}`}>
                   <Checkbox 
-                    checked={todo.completed} 
+                    checked={todo.completed ?? false} 
                     className="text-blue-500"
                     data-testid={`checkbox-todo-${index}`}
                   />

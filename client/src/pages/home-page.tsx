@@ -10,16 +10,23 @@ import ActiveProjects from "@/components/dashboard/active-projects";
 import UrgentTodos from "@/components/dashboard/urgent-todos";
 import CriticalIssues from "@/components/dashboard/critical-issues";
 import { Loader2 } from "lucide-react";
+import { Team } from "@shared/schema";
 
 export default function HomePage() {
   const { user } = useAuth();
   const [selectedTeamId, setSelectedTeamId] = useState<string>("");
 
-  const { data: teams, isLoading: teamsLoading } = useQuery({
+  const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
     queryKey: ["/api/teams"],
   });
 
-  const { data: dashboardStats, isLoading: statsLoading } = useQuery({
+  const { data: dashboardStats, isLoading: statsLoading } = useQuery<{
+    activeGoals: number;
+    totalProjects: number;
+    openTodos: number;
+    openIssues: number;
+    criticalIssues: number;
+  }>({
     queryKey: ["/api/dashboard/stats", selectedTeamId],
     enabled: !!selectedTeamId,
   });

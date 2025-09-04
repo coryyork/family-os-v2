@@ -41,7 +41,7 @@ export function registerRoutes(app: Express): Server {
 
   app.get("/api/companies", requireAuth, async (req, res, next) => {
     try {
-      const companies = await storage.getUserCompanies(req.user.id);
+      const companies = await storage.getUserCompanies(req.user!.id);
       res.json(companies);
     } catch (error) {
       next(error);
@@ -51,7 +51,7 @@ export function registerRoutes(app: Express): Server {
   // Teams
   app.get("/api/teams", requireAuth, async (req, res, next) => {
     try {
-      const teams = await storage.getUserTeams(req.user.id);
+      const teams = await storage.getUserTeams(req.user!.id);
       res.json(teams);
     } catch (error) {
       next(error);
@@ -62,14 +62,14 @@ export function registerRoutes(app: Express): Server {
     try {
       const validatedData = insertTeamSchema.parse({
         ...req.body,
-        companyId: req.user.companyId,
+        companyId: req.user!.companyId,
       });
       const team = await storage.createTeam(validatedData);
       
       // Add creator as team member
       await storage.addTeamMember({
         teamId: team.id,
-        userId: req.user.id,
+        userId: req.user!.id,
       });
       
       res.status(201).json(team);
@@ -199,7 +199,7 @@ export function registerRoutes(app: Express): Server {
     try {
       const validatedData = insertIssueSchema.parse({
         ...req.body,
-        reporterId: req.user.id,
+        reporterId: req.user!.id,
       });
       const issue = await storage.createIssue(validatedData);
       res.status(201).json(issue);

@@ -53,26 +53,44 @@ export function setupAuth(app: Express) {
   );
 
   passport.serializeUser((user, done) => done(null, user.id));
-  passport.deserializeUser(async (id: number, done) => {
+  passport.deserializeUser(async (id: string, done) => {
     const user = await storage.getUser(id);
     done(null, user);
   });
 
   app.post("/api/register", async (req, res, next) => {
-    const existingUser = await storage.getUserByUsername(req.body.username);
-    if (existingUser) {
-      return res.status(400).send("Username already exists");
+    try {
+      const existingUser = await storage.getUserByUsername(req.body.username);
+      if (existingUser) {
+        return res.status(400).send("Username already exists");
+      }
+
+      // Get or create company based on the companyId (which is actually company name)
+      let company;
+      const companyName = req.body.companyId;
+      
+      // Try to find existing company by name
+      const existingCompanies = await storage.getAllCompanies();
+      company = existingCompanies.find(c => c.name.toLowerCase() === companyName.toLowerCase());
+      
+      // If company doesn't exist, create it
+      if (!company) {
+        company = await storage.createCompany({ name: companyName });
+      }
+
+      const user = await storage.createUser({
+        ...req.body,
+        companyId: company.id,  // Use the actual company ID
+        password: await hashPassword(req.body.password),
+      });
+
+      req.login(user, (err) => {
+        if (err) return next(err);
+        res.status(201).json(user);
+      });
+    } catch (error) {
+      next(error);
     }
-
-    const user = await storage.createUser({
-      ...req.body,
-      password: await hashPassword(req.body.password),
-    });
-
-    req.login(user, (err) => {
-      if (err) return next(err);
-      res.status(201).json(user);
-    });
   });
 
   app.post("/api/login", passport.authenticate("local"), (req, res) => {
