@@ -11,6 +11,7 @@ import UrgentTodos from "@/components/dashboard/urgent-todos";
 import CriticalIssues from "@/components/dashboard/critical-issues";
 import TeamMemberTodos from "@/components/dashboard/team-member-todos";
 import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
+import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { Loader2 } from "lucide-react";
 import { Team, User } from "@shared/schema";
 
@@ -111,6 +112,9 @@ export default function HomePage() {
         isOpen={showPhonePrompt}
         onClose={() => setShowPhonePrompt(false)}
       />
+
+      {/* PWA Install Prompt */}
+      <PWAInstallPrompt />
     </div>
   );
 }
