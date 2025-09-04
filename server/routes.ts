@@ -654,6 +654,31 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Update user phone number
+  app.put("/api/user/phone", requireAuth, async (req, res, next) => {
+    try {
+      const { phoneNumber } = req.body;
+      
+      if (!phoneNumber || typeof phoneNumber !== 'string') {
+        return res.status(400).json({ error: "Phone number is required" });
+      }
+
+      // Basic phone number validation - remove non-digits and check length
+      const cleanPhone = phoneNumber.replace(/\D/g, '');
+      if (cleanPhone.length < 10 || cleanPhone.length > 15) {
+        return res.status(400).json({ error: "Please enter a valid phone number" });
+      }
+
+      const userId = req.user!.id;
+      await storage.updateUser(userId, { phoneNumber });
+
+      res.json({ message: "Phone number updated successfully" });
+    } catch (error) {
+      console.error('Error updating phone number:', error);
+      next(error);
+    }
+  });
+
   // Serve profile photos
   app.get("/objects/:objectPath(*)", async (req, res, next) => {
     try {

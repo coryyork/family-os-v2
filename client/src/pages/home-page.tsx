@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery } from "@tanstack/react-query";
 import Sidebar from "@/components/layout/sidebar";
@@ -10,15 +10,21 @@ import ActiveProjects from "@/components/dashboard/active-projects";
 import UrgentTodos from "@/components/dashboard/urgent-todos";
 import CriticalIssues from "@/components/dashboard/critical-issues";
 import TeamMemberTodos from "@/components/dashboard/team-member-todos";
+import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
 import { Loader2 } from "lucide-react";
-import { Team } from "@shared/schema";
+import { Team, User } from "@shared/schema";
 
 export default function HomePage() {
   const { user } = useAuth();
   const [selectedTeamId, setSelectedTeamId] = useState<string>("");
+  const [showPhonePrompt, setShowPhonePrompt] = useState(false);
 
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
     queryKey: ["/api/teams"],
+  });
+
+  const { data: currentUser } = useQuery<User>({
+    queryKey: ["/api/user"],
   });
 
   const { data: dashboardStats, isLoading: statsLoading } = useQuery<{
@@ -31,6 +37,17 @@ export default function HomePage() {
     queryKey: ["/api/dashboard/stats", selectedTeamId],
     enabled: !!selectedTeamId,
   });
+
+  // Show phone number prompt if user doesn't have one
+  useEffect(() => {
+    if (currentUser && !currentUser.phoneNumber) {
+      // Delay showing the prompt to let the UI load first
+      const timer = setTimeout(() => {
+        setShowPhonePrompt(true);
+      }, 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [currentUser]);
 
   // Auto-select first team if available
   if (teams?.length && !selectedTeamId) {
@@ -88,6 +105,12 @@ export default function HomePage() {
           </div>
         </main>
       </div>
+
+      {/* Phone Number Prompt */}
+      <PhoneNumberPrompt
+        isOpen={showPhonePrompt}
+        onClose={() => setShowPhonePrompt(false)}
+      />
     </div>
   );
 }
