@@ -67,37 +67,37 @@ export default function AuthPage() {
   };
 
   return (
-    <div className="min-h-screen flex">
+    <div className="min-h-screen flex flex-col lg:flex-row">
       {/* Left side - Forms */}
-      <div className="flex-1 flex items-center justify-center p-8 bg-background">
+      <div className="flex-1 flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-background">
         <div className="w-full max-w-md">
-          <div className="flex items-center space-x-3 mb-8">
-            <div className="w-8 h-8 bg-black rounded flex items-center justify-center">
-              <span className="text-white font-bold text-sm">0</span>
+          <div className="flex items-center justify-center sm:justify-start space-x-3 mb-6 sm:mb-8">
+            <div className="w-10 h-10 sm:w-8 sm:h-8 bg-black rounded flex items-center justify-center">
+              <span className="text-white font-bold text-base sm:text-sm">0</span>
             </div>
             <div>
-              <div className="font-bold text-foreground text-lg">DayZero</div>
-              <div className="text-xs text-muted-foreground">.TEAM</div>
+              <div className="font-bold text-foreground text-xl sm:text-lg">DayZero</div>
+              <div className="text-sm sm:text-xs text-muted-foreground">.TEAM</div>
             </div>
           </div>
 
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="login" data-testid="tab-login">Sign In</TabsTrigger>
-              <TabsTrigger value="register" data-testid="tab-register">Sign Up</TabsTrigger>
+            <TabsList className="grid w-full grid-cols-2 h-11">
+              <TabsTrigger value="login" data-testid="tab-login" className="text-sm font-medium">Sign In</TabsTrigger>
+              <TabsTrigger value="register" data-testid="tab-register" className="text-sm font-medium">Sign Up</TabsTrigger>
             </TabsList>
 
             <TabsContent value="login">
               <Card>
-                <CardHeader>
-                  <CardTitle>Welcome back</CardTitle>
-                  <CardDescription>
+                <CardHeader className="pb-4">
+                  <CardTitle className="text-xl sm:text-2xl">Welcome back</CardTitle>
+                  <CardDescription className="text-sm">
                     Sign in to your DayZero.TEAM account
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <Form {...loginForm}>
-                    <form onSubmit={loginForm.handleSubmit(onLoginSubmit)} className="space-y-4">
+                    <form onSubmit={loginForm.handleSubmit(onLoginSubmit)} className="space-y-5">
                       <FormField
                         control={loginForm.control}
                         name="username"
@@ -109,6 +109,7 @@ export default function AuthPage() {
                                 type="email" 
                                 placeholder="Enter your email" 
                                 data-testid="input-email-login"
+                                className="h-11 text-base"
                                 {...field} 
                               />
                             </FormControl>
@@ -127,6 +128,7 @@ export default function AuthPage() {
                                 type="password" 
                                 placeholder="Enter your password" 
                                 data-testid="input-password-login"
+                                className="h-11 text-base"
                                 {...field} 
                               />
                             </FormControl>
@@ -136,7 +138,7 @@ export default function AuthPage() {
                       />
                       <Button 
                         type="submit" 
-                        className="w-full" 
+                        className="w-full h-11 text-base font-medium" 
                         disabled={loginMutation.isPending}
                         data-testid="button-login"
                       >
@@ -153,15 +155,15 @@ export default function AuthPage() {
 
             <TabsContent value="register">
               <Card>
-                <CardHeader>
-                  <CardTitle>Create account</CardTitle>
-                  <CardDescription>
+                <CardHeader className="pb-4">
+                  <CardTitle className="text-xl sm:text-2xl">Create account</CardTitle>
+                  <CardDescription className="text-sm">
                     Join DayZero.TEAM and start managing your team
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <Form {...registerForm}>
-                    <form onSubmit={registerForm.handleSubmit(onRegisterSubmit)} className="space-y-4">
+                    <form onSubmit={registerForm.handleSubmit(onRegisterSubmit)} className="space-y-5">
                       <FormField
                         control={registerForm.control}
                         name="name"
@@ -172,6 +174,7 @@ export default function AuthPage() {
                               <Input 
                                 placeholder="Enter your full name" 
                                 data-testid="input-name-register"
+                                className="h-11 text-base"
                                 {...field} 
                               />
                             </FormControl>
@@ -190,6 +193,7 @@ export default function AuthPage() {
                                 type="email" 
                                 placeholder="Enter your email" 
                                 data-testid="input-email-register"
+                                className="h-11 text-base"
                                 {...field} 
                               />
                             </FormControl>
@@ -207,6 +211,7 @@ export default function AuthPage() {
                               <Input 
                                 placeholder="Enter your company name" 
                                 data-testid="input-company-register"
+                                className="h-11 text-base"
                                 {...field} 
                               />
                             </FormControl>
@@ -225,6 +230,7 @@ export default function AuthPage() {
                                 type="password" 
                                 placeholder="Enter your password" 
                                 data-testid="input-password-register"
+                                className="h-11 text-base"
                                 {...field} 
                               />
                             </FormControl>
@@ -243,6 +249,7 @@ export default function AuthPage() {
                                 type="password" 
                                 placeholder="Confirm your password" 
                                 data-testid="input-confirm-password-register"
+                                className="h-11 text-base"
                                 {...field} 
                               />
                             </FormControl>
@@ -252,7 +259,7 @@ export default function AuthPage() {
                       />
                       <Button 
                         type="submit" 
-                        className="w-full" 
+                        className="w-full h-11 text-base font-medium" 
                         disabled={registerMutation.isPending}
                         data-testid="button-register"
                       >
@@ -271,7 +278,7 @@ export default function AuthPage() {
       </div>
 
       {/* Right side - Hero Section */}
-      <div className="flex-1 bg-gradient-to-br from-primary to-primary/80 p-8 flex items-center justify-center text-primary-foreground">
+      <div className="hidden lg:flex flex-1 bg-gradient-to-br from-primary to-primary/80 p-8 items-center justify-center text-primary-foreground">
         <div className="max-w-lg text-center">
           <div className="w-16 h-16 bg-black rounded-lg flex items-center justify-center mx-auto mb-6">
             <span className="text-white font-bold text-2xl">0</span>
