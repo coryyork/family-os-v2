@@ -131,13 +131,12 @@ export class DatabaseStorage implements IStorage {
     // Remove user from all teams first
     await db.delete(teamMembers).where(eq(teamMembers.userId, userId));
     
-    // Delete user's todos, goals, projects, and issues (or reassign them)
+    // Delete user's todos, goals, and issues (or reassign them)
     // For now, we'll delete the user's content. In production, you might want to reassign.
     await db.delete(todos).where(eq(todos.assigneeId, userId));
     await db.delete(issues).where(eq(issues.assigneeId, userId));
     await db.delete(issues).where(eq(issues.reporterId, userId));
     await db.delete(goals).where(eq(goals.assigneeId, userId));
-    await db.delete(projects).where(eq(projects.leaderId, userId));
     
     // Delete teams where user is the leader (or reassign leadership)
     await db.delete(teams).where(eq(teams.leaderId, userId));
