@@ -309,6 +309,76 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
           </div>
         )}
       </CardContent>
+      
+      {/* Quick Todo Creation Dialog */}
+      <Dialog open={quickTodoForm.isOpen} onOpenChange={(open) => !open && setQuickTodoForm({ memberId: null, isOpen: false })}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Plus className="h-4 w-4" />
+              Quick Todo for {teamMembers?.find(m => m.id === quickTodoForm.memberId)?.name}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium" htmlFor="quick-todo-title">
+                Task Title
+              </label>
+              <Input
+                id="quick-todo-title"
+                placeholder="What needs to be done?"
+                value={todoTitle}
+                onChange={(e) => setTodoTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && todoTitle.trim()) {
+                    handleSubmitQuickTodo();
+                  }
+                }}
+                data-testid="input-quick-todo-title"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium" htmlFor="quick-todo-description">
+                Description (optional)
+              </label>
+              <Textarea
+                id="quick-todo-description"
+                placeholder="Add more details..."
+                value={todoDescription}
+                onChange={(e) => setTodoDescription(e.target.value)}
+                rows={2}
+                data-testid="textarea-quick-todo-description"
+              />
+            </div>
+            <div className="flex gap-2 justify-end">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setQuickTodoForm({ memberId: null, isOpen: false })}
+                data-testid="button-cancel-quick-todo"
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleSubmitQuickTodo}
+                disabled={!todoTitle.trim() || createTodoMutation.isPending}
+                className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
+                data-testid="button-submit-quick-todo"
+              >
+                {createTodoMutation.isPending ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <>
+                    <Send className="h-3 w-3 mr-1" />
+                    Create
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
