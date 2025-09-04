@@ -176,7 +176,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   };
 
   const updateTodoMutation = useMutation({
-    mutationFn: async ({ todoId, updates }: { todoId: string; updates: { dueDate?: string } }) => {
+    mutationFn: async ({ todoId, updates }: { todoId: string; updates: { dueDate?: string | null } }) => {
       const response = await fetch(`/api/todos/${todoId}`, {
         method: "PATCH",
         body: JSON.stringify(updates),
@@ -602,10 +602,28 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                               mode="single"
                                               selected={selectedDate}
                                               onSelect={setSelectedDate}
-                                              className="rounded-md border-blue-500/20"
+                                              className="rounded-md border-blue-500/20 bg-slate-800/30"
                                               classNames={{
-                                                day_selected: "bg-blue-500 text-white hover:bg-blue-600",
-                                                day_today: "bg-blue-500/20 text-blue-400",
+                                                months: "text-white",
+                                                month: "text-white",
+                                                caption: "text-white",
+                                                caption_label: "text-white font-medium",
+                                                nav: "text-white",
+                                                nav_button: "text-white hover:bg-blue-500/20 border-blue-500/30",
+                                                nav_button_previous: "text-white hover:bg-blue-500/20",
+                                                nav_button_next: "text-white hover:bg-blue-500/20",
+                                                table: "text-white",
+                                                head_row: "text-white",
+                                                head_cell: "text-blue-300 font-medium",
+                                                row: "text-white",
+                                                cell: "text-white",
+                                                day: "text-white hover:bg-blue-500/20 aria-selected:bg-blue-500 aria-selected:text-white",
+                                                day_selected: "bg-blue-500 text-white hover:bg-blue-600 font-bold",
+                                                day_today: "bg-blue-500/30 text-blue-200 font-bold border border-blue-400",
+                                                day_outside: "text-slate-500",
+                                                day_disabled: "text-slate-600",
+                                                day_range_middle: "aria-selected:bg-blue-500/20 aria-selected:text-white",
+                                                day_hidden: "invisible",
                                               }}
                                             />
                                             
