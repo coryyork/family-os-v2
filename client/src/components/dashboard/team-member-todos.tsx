@@ -44,10 +44,6 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   const [todoTitle, setTodoTitle] = useState("");
   const [todoDescription, setTodoDescription] = useState("");
   const [todoDueDate, setTodoDueDate] = useState("");
-  const [quickAddTodo, setQuickAddTodo] = useState("");
-  const [quickAddDueDate, setQuickAddDueDate] = useState("");
-  const [quickAddAssignee, setQuickAddAssignee] = useState("");
-  const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [editingTodoId, setEditingTodoId] = useState<string | null>(null);
   const [editingDueDate, setEditingDueDate] = useState("");
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
@@ -154,26 +150,6 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
     });
   };
 
-  const handleQuickAddTodo = () => {
-    if (!quickAddTodo.trim()) return;
-    
-    // Default to first available team member if no assignee selected
-    const assigneeId = quickAddAssignee || (teamMembers && teamMembers.length > 0 ? teamMembers[0].id : '');
-    
-    if (!assigneeId) return;
-    
-    createTodoMutation.mutate({
-      title: quickAddTodo.trim(),
-      assigneeId: assigneeId,
-      teamId: teamId,
-      dueDate: quickAddDueDate ? new Date(quickAddDueDate).toISOString() : undefined,
-    });
-    
-    setQuickAddTodo("");
-    setQuickAddDueDate("");
-    setQuickAddAssignee("");
-    setShowQuickAdd(false);
-  };
 
   const updateTodoMutation = useMutation({
     mutationFn: async ({ todoId, updates }: { todoId: string; updates: { dueDate?: string | null } }) => {
@@ -477,70 +453,14 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => setShowQuickAdd(!showQuickAdd)}
+                        onClick={() => handleQuickTodo(member.id)}
                         className="h-6 px-2 text-xs hover:bg-primary/10"
-                        data-testid="button-quick-add-toggle"
+                        data-testid={`button-quick-add-${member.id}`}
                       >
                         <Plus className="h-3 w-3 mr-1" />
                         Add
                       </Button>
                     </div>
-                    
-                    {/* Quick Add Todo Interface */}
-                    {showQuickAdd && (
-                      <div className="space-y-2 mb-3 p-2 bg-gradient-to-r from-blue-500/10 to-cyan-500/10 border border-blue-500/20 rounded-lg">
-                        <Input
-                          placeholder="Type new task..."
-                          value={quickAddTodo}
-                          onChange={(e) => setQuickAddTodo(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && quickAddTodo.trim()) {
-                              handleQuickAddTodo();
-                            }
-                            if (e.key === 'Escape') {
-                              setShowQuickAdd(false);
-                              setQuickAddTodo("");
-                            }
-                          }}
-                          className="text-xs h-8"
-                          data-testid="input-quick-add-todo"
-                          autoFocus
-                        />
-                        <div className="flex gap-2">
-                          <Input
-                            type="date"
-                            value={quickAddDueDate}
-                            onChange={(e) => setQuickAddDueDate(e.target.value)}
-                            className="text-xs h-7 flex-1"
-                            data-testid="input-quick-add-due-date"
-                          />
-                          <Select value={quickAddAssignee} onValueChange={setQuickAddAssignee}>
-                            <SelectTrigger className="text-xs h-7 flex-1">
-                              <SelectValue placeholder="Assign to..." />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {teamMembers?.map((member) => (
-                                <SelectItem key={member.id} value={member.id} className="text-xs">
-                                  <div className="flex items-center gap-2">
-                                    <Users className="h-3 w-3" />
-                                    {member.name}
-                                  </div>
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <Button
-                            size="sm"
-                            onClick={handleQuickAddTodo}
-                            disabled={!quickAddTodo.trim() || createTodoMutation.isPending}
-                            className="h-7 px-2 text-xs bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
-                            data-testid="button-quick-add-submit"
-                          >
-                            <Send className="h-3 w-3" />
-                          </Button>
-                        </div>
-                      </div>
-                    )}
                     
                     {memberTodos.length === 0 ? (
                       <p className="text-xs text-muted-foreground italic" data-testid={`text-no-todos-${member.id}`}>
