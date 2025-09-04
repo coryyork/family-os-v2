@@ -74,6 +74,7 @@ export function setupAuth(app: Express) {
 
       // Get or create company based on the companyId (which is actually company name)
       let company;
+      let isNewCompany = false;
       const companyName = req.body.companyId;
       
       // Try to find existing company by name
@@ -83,10 +84,19 @@ export function setupAuth(app: Express) {
       // If company doesn't exist, create it
       if (!company) {
         company = await storage.createCompany({ name: companyName });
+        isNewCompany = true;
       }
+
+      // Check if this is the first user in the company
+      const existingUsersInCompany = await storage.getUsersByCompany(company.id);
+      const isFirstUser = existingUsersInCompany.length === 0;
+      
+      // Set role: if first user in company or new company, make them admin
+      const userRole = (isFirstUser || isNewCompany) ? "company_admin" : (req.body.role || "team_member");
 
       const user = await storage.createUser({
         ...req.body,
+        role: userRole,
         companyId: company.id,  // Use the actual company ID
         password: await hashPassword(req.body.password),
       });
