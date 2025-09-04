@@ -24,6 +24,7 @@ export interface IStorage {
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   getUsersByCompany(companyId: string): Promise<User[]>;
+  deleteUser(userId: string): Promise<void>;
   
   // Company methods
   getCompany(id: string): Promise<Company | undefined>;
@@ -124,6 +125,25 @@ export class DatabaseStorage implements IStorage {
 
   async getUsersByCompany(companyId: string): Promise<User[]> {
     return await db.select().from(users).where(eq(users.companyId, companyId));
+  }
+
+  async deleteUser(userId: string): Promise<void> {
+    // Remove user from all teams first
+    await db.delete(teamMembers).where(eq(teamMembers.userId, userId));
+    
+    // Delete user's todos, goals, projects, and issues (or reassign them)
+    // For now, we'll delete the user's content. In production, you might want to reassign.
+    await db.delete(todos).where(eq(todos.assigneeId, userId));
+    await db.delete(issues).where(eq(issues.assigneeId, userId));
+    await db.delete(issues).where(eq(issues.reporterId, userId));
+    await db.delete(goals).where(eq(goals.assigneeId, userId));
+    await db.delete(projects).where(eq(projects.leaderId, userId));
+    
+    // Delete teams where user is the leader (or reassign leadership)
+    await db.delete(teams).where(eq(teams.leaderId, userId));
+    
+    // Finally, delete the user
+    await db.delete(users).where(eq(users.id, userId));
   }
 
   async getTeam(id: string): Promise<Team | undefined> {

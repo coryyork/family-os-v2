@@ -171,6 +171,42 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Delete user endpoint
+  app.delete("/api/users/:userId", requireAuth, async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      const currentUser = req.user;
+      
+      // Check if current user is a company admin
+      if (currentUser.role !== "company_admin") {
+        return res.status(403).json({ message: "Only company admins can delete users" });
+      }
+      
+      // Prevent users from deleting themselves
+      if (currentUser.id === userId) {
+        return res.status(400).json({ message: "You cannot delete your own account" });
+      }
+      
+      // Get the user to be deleted to check if they're in the same company
+      const userToDelete = await storage.getUser(userId);
+      if (!userToDelete) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      // Check if the user to delete is in the same company
+      if (userToDelete.companyId !== currentUser.companyId) {
+        return res.status(403).json({ message: "You can only delete users from your own company" });
+      }
+      
+      // Delete the user
+      await storage.deleteUser(userId);
+      
+      res.status(200).json({ message: "User deleted successfully" });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post("/api/teams", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertTeamSchema.parse({
