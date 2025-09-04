@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
-import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck, Plus, Send, Clock, AlertCircle } from "lucide-react";
+import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck, Plus, Send, Clock, AlertCircle, Users } from "lucide-react";
 import { format, isToday, isYesterday, formatDistanceToNow } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import type { Todo, User as UserType, TeamMember, DashboardPreferences } from "@shared/schema";
@@ -12,6 +12,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type TeammateWithStats = UserType & {
   stats: {
@@ -41,6 +42,10 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   const [todoTitle, setTodoTitle] = useState("");
   const [todoDescription, setTodoDescription] = useState("");
   const [todoDueDate, setTodoDueDate] = useState("");
+  const [quickAddTodo, setQuickAddTodo] = useState("");
+  const [quickAddDueDate, setQuickAddDueDate] = useState("");
+  const [quickAddAssignee, setQuickAddAssignee] = useState("");
+  const [showQuickAdd, setShowQuickAdd] = useState(false);
   const queryClient = useQueryClient();
 
   // Get dashboard preferences
@@ -51,6 +56,11 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   // Get all teammates (users who share any team with current user)
   const { data: teamMembers } = useQuery<TeammateWithStats[]>({
     queryKey: ["/api/dashboard/teammates"],
+  });
+
+  // Get current user's teams for smart defaults
+  const { data: userTeams } = useQuery({
+    queryKey: ["/api/teams"],
   });
 
   // Get todos for selected team members
@@ -135,6 +145,27 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
       teamId: teamId,
       dueDate: todoDueDate ? new Date(todoDueDate).toISOString() : undefined,
     });
+  };
+
+  const handleQuickAddTodo = () => {
+    if (!quickAddTodo.trim()) return;
+    
+    // Default to first available team member if no assignee selected
+    const assigneeId = quickAddAssignee || (teamMembers && teamMembers.length > 0 ? teamMembers[0].id : '');
+    
+    if (!assigneeId) return;
+    
+    createTodoMutation.mutate({
+      title: quickAddTodo.trim(),
+      assigneeId: assigneeId,
+      teamId: teamId,
+      dueDate: quickAddDueDate ? new Date(quickAddDueDate).toISOString() : undefined,
+    });
+    
+    setQuickAddTodo("");
+    setQuickAddDueDate("");
+    setQuickAddAssignee("");
+    setShowQuickAdd(false);
   };
 
   // Group todos by assignee
@@ -321,9 +352,78 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
 
                   {/* Recent Todos */}
                   <div>
-                    <h4 className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">
-                      Recent Tasks
-                    </h4>
+                    <div className="flex items-center justify-between mb-2">
+                      <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                        Recent Tasks
+                      </h4>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setShowQuickAdd(!showQuickAdd)}
+                        className="h-6 px-2 text-xs hover:bg-primary/10"
+                        data-testid="button-quick-add-toggle"
+                      >
+                        <Plus className="h-3 w-3 mr-1" />
+                        Add
+                      </Button>
+                    </div>
+                    
+                    {/* Quick Add Todo Interface */}
+                    {showQuickAdd && (
+                      <div className="space-y-2 mb-3 p-2 bg-gradient-to-r from-blue-500/10 to-cyan-500/10 border border-blue-500/20 rounded-lg">
+                        <Input
+                          placeholder="Type new task..."
+                          value={quickAddTodo}
+                          onChange={(e) => setQuickAddTodo(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && quickAddTodo.trim()) {
+                              handleQuickAddTodo();
+                            }
+                            if (e.key === 'Escape') {
+                              setShowQuickAdd(false);
+                              setQuickAddTodo("");
+                            }
+                          }}
+                          className="text-xs h-8"
+                          data-testid="input-quick-add-todo"
+                          autoFocus
+                        />
+                        <div className="flex gap-2">
+                          <Input
+                            type="date"
+                            value={quickAddDueDate}
+                            onChange={(e) => setQuickAddDueDate(e.target.value)}
+                            className="text-xs h-7 flex-1"
+                            data-testid="input-quick-add-due-date"
+                          />
+                          <Select value={quickAddAssignee} onValueChange={setQuickAddAssignee}>
+                            <SelectTrigger className="text-xs h-7 flex-1">
+                              <SelectValue placeholder="Assign to..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {teamMembers?.map((member) => (
+                                <SelectItem key={member.id} value={member.id} className="text-xs">
+                                  <div className="flex items-center gap-2">
+                                    <Users className="h-3 w-3" />
+                                    {member.name}
+                                  </div>
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <Button
+                            size="sm"
+                            onClick={handleQuickAddTodo}
+                            disabled={!quickAddTodo.trim() || createTodoMutation.isPending}
+                            className="h-7 px-2 text-xs bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
+                            data-testid="button-quick-add-submit"
+                          >
+                            <Send className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                    
                     {memberTodos.length === 0 ? (
                       <p className="text-xs text-muted-foreground italic" data-testid={`text-no-todos-${member.id}`}>
                         All caught up! ✨
