@@ -73,8 +73,8 @@ export default function IssuesPage() {
       title: "",
       description: "",
       priority: "medium",
-      assigneeId: "",
-      projectId: "",
+      assigneeId: "unassigned",
+      projectId: "no-project",
     },
   });
 
@@ -84,8 +84,8 @@ export default function IssuesPage() {
         ...data,
         teamId: selectedTeamId,
         reporterId: user?.id,
-        assigneeId: data.assigneeId || undefined,
-        projectId: data.projectId || undefined,
+        assigneeId: data.assigneeId === "unassigned" ? undefined : data.assigneeId,
+        projectId: data.projectId === "no-project" ? undefined : data.projectId,
       };
       const res = await apiRequest("POST", "/api/issues", issueData);
       return await res.json();
@@ -279,7 +279,7 @@ export default function IssuesPage() {
                                     <SelectValue placeholder="Select assignee" />
                                   </SelectTrigger>
                                   <SelectContent>
-                                    <SelectItem value="">Unassigned</SelectItem>
+                                    <SelectItem value="unassigned">Unassigned</SelectItem>
                                     {teamMembers?.map((member) => (
                                       <SelectItem key={member.id} value={member.id}>
                                         {member.name}
@@ -304,7 +304,7 @@ export default function IssuesPage() {
                                     <SelectValue placeholder="Select project" />
                                   </SelectTrigger>
                                   <SelectContent>
-                                    <SelectItem value="">No Project</SelectItem>
+                                    <SelectItem value="no-project">No Project</SelectItem>
                                     {teamProjects?.map((project) => (
                                       <SelectItem key={project.id} value={project.id}>
                                         {project.name}
