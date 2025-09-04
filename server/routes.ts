@@ -68,6 +68,16 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  app.get("/api/companies/:companyId/users", requireAuth, async (req, res, next) => {
+    try {
+      const { companyId } = req.params;
+      const users = await storage.getUsersByCompany(companyId);
+      res.json(users);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post("/api/teams", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertTeamSchema.parse({
