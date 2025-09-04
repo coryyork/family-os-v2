@@ -72,7 +72,9 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
               <SelectValue placeholder="Select company" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={user?.companyId || ""}>Current Company</SelectItem>
+              <SelectItem value={user?.companyId || ""}>
+                {(user as any)?.company?.name || "Current Company"}
+              </SelectItem>
             </SelectContent>
           </Select>
         </div>

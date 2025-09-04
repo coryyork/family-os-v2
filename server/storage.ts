@@ -83,8 +83,20 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getUser(id: string): Promise<User | undefined> {
-    const [user] = await db.select().from(users).where(eq(users.id, id));
-    return user || undefined;
+    const [result] = await db.select({
+      user: users,
+      company: companies
+    }).from(users)
+    .innerJoin(companies, eq(users.companyId, companies.id))
+    .where(eq(users.id, id));
+    
+    if (!result) return undefined;
+    
+    // Extend user with company information
+    return {
+      ...result.user,
+      company: result.company
+    } as User & { company: Company };
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
