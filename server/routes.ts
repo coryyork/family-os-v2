@@ -587,7 +587,16 @@ export function registerRoutes(app: Express): Server {
     try {
       const userId = req.user!.id;
       const teammates = await storage.getTeammatesForUser(userId);
-      res.json(teammates);
+      
+      // Get stats for each teammate
+      const teammatesWithStats = await Promise.all(
+        teammates.map(async (teammate) => {
+          const stats = await storage.getUserStats(teammate.id);
+          return { ...teammate, stats };
+        })
+      );
+      
+      res.json(teammatesWithStats);
     } catch (error) {
       next(error);
     }

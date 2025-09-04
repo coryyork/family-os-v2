@@ -77,6 +77,12 @@ export interface IStorage {
   updateDashboardPreferences(userId: string, preferences: InsertDashboardPreferences): Promise<DashboardPreferences>;
   getTodosByUsers(userIds: string[]): Promise<Todo[]>;
   getTeammatesForUser(userId: string): Promise<User[]>;
+  getUserStats(userId: string): Promise<{
+    pendingTodos: number;
+    openProjects: number;
+    openIssues: number;
+    completedTodos: number;
+  }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -464,6 +470,46 @@ export class DatabaseStorage implements IStorage {
     }, [] as User[]);
 
     return uniqueTeammates;
+  }
+
+  async getUserStats(userId: string): Promise<{
+    pendingTodos: number;
+    openProjects: number;
+    openIssues: number;
+    completedTodos: number;
+  }> {
+    const [pendingTodosResult] = await db
+      .select({ count: count() })
+      .from(todos)
+      .where(and(eq(todos.assigneeId, userId), eq(todos.completed, false)));
+
+    const [completedTodosResult] = await db
+      .select({ count: count() })
+      .from(todos)
+      .where(and(eq(todos.assigneeId, userId), eq(todos.completed, true)));
+
+    // Count projects from teams where user is a member
+    const userTeamIds = await db
+      .select({ teamId: teamMembers.teamId })
+      .from(teamMembers)
+      .where(eq(teamMembers.userId, userId));
+
+    const [openProjectsResult] = userTeamIds.length > 0 ? await db
+      .select({ count: count() })
+      .from(projects)
+      .where(inArray(projects.teamId, userTeamIds.map(t => t.teamId))) : [{ count: 0 }];
+
+    const [openIssuesResult] = await db
+      .select({ count: count() })
+      .from(issues)
+      .where(and(eq(issues.assigneeId, userId), eq(issues.status, "open")));
+
+    return {
+      pendingTodos: pendingTodosResult.count,
+      openProjects: openProjectsResult.count,
+      openIssues: openIssuesResult.count,
+      completedTodos: completedTodosResult.count,
+    };
   }
 }
 
