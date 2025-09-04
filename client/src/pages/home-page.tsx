@@ -9,6 +9,7 @@ import TeamActivity from "@/components/dashboard/team-activity";
 import ActiveProjects from "@/components/dashboard/active-projects";
 import UrgentTodos from "@/components/dashboard/urgent-todos";
 import CriticalIssues from "@/components/dashboard/critical-issues";
+import TeamMemberTodos from "@/components/dashboard/team-member-todos";
 import { Loader2 } from "lucide-react";
 import { Team } from "@shared/schema";
 
@@ -83,6 +84,8 @@ export default function HomePage() {
             <UrgentTodos teamId={selectedTeamId} />
             <CriticalIssues teamId={selectedTeamId} />
           </div>
+
+          <TeamMemberTodos teamId={selectedTeamId} />
         </main>
       </div>
     </div>

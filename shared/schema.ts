@@ -99,6 +99,15 @@ export const issues = pgTable("issues", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Dashboard preferences table  
+export const dashboardPreferences = pgTable("dashboard_preferences", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  selectedTeamMemberIds: text("selected_team_member_ids").array().default([]),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Relations
 export const companiesRelations = relations(companies, ({ many }) => ({
   users: many(users),
@@ -116,6 +125,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   assignedTodos: many(todos),
   assignedIssues: many(issues),
   reportedIssues: many(issues, { relationName: "reporter" }),
+  dashboardPreferences: many(dashboardPreferences),
 }));
 
 export const teamsRelations = relations(teams, ({ one, many }) => ({
@@ -200,6 +210,13 @@ export const issuesRelations = relations(issues, ({ one }) => ({
   }),
 }));
 
+export const dashboardPreferencesRelations = relations(dashboardPreferences, ({ one }) => ({
+  user: one(users, {
+    fields: [dashboardPreferences.userId],
+    references: [users.id],
+  }),
+}));
+
 // Insert schemas
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
@@ -241,6 +258,12 @@ export const insertIssueSchema = createInsertSchema(issues).omit({
   createdAt: true,
 });
 
+export const insertDashboardPreferencesSchema = createInsertSchema(dashboardPreferences).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 // Types
 export type Company = typeof companies.$inferSelect;
 export type InsertCompany = z.infer<typeof insertCompanySchema>;
@@ -258,3 +281,5 @@ export type Todo = typeof todos.$inferSelect;
 export type InsertTodo = z.infer<typeof insertTodoSchema>;
 export type Issue = typeof issues.$inferSelect;
 export type InsertIssue = z.infer<typeof insertIssueSchema>;
+export type DashboardPreferences = typeof dashboardPreferences.$inferSelect;
+export type InsertDashboardPreferences = z.infer<typeof insertDashboardPreferencesSchema>;

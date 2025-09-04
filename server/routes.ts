@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { insertTeamSchema, insertGoalSchema, insertProjectSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertProjectSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
@@ -543,6 +543,41 @@ export function registerRoutes(app: Express): Server {
       const updates = req.body;
       const issue = await storage.updateIssue(id, updates);
       res.json(issue);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Dashboard preferences
+  app.get("/api/dashboard/preferences", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const preferences = await storage.getDashboardPreferences(userId);
+      res.json(preferences);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put("/api/dashboard/preferences", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const validatedData = insertDashboardPreferencesSchema.parse(req.body);
+      const preferences = await storage.updateDashboardPreferences(userId, validatedData);
+      res.json(preferences);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/dashboard/team-todos", requireAuth, async (req, res, next) => {
+    try {
+      const userIds = req.query.userIds as string[];
+      if (!userIds || !Array.isArray(userIds)) {
+        return res.status(400).json({ message: "userIds query parameter is required and must be an array" });
+      }
+      const todos = await storage.getTodosByUsers(userIds);
+      res.json(todos);
     } catch (error) {
       next(error);
     }

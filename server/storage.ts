@@ -1,5 +1,5 @@
 import { 
-  companies, teams, teamMembers, goals, projects, todos, issues, users,
+  companies, teams, teamMembers, goals, projects, todos, issues, users, dashboardPreferences,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -7,10 +7,11 @@ import {
   type Project, type InsertProject,
   type Todo, type InsertTodo,
   type Issue, type InsertIssue,
-  type User, type InsertUser
+  type User, type InsertUser,
+  type DashboardPreferences, type InsertDashboardPreferences
 } from "@shared/schema";
 import { db, pool } from "./db";
-import { eq, and, desc, count, isNull } from "drizzle-orm";
+import { eq, and, desc, count, isNull, inArray } from "drizzle-orm";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
 
@@ -70,6 +71,11 @@ export interface IStorage {
     openIssues: number;
     criticalIssues: number;
   }>;
+
+  // Dashboard preferences methods
+  getDashboardPreferences(userId: string): Promise<DashboardPreferences | undefined>;
+  updateDashboardPreferences(userId: string, preferences: InsertDashboardPreferences): Promise<DashboardPreferences>;
+  getTodosByUsers(userIds: string[]): Promise<Todo[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -382,6 +388,49 @@ export class DatabaseStorage implements IStorage {
       openIssues: openIssuesResult.count,
       criticalIssues: criticalIssuesResult.count,
     };
+  }
+
+  async getDashboardPreferences(userId: string): Promise<DashboardPreferences | undefined> {
+    const [preferences] = await db.select().from(dashboardPreferences).where(eq(dashboardPreferences.userId, userId));
+    return preferences || undefined;
+  }
+
+  async updateDashboardPreferences(userId: string, preferences: InsertDashboardPreferences): Promise<DashboardPreferences> {
+    const existingPreferences = await this.getDashboardPreferences(userId);
+    
+    if (existingPreferences) {
+      const [updated] = await db
+        .update(dashboardPreferences)
+        .set({ 
+          ...preferences, 
+          updatedAt: new Date() 
+        })
+        .where(eq(dashboardPreferences.userId, userId))
+        .returning();
+      return updated;
+    } else {
+      const [created] = await db
+        .insert(dashboardPreferences)
+        .values({ 
+          ...preferences, 
+          userId 
+        })
+        .returning();
+      return created;
+    }
+  }
+
+  async getTodosByUsers(userIds: string[]): Promise<Todo[]> {
+    if (userIds.length === 0) return [];
+    
+    return await db
+      .select()
+      .from(todos)
+      .where(and(
+        inArray(todos.assigneeId, userIds),
+        eq(todos.completed, false)
+      ))
+      .orderBy(desc(todos.dueDate));
   }
 }
 
