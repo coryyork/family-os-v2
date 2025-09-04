@@ -22,6 +22,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import { apiRequest } from "@/lib/queryClient";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -186,57 +188,42 @@ export default function TodosPage() {
   };
 
   return (
-    <div className="flex h-screen bg-background">
-      {/* Teams Sidebar */}
-      <div className="w-64 bg-card border-r border-border flex flex-col">
-        <div className="p-4 border-b border-border">
-          <h2 className="font-semibold text-card-foreground">Select Team</h2>
-        </div>
-        <div className="flex-1 overflow-y-auto p-4">
-          {teamsLoading ? (
-            <div className="text-sm text-muted-foreground">Loading teams...</div>
-          ) : teams?.length ? (
-            <div className="space-y-2">
-              {teams.map((team) => (
-                <button
-                  key={team.id}
-                  onClick={() => setSelectedTeamId(team.id)}
-                  className={`w-full text-left p-3 rounded-lg transition-colors ${
-                    selectedTeamId === team.id
-                      ? "bg-primary text-primary-foreground"
-                      : "hover:bg-accent hover:text-accent-foreground"
-                  }`}
-                  data-testid={`button-select-team-${team.id}`}
-                >
-                  <div className="font-medium">{team.name}</div>
-                  <div className="text-xs opacity-75">{team.description}</div>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="text-sm text-muted-foreground">No teams available</div>
-          )}
-        </div>
-      </div>
-
-      {/* Main Content */}
+    <div className="flex h-screen overflow-hidden bg-background">
+      <Sidebar 
+        user={user} 
+        teams={teams || []} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={setSelectedTeamId}
+      />
+      
       <div className="flex-1 flex flex-col overflow-hidden">
-        <div className="bg-card border-b border-border px-6 py-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold text-card-foreground">Todos</h1>
-              <p className="text-muted-foreground">
-                {selectedTeamId ? `Managing todos for ${teams?.find(t => t.id === selectedTeamId)?.name}` : "Select a team to view todos"}
-              </p>
-            </div>
-            {selectedTeamId && (
-              <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
-                <DialogTrigger asChild>
-                  <Button data-testid="button-create-todo">
-                    <Plus className="mr-2 h-4 w-4" />
-                    New Todo
-                  </Button>
-                </DialogTrigger>
+        <Header onNewItem={() => setShowCreateDialog(true)} />
+        
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Todos</h1>
+                <p className="text-muted-foreground mt-1 text-sm sm:text-base">
+                  Track and manage team todos
+                </p>
+              </div>
+              
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
+                <div className="flex items-center space-x-2 text-muted-foreground">
+                  <CheckCircle className="h-5 w-5" />
+                  <span className="text-sm font-medium">
+                    {filteredTodos.length} todo{filteredTodos.length !== 1 ? 's' : ''}
+                  </span>
+                </div>
+                
+                <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+                  <DialogTrigger asChild>
+                    <Button data-testid="button-create-todo">
+                      <Plus className="h-4 w-4 mr-2" />
+                      New Todo
+                    </Button>
+                  </DialogTrigger>
                 <DialogContent className="sm:max-w-[425px]" data-testid="dialog-create-todo">
                   <DialogHeader>
                     <DialogTitle>Create New Todo</DialogTitle>
@@ -386,8 +373,7 @@ export default function TodosPage() {
           </div>
         </div>
 
-        {selectedTeamId ? (
-          <div className="flex-1 overflow-y-auto p-6">
+            {selectedTeamId ? (
             {/* Search and Filters */}
             <div className="flex flex-col sm:flex-row gap-4 mb-6">
               <div className="relative flex-1">
@@ -544,16 +530,17 @@ export default function TodosPage() {
                 </CardContent>
               </Card>
             )}
+            ) : (
+              <div className="flex items-center justify-center py-12">
+                <div className="text-center">
+                  <CheckCircle className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
+                  <h2 className="text-xl font-semibold text-card-foreground mb-2">Select a Team</h2>
+                  <p className="text-muted-foreground">Choose a team from the sidebar to manage todos</p>
+                </div>
+              </div>
+            )}
           </div>
-        ) : (
-          <div className="flex-1 flex items-center justify-center">
-            <div className="text-center">
-              <CheckCircle className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
-              <h2 className="text-xl font-semibold text-card-foreground mb-2">Select a Team</h2>
-              <p className="text-muted-foreground">Choose a team from the sidebar to manage todos</p>
-            </div>
-          </div>
-        )}
+        </main>
       </div>
     </div>
   );
