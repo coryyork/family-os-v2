@@ -10,6 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
 import { 
   ArrowLeft, 
   Edit, 
@@ -213,9 +215,19 @@ export default function GoalDetailsPage() {
   }
 
   return (
-    <div className="space-y-6" data-testid="goal-details-page">
-      {/* Header */}
-      <div className="flex items-center justify-between">
+    <div className="flex h-screen bg-background">
+      <Sidebar 
+        user={null}
+        teams={[]}
+        selectedTeamId=""
+        onTeamChange={() => {}}
+      />
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <Header onNewItem={() => {}} />
+        <main className="flex-1 overflow-auto p-6">
+            <div className="space-y-6" data-testid="goal-details-page">
+              {/* Header */}
+              <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Button 
             variant="ghost" 
@@ -556,7 +568,9 @@ export default function GoalDetailsPage() {
               </div>
             </CardContent>
           </Card>
-        </div>
+            </div>
+          </div>
+        </main>
       </div>
     </div>
   );
