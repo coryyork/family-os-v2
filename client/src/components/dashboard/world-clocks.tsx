@@ -142,6 +142,25 @@ export default function WorldClocks() {
   const [isAddingClock, setIsAddingClock] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
+  // Load clocks from localStorage on component mount
+  useEffect(() => {
+    const savedClocks = localStorage.getItem('worldClocks');
+    if (savedClocks) {
+      try {
+        setClocks(JSON.parse(savedClocks));
+      } catch (error) {
+        console.warn('Failed to load saved clocks:', error);
+      }
+    }
+  }, []);
+
+  // Save clocks to localStorage whenever clocks change
+  useEffect(() => {
+    if (clocks.length > 0) {
+      localStorage.setItem('worldClocks', JSON.stringify(clocks));
+    }
+  }, [clocks]);
+
   // Filter cities based on search term
   const filteredCities = worldCities.filter(city => {
     const searchLower = searchTerm.toLowerCase();
@@ -329,7 +348,13 @@ export default function WorldClocks() {
   };
 
   const removeClock = (id: string) => {
-    setClocks(prev => prev.filter(clock => clock.id !== id));
+    setClocks(prev => {
+      const updatedClocks = prev.filter(clock => clock.id !== id);
+      if (updatedClocks.length === 0) {
+        localStorage.removeItem('worldClocks');
+      }
+      return updatedClocks;
+    });
   };
 
   const handleInputFocus = () => {
@@ -432,8 +457,8 @@ export default function WorldClocks() {
         </div>
       )}
 
-      {/* Futuristic World clocks grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+      {/* Compact World clocks grid */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
         {clocks.map((clock) => (
           <Card 
             key={clock.id} 
@@ -449,20 +474,35 @@ export default function WorldClocks() {
               getSkylineGradient(clock.city, clock.isBusinessHours || false)
             )} />
             
-            {/* Skyline silhouette effect */}
-            <div className="absolute bottom-0 left-0 right-0 h-20 bg-gradient-to-t from-black/50 to-transparent" />
-            <div className="absolute bottom-0 left-0 right-0 h-12">
-              <div className="flex items-end h-full space-x-1 px-4">
-                {[...Array(8)].map((_, i) => (
-                  <div
-                    key={i}
-                    className="bg-black/40 backdrop-blur-sm"
-                    style={{
-                      height: `${20 + Math.random() * 30}px`,
-                      width: `${8 + Math.random() * 6}px`,
-                    }}
-                  />
-                ))}
+            {/* Enhanced Skyline silhouette effect */}
+            <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-black/60 to-transparent" />
+            <div className="absolute bottom-0 left-0 right-0 h-10">
+              <div className="flex items-end h-full space-x-px px-2">
+                {[...Array(12)].map((_, i) => {
+                  const height = 15 + Math.sin(i * 0.8) * 10 + Math.random() * 8;
+                  return (
+                    <div
+                      key={i}
+                      className="bg-black/70 border-r border-gray-600/30"
+                      style={{
+                        height: `${height}px`,
+                        width: `${4 + Math.random() * 3}px`,
+                      }}
+                    >
+                      {/* Building windows */}
+                      {height > 20 && (
+                        <div className="flex flex-col gap-1 p-0.5">
+                          {[...Array(Math.floor(height / 8))].map((_, j) => (
+                            <div
+                              key={j}
+                              className={`w-0.5 h-0.5 ${Math.random() > 0.7 ? 'bg-yellow-400/60' : 'bg-white/20'}`}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -474,12 +514,12 @@ export default function WorldClocks() {
               </div>
             )}
 
-            <CardContent className="relative p-6 h-48 flex flex-col justify-between">
+            <CardContent className="relative p-4 h-32 flex flex-col justify-between">
               {/* Header with city name and remove button */}
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-2">
                   <MapPin className="h-4 w-4 text-gray-300" />
-                  <p className="text-white font-bold text-lg tracking-wide">{clock.city}</p>
+                  <p className="text-white font-bold text-sm tracking-wide">{clock.city}</p>
                 </div>
                 <Button
                   variant="ghost"
@@ -493,40 +533,30 @@ export default function WorldClocks() {
               </div>
 
               {/* Time display */}
-              <div className="text-center my-4">
-                <p className="text-4xl font-bold text-white mb-1 font-mono tracking-wider drop-shadow-lg" data-testid={`text-clock-time-${clock.id}`}>
+              <div className="text-center">
+                <p className="text-lg font-bold text-white font-mono tracking-wider drop-shadow-lg" data-testid={`text-clock-time-${clock.id}`}>
                   {clock.time}
                 </p>
-                <p className="text-gray-200 text-sm font-medium" data-testid={`text-clock-date-${clock.id}`}>
+                <p className="text-gray-200 text-xs font-medium" data-testid={`text-clock-date-${clock.id}`}>
                   {clock.date}
                 </p>
               </div>
 
               {/* Weather information */}
               {clock.weather && (
-                <div className="flex items-center justify-between bg-white/10 backdrop-blur-sm rounded-lg px-3 py-2 border border-white/20">
-                  <div className="flex items-center gap-2">
-                    {clock.weather.icon}
-                    <span className="text-white font-bold text-lg">
+                <div className="flex items-center justify-center bg-white/10 backdrop-blur-sm rounded px-2 py-1 border border-white/20">
+                  <div className="flex items-center gap-1">
+                    <div className="scale-75">{clock.weather.icon}</div>
+                    <span className="text-white font-bold text-xs">
                       {clock.weather.temperature}°C
                     </span>
-                  </div>
-                  <div className="flex items-center gap-3 text-xs text-gray-200">
-                    <div className="flex items-center gap-1">
-                      <Wind className="h-3 w-3" />
-                      <span>{clock.weather.windSpeed}km/h</span>
-                    </div>
-                    <div className="opacity-75">
-                      {clock.weather.humidity}%
-                    </div>
                   </div>
                 </div>
               )}
 
               {/* Floating orbs animation */}
-              <div className="absolute top-4 left-4 w-2 h-2 bg-gray-400/60 rounded-full animate-pulse" />
-              <div className="absolute top-8 right-8 w-1 h-1 bg-gray-500/60 rounded-full animate-pulse" style={{ animationDelay: '1s' }} />
-              <div className="absolute bottom-16 left-8 w-1.5 h-1.5 bg-gray-600/60 rounded-full animate-pulse" style={{ animationDelay: '2s' }} />
+              <div className="absolute top-2 left-2 w-1 h-1 bg-gray-400/60 rounded-full animate-pulse" />
+              <div className="absolute top-3 right-3 w-0.5 h-0.5 bg-gray-500/60 rounded-full animate-pulse" style={{ animationDelay: '1s' }} />
             </CardContent>
           </Card>
         ))}
