@@ -486,7 +486,7 @@ export class DatabaseStorage implements IStorage {
     const [activeGoalsResult] = await db
       .select({ count: count() })
       .from(goals)
-      .where(and(eq(goals.teamId, teamId), eq(goals.status, "in_progress")));
+      .where(and(eq(goals.teamId, teamId), eq(goals.status, "on_track")));
 
     const [totalProjectsResult] = await db
       .select({ count: count() })

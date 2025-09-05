@@ -15,11 +15,11 @@ import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle,
 import { format } from "date-fns";
 
 const statusOptions = [
-  { value: "todo", label: "To Do", color: "bg-gray-500" },
-  { value: "in_progress", label: "In Progress", color: "bg-blue-500" },
-  { value: "review", label: "Review", color: "bg-orange-500" },
-  { value: "completed", label: "Completed", color: "bg-green-500" },
-  { value: "cancelled", label: "Cancelled", color: "bg-red-500" }
+  { value: "on_track", label: "On Track", color: "bg-green-500" },
+  { value: "off_track", label: "Off Track", color: "bg-orange-500" },
+  { value: "completed", label: "Completed", color: "bg-blue-500" },
+  { value: "failed", label: "Failed", color: "bg-red-500" },
+  { value: "archived", label: "Archived", color: "bg-gray-500" }
 ];
 
 const priorityOptions = [
@@ -543,7 +543,7 @@ export default function GoalsPage() {
                         <Circle className="h-4 w-4 text-muted-foreground" />
                         {!showArchived ? (
                           <Select 
-                            value={goal.status || "todo"}
+                            value={goal.status || "on_track"}
                             onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
                           >
                             <SelectTrigger className="h-7 text-xs border-none shadow-none p-1 hover:bg-muted" data-testid={`select-goal-status-${goal.id}`}>
