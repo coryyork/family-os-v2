@@ -1,5 +1,8 @@
 import { useState } from "react";
+import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Camera, User, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { Team } from "@shared/schema";
 
 interface User {
   id: string;
@@ -16,12 +20,24 @@ interface User {
 }
 
 export default function SettingsPage() {
+  const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [selectedTeamId, setSelectedTeamId] = useState<string>("");
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 
+  // Fetch teams for sidebar
+  const { data: teams } = useQuery<Team[]>({
+    queryKey: ["/api/teams"],
+  });
+
+  // Auto-select first team if available
+  if (teams?.length && !selectedTeamId) {
+    setSelectedTeamId(teams[0].id);
+  }
+
   // Get current user data
-  const { data: user } = useQuery<User>({
+  const { data: currentUser } = useQuery<User>({
     queryKey: ["/api/user"],
   });
 
@@ -109,16 +125,39 @@ export default function SettingsPage() {
     }
   };
 
-  if (!user) {
+  if (!currentUser) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin" />
+      <div className="flex h-screen overflow-hidden bg-background">
+        <Sidebar 
+          user={user} 
+          teams={teams} 
+          selectedTeamId={selectedTeamId} 
+          onTeamChange={setSelectedTeamId}
+        />
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <Header onNewItem={() => console.log("New item clicked")} />
+          <main className="flex-1 flex items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin" />
+          </main>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-6">
+    <div className="flex h-screen overflow-hidden bg-background">
+      <Sidebar 
+        user={user} 
+        teams={teams} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={setSelectedTeamId}
+      />
+      
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <Header onNewItem={() => console.log("New item clicked")} />
+        
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="max-w-4xl mx-auto space-y-6">
       <div>
         <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
           Settings
@@ -146,11 +185,11 @@ export default function SettingsPage() {
             <div className="flex items-center gap-4">
               <Avatar className="h-20 w-20 border-2 border-blue-500/20">
                 <AvatarImage 
-                  src={user.profilePhotoPath ? `${user.profilePhotoPath}` : undefined} 
-                  alt={user.name}
+                  src={currentUser.profilePhotoPath ? `${currentUser.profilePhotoPath}` : undefined} 
+                  alt={currentUser.name}
                 />
                 <AvatarFallback className="bg-gradient-to-br from-blue-500 to-cyan-500 text-white text-lg font-semibold">
-                  {user.name.charAt(0).toUpperCase()}
+                  {currentUser.name.charAt(0).toUpperCase()}
                 </AvatarFallback>
               </Avatar>
               
@@ -192,7 +231,7 @@ export default function SettingsPage() {
               <Label htmlFor="name">Display Name</Label>
               <Input 
                 id="name" 
-                value={user.name} 
+                value={currentUser.name} 
                 disabled
                 className="bg-slate-800/50 border-slate-600"
               />
@@ -205,7 +244,7 @@ export default function SettingsPage() {
               <Label htmlFor="email">Email Address</Label>
               <Input 
                 id="email" 
-                value={user.username} 
+                value={currentUser.username} 
                 disabled
                 className="bg-slate-800/50 border-slate-600"
               />
@@ -236,6 +275,9 @@ export default function SettingsPage() {
           </div>
         </CardContent>
       </Card>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }
