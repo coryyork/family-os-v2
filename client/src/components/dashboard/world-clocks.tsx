@@ -118,20 +118,21 @@ const getWeatherIcon = (condition: string, temperature: number) => {
 };
 
 const getSkylineGradient = (city: string, isBusinessHours: boolean) => {
+  // DayZero brand-aligned gradients using black, gray, and white tones
   const cityColors = {
-    'New York': isBusinessHours ? 'from-blue-900 via-purple-800 to-pink-700' : 'from-gray-900 via-blue-900 to-purple-800',
-    'Tokyo': isBusinessHours ? 'from-red-800 via-pink-700 to-orange-600' : 'from-gray-800 via-red-900 to-purple-900',
-    'London': isBusinessHours ? 'from-green-800 via-blue-700 to-purple-600' : 'from-gray-900 via-slate-800 to-blue-900',
-    'Paris': isBusinessHours ? 'from-pink-800 via-rose-700 to-orange-600' : 'from-gray-800 via-purple-900 to-blue-900',
-    'Sydney': isBusinessHours ? 'from-blue-700 via-teal-600 to-green-500' : 'from-gray-800 via-blue-900 to-purple-800',
-    'San Francisco': isBusinessHours ? 'from-orange-700 via-red-600 to-pink-500' : 'from-gray-900 via-slate-800 to-blue-800',
-    'Los Angeles': isBusinessHours ? 'from-yellow-600 via-orange-500 to-red-500' : 'from-gray-800 via-purple-900 to-pink-900',
-    'Chicago': isBusinessHours ? 'from-blue-800 via-indigo-700 to-purple-600' : 'from-gray-900 via-blue-900 to-slate-800',
-    'Miami': isBusinessHours ? 'from-cyan-600 via-blue-500 to-purple-500' : 'from-gray-800 via-blue-900 to-purple-800',
-    'Dubai': isBusinessHours ? 'from-yellow-700 via-orange-600 to-red-500' : 'from-gray-800 via-yellow-900 to-orange-900',
+    'New York': isBusinessHours ? 'from-gray-600 via-gray-700 to-gray-800' : 'from-gray-900 via-black to-gray-800',
+    'Tokyo': isBusinessHours ? 'from-gray-500 via-gray-600 to-gray-700' : 'from-gray-800 via-gray-900 to-black',
+    'London': isBusinessHours ? 'from-gray-600 via-gray-700 to-gray-800' : 'from-gray-900 via-black to-gray-800',
+    'Paris': isBusinessHours ? 'from-gray-500 via-gray-600 to-gray-700' : 'from-gray-800 via-gray-900 to-black',
+    'Sydney': isBusinessHours ? 'from-gray-600 via-gray-700 to-gray-800' : 'from-gray-800 via-gray-900 to-black',
+    'San Francisco': isBusinessHours ? 'from-gray-500 via-gray-600 to-gray-700' : 'from-gray-900 via-black to-gray-800',
+    'Los Angeles': isBusinessHours ? 'from-gray-600 via-gray-700 to-gray-800' : 'from-gray-800 via-gray-900 to-black',
+    'Chicago': isBusinessHours ? 'from-gray-500 via-gray-600 to-gray-700' : 'from-gray-900 via-black to-gray-800',
+    'Miami': isBusinessHours ? 'from-gray-600 via-gray-700 to-gray-800' : 'from-gray-800 via-gray-900 to-black',
+    'Dubai': isBusinessHours ? 'from-gray-500 via-gray-600 to-gray-700' : 'from-gray-800 via-gray-900 to-black',
   };
   
-  return cityColors[city as keyof typeof cityColors] || (isBusinessHours ? 'from-blue-800 via-purple-700 to-pink-600' : 'from-gray-900 via-slate-800 to-blue-900');
+  return cityColors[city as keyof typeof cityColors] || (isBusinessHours ? 'from-gray-600 via-gray-700 to-gray-800' : 'from-gray-900 via-black to-gray-800');
 };
 
 export default function WorldClocks() {
@@ -237,7 +238,7 @@ export default function WorldClocks() {
                 month: 'short',
                 day: 'numeric',
               }).format(date),
-              weather,
+              weather: weather || undefined,
               isBusinessHours: isBusinessHours(clock.timezone),
             };
           } catch (error) {
@@ -312,7 +313,7 @@ export default function WorldClocks() {
           month: 'short',
           day: 'numeric',
         }).format(new Date()),
-        weather,
+        weather: weather || undefined,
         isBusinessHours: isBusinessHours(city.timezone),
       };
 
@@ -348,7 +349,7 @@ export default function WorldClocks() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h3 className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
+        <h3 className="text-2xl font-bold bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent">
           World Clocks
         </h3>
         {!isAddingClock && (
@@ -356,7 +357,7 @@ export default function WorldClocks() {
             variant="outline"
             size="sm"
             onClick={() => setIsAddingClock(true)}
-            className="border-blue-500/30 hover:border-blue-400 hover:bg-blue-500/10 transition-all duration-300"
+            className="border-gray-500/30 hover:border-gray-400 hover:bg-gray-500/10 transition-all duration-300"
             data-testid="button-add-world-clock"
           >
             <Plus className="h-4 w-4 mr-2" />
@@ -369,21 +370,21 @@ export default function WorldClocks() {
       {isAddingClock && (
         <div className="relative">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-blue-400" />
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
             <Input
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               onFocus={handleInputFocus}
               onBlur={handleInputBlur}
               placeholder="Search for any city worldwide..."
-              className="pl-10 mb-2 border-blue-500/30 focus:border-blue-400 bg-slate-900/50 backdrop-blur-sm"
+              className="pl-10 mb-2 border-gray-500/30 focus:border-gray-400 bg-black/50 backdrop-blur-sm"
               data-testid="input-city-search"
               disabled={isLoading}
             />
           </div>
           
           {showSuggestions && (
-            <div className="absolute top-full left-0 right-0 bg-slate-900/95 backdrop-blur-sm border border-blue-500/30 rounded-md shadow-2xl z-10 max-h-64 overflow-y-auto">
+            <div className="absolute top-full left-0 right-0 bg-black/95 backdrop-blur-sm border border-gray-500/30 rounded-md shadow-2xl z-10 max-h-64 overflow-y-auto">
               {filteredCities.length > 0 ? (
                 filteredCities.map((city) => {
                   const isAlreadyAdded = clocks.some(clock => clock.timezone === city.timezone && clock.city === city.name);
@@ -395,32 +396,32 @@ export default function WorldClocks() {
                         "w-full px-3 py-3 text-left flex items-center gap-3 transition-all duration-200",
                         isAlreadyAdded 
                           ? "opacity-50 cursor-not-allowed" 
-                          : "hover:bg-blue-500/20 hover:border-l-4 hover:border-l-blue-400"
+                          : "hover:bg-gray-500/20 hover:border-l-4 hover:border-l-gray-400"
                       )}
                       data-testid={`option-city-${city.uniqueKey}`}
                       disabled={isAlreadyAdded || isLoading}
                     >
-                      <Globe className="h-4 w-4 text-blue-400" />
+                      <Globe className="h-4 w-4 text-gray-400" />
                       <div className="flex-1">
                         <span className="font-medium text-white">{city.name}</span>
-                        <div className="text-xs text-blue-300">
+                        <div className="text-xs text-gray-300">
                           {city.country} • {city.timezone}
                         </div>
                       </div>
                       {isAlreadyAdded && (
-                        <span className="text-xs text-blue-400">Added</span>
+                        <span className="text-xs text-gray-400">Added</span>
                       )}
                     </button>
                   );
                 })
               ) : searchTerm.length > 2 ? (
-                <div className="px-3 py-6 text-center text-blue-300">
+                <div className="px-3 py-6 text-center text-gray-300">
                   <Globe className="h-8 w-8 mx-auto mb-2 opacity-50" />
                   <p className="text-sm">No cities found for "{searchTerm}"</p>
                   <p className="text-xs mt-1 opacity-75">Try searching for major cities or capitals</p>
                 </div>
               ) : (
-                <div className="px-3 py-6 text-center text-blue-300">
+                <div className="px-3 py-6 text-center text-gray-300">
                   <Search className="h-8 w-8 mx-auto mb-2 opacity-50" />
                   <p className="text-sm">Type to search for cities</p>
                   <p className="text-xs mt-1 opacity-75">Search by city name, country, or timezone</p>
@@ -438,7 +439,7 @@ export default function WorldClocks() {
             key={clock.id} 
             className={cn(
               "relative overflow-hidden border-0 transition-all duration-500 hover:scale-105 hover:shadow-2xl group",
-              clock.isBusinessHours ? "shadow-green-400/20" : "shadow-blue-400/20"
+              clock.isBusinessHours ? "shadow-green-400/20" : "shadow-gray-400/20"
             )}
             data-testid={`card-world-clock-${clock.id}`}
           >
@@ -477,7 +478,7 @@ export default function WorldClocks() {
               {/* Header with city name and remove button */}
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-blue-300" />
+                  <MapPin className="h-4 w-4 text-gray-300" />
                   <p className="text-white font-bold text-lg tracking-wide">{clock.city}</p>
                 </div>
                 <Button
@@ -496,7 +497,7 @@ export default function WorldClocks() {
                 <p className="text-4xl font-bold text-white mb-1 font-mono tracking-wider drop-shadow-lg" data-testid={`text-clock-time-${clock.id}`}>
                   {clock.time}
                 </p>
-                <p className="text-blue-200 text-sm font-medium" data-testid={`text-clock-date-${clock.id}`}>
+                <p className="text-gray-200 text-sm font-medium" data-testid={`text-clock-date-${clock.id}`}>
                   {clock.date}
                 </p>
               </div>
@@ -510,7 +511,7 @@ export default function WorldClocks() {
                       {clock.weather.temperature}°C
                     </span>
                   </div>
-                  <div className="flex items-center gap-3 text-xs text-blue-200">
+                  <div className="flex items-center gap-3 text-xs text-gray-200">
                     <div className="flex items-center gap-1">
                       <Wind className="h-3 w-3" />
                       <span>{clock.weather.windSpeed}km/h</span>
@@ -523,24 +524,24 @@ export default function WorldClocks() {
               )}
 
               {/* Floating orbs animation */}
-              <div className="absolute top-4 left-4 w-2 h-2 bg-blue-400/60 rounded-full animate-pulse" />
-              <div className="absolute top-8 right-8 w-1 h-1 bg-purple-400/60 rounded-full animate-pulse" style={{ animationDelay: '1s' }} />
-              <div className="absolute bottom-16 left-8 w-1.5 h-1.5 bg-pink-400/60 rounded-full animate-pulse" style={{ animationDelay: '2s' }} />
+              <div className="absolute top-4 left-4 w-2 h-2 bg-gray-400/60 rounded-full animate-pulse" />
+              <div className="absolute top-8 right-8 w-1 h-1 bg-gray-500/60 rounded-full animate-pulse" style={{ animationDelay: '1s' }} />
+              <div className="absolute bottom-16 left-8 w-1.5 h-1.5 bg-gray-600/60 rounded-full animate-pulse" style={{ animationDelay: '2s' }} />
             </CardContent>
           </Card>
         ))}
 
         {/* Enhanced empty state */}
         {clocks.length === 0 && !isAddingClock && (
-          <Card className="col-span-full border-0 bg-gradient-to-br from-slate-900 to-slate-800 relative overflow-hidden" data-testid="card-empty-world-clocks">
-            <div className="absolute inset-0 bg-gradient-to-br from-blue-600/10 to-purple-600/10" />
+          <Card className="col-span-full border-0 bg-gradient-to-br from-gray-900 to-black relative overflow-hidden" data-testid="card-empty-world-clocks">
+            <div className="absolute inset-0 bg-gradient-to-br from-gray-600/10 to-gray-800/10" />
             <CardContent className="p-12 relative">
-              <div className="text-center text-blue-300">
+              <div className="text-center text-gray-300">
                 <div className="relative mb-6">
                   <Clock className="h-16 w-16 mx-auto opacity-50" />
-                  <div className="absolute top-0 left-1/2 transform -translate-x-1/2 w-20 h-20 border-2 border-blue-400/30 rounded-full animate-ping" />
+                  <div className="absolute top-0 left-1/2 transform -translate-x-1/2 w-20 h-20 border-2 border-gray-400/30 rounded-full animate-ping" />
                 </div>
-                <p className="text-xl font-bold mb-2 bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">
+                <p className="text-xl font-bold mb-2 bg-gradient-to-r from-white to-gray-400 bg-clip-text text-transparent">
                   No world clocks added
                 </p>
                 <p className="text-sm opacity-75">
