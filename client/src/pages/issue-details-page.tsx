@@ -26,7 +26,7 @@ export default function IssueDetailsPage() {
   });
 
   // Fetch issue details
-  const { data: issue, isLoading: issueLoading } = useQuery<Issue>({
+  const { data: issue, isLoading: issueLoading, error: issueError } = useQuery<Issue>({
     queryKey: [`/api/issues/${issueId}`],
     enabled: !!issueId,
   });
@@ -193,7 +193,26 @@ export default function IssueDetailsPage() {
     );
   }
 
-  if (!issue) {
+  if (issueError) {
+    console.error("Issue fetch error:", issueError);
+    return (
+      <div className="flex h-screen overflow-hidden bg-background">
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center">
+            <Bug className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
+            <h2 className="text-xl font-semibold text-card-foreground mb-2">Error Loading Issue</h2>
+            <p className="text-muted-foreground mb-4">Failed to load issue details. Please try again.</p>
+            <Button onClick={() => setLocation("/issues")}>
+              <ArrowLeft className="h-4 w-4 mr-2" />
+              Back to Issues
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!issue && !issueLoading) {
     return (
       <div className="flex h-screen overflow-hidden bg-background">
         <div className="flex-1 flex items-center justify-center">
