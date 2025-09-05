@@ -118,6 +118,27 @@ export default function IssuesPage() {
     },
   });
 
+  const updateIssuePriorityMutation = useMutation({
+    mutationFn: async ({ issueId, priority }: { issueId: string; priority: string }) => {
+      const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { priority });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
+      toast({
+        title: "Success",
+        description: "Issue priority updated successfully",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to update issue priority",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Filter issues based on search and filters
   const filteredIssues = issues?.filter(issue => {
     const matchesSearch = issue.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -335,9 +356,27 @@ export default function IssuesPage() {
                               <h3 className="font-medium text-card-foreground">
                                 {issue.title}
                               </h3>
-                              <Badge variant={getPriorityBadgeVariant(issue.priority || "medium")}>
-                                {issue.priority || "medium"}
-                              </Badge>
+                              <Select 
+                                value={issue.priority || "medium"} 
+                                onValueChange={(priority) => 
+                                  updateIssuePriorityMutation.mutate({ issueId: issue.id, priority })
+                                }
+                              >
+                                <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
+                                  <Badge 
+                                    variant={getPriorityBadgeVariant(issue.priority || "medium")}
+                                    className="cursor-pointer hover:bg-opacity-80 transition-colors"
+                                  >
+                                    {issue.priority || "medium"}
+                                  </Badge>
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="low">Low</SelectItem>
+                                  <SelectItem value="medium">Medium</SelectItem>
+                                  <SelectItem value="high">High</SelectItem>
+                                  <SelectItem value="critical">Critical</SelectItem>
+                                </SelectContent>
+                              </Select>
                             </div>
                             
                             {issue.description && (
