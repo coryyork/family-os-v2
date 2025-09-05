@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
@@ -283,30 +284,70 @@ export default function GoalDetailsPage() {
                   <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100" data-testid="text-goal-title">
                     {goal.title}
                   </h1>
-                  <div className="flex items-center gap-3 mt-2">
+                  <div className="flex items-center gap-4 mt-4">
                     <Badge className={getPriorityColor(goal.priority || 'personal')} data-testid="badge-priority">
                       {getPriorityLabel(goal.priority || 'personal')}
                     </Badge>
                     
-                    {/* Status Update Buttons */}
-                    <div className="flex gap-1">
-                      {["on_track", "off_track", "completed", "failed"].map((status) => (
-                        <Button
-                          key={status}
-                          onClick={() => handleStatusUpdate(status)}
-                          disabled={updateStatusMutation.isPending}
-                          variant={goal.status === status ? "default" : "outline"}
-                          size="sm"
-                          className={`text-xs h-6 px-2 ${
-                            goal.status === status 
-                              ? getStatusColor(status).replace('hover:', '') 
-                              : 'hover:bg-gray-100 dark:hover:bg-gray-800'
-                          }`}
-                          data-testid={`button-status-${status}`}
+                    {/* Status Dropdown - More Prominent */}
+                    <div className="flex items-center gap-3">
+                      <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                        Status:
+                      </label>
+                      <Select 
+                        value={goal.status} 
+                        onValueChange={handleStatusUpdate}
+                        disabled={updateStatusMutation.isPending}
+                      >
+                        <SelectTrigger 
+                          className="w-40 font-medium border-2"
+                          data-testid="select-status-trigger"
                         >
-                          {getStatusLabel(status)}
-                        </Button>
-                      ))}
+                          <SelectValue>
+                            <span className={`font-medium ${
+                              goal.status === 'on_track' ? 'text-green-700 dark:text-green-300' :
+                              goal.status === 'off_track' ? 'text-orange-700 dark:text-orange-300' :
+                              goal.status === 'completed' ? 'text-blue-700 dark:text-blue-300' :
+                              goal.status === 'failed' ? 'text-red-700 dark:text-red-300' :
+                              'text-gray-700 dark:text-gray-300'
+                            }`}>
+                              {getStatusLabel(goal.status)}
+                            </span>
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent data-testid="select-status-content">
+                          <SelectItem value="on_track" data-testid="select-status-on-track">
+                            <div className="flex items-center gap-2">
+                              <div className="w-2 h-2 rounded-full bg-green-500"></div>
+                              <span>On Track</span>
+                            </div>
+                          </SelectItem>
+                          <SelectItem value="off_track" data-testid="select-status-off-track">
+                            <div className="flex items-center gap-2">
+                              <div className="w-2 h-2 rounded-full bg-orange-500"></div>
+                              <span>Off Track</span>
+                            </div>
+                          </SelectItem>
+                          <SelectItem value="completed" data-testid="select-status-completed">
+                            <div className="flex items-center gap-2">
+                              <div className="w-2 h-2 rounded-full bg-blue-500"></div>
+                              <span>Completed</span>
+                            </div>
+                          </SelectItem>
+                          <SelectItem value="failed" data-testid="select-status-failed">
+                            <div className="flex items-center gap-2">
+                              <div className="w-2 h-2 rounded-full bg-red-500"></div>
+                              <span>Failed</span>
+                            </div>
+                          </SelectItem>
+                          <SelectItem value="archived" data-testid="select-status-archived">
+                            <div className="flex items-center gap-2">
+                              <div className="w-2 h-2 rounded-full bg-gray-500"></div>
+                              <span>Archived</span>
+                            </div>
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
                     
                     {goal.assignee && (
