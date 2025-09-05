@@ -563,6 +563,11 @@ export default function IssuesPage() {
                                   <SelectItem value="5">Priority 5 (Highest)</SelectItem>
                                 </SelectContent>
                               </Select>
+                              {issue.createdAt && (
+                                <Badge variant="outline" className="text-xs">
+                                  Day {Math.floor((new Date().getTime() - new Date(issue.createdAt).getTime()) / (1000 * 60 * 60 * 24))}
+                                </Badge>
+                              )}
                             </div>
                             
                             {issue.description && (
