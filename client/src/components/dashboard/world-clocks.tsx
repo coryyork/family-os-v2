@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Clock, Plus, X, Globe } from "lucide-react";
+import { Clock, Plus, X, Globe, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface WorldClock {
@@ -160,6 +160,7 @@ export default function WorldClocks() {
   const [searchTerm, setSearchTerm] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isAddingClock, setIsAddingClock] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
 
   // Filter cities based on search term with enhanced search
   const filteredCities = worldCities.filter(city => {
@@ -239,19 +240,55 @@ export default function WorldClocks() {
     return () => clearInterval(interval);
   }, [clocks.length]);
 
-  const addClock = (city: CityOption) => {
-    const newClock: WorldClock = {
-      id: Date.now().toString(),
-      city: city.name,
-      timezone: city.timezone,
-      time: "",
-      date: "",
-    };
+  const addClock = async (city: CityOption) => {
+    // Check if city already exists
+    if (clocks.some(clock => clock.timezone === city.timezone)) {
+      setSearchTerm("");
+      setShowSuggestions(false);
+      setIsAddingClock(false);
+      return;
+    }
 
-    setClocks(prev => [...prev, newClock]);
-    setSearchTerm("");
-    setShowSuggestions(false);
-    setIsAddingClock(false);
+    setIsLoading(true);
+    
+    try {
+      // Verify timezone is valid by making a test API call
+      const response = await fetch(`https://worldtimeapi.org/api/timezone/${city.timezone}`);
+      if (response.ok) {
+        const data = await response.json();
+        const date = new Date(data.datetime);
+        
+        const newClock: WorldClock = {
+          id: Date.now().toString(),
+          city: city.name,
+          timezone: city.timezone,
+          time: new Intl.DateTimeFormat('en-US', {
+            timeZone: city.timezone,
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: true,
+          }).format(date),
+          date: new Intl.DateTimeFormat('en-US', {
+            timeZone: city.timezone,
+            weekday: 'short',
+            month: 'short',
+            day: 'numeric',
+          }).format(date),
+        };
+
+        setClocks(prev => [...prev, newClock]);
+      } else {
+        console.error(`Invalid timezone: ${city.timezone}`);
+      }
+    } catch (error) {
+      console.error('Failed to add clock:', error);
+    } finally {
+      setIsLoading(false);
+      setSearchTerm("");
+      setShowSuggestions(false);
+      setIsAddingClock(false);
+    }
   };
 
   const removeClock = (id: string) => {
@@ -293,32 +330,64 @@ export default function WorldClocks() {
       {/* Add new clock input */}
       {isAddingClock && (
         <div className="relative">
-          <Input
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            onFocus={handleInputFocus}
-            onBlur={handleInputBlur}
-            placeholder="Search for a city..."
-            className="mb-2"
-            data-testid="input-city-search"
-          />
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <Input
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              onFocus={handleInputFocus}
+              onBlur={handleInputBlur}
+              placeholder="Search for any city worldwide..."
+              className="pl-10 mb-2"
+              data-testid="input-city-search"
+              disabled={isLoading}
+            />
+          </div>
           
-          {showSuggestions && filteredCities.length > 0 && (
-            <div className="absolute top-full left-0 right-0 bg-background border rounded-md shadow-lg z-10 max-h-48 overflow-y-auto">
-              {filteredCities.map((city) => (
-                <button
-                  key={city.name}
-                  onClick={() => addClock(city)}
-                  className="w-full px-3 py-2 text-left hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-2"
-                  data-testid={`option-city-${city.name.toLowerCase().replace(/\s+/g, '-')}`}
-                >
-                  <Globe className="h-4 w-4 text-gray-400" />
-                  <span>{city.name}</span>
-                  <span className="text-sm text-gray-500 ml-auto">
-                    {city.timezone.split('/')[1]?.replace('_', ' ')}
-                  </span>
-                </button>
-              ))}
+          {showSuggestions && (
+            <div className="absolute top-full left-0 right-0 bg-background border rounded-md shadow-lg z-10 max-h-64 overflow-y-auto">
+              {filteredCities.length > 0 ? (
+                filteredCities.map((city) => {
+                  const isAlreadyAdded = clocks.some(clock => clock.timezone === city.timezone);
+                  return (
+                    <button
+                      key={city.name}
+                      onClick={() => !isAlreadyAdded && addClock(city)}
+                      className={cn(
+                        "w-full px-3 py-2 text-left flex items-center gap-2",
+                        isAlreadyAdded 
+                          ? "opacity-50 cursor-not-allowed bg-gray-50 dark:bg-gray-900" 
+                          : "hover:bg-gray-100 dark:hover:bg-gray-800"
+                      )}
+                      data-testid={`option-city-${city.name.toLowerCase().replace(/\s+/g, '-')}`}
+                      disabled={isAlreadyAdded || isLoading}
+                    >
+                      <Globe className="h-4 w-4 text-gray-400" />
+                      <div className="flex-1">
+                        <span className="font-medium">{city.name}</span>
+                        <div className="text-xs text-gray-500">
+                          {city.timezone}
+                        </div>
+                      </div>
+                      {isAlreadyAdded && (
+                        <span className="text-xs text-gray-400">Added</span>
+                      )}
+                    </button>
+                  );
+                })
+              ) : searchTerm.length > 2 ? (
+                <div className="px-3 py-4 text-center text-gray-500">
+                  <Globe className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                  <p className="text-sm">No cities found for "{searchTerm}"</p>
+                  <p className="text-xs mt-1">Try searching for major cities or capitals</p>
+                </div>
+              ) : (
+                <div className="px-3 py-4 text-center text-gray-500">
+                  <Search className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                  <p className="text-sm">Type to search for cities</p>
+                  <p className="text-xs mt-1">Search by city name or timezone</p>
+                </div>
+              )}
             </div>
           )}
         </div>
