@@ -593,30 +593,35 @@ export default function GoalsPage() {
 
                       {/* Priority Inline Edit */}
                       <div className="flex items-center space-x-2">
-                        <Badge 
-                          className={`${priorityOption.color} text-white text-xs`}
-                          data-testid={`badge-goal-priority-${goal.id}`}
-                        >
-                          {!showArchived ? (
-                            <Select 
-                              value={(goal as any).priority || "personal"}
-                              onValueChange={(value) => updateGoalPriorityMutation.mutate({ goalId: goal.id, priority: value })}
-                            >
-                              <SelectTrigger className="h-5 text-xs border-none shadow-none p-0 text-white hover:bg-black/10" data-testid={`select-goal-priority-${goal.id}`}>
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent className="bg-white dark:bg-gray-800 border shadow-lg">
-                                {priorityOptions.map(option => (
-                                  <SelectItem key={option.value} value={option.value} className="text-gray-900 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700">
-                                    {option.label}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          ) : (
-                            priorityOption.label
-                          )}
-                        </Badge>
+                        {!showArchived ? (
+                          <Select 
+                            value={(goal as any).priority || "personal"}
+                            onValueChange={(value) => updateGoalPriorityMutation.mutate({ goalId: goal.id, priority: value })}
+                          >
+                            <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
+                              <Badge 
+                                className={`${priorityOption.color} text-white text-xs cursor-pointer hover:opacity-80 transition-opacity`}
+                                data-testid={`badge-goal-priority-${goal.id}`}
+                              >
+                                {priorityOption.label}
+                              </Badge>
+                            </SelectTrigger>
+                            <SelectContent>
+                              {priorityOptions.map(option => (
+                                <SelectItem key={option.value} value={option.value}>
+                                  {option.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <Badge 
+                            className={`${priorityOption.color} text-white text-xs`}
+                            data-testid={`badge-goal-priority-${goal.id}`}
+                          >
+                            {priorityOption.label}
+                          </Badge>
+                        )}
                       </div>
 
                       {/* Assignee Inline Edit */}
