@@ -18,7 +18,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon } from "lucide-react";
+import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck } from "lucide-react";
+import confetti from "canvas-confetti";
 
 const createIssueSchema = z.object({
   title: z.string().min(1, "Title is required"),
@@ -160,6 +161,36 @@ export default function IssuesPage() {
       toast({
         title: "Error",
         description: "Failed to archive resolved issues",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Mark issue as resolved with celebration
+  const markResolvedMutation = useMutation({
+    mutationFn: async (issueId: string) => {
+      const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { status: "resolved" });
+      return await res.json();
+    },
+    onSuccess: (data, issueId) => {
+      // Trigger confetti animation
+      confetti({
+        particleCount: 100,
+        spread: 70,
+        origin: { y: 0.6 },
+        colors: ['#00ff00', '#32cd32', '#90ee90', '#98fb98']
+      });
+      
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
+      toast({
+        title: "🎉 Issue Resolved!",
+        description: "Great job solving this issue!",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to mark issue as resolved",
         variant: "destructive",
       });
     },
@@ -471,6 +502,19 @@ export default function IssuesPage() {
                         </div>
                         
                         <div className="flex items-start gap-2 flex-shrink-0">
+                          {!showArchived && issue.status !== "resolved" && (
+                            <Button 
+                              onClick={() => markResolvedMutation.mutate(issue.id)}
+                              disabled={markResolvedMutation.isPending}
+                              variant="default" 
+                              size="sm" 
+                              className="text-xs px-3 py-1 bg-green-600 hover:bg-green-700 text-white"
+                              data-testid={`button-resolve-issue-${issue.id}`}
+                            >
+                              <CheckCheck className="h-3 w-3 mr-1" />
+                              {markResolvedMutation.isPending ? 'Resolving...' : 'Mark Resolved'}
+                            </Button>
+                          )}
                           <Button variant="outline" size="sm" className="text-xs px-3 py-1" data-testid={`button-edit-issue-${issue.id}`}>
                             Edit
                           </Button>
