@@ -11,7 +11,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Goal, User, Team } from "../../../shared/schema";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2 } from "lucide-react";
+import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye } from "lucide-react";
 import { format } from "date-fns";
 
 const statusOptions = [
@@ -512,17 +512,30 @@ export default function GoalsPage() {
                         )}
                       </div>
                       
-                      {!showArchived && (
+                      <div className="flex gap-1">
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => deleteGoalMutation.mutate(goal.id)}
-                          className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                          data-testid={`button-delete-goal-${goal.id}`}
+                          asChild
+                          className="h-8 w-8 p-0 text-muted-foreground hover:text-cyan-500"
+                          data-testid={`button-view-goal-${goal.id}`}
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <a href={`#/goals/${goal.id}`}>
+                            <Eye className="h-4 w-4" />
+                          </a>
                         </Button>
-                      )}
+                        {!showArchived && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => deleteGoalMutation.mutate(goal.id)}
+                            className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                            data-testid={`button-delete-goal-${goal.id}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   </CardHeader>
                   <CardContent className="pt-0">
