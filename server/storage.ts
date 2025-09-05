@@ -585,6 +585,17 @@ export class DatabaseStorage implements IStorage {
       .insert(issues)
       .values(insertIssue)
       .returning();
+    
+    // If the issue is associated with a goal, create the relationship entry
+    if (issue.goalId) {
+      await db
+        .insert(goalIssues)
+        .values({
+          goalId: issue.goalId,
+          issueId: issue.id,
+        });
+    }
+    
     return issue;
   }
 
