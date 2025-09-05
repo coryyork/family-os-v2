@@ -420,84 +420,85 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                     <Progress value={completionRate} className="h-2" />
                   </div>
 
-                  {/* Stats Grid */}
+                  {/* Stats Grid - Redesigned */}
                   <div className="grid grid-cols-2 gap-3 mb-4">
-                    {/* Todo Stats - Consolidated */}
-                    <div className="group relative overflow-hidden bg-gradient-to-br from-blue-500/10 to-cyan-600/10 border border-blue-500/20 rounded-xl p-3 hover:from-blue-500/20 hover:to-cyan-600/20 transition-all duration-300">
+                    {/* Todos: Open & Overdue */}
+                    <div className="group relative overflow-hidden bg-gradient-to-br from-blue-500/15 to-cyan-600/15 border border-blue-500/30 rounded-xl p-4 hover:from-blue-500/25 hover:to-cyan-600/25 transition-all duration-300 shadow-sm">
                       <div className="absolute inset-0 bg-gradient-to-br from-blue-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                       <div className="relative z-10">
-                        <div className="flex items-center gap-2 mb-2">
+                        <div className="flex items-center gap-2 mb-3">
                           <div className="relative">
-                            <CheckCircle2 className="h-3 w-3 text-blue-400 drop-shadow-[0_0_6px_rgba(59,130,246,0.6)] animate-pulse" />
+                            <CheckCircle2 className="h-4 w-4 text-blue-400 drop-shadow-[0_0_6px_rgba(59,130,246,0.6)]" />
                             <div className="absolute inset-0 bg-blue-400/20 rounded-full blur-sm" />
                           </div>
-                          <p className="text-[10px] text-blue-500/80 font-medium tracking-wide">TODOS</p>
+                          <p className="text-xs font-bold text-blue-300 tracking-wide">TODOS</p>
                         </div>
-                        <div className="grid grid-cols-2 gap-1 text-[9px]">
-                          <div className="text-center">
-                            <p className="font-bold text-blue-300">{openTodos}</p>
-                            <p className="text-blue-500/70">Open</p>
+                        <div className="grid grid-cols-2 gap-2 text-center">
+                          <div>
+                            <p className="text-lg font-bold text-blue-200 mb-0.5">{member.stats?.pendingTodos || 0}</p>
+                            <p className="text-[10px] text-blue-400/80 font-medium">OPEN</p>
                           </div>
-                          <div className="text-center">
-                            <p className="font-bold text-red-300">{overdueTodos}</p>
-                            <p className="text-red-500/70">Overdue</p>
-                          </div>
-                          <div className="text-center">
-                            <p className="font-bold text-yellow-300">{dueTodayTodos}</p>
-                            <p className="text-yellow-500/70">Today</p>
-                          </div>
-                          <div className="text-center">
-                            <p className="font-bold text-emerald-300">{completedTodos}</p>
-                            <p className="text-emerald-500/70">Done</p>
+                          <div>
+                            <p className="text-lg font-bold text-red-300 mb-0.5">{overdueTodos}</p>
+                            <p className="text-[10px] text-red-400/80 font-medium">OVERDUE</p>
                           </div>
                         </div>
                       </div>
                     </div>
                     
-                    {/* Total Goals */}
-                    <div className="group relative overflow-hidden bg-gradient-to-br from-violet-500/10 to-purple-600/10 border border-violet-500/20 rounded-xl p-3 hover:from-violet-500/20 hover:to-purple-600/20 transition-all duration-300">
+                    {/* Goals: Active Count */}
+                    <div className="group relative overflow-hidden bg-gradient-to-br from-violet-500/15 to-purple-600/15 border border-violet-500/30 rounded-xl p-4 hover:from-violet-500/25 hover:to-purple-600/25 transition-all duration-300 shadow-sm">
                       <div className="absolute inset-0 bg-gradient-to-br from-violet-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                      <div className="relative z-10 flex items-center gap-2">
-                        <div className="relative">
-                          <Target className="h-3 w-3 text-violet-400 drop-shadow-[0_0_6px_rgba(139,92,246,0.6)] animate-pulse" />
-                          <div className="absolute inset-0 bg-violet-400/20 rounded-full blur-sm" />
+                      <div className="relative z-10">
+                        <div className="flex items-center gap-2 mb-3">
+                          <div className="relative">
+                            <Target className="h-4 w-4 text-violet-400 drop-shadow-[0_0_6px_rgba(139,92,246,0.6)]" />
+                            <div className="absolute inset-0 bg-violet-400/20 rounded-full blur-sm" />
+                          </div>
+                          <p className="text-xs font-bold text-violet-300 tracking-wide">GOALS</p>
                         </div>
-                        <div>
-                          <p className="text-xs font-bold text-violet-300 drop-shadow-[0_0_4px_rgba(139,92,246,0.8)]">{((member.stats?.goalsOnTrack || 0) + (member.stats?.goalsOffTrack || 0))}</p>
-                          <p className="text-[10px] text-violet-500/80 font-medium tracking-wide">GOALS</p>
+                        <div className="text-center">
+                          <p className="text-xl font-bold text-violet-200 mb-1">{((member.stats?.goalsOnTrack || 0) + (member.stats?.goalsOffTrack || 0))}</p>
+                          <p className="text-[10px] text-violet-400/80 font-medium">ACTIVE GOALS</p>
                         </div>
                       </div>
                     </div>
                     
-                    {/* Goals Off Track - Prominent Alert */}
-                    <div className="group relative overflow-hidden bg-gradient-to-br from-red-500/20 to-orange-600/20 border-2 border-red-500/40 rounded-xl p-3 hover:from-red-500/30 hover:to-orange-600/30 transition-all duration-300 shadow-lg shadow-red-500/20">
+                    {/* Goals Off Track - Critical Alert */}
+                    <div className="group relative overflow-hidden bg-gradient-to-br from-red-500/25 to-orange-600/25 border-2 border-red-500/50 rounded-xl p-4 hover:from-red-500/35 hover:to-orange-600/35 transition-all duration-300 shadow-lg shadow-red-500/20">
                       <div className="absolute inset-0 bg-gradient-to-br from-red-400/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                      <div className="relative z-10 flex items-center gap-2">
-                        <div className="relative">
-                          <AlertTriangle className="h-4 w-4 text-red-400 drop-shadow-[0_0_8px_rgba(239,68,68,0.8)] animate-pulse" />
-                          <div className="absolute inset-0 bg-red-400/30 rounded-full blur-sm animate-pulse" />
+                      <div className="relative z-10">
+                        <div className="flex items-center gap-2 mb-3">
+                          <div className="relative">
+                            <AlertTriangle className="h-4 w-4 text-red-300 drop-shadow-[0_0_8px_rgba(239,68,68,0.8)] animate-pulse" />
+                            <div className="absolute inset-0 bg-red-400/30 rounded-full blur-sm animate-pulse" />
+                          </div>
+                          <p className="text-xs font-bold text-red-200 tracking-wide">OFF TRACK</p>
                         </div>
-                        <div>
-                          <p className="text-sm font-bold text-red-200 drop-shadow-[0_0_6px_rgba(239,68,68,1)]">{member.stats?.goalsOffTrack || 0}</p>
-                          <p className="text-[10px] text-red-400/90 font-bold tracking-wide">OFF TRACK</p>
+                        <div className="text-center">
+                          <p className="text-xl font-bold text-red-100 mb-1">{member.stats?.goalsOffTrack || 0}</p>
+                          <p className="text-[10px] text-red-300/90 font-medium">NEED ATTENTION</p>
                         </div>
                       </div>
                       {(member.stats?.goalsOffTrack || 0) > 0 && (
-                        <div className="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full animate-ping" />
+                        <div className="absolute -top-1 -right-1 w-3 h-3 bg-red-400 rounded-full animate-ping" />
                       )}
                     </div>
                     
-                    {/* Goal Completion Health */}
-                    <div className="group relative overflow-hidden bg-gradient-to-br from-emerald-500/10 to-green-600/10 border border-emerald-500/20 rounded-xl p-3 hover:from-emerald-500/20 hover:to-green-600/20 transition-all duration-300">
-                      <div className="absolute inset-0 bg-gradient-to-br from-emerald-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                      <div className="relative z-10 flex items-center gap-2">
-                        <div className="relative">
-                          <Target className="h-3 w-3 text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.6)] animate-pulse" />
-                          <div className="absolute inset-0 bg-emerald-400/20 rounded-full blur-sm" />
+                    {/* Issues Owned */}
+                    <div className="group relative overflow-hidden bg-gradient-to-br from-orange-500/15 to-amber-600/15 border border-orange-500/30 rounded-xl p-4 hover:from-orange-500/25 hover:to-amber-600/25 transition-all duration-300 shadow-sm">
+                      <div className="absolute inset-0 bg-gradient-to-br from-orange-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                      <div className="relative z-10">
+                        <div className="flex items-center gap-2 mb-3">
+                          <div className="relative">
+                            <AlertCircle className="h-4 w-4 text-orange-400 drop-shadow-[0_0_6px_rgba(249,115,22,0.6)]" />
+                            <div className="absolute inset-0 bg-orange-400/20 rounded-full blur-sm" />
+                          </div>
+                          <p className="text-xs font-bold text-orange-300 tracking-wide">ISSUES</p>
                         </div>
-                        <div>
-                          <p className="text-xs font-bold text-emerald-300 drop-shadow-[0_0_4px_rgba(52,211,153,0.8)]">{Math.round(member.stats?.goalCompletionRate || 0)}%</p>
-                          <p className="text-[10px] text-emerald-500/80 font-medium tracking-wide">HEALTH</p>
+                        <div className="text-center">
+                          <p className="text-xl font-bold text-orange-200 mb-1">{member.stats?.openIssues || 0}</p>
+                          <p className="text-[10px] text-orange-400/80 font-medium">OWNED</p>
                         </div>
                       </div>
                     </div>
