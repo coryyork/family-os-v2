@@ -40,6 +40,7 @@ export default function IssuesPage() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
+  const [showArchived, setShowArchived] = useState<boolean>(false);
 
   // Fetch user's teams for sidebar
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -139,6 +140,31 @@ export default function IssuesPage() {
     },
   });
 
+  const archiveResolvedIssuesMutation = useMutation({
+    mutationFn: async () => {
+      const resolvedIssues = issues?.filter(issue => issue.status === 'resolved' && !(issue as any).archived) || [];
+      const archivePromises = resolvedIssues.map(issue =>
+        apiRequest("PATCH", `/api/issues/${issue.id}`, { archived: true })
+      );
+      await Promise.all(archivePromises);
+      return resolvedIssues.length;
+    },
+    onSuccess: (count) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
+      toast({
+        title: "Success",
+        description: `Archived ${count} resolved issue${count !== 1 ? 's' : ''}`,
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to archive resolved issues",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Filter issues based on search and filters
   const filteredIssues = issues?.filter(issue => {
     const matchesSearch = issue.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -146,8 +172,16 @@ export default function IssuesPage() {
     const matchesStatus = statusFilter === "all" || issue.status === statusFilter;
     const matchesPriority = priorityFilter === "all" || issue.priority === priorityFilter;
     
-    return matchesSearch && matchesStatus && matchesPriority;
+    // Filter based on archive view mode
+    const matchesArchiveView = showArchived 
+      ? ((issue as any).archived === true) // Show only archived issues
+      : ((issue as any).archived !== true); // Show only non-archived issues
+    
+    return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView;
   }) || [];
+
+  // Count resolved issues that are not archived
+  const resolvedIssuesCount = issues?.filter(issue => issue.status === 'resolved' && !(issue as any).archived).length || 0;
 
   const getPriorityBadgeVariant = (priority: string) => {
     switch (priority) {
@@ -218,11 +252,42 @@ export default function IssuesPage() {
                 <p className="text-muted-foreground text-sm sm:text-base">
                   Track and manage team issues
                 </p>
-                <div className="flex items-center space-x-2 text-muted-foreground">
-                  <Bug className="h-5 w-5" />
-                  <span className="text-sm font-medium">
-                    {filteredIssues.length} issue{filteredIssues.length !== 1 ? 's' : ''}
-                  </span>
+                <div className="flex items-center space-x-4">
+                  <div className="flex items-center space-x-2 text-muted-foreground">
+                    <Bug className="h-5 w-5" />
+                    <span className="text-sm font-medium">
+                      {showArchived ? 'Archived: ' : ''}{filteredIssues.length} issue{filteredIssues.length !== 1 ? 's' : ''}
+                    </span>
+                  </div>
+                  
+                  <div className="flex items-center space-x-3">
+                    {!showArchived && resolvedIssuesCount > 0 && (
+                      <Button
+                        onClick={() => archiveResolvedIssuesMutation.mutate()}
+                        disabled={archiveResolvedIssuesMutation.isPending}
+                        variant="outline"
+                        size="sm"
+                        className="text-xs"
+                        data-testid="button-archive-resolved"
+                      >
+                        {archiveResolvedIssuesMutation.isPending ? 'Archiving...' : `Archive ${resolvedIssuesCount} Resolved`}
+                      </Button>
+                    )}
+                    
+                    <div className="flex items-center space-x-2">
+                      <label htmlFor="issue-archive-toggle" className="text-sm text-muted-foreground cursor-pointer">
+                        Show Archived
+                      </label>
+                      <input
+                        id="issue-archive-toggle"
+                        type="checkbox"
+                        checked={showArchived}
+                        onChange={(e) => setShowArchived(e.target.checked)}
+                        className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 focus:ring-2 cursor-pointer"
+                        data-testid="toggle-show-archived-issues"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
