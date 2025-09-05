@@ -163,24 +163,24 @@ export default function IssuesPage() {
 
   const archiveResolvedIssuesMutation = useMutation({
     mutationFn: async () => {
-      const resolvedIssues = issues?.filter(issue => issue.status === 'resolved' && !(issue as any).archived) || [];
-      const archivePromises = resolvedIssues.map(issue =>
+      const completedIssues = issues?.filter(issue => (issue.status === 'resolved' || issue.status === 'cancelled') && !(issue as any).archived) || [];
+      const archivePromises = completedIssues.map(issue =>
         apiRequest("PATCH", `/api/issues/${issue.id}`, { archived: true })
       );
       await Promise.all(archivePromises);
-      return resolvedIssues.length;
+      return completedIssues.length;
     },
     onSuccess: (count) => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
       toast({
         title: "Success",
-        description: `Archived ${count} resolved issue${count !== 1 ? 's' : ''}`,
+        description: `Archived ${count} completed issue${count !== 1 ? 's' : ''}`,
       });
     },
     onError: (error) => {
       toast({
         title: "Error",
-        description: "Failed to archive resolved issues",
+        description: "Failed to archive completed issues",
         variant: "destructive",
       });
     },
@@ -267,8 +267,8 @@ export default function IssuesPage() {
     return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView;
   }) || [];
 
-  // Count resolved issues that are not archived
-  const resolvedIssuesCount = issues?.filter(issue => issue.status === 'resolved' && !(issue as any).archived).length || 0;
+  // Count resolved and cancelled issues that are not archived
+  const completedIssuesCount = issues?.filter(issue => (issue.status === 'resolved' || issue.status === 'cancelled') && !(issue as any).archived).length || 0;
 
   const getPriorityBadgeVariant = (priority: string) => {
     switch (priority) {
@@ -312,6 +312,8 @@ export default function IssuesPage() {
         return <Clock className="h-4 w-4" />;
       case "resolved":
         return <CheckCircle className="h-4 w-4" />;
+      case "cancelled":
+        return <CheckCheck className="h-4 w-4" />;
       default:
         return <Bug className="h-4 w-4" />;
     }
@@ -374,7 +376,7 @@ export default function IssuesPage() {
                   </div>
                   
                   <div className="flex items-center space-x-3">
-                    {!showArchived && resolvedIssuesCount > 0 && (
+                    {!showArchived && completedIssuesCount > 0 && (
                       <Button
                         onClick={() => archiveResolvedIssuesMutation.mutate()}
                         disabled={archiveResolvedIssuesMutation.isPending}
@@ -383,7 +385,7 @@ export default function IssuesPage() {
                         className="text-xs"
                         data-testid="button-archive-resolved"
                       >
-                        {archiveResolvedIssuesMutation.isPending ? 'Archiving...' : `Archive ${resolvedIssuesCount} Resolved`}
+                        {archiveResolvedIssuesMutation.isPending ? 'Archiving...' : `Archive ${completedIssuesCount} Completed`}
                       </Button>
                     )}
                     
@@ -430,6 +432,7 @@ export default function IssuesPage() {
                     <SelectItem value="open">Open</SelectItem>
                     <SelectItem value="in_progress">In Progress</SelectItem>
                     <SelectItem value="resolved">Resolved</SelectItem>
+                    <SelectItem value="cancelled">Cancelled</SelectItem>
                   </SelectContent>
                 </Select>
                 <Select value={priorityFilter} onValueChange={setPriorityFilter}>
@@ -582,7 +585,7 @@ export default function IssuesPage() {
                                       <SelectItem value="open">Open</SelectItem>
                                       <SelectItem value="in_progress">In Progress</SelectItem>
                                       <SelectItem value="resolved">Resolved</SelectItem>
-                                      <SelectItem value="closed">Closed</SelectItem>
+                                      <SelectItem value="cancelled">Cancelled</SelectItem>
                                     </SelectContent>
                                   </Select>
                                 ) : (

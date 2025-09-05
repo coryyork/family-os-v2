@@ -8,7 +8,7 @@ export const userRoleEnum = pgEnum("user_role", ["company_admin", "team_leader",
 export const priorityEnum = pgEnum("priority", ["1", "2", "3", "4", "5"]);
 export const statusEnum = pgEnum("status", ["on_track", "off_track", "completed", "failed", "archived"]);
 export const goalStatusEnum = pgEnum("goal_status", ["not_started", "in_progress", "completed", "on_hold"]);
-export const issueStatusEnum = pgEnum("issue_status", ["open", "in_progress", "resolved", "closed"]);
+export const issueStatusEnum = pgEnum("issue_status", ["open", "in_progress", "resolved", "cancelled"]);
 export const recurrenceTypeEnum = pgEnum("recurrence_type", ["none", "daily", "weekly", "monthly", "yearly"]);
 
 // Companies table
