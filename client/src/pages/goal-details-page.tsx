@@ -40,6 +40,9 @@ export default function GoalDetailsPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   
+  console.log('GoalDetailsPage mounted, goalId:', goalId);
+  console.log('URL params:', useParams());
+  
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [editedDescription, setEditedDescription] = useState("");
   const [newComment, setNewComment] = useState("");
