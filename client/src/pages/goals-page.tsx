@@ -143,8 +143,9 @@ export default function GoalsPage() {
 
   // Update goal target date mutation
   const updateGoalTargetDateMutation = useMutation({
-    mutationFn: async ({ goalId, targetDate }: { goalId: string; targetDate: string | null }) => {
-      const res = await apiRequest("PATCH", `/api/goals/${goalId}`, { targetDate });
+    mutationFn: async ({ goalId, dueDate }: { goalId: string; dueDate: string | null }) => {
+      const dueDateObj = dueDate ? new Date(dueDate) : null;
+      const res = await apiRequest("PATCH", `/api/goals/${goalId}`, { dueDate: dueDateObj });
       return await res.json();
     },
     onSuccess: () => {
