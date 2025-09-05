@@ -27,7 +27,7 @@ export default function IssueDetailsPage() {
 
   // Fetch issue details
   const { data: issue, isLoading: issueLoading } = useQuery<Issue>({
-    queryKey: ["/api/issues", issueId],
+    queryKey: [`/api/issues/${issueId}`],
     enabled: !!issueId,
   });
 
@@ -50,7 +50,7 @@ export default function IssueDetailsPage() {
       return await res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId] });
+      queryClient.invalidateQueries({ queryKey: [`/api/issues/${issueId}`] });
       queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "issues"] });
       toast({
         title: "Success",
@@ -73,7 +73,7 @@ export default function IssueDetailsPage() {
       return await res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId] });
+      queryClient.invalidateQueries({ queryKey: [`/api/issues/${issueId}`] });
       queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "issues"] });
       toast({
         title: "Success",
@@ -96,7 +96,7 @@ export default function IssueDetailsPage() {
       return await res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId] });
+      queryClient.invalidateQueries({ queryKey: [`/api/issues/${issueId}`] });
       queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "issues"] });
       toast({
         title: "Success",
