@@ -50,6 +50,8 @@ export default function GoalDetailsPage() {
   
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [editedDescription, setEditedDescription] = useState("");
+  const [isEditingDueDate, setIsEditingDueDate] = useState(false);
+  const [editedDueDate, setEditedDueDate] = useState("");
   const [newComment, setNewComment] = useState("");
   const [newMilestone, setNewMilestone] = useState({ title: "", description: "", dueDate: "" });
   const [showAddMilestone, setShowAddMilestone] = useState(false);
@@ -89,6 +91,21 @@ export default function GoalDetailsPage() {
     },
     onError: () => {
       toast({ title: "Failed to update description", variant: "destructive" });
+    },
+  });
+
+  // Update due date mutation
+  const updateDueDateMutation = useMutation({
+    mutationFn: async (dueDate: string | null) => {
+      return apiRequest(`/api/goals/${goalId}`, 'PATCH', { dueDate });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      setIsEditingDueDate(false);
+      toast({ title: "Due date updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update due date", variant: "destructive" });
     },
   });
 
@@ -181,6 +198,20 @@ export default function GoalDetailsPage() {
   const handleCancelEditDescription = () => {
     setIsEditingDescription(false);
     setEditedDescription("");
+  };
+
+  const handleStartEditDueDate = () => {
+    setEditedDueDate(goal?.dueDate ? format(new Date(goal.dueDate), 'yyyy-MM-dd') : "");
+    setIsEditingDueDate(true);
+  };
+
+  const handleSaveDueDate = () => {
+    updateDueDateMutation.mutate(editedDueDate || null);
+  };
+
+  const handleCancelEditDueDate = () => {
+    setIsEditingDueDate(false);
+    setEditedDueDate("");
   };
 
   const handleAddComment = () => {
@@ -458,17 +489,50 @@ export default function GoalDetailsPage() {
                 </div>
 
                 {/* Due Date */}
-                {goal.dueDate && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Due:</span>
-                    <div className="flex items-center gap-1">
-                      <Calendar className="h-4 w-4 text-gray-400" />
-                      <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                        {format(new Date(goal.dueDate), 'MMM d, yyyy')}
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Due:</span>
+                  <div className="flex items-center gap-1">
+                    <Calendar className="h-4 w-4 text-gray-400" />
+                    {isEditingDueDate ? (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="date"
+                          value={editedDueDate}
+                          onChange={(e) => setEditedDueDate(e.target.value)}
+                          className="text-sm font-medium bg-transparent border-b border-gray-300 focus:border-cyan-500 focus:outline-none"
+                          data-testid="input-edit-due-date"
+                        />
+                        <Button 
+                          size="sm" 
+                          variant="ghost"
+                          onClick={handleSaveDueDate}
+                          disabled={updateDueDateMutation.isPending}
+                          className="h-6 w-6 p-0"
+                          data-testid="button-save-due-date"
+                        >
+                          <Save className="h-3 w-3" />
+                        </Button>
+                        <Button 
+                          size="sm" 
+                          variant="ghost"
+                          onClick={handleCancelEditDueDate}
+                          className="h-6 w-6 p-0"
+                          data-testid="button-cancel-edit-due-date"
+                        >
+                          <X className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    ) : (
+                      <span 
+                        className="text-sm font-medium text-gray-900 dark:text-gray-100 cursor-pointer hover:text-cyan-500 transition-colors"
+                        onClick={handleStartEditDueDate}
+                        data-testid="text-goal-due-date"
+                      >
+                        {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d, yyyy') : 'Set due date'}
                       </span>
-                    </div>
+                    )}
                   </div>
-                )}
+                </div>
               </div>
             </div>
 
@@ -637,17 +701,15 @@ export default function GoalDetailsPage() {
                       </div>
                     </div>
                     
-                    {goal.dueDate && (
-                      <div>
-                        <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Due Date</label>
-                        <div className="flex items-center gap-2 mt-1">
-                          <Calendar className="h-4 w-4 text-gray-400" />
-                          <span className="text-sm text-gray-900 dark:text-gray-100">
-                            {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d, yyyy') : 'No due date'}
-                          </span>
-                        </div>
+                    <div>
+                      <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Due Date</label>
+                      <div className="flex items-center gap-2 mt-1">
+                        <Calendar className="h-4 w-4 text-gray-400" />
+                        <span className="text-sm text-gray-900 dark:text-gray-100">
+                          {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d, yyyy') : 'No due date set'}
+                        </span>
                       </div>
-                    )}
+                    </div>
 
                     <div>
                       <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Created</label>
