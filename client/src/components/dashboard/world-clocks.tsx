@@ -18,7 +18,9 @@ interface CityOption {
   timezone: string;
 }
 
-const popularCities: CityOption[] = [
+// Comprehensive city database with timezone mappings
+const worldCities: CityOption[] = [
+  // Major cities and capitals
   { name: "New York", timezone: "America/New_York" },
   { name: "London", timezone: "Europe/London" },
   { name: "Tokyo", timezone: "Asia/Tokyo" },
@@ -34,6 +36,123 @@ const popularCities: CityOption[] = [
   { name: "Moscow", timezone: "Europe/Moscow" },
   { name: "Beijing", timezone: "Asia/Shanghai" },
   { name: "São Paulo", timezone: "America/Sao_Paulo" },
+  
+  // North America
+  { name: "Vancouver", timezone: "America/Vancouver" },
+  { name: "Montreal", timezone: "America/Montreal" },
+  { name: "Chicago", timezone: "America/Chicago" },
+  { name: "Boston", timezone: "America/New_York" },
+  { name: "Miami", timezone: "America/New_York" },
+  { name: "San Francisco", timezone: "America/Los_Angeles" },
+  { name: "Seattle", timezone: "America/Los_Angeles" },
+  { name: "Denver", timezone: "America/Denver" },
+  { name: "Phoenix", timezone: "America/Phoenix" },
+  { name: "Las Vegas", timezone: "America/Los_Angeles" },
+  { name: "Mexico City", timezone: "America/Mexico_City" },
+  { name: "Guadalajara", timezone: "America/Mexico_City" },
+  
+  // South America
+  { name: "Buenos Aires", timezone: "America/Argentina/Buenos_Aires" },
+  { name: "Rio de Janeiro", timezone: "America/Sao_Paulo" },
+  { name: "Lima", timezone: "America/Lima" },
+  { name: "Bogotá", timezone: "America/Bogota" },
+  { name: "Santiago", timezone: "America/Santiago" },
+  { name: "Caracas", timezone: "America/Caracas" },
+  { name: "Montevideo", timezone: "America/Montevideo" },
+  
+  // Europe
+  { name: "Madrid", timezone: "Europe/Madrid" },
+  { name: "Rome", timezone: "Europe/Rome" },
+  { name: "Amsterdam", timezone: "Europe/Amsterdam" },
+  { name: "Vienna", timezone: "Europe/Vienna" },
+  { name: "Brussels", timezone: "Europe/Brussels" },
+  { name: "Zurich", timezone: "Europe/Zurich" },
+  { name: "Stockholm", timezone: "Europe/Stockholm" },
+  { name: "Copenhagen", timezone: "Europe/Copenhagen" },
+  { name: "Oslo", timezone: "Europe/Oslo" },
+  { name: "Helsinki", timezone: "Europe/Helsinki" },
+  { name: "Warsaw", timezone: "Europe/Warsaw" },
+  { name: "Prague", timezone: "Europe/Prague" },
+  { name: "Budapest", timezone: "Europe/Budapest" },
+  { name: "Athens", timezone: "Europe/Athens" },
+  { name: "Lisbon", timezone: "Europe/Lisbon" },
+  { name: "Dublin", timezone: "Europe/Dublin" },
+  { name: "Edinburgh", timezone: "Europe/London" },
+  { name: "Manchester", timezone: "Europe/London" },
+  { name: "Barcelona", timezone: "Europe/Madrid" },
+  { name: "Milan", timezone: "Europe/Rome" },
+  { name: "Munich", timezone: "Europe/Berlin" },
+  { name: "Frankfurt", timezone: "Europe/Berlin" },
+  { name: "Geneva", timezone: "Europe/Zurich" },
+  
+  // Asia
+  { name: "Shanghai", timezone: "Asia/Shanghai" },
+  { name: "Seoul", timezone: "Asia/Seoul" },
+  { name: "Bangkok", timezone: "Asia/Bangkok" },
+  { name: "Jakarta", timezone: "Asia/Jakarta" },
+  { name: "Manila", timezone: "Asia/Manila" },
+  { name: "Kuala Lumpur", timezone: "Asia/Kuala_Lumpur" },
+  { name: "Ho Chi Minh City", timezone: "Asia/Ho_Chi_Minh" },
+  { name: "Taipei", timezone: "Asia/Taipei" },
+  { name: "Delhi", timezone: "Asia/Kolkata" },
+  { name: "Bangalore", timezone: "Asia/Kolkata" },
+  { name: "Chennai", timezone: "Asia/Kolkata" },
+  { name: "Hyderabad", timezone: "Asia/Kolkata" },
+  { name: "Pune", timezone: "Asia/Kolkata" },
+  { name: "Kolkata", timezone: "Asia/Kolkata" },
+  { name: "Karachi", timezone: "Asia/Karachi" },
+  { name: "Lahore", timezone: "Asia/Karachi" },
+  { name: "Islamabad", timezone: "Asia/Karachi" },
+  { name: "Dhaka", timezone: "Asia/Dhaka" },
+  { name: "Colombo", timezone: "Asia/Colombo" },
+  { name: "Kathmandu", timezone: "Asia/Kathmandu" },
+  { name: "Kabul", timezone: "Asia/Kabul" },
+  { name: "Tehran", timezone: "Asia/Tehran" },
+  { name: "Baghdad", timezone: "Asia/Baghdad" },
+  { name: "Kuwait City", timezone: "Asia/Kuwait" },
+  { name: "Riyadh", timezone: "Asia/Riyadh" },
+  { name: "Doha", timezone: "Asia/Qatar" },
+  { name: "Abu Dhabi", timezone: "Asia/Dubai" },
+  { name: "Muscat", timezone: "Asia/Muscat" },
+  { name: "Baku", timezone: "Asia/Baku" },
+  { name: "Tashkent", timezone: "Asia/Tashkent" },
+  { name: "Almaty", timezone: "Asia/Almaty" },
+  { name: "Ulaanbaatar", timezone: "Asia/Ulaanbaatar" },
+  { name: "Pyongyang", timezone: "Asia/Pyongyang" },
+  { name: "Osaka", timezone: "Asia/Tokyo" },
+  { name: "Kyoto", timezone: "Asia/Tokyo" },
+  { name: "Yokohama", timezone: "Asia/Tokyo" },
+  
+  // Africa
+  { name: "Cairo", timezone: "Africa/Cairo" },
+  { name: "Lagos", timezone: "Africa/Lagos" },
+  { name: "Nairobi", timezone: "Africa/Nairobi" },
+  { name: "Johannesburg", timezone: "Africa/Johannesburg" },
+  { name: "Cape Town", timezone: "Africa/Johannesburg" },
+  { name: "Casablanca", timezone: "Africa/Casablanca" },
+  { name: "Tunis", timezone: "Africa/Tunis" },
+  { name: "Algiers", timezone: "Africa/Algiers" },
+  { name: "Addis Ababa", timezone: "Africa/Addis_Ababa" },
+  { name: "Khartoum", timezone: "Africa/Khartoum" },
+  { name: "Kampala", timezone: "Africa/Kampala" },
+  { name: "Dar es Salaam", timezone: "Africa/Dar_es_Salaam" },
+  { name: "Kinshasa", timezone: "Africa/Kinshasa" },
+  { name: "Luanda", timezone: "Africa/Luanda" },
+  { name: "Accra", timezone: "Africa/Accra" },
+  { name: "Abidjan", timezone: "Africa/Abidjan" },
+  { name: "Dakar", timezone: "Africa/Dakar" },
+  
+  // Oceania
+  { name: "Melbourne", timezone: "Australia/Melbourne" },
+  { name: "Brisbane", timezone: "Australia/Brisbane" },
+  { name: "Perth", timezone: "Australia/Perth" },
+  { name: "Adelaide", timezone: "Australia/Adelaide" },
+  { name: "Auckland", timezone: "Pacific/Auckland" },
+  { name: "Wellington", timezone: "Pacific/Auckland" },
+  { name: "Christchurch", timezone: "Pacific/Auckland" },
+  { name: "Suva", timezone: "Pacific/Fiji" },
+  { name: "Port Moresby", timezone: "Pacific/Port_Moresby" },
+  { name: "Honolulu", timezone: "Pacific/Honolulu" },
 ];
 
 export default function WorldClocks() {
@@ -42,39 +161,80 @@ export default function WorldClocks() {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isAddingClock, setIsAddingClock] = useState(false);
 
-  // Filter cities based on search term
-  const filteredCities = popularCities.filter(city =>
-    city.name.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // Filter cities based on search term with enhanced search
+  const filteredCities = worldCities.filter(city => {
+    const searchLower = searchTerm.toLowerCase();
+    return city.name.toLowerCase().includes(searchLower) ||
+           city.timezone.toLowerCase().includes(searchLower);
+  }).slice(0, 10); // Limit to 10 results for performance
 
-  // Update times every second
+  // Update times using World Time API and local formatting
   useEffect(() => {
-    const updateTimes = () => {
-      setClocks(prevClocks =>
-        prevClocks.map(clock => ({
-          ...clock,
-          time: new Intl.DateTimeFormat('en-US', {
-            timeZone: clock.timezone,
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            hour12: true,
-          }).format(new Date()),
-          date: new Intl.DateTimeFormat('en-US', {
-            timeZone: clock.timezone,
-            weekday: 'short',
-            month: 'short',
-            day: 'numeric',
-          }).format(new Date()),
-        }))
+    const updateTimes = async () => {
+      const updatedClocks = await Promise.all(
+        clocks.map(async (clock) => {
+          try {
+            // Use World Time API for accurate timezone data
+            const response = await fetch(`https://worldtimeapi.org/api/timezone/${clock.timezone}`);
+            if (response.ok) {
+              const data = await response.json();
+              const date = new Date(data.datetime);
+              
+              return {
+                ...clock,
+                time: new Intl.DateTimeFormat('en-US', {
+                  timeZone: clock.timezone,
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                  hour12: true,
+                }).format(date),
+                date: new Intl.DateTimeFormat('en-US', {
+                  timeZone: clock.timezone,
+                  weekday: 'short',
+                  month: 'short',
+                  day: 'numeric',
+                }).format(date),
+              };
+            }
+          } catch (error) {
+            console.warn(`Failed to fetch time for ${clock.city}:`, error);
+          }
+          
+          // Fallback to local time calculation
+          return {
+            ...clock,
+            time: new Intl.DateTimeFormat('en-US', {
+              timeZone: clock.timezone,
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+              hour12: true,
+            }).format(new Date()),
+            date: new Intl.DateTimeFormat('en-US', {
+              timeZone: clock.timezone,
+              weekday: 'short',
+              month: 'short',
+              day: 'numeric',
+            }).format(new Date()),
+          };
+        })
       );
+      
+      setClocks(updatedClocks);
     };
 
     // Initial update
-    updateTimes();
+    if (clocks.length > 0) {
+      updateTimes();
+    }
 
-    // Update every second
-    const interval = setInterval(updateTimes, 1000);
+    // Update every 30 seconds (to avoid too many API calls)
+    const interval = setInterval(() => {
+      if (clocks.length > 0) {
+        updateTimes();
+      }
+    }, 30000);
 
     return () => clearInterval(interval);
   }, [clocks.length]);
