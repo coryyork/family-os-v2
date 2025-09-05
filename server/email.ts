@@ -164,9 +164,19 @@ export async function sendTodoAssignmentEmail(
   todoTitle: string,
   assignerName: string,
   teamName: string,
+  todoId: string,
   dueDate?: string
 ): Promise<boolean> {
   const dueDateText = dueDate ? ` due ${new Date(dueDate).toLocaleDateString()}` : '';
+  
+  // Construct the direct link to the todo
+  const baseUrl = process.env.REPLIT_DEV_DOMAIN 
+    ? `https://${process.env.REPLIT_DEV_DOMAIN}` 
+    : process.env.NODE_ENV === 'production' 
+      ? 'https://your-production-domain.com' 
+      : 'http://localhost:5000';
+  
+  const todoUrl = `${baseUrl}/#/todos?highlight=${todoId}`;
   
   const subject = `New Task Assigned: ${todoTitle}`;
   const text = `Hi ${assigneeName},
@@ -176,7 +186,10 @@ You have been assigned a new task: "${todoTitle}"${dueDateText}
 Assigned by: ${assignerName}
 Team: ${teamName}
 
-Please log in to DayZero.TEAM to view more details and manage your tasks.
+Click here to view this task directly:
+${todoUrl}
+
+Or log in to DayZero.TEAM to view all your tasks.
 
 Best regards,
 DayZero.TEAM`;
@@ -202,7 +215,8 @@ DayZero.TEAM`;
         </div>
         
         <div style="text-align: center; margin: 30px 0;">
-          <p style="color: #94a3b8; margin-bottom: 20px;">Log in to DayZero.TEAM to view more details and manage your tasks.</p>
+          <a href="${todoUrl}" style="display: inline-block; background: linear-gradient(90deg, #3b82f6 0%, #06b6d4 100%); color: white; text-decoration: none; padding: 12px 24px; border-radius: 6px; font-weight: bold; margin-bottom: 20px;">View Task</a>
+          <p style="color: #94a3b8; margin: 20px 0 0 0; font-size: 14px;">Or log in to DayZero.TEAM to view all your tasks.</p>
         </div>
       </div>
       

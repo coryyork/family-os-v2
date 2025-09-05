@@ -613,6 +613,7 @@ export function registerRoutes(app: Express): Server {
               todo.title,
               creator.name,
               team.name,
+              todo.id,
               todo.dueDate?.toISOString()
             );
             console.log(`📧 Email notification result: ${emailSent ? 'SUCCESS' : 'FAILED'}`);
