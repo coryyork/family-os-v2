@@ -60,7 +60,7 @@
   /* DayZero Brand Colors - Clean monochrome palette */
   --background: hsl(0, 0%, 0%); /* Pure black #000000 */
   --foreground: hsl(0, 0%, 100%); /* Pure white #FFFFFF */
-  --card: hsl(0, 0%, 15%); /* Dark gray #272727 */
+  --card: hsl(0, 0%, 0%); /* Pure black */
   --card-foreground: hsl(0, 0%, 100%); /* Pure white */
   --popover: hsl(0, 0%, 0%); /* Pure black */
   --popover-foreground: hsl(0, 0%, 100%); /* Pure white */
@@ -68,9 +68,9 @@
   --primary-foreground: hsl(0, 0%, 0%); /* Pure black text */
   --secondary: hsl(0, 0%, 15%); /* Dark gray #272727 */
   --secondary-foreground: hsl(0, 0%, 100%); /* Pure white */
-  --muted: hsl(0, 0%, 8%); /* Very dark gray */
+  --muted: hsl(0, 0%, 0%); /* Pure black */
   --muted-foreground: hsl(0, 0%, 70%); /* Light gray */
-  --accent: hsl(0, 0%, 15%); /* Dark gray #272727 */
+  --accent: hsl(0, 0%, 0%); /* Pure black */
   --accent-foreground: hsl(0, 0%, 100%); /* Pure white */
   --destructive: hsl(0, 84%, 60%); /* Keep red for destructive actions */
   --destructive-foreground: hsl(0, 0%, 100%);
@@ -82,11 +82,11 @@
   --chart-3: hsl(0, 0%, 40%); /* Dark gray */
   --chart-4: hsl(0, 0%, 90%); /* Very light gray */
   --chart-5: hsl(0, 0%, 30%); /* Darker gray */
-  --sidebar: hsl(0, 0%, 8%); /* Very dark gray */
+  --sidebar: hsl(0, 0%, 0%); /* Pure black */
   --sidebar-foreground: hsl(0, 0%, 100%); /* Pure white */
   --sidebar-primary: hsl(0, 0%, 100%); /* Pure white for primary */
   --sidebar-primary-foreground: hsl(0, 0%, 0%); /* Pure black */
-  --sidebar-accent: hsl(0, 0%, 15%); /* Dark gray */
+  --sidebar-accent: hsl(0, 0%, 0%); /* Pure black */
   --sidebar-accent-foreground: hsl(0, 0%, 100%); /* Pure white */
   --sidebar-border: hsl(0, 0%, 20%); /* Subtle border */
   --sidebar-ring: hsl(0, 0%, 50%); /* Gray focus ring */
