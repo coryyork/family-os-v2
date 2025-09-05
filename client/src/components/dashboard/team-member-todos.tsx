@@ -454,7 +454,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                       </div>
                     </div>
                     
-                    {/* Goals Stats */}
+                    {/* Total Goals */}
                     <div className="group relative overflow-hidden bg-gradient-to-br from-violet-500/10 to-purple-600/10 border border-violet-500/20 rounded-xl p-3 hover:from-violet-500/20 hover:to-purple-600/20 transition-all duration-300">
                       <div className="absolute inset-0 bg-gradient-to-br from-violet-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                       <div className="relative z-10 flex items-center gap-2">
@@ -463,25 +463,28 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                           <div className="absolute inset-0 bg-violet-400/20 rounded-full blur-sm" />
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-violet-300 drop-shadow-[0_0_4px_rgba(139,92,246,0.8)]">{member.stats?.goalsOnTrack || 0}</p>
-                          <p className="text-[10px] text-violet-500/80 font-medium tracking-wide">ON TRACK</p>
+                          <p className="text-xs font-bold text-violet-300 drop-shadow-[0_0_4px_rgba(139,92,246,0.8)]">{((member.stats?.goalsOnTrack || 0) + (member.stats?.goalsOffTrack || 0))}</p>
+                          <p className="text-[10px] text-violet-500/80 font-medium tracking-wide">GOALS</p>
                         </div>
                       </div>
                     </div>
                     
-                    {/* Goals Off Track */}
-                    <div className="group relative overflow-hidden bg-gradient-to-br from-orange-500/10 to-red-600/10 border border-orange-500/20 rounded-xl p-3 hover:from-orange-500/20 hover:to-red-600/20 transition-all duration-300">
-                      <div className="absolute inset-0 bg-gradient-to-br from-orange-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                    {/* Goals Off Track - Prominent Alert */}
+                    <div className="group relative overflow-hidden bg-gradient-to-br from-red-500/20 to-orange-600/20 border-2 border-red-500/40 rounded-xl p-3 hover:from-red-500/30 hover:to-orange-600/30 transition-all duration-300 shadow-lg shadow-red-500/20">
+                      <div className="absolute inset-0 bg-gradient-to-br from-red-400/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                       <div className="relative z-10 flex items-center gap-2">
                         <div className="relative">
-                          <AlertTriangle className="h-3 w-3 text-orange-400 drop-shadow-[0_0_6px_rgba(251,146,60,0.6)] animate-pulse" />
-                          <div className="absolute inset-0 bg-orange-400/20 rounded-full blur-sm" />
+                          <AlertTriangle className="h-4 w-4 text-red-400 drop-shadow-[0_0_8px_rgba(239,68,68,0.8)] animate-pulse" />
+                          <div className="absolute inset-0 bg-red-400/30 rounded-full blur-sm animate-pulse" />
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-orange-300 drop-shadow-[0_0_4px_rgba(251,146,60,0.8)]">{member.stats?.goalsOffTrack || 0}</p>
-                          <p className="text-[10px] text-orange-500/80 font-medium tracking-wide">OFF TRACK</p>
+                          <p className="text-sm font-bold text-red-200 drop-shadow-[0_0_6px_rgba(239,68,68,1)]">{member.stats?.goalsOffTrack || 0}</p>
+                          <p className="text-[10px] text-red-400/90 font-bold tracking-wide">OFF TRACK</p>
                         </div>
                       </div>
+                      {(member.stats?.goalsOffTrack || 0) > 0 && (
+                        <div className="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full animate-ping" />
+                      )}
                     </div>
                     
                     {/* Goal Completion Health */}
