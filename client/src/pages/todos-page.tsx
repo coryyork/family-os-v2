@@ -130,7 +130,7 @@ export default function TodosPage() {
       priority: "medium",
       teamId: "",
       assigneeId: "unassigned",
-      projectId: "no-project",
+      projectId: null,
       dueDate: "",
     },
   });
@@ -148,7 +148,7 @@ export default function TodosPage() {
         priority: "medium",
         teamId: selectedTeamId,
         assigneeId: quickTodoAssignee === "unassigned" ? undefined : quickTodoAssignee,
-        projectId: "no-project",
+        projectId: null,
         dueDate: quickTodoDueDate ? new Date(quickTodoDueDate).toISOString() : undefined,
       });
       return await res.json();
