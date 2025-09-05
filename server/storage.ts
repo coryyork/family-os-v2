@@ -49,6 +49,7 @@ export interface IStorage {
   getGoalsByTeam(teamId: string): Promise<Goal[]>;
   createGoal(goal: InsertGoal): Promise<Goal>;
   updateGoal(id: string, updates: Partial<Goal>): Promise<Goal>;
+  deleteGoal(id: string): Promise<void>;
   
   // Project methods
   getProjectsByTeam(teamId: string): Promise<Project[]>;
@@ -299,6 +300,12 @@ export class DatabaseStorage implements IStorage {
       .where(eq(goals.id, id))
       .returning();
     return goal;
+  }
+
+  async deleteGoal(id: string): Promise<void> {
+    await db
+      .delete(goals)
+      .where(eq(goals.id, id));
   }
 
   async getProjectsByTeam(teamId: string): Promise<Project[]> {
