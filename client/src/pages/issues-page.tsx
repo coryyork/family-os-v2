@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Issue, InsertIssue, Team, User, Project } from "@shared/schema";
+import { Issue, InsertIssue, Team, User, Goal } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
@@ -26,7 +26,7 @@ const createIssueSchema = z.object({
   description: z.string().optional(),
   priority: z.enum(["1", "2", "3", "4", "5"]),
   assigneeId: z.string().optional(),
-  projectId: z.string().optional(),
+  goalId: z.string().optional(),
 });
 
 type CreateIssueFormData = z.infer<typeof createIssueSchema>;
@@ -64,9 +64,9 @@ export default function IssuesPage() {
     enabled: !!selectedTeamId,
   });
 
-  // Fetch team projects for project selection
-  const { data: teamProjects } = useQuery<Project[]>({
-    queryKey: ["/api/teams", selectedTeamId, "projects"],
+  // Fetch team goals for goal selection
+  const { data: teamGoals } = useQuery<Goal[]>({
+    queryKey: ["/api/teams", selectedTeamId, "goals"],
     enabled: !!selectedTeamId,
   });
 
@@ -105,7 +105,7 @@ export default function IssuesPage() {
       description: "",
       priority: "3",
       assigneeId: "unassigned",
-      projectId: "no-project",
+      goalId: "no-goal",
     },
   });
 
@@ -118,7 +118,7 @@ export default function IssuesPage() {
         teamId: selectedTeamId,
         reporterId: user?.id,
         assigneeId: quickIssueAssignee === "unassigned" ? undefined : quickIssueAssignee,
-        projectId: undefined,
+        goalId: undefined,
       };
       const res = await apiRequest("POST", "/api/issues", issueData);
       return await res.json();
@@ -333,10 +333,10 @@ export default function IssuesPage() {
     return assignee?.name || "Unknown";
   };
 
-  const getProjectName = (projectId: string | null) => {
-    if (!projectId) return "No Project";
-    const project = teamProjects?.find(proj => proj.id === projectId);
-    return project?.name || "Unknown Project";
+  const getGoalTitle = (goalId: string | null) => {
+    if (!goalId) return "No Goal";
+    const goal = teamGoals?.find(g => g.id === goalId);
+    return goal?.title || "Unknown Goal";
   };
 
   const getUserInitials = (name: string) => {
@@ -629,8 +629,8 @@ export default function IssuesPage() {
                               </div>
                               
                               <div className="flex items-center gap-1">
-                                <span className="font-medium">Project:</span>
-                                <span>{getProjectName(issue.projectId || null)}</span>
+                                <span className="font-medium">Goal:</span>
+                                <span>{getGoalTitle(issue.goalId || null)}</span>
                               </div>
                               {issue.createdAt && (
                                 <span>{new Date(issue.createdAt).toLocaleDateString()}</span>

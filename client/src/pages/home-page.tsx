@@ -7,7 +7,6 @@ import StatsCards from "@/components/dashboard/stats-cards";
 import WorldClocks from "@/components/dashboard/world-clocks";
 import RecentGoals from "@/components/dashboard/recent-goals";
 import TeamActivity from "@/components/dashboard/team-activity";
-import ActiveProjects from "@/components/dashboard/active-projects";
 import UrgentTodos from "@/components/dashboard/urgent-todos";
 import CriticalIssues from "@/components/dashboard/critical-issues";
 import TeamMemberTodos from "@/components/dashboard/team-member-todos";
@@ -34,7 +33,6 @@ export default function HomePage() {
 
   const { data: dashboardStats, isLoading: statsLoading } = useQuery<{
     activeGoals: number;
-    totalProjects: number;
     openTodos: number;
     openIssues: number;
     criticalIssues: number;
@@ -124,8 +122,6 @@ export default function HomePage() {
             </div>
             <TeamActivity teamId={selectedTeamId} />
           </div>
-
-          <ActiveProjects teamId={selectedTeamId} />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <UrgentTodos teamId={selectedTeamId} />

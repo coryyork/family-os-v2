@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils";
 interface StatsCardsProps {
   stats?: {
     activeGoals: number;
-    totalProjects: number;
     openTodos: number;
     openIssues: number;
     criticalIssues: number;
@@ -33,11 +32,11 @@ export default function StatsCards({ stats, isLoading }: StatsCardsProps) {
 
   const statsData = [
     {
-      title: "Projects", 
-      value: stats.totalProjects,
-      change: "3 completed",
+      title: "Active Goals", 
+      value: stats.activeGoals,
+      change: "On track",
       changeType: "positive",
-      icon: FolderKanban,
+      icon: Target,
       color: "hsl(159.7826, 100%, 36.0784%)",
     },
     {

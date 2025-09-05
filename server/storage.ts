@@ -1,11 +1,10 @@
 import { 
-  companies, teams, teamMembers, goals, projects, todos, issues, users, dashboardPreferences, notifications,
-  goalComments, goalProjects, goalMilestones,
+  companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
+  goalComments, goalTodos, goalIssues, goalMilestones,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
   type Goal, type InsertGoal,
-  type Project, type InsertProject,
   type Todo, type InsertTodo,
   type Issue, type InsertIssue,
   type User, type InsertUser,
@@ -61,10 +60,6 @@ export interface IStorage {
   createGoalMilestone(milestone: any): Promise<any>;
   updateGoalMilestone(milestoneId: string, updates: any): Promise<any>;
   
-  // Project methods
-  getProjectsByTeam(teamId: string): Promise<Project[]>;
-  createProject(project: InsertProject): Promise<Project>;
-  updateProject(id: string, updates: Partial<Project>): Promise<Project>;
   
   // Todo methods
   getTodosByTeam(teamId: string): Promise<Todo[]>;
@@ -82,7 +77,6 @@ export interface IStorage {
   // Dashboard methods
   getDashboardStats(teamId: string): Promise<{
     activeGoals: number;
-    totalProjects: number;
     openTodos: number;
     openIssues: number;
     criticalIssues: number;
@@ -95,7 +89,6 @@ export interface IStorage {
   getTeammatesForUser(userId: string): Promise<User[]>;
   getUserStats(userId: string): Promise<{
     pendingTodos: number;
-    openProjects: number;
     openIssues: number;
     completedTodos: number;
   }>;
@@ -370,19 +363,34 @@ export class DatabaseStorage implements IStorage {
       .where(eq(goalMilestones.goalId, goalId))
       .orderBy(goalMilestones.createdAt);
 
-    // Get related projects
-    const goalProjectsData = await db
+    // Get related todos
+    const goalTodosData = await db
       .select({
-        goalProject: goalProjects,
-        project: projects
+        goalTodo: goalTodos,
+        todo: todos
       })
-      .from(goalProjects)
-      .leftJoin(projects, eq(goalProjects.projectId, projects.id))
-      .where(eq(goalProjects.goalId, goalId));
+      .from(goalTodos)
+      .leftJoin(todos, eq(goalTodos.todoId, todos.id))
+      .where(eq(goalTodos.goalId, goalId));
 
-    const relatedProjects = goalProjectsData.map(gp => ({
-      ...gp.goalProject,
-      project: gp.project
+    const relatedTodos = goalTodosData.map(gt => ({
+      ...gt.goalTodo,
+      todo: gt.todo
+    }));
+
+    // Get related issues
+    const goalIssuesData = await db
+      .select({
+        goalIssue: goalIssues,
+        issue: issues
+      })
+      .from(goalIssues)
+      .leftJoin(issues, eq(goalIssues.issueId, issues.id))
+      .where(eq(goalIssues.goalId, goalId));
+
+    const relatedIssues = goalIssuesData.map(gi => ({
+      ...gi.goalIssue,
+      issue: gi.issue
     }));
 
     return {
@@ -390,7 +398,8 @@ export class DatabaseStorage implements IStorage {
       assignee,
       comments,
       milestones,
-      goalProjects: relatedProjects
+      goalTodos: relatedTodos,
+      goalIssues: relatedIssues
     };
   }
 
@@ -417,31 +426,6 @@ export class DatabaseStorage implements IStorage {
       .where(eq(goalMilestones.id, milestoneId))
       .returning();
     return milestone;
-  }
-
-  async getProjectsByTeam(teamId: string): Promise<Project[]> {
-    return await db
-      .select()
-      .from(projects)
-      .where(eq(projects.teamId, teamId))
-      .orderBy(desc(projects.createdAt));
-  }
-
-  async createProject(insertProject: InsertProject): Promise<Project> {
-    const [project] = await db
-      .insert(projects)
-      .values(insertProject)
-      .returning();
-    return project;
-  }
-
-  async updateProject(id: string, updates: Partial<Project>): Promise<Project> {
-    const [project] = await db
-      .update(projects)
-      .set(updates)
-      .where(eq(projects.id, id))
-      .returning();
-    return project;
   }
 
   async getTodosByTeam(teamId: string): Promise<Todo[]> {
@@ -495,7 +479,7 @@ export class DatabaseStorage implements IStorage {
           teamId: parentTodo.teamId,
           assigneeId: parentTodo.assigneeId,
           createdBy: parentTodo.createdBy,
-          projectId: parentTodo.projectId,
+          goalId: parentTodo.goalId,
           priority: parentTodo.priority,
           dueDate: new Date(currentDate),
           parentTodoId: parentTodoId,
@@ -584,11 +568,6 @@ export class DatabaseStorage implements IStorage {
       .from(goals)
       .where(and(eq(goals.teamId, teamId), eq(goals.status, "on_track")));
 
-    const [totalProjectsResult] = await db
-      .select({ count: count() })
-      .from(projects)
-      .where(eq(projects.teamId, teamId));
-
     const [openTodosResult] = await db
       .select({ count: count() })
       .from(todos)
@@ -610,7 +589,6 @@ export class DatabaseStorage implements IStorage {
 
     return {
       activeGoals: activeGoalsResult.count,
-      totalProjects: totalProjectsResult.count,
       openTodos: openTodosResult.count,
       openIssues: openIssuesResult.count,
       criticalIssues: criticalIssuesResult.count,
@@ -694,7 +672,6 @@ export class DatabaseStorage implements IStorage {
 
   async getUserStats(userId: string): Promise<{
     pendingTodos: number;
-    openProjects: number;
     openIssues: number;
     completedTodos: number;
     goalsOnTrack: number;
@@ -711,17 +688,6 @@ export class DatabaseStorage implements IStorage {
       .select({ count: count() })
       .from(todos)
       .where(and(eq(todos.assigneeId, userId), eq(todos.completed, true)));
-
-    // Count projects from teams where user is a member
-    const userTeamIds = await db
-      .select({ teamId: teamMembers.teamId })
-      .from(teamMembers)
-      .where(eq(teamMembers.userId, userId));
-
-    const [openProjectsResult] = userTeamIds.length > 0 ? await db
-      .select({ count: count() })
-      .from(projects)
-      .where(inArray(projects.teamId, userTeamIds.map(t => t.teamId))) : [{ count: 0 }];
 
     const [openIssuesResult] = await db
       .select({ count: count() })
@@ -750,7 +716,6 @@ export class DatabaseStorage implements IStorage {
 
     return {
       pendingTodos: pendingTodosResult.count,
-      openProjects: openProjectsResult.count,
       openIssues: openIssuesResult.count,
       completedTodos: completedTodosResult.count,
       goalsOnTrack: goalsOnTrackResult.count,

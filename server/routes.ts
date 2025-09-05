@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { insertTeamSchema, insertGoalSchema, insertProjectSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
@@ -457,7 +457,7 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Get goal with details (comments, milestones, related projects)
+  // Get goal with details (comments, milestones, related todos and issues)
   app.get("/api/goals/:goalId/details", async (req, res, next) => {
     try {
       const goalWithDetails = await storage.getGoalWithDetails(req.params.goalId);
@@ -525,38 +525,6 @@ export function registerRoutes(app: Express): Server {
       
       const milestone = await storage.updateGoalMilestone(milestoneId, updates);
       res.json(milestone);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  // Projects
-  app.get("/api/teams/:teamId/projects", requireAuth, async (req, res, next) => {
-    try {
-      const { teamId } = req.params;
-      const projects = await storage.getProjectsByTeam(teamId);
-      res.json(projects);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.post("/api/projects", requireAuth, async (req, res, next) => {
-    try {
-      const validatedData = insertProjectSchema.parse(req.body);
-      const project = await storage.createProject(validatedData);
-      res.status(201).json(project);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.patch("/api/projects/:id", requireAuth, async (req, res, next) => {
-    try {
-      const { id } = req.params;
-      const updates = req.body;
-      const project = await storage.updateProject(id, updates);
-      res.json(project);
     } catch (error) {
       next(error);
     }

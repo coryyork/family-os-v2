@@ -28,12 +28,13 @@ import {
   Users
 } from "lucide-react";
 import { format } from "date-fns";
-import type { Goal, GoalComment, GoalProject, GoalMilestone, Project, User } from "@shared/schema";
+import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, Todo, Issue, User } from "@shared/schema";
 
 interface GoalWithDetails extends Goal {
   assignee?: User;
   comments?: (GoalComment & { user: User })[];
-  goalProjects?: (GoalProject & { project: Project })[];
+  goalTodos?: (GoalTodo & { todo: Todo })[];
+  goalIssues?: (GoalIssue & { issue: Issue })[];
   milestones?: GoalMilestone[];
 }
 
@@ -75,11 +76,6 @@ export default function GoalDetailsPage() {
     enabled: !!goal?.teamId && !!goal.teamId,
   });
 
-  // Fetch team projects
-  const { data: teamProjects } = useQuery<Project[]>({
-    queryKey: ['/api/teams', goal?.teamId, 'projects'],
-    enabled: !!goal?.teamId && !!goal.teamId,
-  });
 
   // Update description mutation
   const updateDescriptionMutation = useMutation({
@@ -768,38 +764,75 @@ export default function GoalDetailsPage() {
                   </CardContent>
                 </Card>
 
-                {/* Related Projects */}
+                {/* Related Todos & Issues */}
                 <Card>
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
-                      <Folder className="h-5 w-5 text-cyan-400" />
-                      Related Projects
+                      <Target className="h-5 w-5 text-blue-400" />
+                      Related Todos & Issues
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <div className="space-y-2">
-                      {goal.goalProjects?.map((gp) => (
-                        <div 
-                          key={gp.id} 
-                          className="flex items-center gap-3 p-2 bg-gray-50 dark:bg-gray-800/50 rounded-lg"
-                          data-testid={`related-project-${gp.project.id}`}
-                        >
-                          <Folder className="h-4 w-4 text-gray-400" />
-                          <div>
-                            <h4 className="font-medium text-sm text-gray-900 dark:text-gray-100">
-                              {gp.project.name}
-                            </h4>
-                            {gp.project.description && (
-                              <p className="text-xs text-gray-600 dark:text-gray-400">
-                                {gp.project.description}
-                              </p>
-                            )}
+                    <div className="space-y-4">
+                      {/* Related Todos */}
+                      {goal.goalTodos && goal.goalTodos.length > 0 && (
+                        <div>
+                          <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-2">Todos</h4>
+                          <div className="space-y-2">
+                            {goal.goalTodos.map((gt) => (
+                              <div 
+                                key={gt.id} 
+                                className="flex items-center gap-3 p-2 bg-gray-50 dark:bg-gray-800/50 rounded-lg"
+                                data-testid={`related-todo-${gt.todo.id}`}
+                              >
+                                <CheckCircle2 className="h-4 w-4 text-gray-400" />
+                                <div>
+                                  <h5 className="font-medium text-sm text-gray-900 dark:text-gray-100">
+                                    {gt.todo.title}
+                                  </h5>
+                                  {gt.todo.description && (
+                                    <p className="text-xs text-gray-600 dark:text-gray-400">
+                                      {gt.todo.description}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
                           </div>
                         </div>
-                      ))}
-                      {(!goal.goalProjects || goal.goalProjects.length === 0) && (
-                        <p className="text-center text-gray-500 dark:text-gray-400 py-4 text-sm" data-testid="text-no-related-projects">
-                          No related projects.
+                      )}
+                      
+                      {/* Related Issues */}
+                      {goal.goalIssues && goal.goalIssues.length > 0 && (
+                        <div>
+                          <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-2">Issues</h4>
+                          <div className="space-y-2">
+                            {goal.goalIssues.map((gi) => (
+                              <div 
+                                key={gi.id} 
+                                className="flex items-center gap-3 p-2 bg-gray-50 dark:bg-gray-800/50 rounded-lg"
+                                data-testid={`related-issue-${gi.issue.id}`}
+                              >
+                                <Circle className="h-4 w-4 text-gray-400" />
+                                <div>
+                                  <h5 className="font-medium text-sm text-gray-900 dark:text-gray-100">
+                                    {gi.issue.title}
+                                  </h5>
+                                  {gi.issue.description && (
+                                    <p className="text-xs text-gray-600 dark:text-gray-400">
+                                      {gi.issue.description}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      
+                      {(!goal.goalTodos || goal.goalTodos.length === 0) && (!goal.goalIssues || goal.goalIssues.length === 0) && (
+                        <p className="text-center text-gray-500 dark:text-gray-400 py-4 text-sm" data-testid="text-no-related-items">
+                          No related todos or issues.
                         </p>
                       )}
                     </div>

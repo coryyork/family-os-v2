@@ -39,7 +39,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
 
-import type { Todo, Team, User, Project } from "@shared/schema";
+import type { Todo, Team, User, Goal } from "@shared/schema";
 
 // Simple schema for quick todo creation
 const quickTodoSchema = z.object({
@@ -53,7 +53,7 @@ const createTodoSchema = z.object({
   priority: z.enum(["critical", "high", "medium", "low"]),
   teamId: z.string().min(1, "Team selection is required"),
   assigneeId: z.string(),
-  projectId: z.string(),
+  goalId: z.string(),
   dueDate: z.string().optional(),
 });
 
@@ -97,9 +97,9 @@ export default function TodosPage() {
     enabled: !!selectedTeamId,
   });
 
-  // Fetch team projects for project selection (for current team view)
-  const { data: teamProjects } = useQuery<Project[]>({
-    queryKey: ["/api/teams", selectedTeamId, "projects"],
+  // Fetch team goals for goal selection (for current team view)
+  const { data: teamGoals } = useQuery<Goal[]>({
+    queryKey: ["/api/teams", selectedTeamId, "goals"],
     enabled: !!selectedTeamId,
   });
 
@@ -109,9 +109,9 @@ export default function TodosPage() {
     enabled: !!formTeamId,
   });
 
-  // Fetch team projects for the form's selected team
-  const { data: formTeamProjects } = useQuery<Project[]>({
-    queryKey: ["/api/teams", formTeamId, "projects"],
+  // Fetch team goals for the form's selected team
+  const { data: formTeamGoals } = useQuery<Goal[]>({
+    queryKey: ["/api/teams", formTeamId, "goals"],
     enabled: !!formTeamId,
   });
 
@@ -156,7 +156,7 @@ export default function TodosPage() {
       priority: "medium",
       teamId: "",
       assigneeId: "unassigned",
-      projectId: "",
+      goalId: "",
       dueDate: "",
     },
   });
@@ -174,7 +174,7 @@ export default function TodosPage() {
         priority: "3",
         teamId: selectedTeamId,
         assigneeId: quickTodoAssignee === "unassigned" ? undefined : quickTodoAssignee,
-        projectId: null,
+        goalId: null,
         dueDate: quickTodoDueDate ? new Date(quickTodoDueDate).toISOString() : undefined,
       };
       
@@ -220,7 +220,7 @@ export default function TodosPage() {
       const todoData = {
         ...data,
         assigneeId: data.assigneeId === "unassigned" ? undefined : data.assigneeId,
-        projectId: data.projectId === "no-project" ? undefined : data.projectId,
+        goalId: data.goalId === "no-goal" ? undefined : data.goalId,
         dueDate: data.dueDate ? new Date(data.dueDate).toISOString() : undefined,
       };
       const res = await apiRequest("POST", "/api/todos", todoData);
@@ -362,10 +362,10 @@ export default function TodosPage() {
     return assignee?.name || "Unknown";
   };
 
-  const getProjectName = (projectId: string | null) => {
-    if (!projectId) return "No Project";
-    const project = teamProjects?.find(proj => proj.id === projectId);
-    return project?.name || "Unknown Project";
+  const getGoalTitle = (goalId: string | null) => {
+    if (!goalId) return "No Goal";
+    const goal = teamGoals?.find(g => g.id === goalId);
+    return goal?.title || "Unknown Goal";
   };
 
   return (
@@ -712,10 +712,10 @@ export default function TodosPage() {
                                 </Select>
                               </div>
                               
-                              {todo.projectId && (
+                              {todo.goalId && (
                                 <div className="flex items-center space-x-1">
-                                  <span>📁</span>
-                                  <span>{getProjectName(todo.projectId)}</span>
+                                  <span>🎯</span>
+                                  <span>{getGoalTitle(todo.goalId)}</span>
                                 </div>
                               )}
                               
