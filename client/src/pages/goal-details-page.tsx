@@ -82,7 +82,7 @@ export default function GoalDetailsPage() {
   // Update description mutation
   const updateDescriptionMutation = useMutation({
     mutationFn: async (description: string) => {
-      return apiRequest(`/api/goals/${goalId}`, 'PATCH', { description });
+      return apiRequest('PATCH', `/api/goals/${goalId}`, { description });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
@@ -97,7 +97,7 @@ export default function GoalDetailsPage() {
   // Update due date mutation
   const updateDueDateMutation = useMutation({
     mutationFn: async (dueDate: string | null) => {
-      return apiRequest(`/api/goals/${goalId}`, 'PATCH', { dueDate });
+      return apiRequest('PATCH', `/api/goals/${goalId}`, { dueDate });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
@@ -112,7 +112,7 @@ export default function GoalDetailsPage() {
   // Add comment mutation
   const addCommentMutation = useMutation({
     mutationFn: async (content: string) => {
-      return apiRequest(`/api/goals/${goalId}/comments`, 'POST', { content });
+      return apiRequest('POST', `/api/goals/${goalId}/comments`, { content });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
@@ -127,7 +127,7 @@ export default function GoalDetailsPage() {
   // Add milestone mutation
   const addMilestoneMutation = useMutation({
     mutationFn: async (milestone: { title: string; description?: string; dueDate?: string }) => {
-      return apiRequest(`/api/goals/${goalId}/milestones`, 'POST', {
+      return apiRequest('POST', `/api/goals/${goalId}/milestones`, {
         ...milestone,
         dueDate: milestone.dueDate ? new Date(milestone.dueDate).toISOString() : null,
       });
@@ -146,7 +146,7 @@ export default function GoalDetailsPage() {
   // Toggle milestone completion
   const toggleMilestoneMutation = useMutation({
     mutationFn: async ({ milestoneId, completed }: { milestoneId: string; completed: boolean }) => {
-      return apiRequest(`/api/milestones/${milestoneId}`, 'PATCH', { 
+      return apiRequest('PATCH', `/api/milestones/${milestoneId}`, { 
         completed, 
         completedAt: completed ? new Date().toISOString() : null 
       });
