@@ -5,7 +5,7 @@ import { z } from "zod";
 
 // Enums
 export const userRoleEnum = pgEnum("user_role", ["company_admin", "team_leader", "team_member"]);
-export const priorityEnum = pgEnum("priority", ["low", "medium", "high", "critical"]);
+export const priorityEnum = pgEnum("priority", ["personal", "department", "company"]);
 export const statusEnum = pgEnum("status", ["todo", "in_progress", "review", "completed", "cancelled"]);
 export const goalStatusEnum = pgEnum("goal_status", ["not_started", "in_progress", "completed", "on_hold"]);
 export const issueStatusEnum = pgEnum("issue_status", ["open", "in_progress", "resolved", "closed"]);
@@ -59,6 +59,8 @@ export const goals = pgTable("goals", {
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   assigneeId: varchar("assignee_id").references(() => users.id),
   status: statusEnum("status").default("todo"),
+  priority: priorityEnum("priority").default("personal"),
+  archived: boolean("archived").default(false),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -86,7 +88,7 @@ export const todos = pgTable("todos", {
   assigneeId: varchar("assignee_id").references(() => users.id),
   createdBy: varchar("created_by").references(() => users.id).notNull(),
   projectId: varchar("project_id").references(() => projects.id),
-  priority: priorityEnum("priority").default("medium"),
+  priority: priorityEnum("priority").default("personal"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -95,7 +97,7 @@ export const issues = pgTable("issues", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   title: text("title").notNull(),
   description: text("description"),
-  priority: priorityEnum("priority").default("medium"),
+  priority: priorityEnum("priority").default("personal"),
   status: issueStatusEnum("status").default("open"),
   archived: boolean("archived").default(false),
   teamId: varchar("team_id").references(() => teams.id).notNull(),
