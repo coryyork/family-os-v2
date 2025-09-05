@@ -174,15 +174,11 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
 
   const createTodoMutation = useMutation({
     mutationFn: async (todoData: { title: string; description?: string; assigneeId: string; teamId: string; dueDate?: string }) => {
-      const response = await fetch("/api/todos", {
+      return await apiRequest("/api/todos", {
         method: "POST",
         body: JSON.stringify(todoData),
         headers: { "Content-Type": "application/json" },
       });
-      if (!response.ok) {
-        throw new Error('Failed to create todo');
-      }
-      return response.json();
     },
     onSuccess: () => {
       // Force refetch teammates to get updated stats
@@ -247,15 +243,11 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
 
   const updateTodoMutation = useMutation({
     mutationFn: async ({ todoId, updates }: { todoId: string; updates: { dueDate?: string | null } }) => {
-      const response = await fetch(`/api/todos/${todoId}`, {
+      return await apiRequest(`/api/todos/${todoId}`, {
         method: "PATCH",
         body: JSON.stringify(updates),
         headers: { "Content-Type": "application/json" },
       });
-      if (!response.ok) {
-        throw new Error('Failed to update todo');
-      }
-      return response.json();
     },
     onSuccess: (updatedTodo) => {
       // Update the specific todo in cache without full refresh
@@ -283,15 +275,11 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
 
   const toggleTodoMutation = useMutation({
     mutationFn: async ({ todoId, completed }: { todoId: string; completed: boolean }) => {
-      const response = await fetch(`/api/todos/${todoId}`, {
+      return await apiRequest(`/api/todos/${todoId}`, {
         method: "PATCH",
         body: JSON.stringify({ completed }),
         headers: { "Content-Type": "application/json" },
       });
-      if (!response.ok) {
-        throw new Error('Failed to toggle todo');
-      }
-      return response.json();
     },
     onSuccess: (updatedTodo) => {
       // Update the specific todo in cache without full refresh
