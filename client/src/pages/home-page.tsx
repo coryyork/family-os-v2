@@ -88,8 +88,6 @@ export default function HomePage() {
         <Header onNewItem={() => console.log("New item clicked")} />
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
-          <StatsCards stats={dashboardStats} isLoading={statsLoading} />
-          
           <WorldClocks />
           
           <TeamMemberTodos teamId={selectedTeamId} />
