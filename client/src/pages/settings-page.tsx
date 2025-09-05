@@ -135,7 +135,12 @@ export default function SettingsPage() {
           onTeamChange={setSelectedTeamId}
         />
         <div className="flex-1 flex flex-col overflow-hidden">
-          <Header onNewItem={() => console.log("New item clicked")} />
+          <Header 
+            onNewItem={() => console.log("New item clicked")} 
+            teams={teams || []}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={setSelectedTeamId}
+          />
           <main className="flex-1 flex items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />
           </main>
@@ -154,7 +159,12 @@ export default function SettingsPage() {
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onNewItem={() => console.log("New item clicked")} />
+        <Header 
+          onNewItem={() => console.log("New item clicked")} 
+          teams={teams || []}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={setSelectedTeamId}
+        />
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="max-w-4xl mx-auto space-y-6">

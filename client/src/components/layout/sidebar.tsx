@@ -80,8 +80,8 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
         </div>
       </div>
 
-      {/* Team Selector */}
-      <div className="p-3 sm:p-4 border-b border-border">
+      {/* Team Selector - Hidden on mobile since it's in the header */}
+      <div className="hidden md:block p-3 sm:p-4 border-b border-border">
         <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
           Current Team
         </label>

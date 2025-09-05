@@ -128,7 +128,12 @@ export default function TeamsPage() {
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onNewItem={() => setShowCreateDialog(true)} />
+        <Header 
+          onNewItem={() => setShowCreateDialog(true)} 
+          teams={teams || []}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={setSelectedTeamId}
+        />
         
         <main className="flex-1 overflow-y-auto p-6">
           <div className="max-w-6xl mx-auto space-y-6">

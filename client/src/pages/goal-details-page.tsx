@@ -265,7 +265,12 @@ export default function GoalDetailsPage() {
         onTeamChange={() => {}}
       />
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onNewItem={() => {}} />
+        <Header 
+          onNewItem={() => {}} 
+          teams={[]}
+          selectedTeamId=""
+          onTeamChange={() => {}}
+        />
         <main className="flex-1 overflow-auto p-6">
           <div className="space-y-6" data-testid="goal-details-page">
             {/* Header */}
