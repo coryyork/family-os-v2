@@ -158,6 +158,21 @@ export default function GoalDetailsPage() {
     },
   });
 
+  // Update goal priority mutation
+  const updatePriorityMutation = useMutation({
+    mutationFn: async (priority: string) => {
+      return apiRequest('PATCH', `/api/goals/${goalId}`, { priority });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      queryClient.invalidateQueries({ queryKey: ['/api/dashboard/teammates'] });
+      toast({ title: "Goal priority updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update goal priority", variant: "destructive" });
+    },
+  });
+
   const handleStartEditDescription = () => {
     setEditedDescription(goal?.description || "");
     setIsEditingDescription(true);
@@ -188,6 +203,10 @@ export default function GoalDetailsPage() {
     updateStatusMutation.mutate(status);
   };
 
+  const handlePriorityUpdate = (priority: string) => {
+    updatePriorityMutation.mutate(priority);
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case "on_track": return "bg-green-500 hover:bg-green-600 text-white";
@@ -212,19 +231,23 @@ export default function GoalDetailsPage() {
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case "company": return "bg-red-500 text-white";
-      case "department": return "bg-orange-500 text-white";
-      case "personal": return "bg-blue-500 text-white";
-      default: return "bg-gray-500 text-white";
+      case "5": return "bg-red-500 text-white";
+      case "4": return "bg-orange-500 text-white";
+      case "3": return "bg-yellow-500 text-white";
+      case "2": return "bg-blue-500 text-white";
+      case "1": return "bg-gray-500 text-white";
+      default: return "bg-yellow-500 text-white";
     }
   };
 
   const getPriorityLabel = (priority: string) => {
     switch (priority) {
-      case "company": return "Company Level";
-      case "department": return "Department Level";
-      case "personal": return "Personal Level";
-      default: return priority;
+      case "5": return "Priority 5 (Highest)";
+      case "4": return "Priority 4 (High)";
+      case "3": return "Priority 3 (Medium)";
+      case "2": return "Priority 2 (Low)";
+      case "1": return "Priority 1 (Lowest)";
+      default: return `Priority ${priority}`;
     }
   };
 
@@ -303,12 +326,64 @@ export default function GoalDetailsPage() {
 
               {/* Goal Metadata */}
               <div className="flex flex-wrap items-center gap-6">
-                {/* Priority Badge */}
-                <div className="flex items-center gap-2">
+                {/* Priority Dropdown */}
+                <div className="flex items-center gap-3">
                   <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Priority:</span>
-                  <Badge className={getPriorityColor(goal.priority || 'personal')} data-testid="badge-priority">
-                    {getPriorityLabel(goal.priority || 'personal')}
-                  </Badge>
+                  <Select 
+                    value={goal.priority || '3'} 
+                    onValueChange={handlePriorityUpdate}
+                    disabled={updatePriorityMutation.isPending}
+                  >
+                    <SelectTrigger 
+                      className="w-44 h-10 font-medium border-2 shadow-sm"
+                      data-testid="select-priority-trigger"
+                    >
+                      <SelectValue>
+                        <span className={`font-medium ${
+                          goal.priority === '5' ? 'text-red-700 dark:text-red-300' :
+                          goal.priority === '4' ? 'text-orange-700 dark:text-orange-300' :
+                          goal.priority === '3' ? 'text-yellow-700 dark:text-yellow-300' :
+                          goal.priority === '2' ? 'text-blue-700 dark:text-blue-300' :
+                          goal.priority === '1' ? 'text-gray-700 dark:text-gray-300' :
+                          'text-yellow-700 dark:text-yellow-300'
+                        }`}>
+                          {getPriorityLabel(goal.priority || '3')}
+                        </span>
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent data-testid="select-priority-content">
+                      <SelectItem value="5" data-testid="select-priority-5">
+                        <div className="flex items-center gap-2">
+                          <div className="w-2 h-2 rounded-full bg-red-500"></div>
+                          <span>Priority 5 (Highest)</span>
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="4" data-testid="select-priority-4">
+                        <div className="flex items-center gap-2">
+                          <div className="w-2 h-2 rounded-full bg-orange-500"></div>
+                          <span>Priority 4 (High)</span>
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="3" data-testid="select-priority-3">
+                        <div className="flex items-center gap-2">
+                          <div className="w-2 h-2 rounded-full bg-yellow-500"></div>
+                          <span>Priority 3 (Medium)</span>
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="2" data-testid="select-priority-2">
+                        <div className="flex items-center gap-2">
+                          <div className="w-2 h-2 rounded-full bg-blue-500"></div>
+                          <span>Priority 2 (Low)</span>
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="1" data-testid="select-priority-1">
+                        <div className="flex items-center gap-2">
+                          <div className="w-2 h-2 rounded-full bg-gray-500"></div>
+                          <span>Priority 1 (Lowest)</span>
+                        </div>
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 
                 {/* Status Dropdown */}

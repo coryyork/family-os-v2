@@ -24,9 +24,11 @@ const statusOptions = [
 ];
 
 const priorityOptions = [
-  { value: "personal", label: "Personal Level", color: "bg-blue-500" },
-  { value: "department", label: "Department Level", color: "bg-orange-500" },
-  { value: "company", label: "Company Level", color: "bg-red-500" }
+  { value: "1", label: "Priority 1 (Lowest)", color: "bg-gray-500" },
+  { value: "2", label: "Priority 2 (Low)", color: "bg-blue-500" },
+  { value: "3", label: "Priority 3 (Medium)", color: "bg-yellow-500" },
+  { value: "4", label: "Priority 4 (High)", color: "bg-orange-500" },
+  { value: "5", label: "Priority 5 (Highest)", color: "bg-red-500" }
 ];
 
 export default function GoalsPage() {
@@ -41,7 +43,7 @@ export default function GoalsPage() {
   // Quick goal creation states
   const [quickGoalTitle, setQuickGoalTitle] = useState<string>("");
   const [quickGoalAssignee, setQuickGoalAssignee] = useState<string>("unassigned");
-  const [quickGoalPriority, setQuickGoalPriority] = useState<string>("personal");
+  const [quickGoalPriority, setQuickGoalPriority] = useState<string>("3");
   const [quickGoalTargetDate, setQuickGoalTargetDate] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -103,7 +105,7 @@ export default function GoalsPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "goals"] });
       setQuickGoalTitle("");
       setQuickGoalAssignee(user?.id || "unassigned");
-      setQuickGoalPriority("medium");
+      setQuickGoalPriority("3");
       setQuickGoalTargetDate("");
       toast({
         title: "Success",
@@ -274,6 +276,7 @@ export default function GoalsPage() {
       status: "on_track",
       assigneeId,
       dueDate,
+      priority: quickGoalPriority,
       teamId: selectedTeamId
     });
   };
@@ -297,7 +300,7 @@ export default function GoalsPage() {
   const completedGoalsCount = goals?.filter(goal => goal.status === 'completed' && !(goal as any).archived).length || 0;
 
   const getStatusOption = (status: string) => statusOptions.find(opt => opt.value === status) || statusOptions[0];
-  const getPriorityOption = (priority: string) => priorityOptions.find(opt => opt.value === priority) || priorityOptions[1];
+  const getPriorityOption = (priority: string) => priorityOptions.find(opt => opt.value === priority) || priorityOptions[2];
 
   const getAssigneeName = (assigneeId: string | null) => {
     if (!assigneeId) return "Unassigned";
@@ -515,7 +518,7 @@ export default function GoalsPage() {
           ) : (
             filteredGoals.map((goal) => {
               const statusOption = getStatusOption(goal.status || "on_track");
-              const priorityOption = getPriorityOption((goal as any).priority || "personal");
+              const priorityOption = getPriorityOption((goal as any).priority || "3");
               
               return (
                 <Card key={goal.id} className="hover:shadow-md transition-shadow" data-testid={`card-goal-${goal.id}`}>
