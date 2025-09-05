@@ -249,7 +249,7 @@ export default function TodosPage() {
 
   const archiveCompletedTodosMutation = useMutation({
     mutationFn: async () => {
-      const completedTodos = todos?.filter(todo => todo.completed && !todo.archived) || [];
+      const completedTodos = todos?.filter(todo => todo.completed && !((todo as any).archived)) || [];
       const archivePromises = completedTodos.map(todo =>
         apiRequest("PATCH", `/api/todos/${todo.id}`, { archived: true })
       );
@@ -282,14 +282,14 @@ export default function TodosPage() {
     
     // Filter based on archive view mode
     const matchesArchiveView = showArchived 
-      ? (todo.archived === true) // Show only archived todos
-      : (todo.archived !== true); // Show only non-archived todos
+      ? ((todo as any).archived === true) // Show only archived todos
+      : ((todo as any).archived !== true); // Show only non-archived todos
     
     return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView;
   }) || [];
 
   // Count completed todos that are not archived
-  const completedTodosCount = todos?.filter(todo => todo.completed && !todo.archived).length || 0;
+  const completedTodosCount = todos?.filter(todo => todo.completed && !((todo as any).archived)).length || 0;
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {

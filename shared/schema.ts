@@ -7,6 +7,7 @@ import { z } from "zod";
 export const userRoleEnum = pgEnum("user_role", ["company_admin", "team_leader", "team_member"]);
 export const priorityEnum = pgEnum("priority", ["low", "medium", "high", "critical"]);
 export const statusEnum = pgEnum("status", ["todo", "in_progress", "review", "completed", "cancelled"]);
+export const goalStatusEnum = pgEnum("goal_status", ["not_started", "in_progress", "completed", "on_hold"]);
 export const issueStatusEnum = pgEnum("issue_status", ["open", "in_progress", "resolved", "closed"]);
 
 // Companies table
@@ -79,6 +80,7 @@ export const todos = pgTable("todos", {
   title: text("title").notNull(),
   description: text("description"),
   completed: boolean("completed").default(false),
+  archived: boolean("archived").default(false),
   dueDate: timestamp("due_date"),
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   assigneeId: varchar("assignee_id").references(() => users.id),
@@ -95,6 +97,7 @@ export const issues = pgTable("issues", {
   description: text("description"),
   priority: priorityEnum("priority").default("medium"),
   status: issueStatusEnum("status").default("open"),
+  archived: boolean("archived").default(false),
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   assigneeId: varchar("assignee_id").references(() => users.id),
   reporterId: varchar("reporter_id").references(() => users.id),
