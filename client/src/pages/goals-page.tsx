@@ -516,13 +516,11 @@ export default function GoalsPage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          asChild
+                          onClick={() => window.location.href = `/goals/${goal.id}`}
                           className="h-8 w-8 p-0 text-muted-foreground hover:text-cyan-500"
                           data-testid={`button-view-goal-${goal.id}`}
                         >
-                          <a href={`#/goals/${goal.id}`}>
-                            <Eye className="h-4 w-4" />
-                          </a>
+                          <Eye className="h-4 w-4" />
                         </Button>
                         {!showArchived && (
                           <Button
