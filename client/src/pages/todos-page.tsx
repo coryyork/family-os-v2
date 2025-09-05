@@ -70,6 +70,7 @@ export default function TodosPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [formTeamId, setFormTeamId] = useState<string>("");
+  const [showArchived, setShowArchived] = useState<boolean>(false);
 
   // Fetch user's teams for sidebar
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -246,6 +247,31 @@ export default function TodosPage() {
     },
   });
 
+  const archiveCompletedTodosMutation = useMutation({
+    mutationFn: async () => {
+      const completedTodos = todos?.filter(todo => todo.completed && !todo.archived) || [];
+      const archivePromises = completedTodos.map(todo =>
+        apiRequest("PATCH", `/api/todos/${todo.id}`, { archived: true })
+      );
+      await Promise.all(archivePromises);
+      return completedTodos.length;
+    },
+    onSuccess: (count) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
+      toast({
+        title: "Success",
+        description: `Archived ${count} completed todo${count !== 1 ? 's' : ''}`,
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to archive completed todos",
+        variant: "destructive",
+      });
+    },
+  });
+
   const filteredTodos = todos?.filter(todo => {
     const matchesSearch = todo.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          (todo.description || '').toLowerCase().includes(searchQuery.toLowerCase());
@@ -254,8 +280,16 @@ export default function TodosPage() {
                          (statusFilter === "pending" && !todo.completed);
     const matchesPriority = priorityFilter === "all" || todo.priority === priorityFilter;
     
-    return matchesSearch && matchesStatus && matchesPriority;
+    // Filter based on archive view mode
+    const matchesArchiveView = showArchived 
+      ? (todo.archived === true) // Show only archived todos
+      : (todo.archived !== true); // Show only non-archived todos
+    
+    return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView;
   }) || [];
+
+  // Count completed todos that are not archived
+  const completedTodosCount = todos?.filter(todo => todo.completed && !todo.archived).length || 0;
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
@@ -313,11 +347,42 @@ export default function TodosPage() {
                 <p className="text-muted-foreground text-sm sm:text-base">
                   Track and manage team todos
                 </p>
-                <div className="flex items-center space-x-2 text-muted-foreground">
-                  <CheckCircle className="h-5 w-5" />
-                  <span className="text-sm font-medium">
-                    {filteredTodos.length} todo{filteredTodos.length !== 1 ? 's' : ''}
-                  </span>
+                <div className="flex items-center space-x-4">
+                  <div className="flex items-center space-x-2 text-muted-foreground">
+                    <CheckCircle className="h-5 w-5" />
+                    <span className="text-sm font-medium">
+                      {showArchived ? 'Archived: ' : ''}{filteredTodos.length} todo{filteredTodos.length !== 1 ? 's' : ''}
+                    </span>
+                  </div>
+                  
+                  <div className="flex items-center space-x-3">
+                    {!showArchived && completedTodosCount > 0 && (
+                      <Button
+                        onClick={() => archiveCompletedTodosMutation.mutate()}
+                        disabled={archiveCompletedTodosMutation.isPending}
+                        variant="outline"
+                        size="sm"
+                        className="text-xs"
+                        data-testid="button-archive-completed"
+                      >
+                        {archiveCompletedTodosMutation.isPending ? 'Archiving...' : `Archive ${completedTodosCount} Completed`}
+                      </Button>
+                    )}
+                    
+                    <div className="flex items-center space-x-2">
+                      <label htmlFor="archive-toggle" className="text-sm text-muted-foreground cursor-pointer">
+                        Show Archived
+                      </label>
+                      <input
+                        id="archive-toggle"
+                        type="checkbox"
+                        checked={showArchived}
+                        onChange={(e) => setShowArchived(e.target.checked)}
+                        className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 focus:ring-2 cursor-pointer"
+                        data-testid="toggle-show-archived"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
