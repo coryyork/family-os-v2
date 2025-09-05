@@ -1,5 +1,6 @@
 import { 
   companies, teams, teamMembers, goals, projects, todos, issues, users, dashboardPreferences, notifications,
+  goalComments, goalProjects, goalMilestones,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -50,6 +51,14 @@ export interface IStorage {
   createGoal(goal: InsertGoal): Promise<Goal>;
   updateGoal(id: string, updates: Partial<Goal>): Promise<Goal>;
   deleteGoal(id: string): Promise<void>;
+  getGoalWithDetails(goalId: string): Promise<any>;
+  
+  // Goal comments methods
+  createGoalComment(comment: any): Promise<any>;
+  
+  // Goal milestones methods  
+  createGoalMilestone(milestone: any): Promise<any>;
+  updateGoalMilestone(milestoneId: string, updates: any): Promise<any>;
   
   // Project methods
   getProjectsByTeam(teamId: string): Promise<Project[]>;
@@ -306,6 +315,96 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(goals)
       .where(eq(goals.id, id));
+  }
+
+  async getGoalWithDetails(goalId: string) {
+    // Get the goal with assignee info
+    const goalData = await db
+      .select({
+        goal: goals,
+        assignee: users
+      })
+      .from(goals)
+      .leftJoin(users, eq(goals.assigneeId, users.id))
+      .where(eq(goals.id, goalId))
+      .limit(1);
+
+    if (goalData.length === 0) {
+      return null;
+    }
+
+    const { goal, assignee } = goalData[0];
+
+    // Get comments with user info
+    const commentsData = await db
+      .select({
+        comment: goalComments,
+        user: users
+      })
+      .from(goalComments)
+      .leftJoin(users, eq(goalComments.userId, users.id))
+      .where(eq(goalComments.goalId, goalId))
+      .orderBy(goalComments.createdAt);
+
+    const comments = commentsData.map(c => ({
+      ...c.comment,
+      user: c.user
+    }));
+
+    // Get milestones
+    const milestones = await db
+      .select()
+      .from(goalMilestones)
+      .where(eq(goalMilestones.goalId, goalId))
+      .orderBy(goalMilestones.createdAt);
+
+    // Get related projects
+    const goalProjectsData = await db
+      .select({
+        goalProject: goalProjects,
+        project: projects
+      })
+      .from(goalProjects)
+      .leftJoin(projects, eq(goalProjects.projectId, projects.id))
+      .where(eq(goalProjects.goalId, goalId));
+
+    const relatedProjects = goalProjectsData.map(gp => ({
+      ...gp.goalProject,
+      project: gp.project
+    }));
+
+    return {
+      ...goal,
+      assignee,
+      comments,
+      milestones,
+      goalProjects: relatedProjects
+    };
+  }
+
+  async createGoalComment(comment: any) {
+    const [newComment] = await db
+      .insert(goalComments)
+      .values(comment)
+      .returning();
+    return newComment;
+  }
+
+  async createGoalMilestone(milestone: any) {
+    const [newMilestone] = await db
+      .insert(goalMilestones)
+      .values(milestone)
+      .returning();
+    return newMilestone;
+  }
+
+  async updateGoalMilestone(milestoneId: string, updates: any) {
+    const [milestone] = await db
+      .update(goalMilestones)
+      .set(updates)
+      .where(eq(goalMilestones.id, milestoneId))
+      .returning();
+    return milestone;
   }
 
   async getProjectsByTeam(teamId: string): Promise<Project[]> {

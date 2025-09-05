@@ -446,6 +446,78 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get goal with details (comments, milestones, related projects)
+  app.get("/api/goals/:goalId", requireAuth, async (req, res, next) => {
+    try {
+      const goalWithDetails = await storage.getGoalWithDetails(req.params.goalId);
+      if (!goalWithDetails) {
+        return res.status(404).json({ error: 'Goal not found' });
+      }
+      res.json(goalWithDetails);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Goal comments endpoints
+  app.post("/api/goals/:goalId/comments", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const { content } = req.body;
+      const userId = req.user?.id;
+      
+      if (!content?.trim()) {
+        return res.status(400).json({ error: 'Comment content is required' });
+      }
+
+      const comment = await storage.createGoalComment({
+        goalId,
+        userId: userId!,
+        content: content.trim(),
+        mentionedUserIds: [], // TODO: Parse @mentions from content
+      });
+      
+      res.status(201).json(comment);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Goal milestones endpoints
+  app.post("/api/goals/:goalId/milestones", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const { title, description, dueDate } = req.body;
+      
+      if (!title?.trim()) {
+        return res.status(400).json({ error: 'Milestone title is required' });
+      }
+
+      const milestone = await storage.createGoalMilestone({
+        goalId,
+        title: title.trim(),
+        description: description?.trim() || null,
+        dueDate: dueDate ? new Date(dueDate) : null,
+      });
+      
+      res.status(201).json(milestone);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/milestones/:milestoneId", requireAuth, async (req, res, next) => {
+    try {
+      const { milestoneId } = req.params;
+      const updates = req.body;
+      
+      const milestone = await storage.updateGoalMilestone(milestoneId, updates);
+      res.json(milestone);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Projects
   app.get("/api/teams/:teamId/projects", requireAuth, async (req, res, next) => {
     try {
