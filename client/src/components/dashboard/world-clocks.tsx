@@ -466,93 +466,71 @@ export default function WorldClocks() {
         </div>
       )}
 
-      {/* Clean World clocks grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+      {/* Horizontal World clocks scroll */}
+      <div className="flex gap-4 overflow-x-auto pb-4 scrollbar-hide">
         {clocks.map((clock) => (
           <Card 
             key={clock.id} 
-            className="relative overflow-hidden bg-white/5 backdrop-blur-xl border border-white/10 rounded-xl transition-all duration-300 hover:bg-white/10 hover:border-white/20 group"
+            className="flex-shrink-0 w-64 bg-gray-900/80 backdrop-blur-sm border border-gray-700/50 rounded-lg transition-all duration-200 hover:bg-gray-800/80 group"
             data-testid={`card-world-clock-${clock.id}`}
           >
-            {/* Clean gradient background */}
-            <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent" />
-            
-            {/* Weather background effect */}
-            {clock.weather && (
-              <div className={cn(
-                "absolute inset-0 opacity-20 transition-all duration-500",
-                clock.weather.condition === 'clear' && "bg-gradient-to-br from-yellow-400/20 to-orange-400/20",
-                clock.weather.condition === 'cloudy' && "bg-gradient-to-br from-gray-400/20 to-gray-600/20",
-                clock.weather.condition === 'rain' && "bg-gradient-to-br from-blue-400/20 to-blue-600/20",
-                clock.weather.condition === 'snow' && "bg-gradient-to-br from-blue-200/20 to-white/20",
-                clock.weather.condition === 'thunderstorm' && "bg-gradient-to-br from-purple-400/20 to-gray-700/20"
-              )} />
-            )}
 
-            {/* Business hours indicator */}
-            {clock.isBusinessHours && (
-              <div className="absolute top-3 right-3 w-2 h-2 bg-green-400 rounded-full animate-pulse" />
-            )}
-
-            <CardContent className="relative p-6 h-40 flex flex-col">
-              {/* Header with city name and remove button */}
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2">
-                  <div className="w-1 h-6 bg-white/60 rounded-full" />
-                  <h4 className="text-white font-semibold text-lg">{clock.city}</h4>
-                </div>
+            <CardContent className="p-4 relative">
+              {/* Header with city name and close button */}
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-purple-400 font-semibold text-lg">{clock.city}</h3>
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => removeClock(clock.id)}
-                  className="h-8 w-8 p-0 hover:bg-white/10 rounded-full transition-all duration-200 opacity-0 group-hover:opacity-100"
+                  className="h-6 w-6 p-0 hover:bg-gray-700/50 rounded opacity-0 group-hover:opacity-100 transition-opacity"
                   data-testid={`button-remove-clock-${clock.id}`}
                 >
-                  <X className="h-4 w-4 text-white/60" />
+                  <X className="h-3 w-3 text-gray-400" />
                 </Button>
               </div>
 
               {/* Time display */}
-              <div className="flex-1 flex flex-col justify-center">
-                <div className="text-center space-y-1">
-                  <p className="text-3xl font-light text-white font-mono tracking-wide" data-testid={`text-clock-time-${clock.id}`}>
-                    {clock.time}
-                  </p>
-                  <p className="text-white/60 text-sm font-medium" data-testid={`text-clock-date-${clock.id}`}>
-                    {clock.date}
-                  </p>
-                </div>
+              <div className="mb-3">
+                <p className="text-3xl font-bold text-white mb-1" data-testid={`text-clock-time-${clock.id}`}>
+                  {clock.time}
+                </p>
+                <p className="text-gray-400 text-sm" data-testid={`text-clock-date-${clock.id}`}>
+                  {clock.date}
+                </p>
               </div>
 
-              {/* Cool Weather Display */}
+              {/* Weather Display */}
               {clock.weather && (
-                <div className="mt-4 bg-white/5 backdrop-blur-sm rounded-lg p-3 border border-white/10">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="text-xl">
-                        {clock.weather.condition === 'clear' && '☀️'}
-                        {clock.weather.condition === 'cloudy' && '☁️'}
-                        {clock.weather.condition === 'rain' && '🌧️'}
-                        {clock.weather.condition === 'snow' && '❄️'}
-                        {clock.weather.condition === 'thunderstorm' && '⛈️'}
-                      </div>
-                      <div>
-                        <div className="text-white font-semibold text-lg">
-                          {clock.weather.temperature}°C
-                        </div>
-                        <div className="text-white/50 text-xs capitalize">
-                          {clock.weather.condition}
-                        </div>
-                      </div>
+                <div className="space-y-3">
+                  {/* Temperature and condition */}
+                  <div className="flex items-center gap-3">
+                    <div className="text-xl">
+                      {clock.weather.condition === 'clear' && '☀️'}
+                      {clock.weather.condition === 'cloudy' && '☁️'}
+                      {clock.weather.condition === 'rain' && '🌧️'}
+                      {clock.weather.condition === 'snow' && '❄️'}
+                      {clock.weather.condition === 'thunderstorm' && '⛈️'}
                     </div>
-                    <div className="text-right text-xs text-white/40 space-y-1">
-                      <div className="flex items-center gap-1">
-                        <Wind className="h-3 w-3" />
-                        <span>{clock.weather.windSpeed}km/h</span>
-                      </div>
-                      <div>
-                        {clock.weather.humidity}% humidity
-                      </div>
+                    <div>
+                      <span className="text-orange-400 font-semibold text-lg">
+                        {clock.weather.temperature}°C
+                      </span>
+                      <p className="text-gray-300 text-sm capitalize">
+                        {clock.weather.condition.replace('_', ' ')}
+                      </p>
+                    </div>
+                  </div>
+                  
+                  {/* Weather details */}
+                  <div className="flex items-center gap-4 text-sm">
+                    <div className="flex items-center gap-1 text-blue-400">
+                      <span className="text-blue-400">💧</span>
+                      <span>{clock.weather.humidity}% humidity</span>
+                    </div>
+                    <div className="flex items-center gap-1 text-green-400">
+                      <Wind className="h-3 w-3" />
+                      <span>{clock.weather.windSpeed} m/s wind</span>
                     </div>
                   </div>
                 </div>
@@ -561,20 +539,18 @@ export default function WorldClocks() {
           </Card>
         ))}
 
-        {/* Clean empty state */}
+        {/* Empty state */}
         {clocks.length === 0 && !isAddingClock && (
-          <Card className="col-span-full bg-white/5 backdrop-blur-xl border border-white/10 rounded-xl" data-testid="card-empty-world-clocks">
-            <CardContent className="p-12 text-center">
-              <div className="space-y-4">
-                <div className="mx-auto w-16 h-16 bg-white/10 rounded-full flex items-center justify-center">
-                  <Clock className="h-8 w-8 text-white/60" />
-                </div>
-                <div className="space-y-2">
-                  <h3 className="text-xl font-semibold text-white">
-                    No world clocks yet
+          <Card className="flex-shrink-0 w-64 bg-gray-900/80 backdrop-blur-sm border border-gray-700/50 rounded-lg" data-testid="card-empty-world-clocks">
+            <CardContent className="p-6 text-center">
+              <div className="space-y-3">
+                <Clock className="h-12 w-12 mx-auto text-gray-500" />
+                <div>
+                  <h3 className="text-white font-semibold">
+                    No world clocks
                   </h3>
-                  <p className="text-white/60 text-sm max-w-md mx-auto">
-                    Add clocks to track time in different cities around the world with live weather information.
+                  <p className="text-gray-400 text-sm mt-1">
+                    Add cities to track time and weather
                   </p>
                 </div>
               </div>
