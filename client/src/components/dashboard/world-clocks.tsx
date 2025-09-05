@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Clock, Plus, X, Globe, Search } from "lucide-react";
+import { Clock, Plus, X, Globe, Search, Sun, Cloud, CloudRain, CloudSnow, Zap, Wind, MapPin, Building2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface WorldClock {
@@ -11,6 +11,16 @@ interface WorldClock {
   timezone: string;
   time: string;
   date: string;
+  latitude: number;
+  longitude: number;
+  weather?: {
+    temperature: number;
+    condition: string;
+    humidity: number;
+    windSpeed: number;
+    icon: React.ReactNode;
+  };
+  isBusinessHours?: boolean;
 }
 
 interface CityOption {
@@ -18,316 +28,111 @@ interface CityOption {
   timezone: string;
   country: string;
   uniqueKey: string;
+  latitude: number;
+  longitude: number;
 }
 
-// Comprehensive city database with unique keys and countries for disambiguation
+// Comprehensive city database with coordinates for weather data
 const worldCities: CityOption[] = [
   // Major cities and capitals
-  { name: "New York", timezone: "America/New_York", country: "USA", uniqueKey: "new-york-usa" },
-  { name: "London", timezone: "Europe/London", country: "UK", uniqueKey: "london-uk" },
-  { name: "Tokyo", timezone: "Asia/Tokyo", country: "Japan", uniqueKey: "tokyo-japan" },
-  { name: "Paris", timezone: "Europe/Paris", country: "France", uniqueKey: "paris-france" },
-  { name: "Sydney", timezone: "Australia/Sydney", country: "Australia", uniqueKey: "sydney-australia" },
-  { name: "Dubai", timezone: "Asia/Dubai", country: "UAE", uniqueKey: "dubai-uae" },
-  { name: "Singapore", timezone: "Asia/Singapore", country: "Singapore", uniqueKey: "singapore-singapore" },
-  { name: "Los Angeles", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "los-angeles-usa" },
-  { name: "Mumbai", timezone: "Asia/Kolkata", country: "India", uniqueKey: "mumbai-india" },
-  { name: "Berlin", timezone: "Europe/Berlin", country: "Germany", uniqueKey: "berlin-germany" },
-  { name: "Hong Kong", timezone: "Asia/Hong_Kong", country: "Hong Kong", uniqueKey: "hong-kong-hk" },
-  { name: "Toronto", timezone: "America/Toronto", country: "Canada", uniqueKey: "toronto-canada" },
-  { name: "Moscow", timezone: "Europe/Moscow", country: "Russia", uniqueKey: "moscow-russia" },
-  { name: "Beijing", timezone: "Asia/Shanghai", country: "China", uniqueKey: "beijing-china" },
-  { name: "São Paulo", timezone: "America/Sao_Paulo", country: "Brazil", uniqueKey: "sao-paulo-brazil" },
+  { name: "New York", timezone: "America/New_York", country: "USA", uniqueKey: "new-york-usa", latitude: 40.7128, longitude: -74.0060 },
+  { name: "London", timezone: "Europe/London", country: "UK", uniqueKey: "london-uk", latitude: 51.5074, longitude: -0.1278 },
+  { name: "Tokyo", timezone: "Asia/Tokyo", country: "Japan", uniqueKey: "tokyo-japan", latitude: 35.6762, longitude: 139.6503 },
+  { name: "Paris", timezone: "Europe/Paris", country: "France", uniqueKey: "paris-france", latitude: 48.8566, longitude: 2.3522 },
+  { name: "Sydney", timezone: "Australia/Sydney", country: "Australia", uniqueKey: "sydney-australia", latitude: -33.8688, longitude: 151.2093 },
+  { name: "Dubai", timezone: "Asia/Dubai", country: "UAE", uniqueKey: "dubai-uae", latitude: 25.2048, longitude: 55.2708 },
+  { name: "Singapore", timezone: "Asia/Singapore", country: "Singapore", uniqueKey: "singapore-singapore", latitude: 1.3521, longitude: 103.8198 },
+  { name: "Los Angeles", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "los-angeles-usa", latitude: 34.0522, longitude: -118.2437 },
+  { name: "Mumbai", timezone: "Asia/Kolkata", country: "India", uniqueKey: "mumbai-india", latitude: 19.0760, longitude: 72.8777 },
+  { name: "Berlin", timezone: "Europe/Berlin", country: "Germany", uniqueKey: "berlin-germany", latitude: 52.5200, longitude: 13.4050 },
+  { name: "Hong Kong", timezone: "Asia/Hong_Kong", country: "Hong Kong", uniqueKey: "hong-kong-hk", latitude: 22.3193, longitude: 114.1694 },
+  { name: "Toronto", timezone: "America/Toronto", country: "Canada", uniqueKey: "toronto-canada", latitude: 43.6532, longitude: -79.3832 },
+  { name: "Moscow", timezone: "Europe/Moscow", country: "Russia", uniqueKey: "moscow-russia", latitude: 55.7558, longitude: 37.6176 },
+  { name: "Beijing", timezone: "Asia/Shanghai", country: "China", uniqueKey: "beijing-china", latitude: 39.9042, longitude: 116.4074 },
+  { name: "São Paulo", timezone: "America/Sao_Paulo", country: "Brazil", uniqueKey: "sao-paulo-brazil", latitude: -23.5558, longitude: -46.6396 },
   
-  // US Cities - West Coast (Pacific Time)
-  { name: "San Diego", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "san-diego-usa" },
-  { name: "San Francisco", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "san-francisco-usa" },
-  { name: "Oakland", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "oakland-usa" },
-  { name: "San Jose", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "san-jose-usa" },
-  { name: "Sacramento", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "sacramento-usa" },
-  { name: "Fresno", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "fresno-usa" },
-  { name: "Long Beach", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "long-beach-usa" },
-  { name: "Anaheim", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "anaheim-usa" },
-  { name: "Santa Barbara", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "santa-barbara-usa" },
-  { name: "Santa Monica", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "santa-monica-usa" },
-  { name: "Pasadena", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "pasadena-usa" },
-  { name: "Seattle", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "seattle-usa" },
-  { name: "Portland", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "portland-or-usa" },
-  { name: "Spokane", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "spokane-usa" },
-  { name: "Tacoma", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "tacoma-usa" },
-  { name: "Eugene", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "eugene-usa" },
-  { name: "Salem", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "salem-or-usa" },
-  { name: "Las Vegas", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "las-vegas-usa" },
-  { name: "Reno", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "reno-usa" },
+  // US Cities - West Coast
+  { name: "San Diego", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "san-diego-usa", latitude: 32.7157, longitude: -117.1611 },
+  { name: "San Francisco", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "san-francisco-usa", latitude: 37.7749, longitude: -122.4194 },
+  { name: "Seattle", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "seattle-usa", latitude: 47.6062, longitude: -122.3321 },
+  { name: "Portland", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "portland-or-usa", latitude: 45.5152, longitude: -122.6784 },
+  { name: "Las Vegas", timezone: "America/Los_Angeles", country: "USA", uniqueKey: "las-vegas-usa", latitude: 36.1699, longitude: -115.1398 },
   
   // US Cities - Mountain Time
-  { name: "Denver", timezone: "America/Denver", country: "USA", uniqueKey: "denver-usa" },
-  { name: "Colorado Springs", timezone: "America/Denver", country: "USA", uniqueKey: "colorado-springs-usa" },
-  { name: "Boulder", timezone: "America/Denver", country: "USA", uniqueKey: "boulder-usa" },
-  { name: "Salt Lake City", timezone: "America/Denver", country: "USA", uniqueKey: "salt-lake-city-usa" },
-  { name: "Provo", timezone: "America/Denver", country: "USA", uniqueKey: "provo-usa" },
-  { name: "Boise", timezone: "America/Boise", country: "USA", uniqueKey: "boise-usa" },
-  { name: "Albuquerque", timezone: "America/Denver", country: "USA", uniqueKey: "albuquerque-usa" },
-  { name: "Santa Fe", timezone: "America/Denver", country: "USA", uniqueKey: "santa-fe-usa" },
-  { name: "Billings", timezone: "America/Denver", country: "USA", uniqueKey: "billings-usa" },
-  { name: "Missoula", timezone: "America/Denver", country: "USA", uniqueKey: "missoula-usa" },
-  { name: "Cheyenne", timezone: "America/Denver", country: "USA", uniqueKey: "cheyenne-usa" },
-  { name: "Casper", timezone: "America/Denver", country: "USA", uniqueKey: "casper-usa" },
-  
-  // US Cities - Arizona (No DST)
-  { name: "Phoenix", timezone: "America/Phoenix", country: "USA", uniqueKey: "phoenix-usa" },
-  { name: "Tucson", timezone: "America/Phoenix", country: "USA", uniqueKey: "tucson-usa" },
-  { name: "Mesa", timezone: "America/Phoenix", country: "USA", uniqueKey: "mesa-usa" },
-  { name: "Scottsdale", timezone: "America/Phoenix", country: "USA", uniqueKey: "scottsdale-usa" },
-  { name: "Flagstaff", timezone: "America/Phoenix", country: "USA", uniqueKey: "flagstaff-usa" },
+  { name: "Denver", timezone: "America/Denver", country: "USA", uniqueKey: "denver-usa", latitude: 39.7392, longitude: -104.9903 },
+  { name: "Phoenix", timezone: "America/Phoenix", country: "USA", uniqueKey: "phoenix-usa", latitude: 33.4484, longitude: -112.0740 },
+  { name: "Salt Lake City", timezone: "America/Denver", country: "USA", uniqueKey: "salt-lake-city-usa", latitude: 40.7608, longitude: -111.8910 },
   
   // US Cities - Central Time
-  { name: "Chicago", timezone: "America/Chicago", country: "USA", uniqueKey: "chicago-usa" },
-  { name: "Houston", timezone: "America/Chicago", country: "USA", uniqueKey: "houston-usa" },
-  { name: "Dallas", timezone: "America/Chicago", country: "USA", uniqueKey: "dallas-usa" },
-  { name: "San Antonio", timezone: "America/Chicago", country: "USA", uniqueKey: "san-antonio-usa" },
-  { name: "Austin", timezone: "America/Chicago", country: "USA", uniqueKey: "austin-usa" },
-  { name: "Fort Worth", timezone: "America/Chicago", country: "USA", uniqueKey: "fort-worth-usa" },
-  { name: "El Paso", timezone: "America/Denver", country: "USA", uniqueKey: "el-paso-usa" },
-  { name: "Arlington", timezone: "America/Chicago", country: "USA", uniqueKey: "arlington-tx-usa" },
-  { name: "Corpus Christi", timezone: "America/Chicago", country: "USA", uniqueKey: "corpus-christi-usa" },
-  { name: "Plano", timezone: "America/Chicago", country: "USA", uniqueKey: "plano-usa" },
-  { name: "Lubbock", timezone: "America/Chicago", country: "USA", uniqueKey: "lubbock-usa" },
-  { name: "Little Rock", timezone: "America/Chicago", country: "USA", uniqueKey: "little-rock-usa" },
-  { name: "Fayetteville", timezone: "America/Chicago", country: "USA", uniqueKey: "fayetteville-ar-usa" },
-  { name: "Fort Smith", timezone: "America/Chicago", country: "USA", uniqueKey: "fort-smith-usa" },
-  { name: "Hot Springs", timezone: "America/Chicago", country: "USA", uniqueKey: "hot-springs-usa" },
-  { name: "Conway", timezone: "America/Chicago", country: "USA", uniqueKey: "conway-usa" },
-  { name: "North Little Rock", timezone: "America/Chicago", country: "USA", uniqueKey: "north-little-rock-usa" },
-  { name: "Milwaukee", timezone: "America/Chicago", country: "USA", uniqueKey: "milwaukee-usa" },
-  { name: "Madison", timezone: "America/Chicago", country: "USA", uniqueKey: "madison-wi-usa" },
-  { name: "Green Bay", timezone: "America/Chicago", country: "USA", uniqueKey: "green-bay-usa" },
-  { name: "Minneapolis", timezone: "America/Chicago", country: "USA", uniqueKey: "minneapolis-usa" },
-  { name: "Saint Paul", timezone: "America/Chicago", country: "USA", uniqueKey: "saint-paul-usa" },
-  { name: "Kansas City", timezone: "America/Chicago", country: "USA", uniqueKey: "kansas-city-mo-usa" },
-  { name: "St. Louis", timezone: "America/Chicago", country: "USA", uniqueKey: "st-louis-usa" },
-  { name: "Springfield", timezone: "America/Chicago", country: "USA", uniqueKey: "springfield-mo-usa" },
-  { name: "Columbia", timezone: "America/Chicago", country: "USA", uniqueKey: "columbia-mo-usa" },
-  { name: "New Orleans", timezone: "America/Chicago", country: "USA", uniqueKey: "new-orleans-usa" },
-  { name: "Baton Rouge", timezone: "America/Chicago", country: "USA", uniqueKey: "baton-rouge-usa" },
-  { name: "Shreveport", timezone: "America/Chicago", country: "USA", uniqueKey: "shreveport-usa" },
-  { name: "Nashville", timezone: "America/Chicago", country: "USA", uniqueKey: "nashville-usa" },
-  { name: "Memphis", timezone: "America/Chicago", country: "USA", uniqueKey: "memphis-usa" },
-  { name: "Knoxville", timezone: "America/New_York", country: "USA", uniqueKey: "knoxville-usa" },
-  { name: "Chattanooga", timezone: "America/New_York", country: "USA", uniqueKey: "chattanooga-usa" },
+  { name: "Chicago", timezone: "America/Chicago", country: "USA", uniqueKey: "chicago-usa", latitude: 41.8781, longitude: -87.6298 },
+  { name: "Houston", timezone: "America/Chicago", country: "USA", uniqueKey: "houston-usa", latitude: 29.7604, longitude: -95.3698 },
+  { name: "Dallas", timezone: "America/Chicago", country: "USA", uniqueKey: "dallas-usa", latitude: 32.7767, longitude: -96.7970 },
+  { name: "Austin", timezone: "America/Chicago", country: "USA", uniqueKey: "austin-usa", latitude: 30.2672, longitude: -97.7431 },
+  { name: "Little Rock", timezone: "America/Chicago", country: "USA", uniqueKey: "little-rock-usa", latitude: 34.7465, longitude: -92.2896 },
+  { name: "Nashville", timezone: "America/Chicago", country: "USA", uniqueKey: "nashville-usa", latitude: 36.1627, longitude: -86.7816 },
+  { name: "New Orleans", timezone: "America/Chicago", country: "USA", uniqueKey: "new-orleans-usa", latitude: 29.9511, longitude: -90.0715 },
   
   // US Cities - Eastern Time
-  { name: "Brooklyn", timezone: "America/New_York", country: "USA", uniqueKey: "brooklyn-usa" },
-  { name: "Queens", timezone: "America/New_York", country: "USA", uniqueKey: "queens-usa" },
-  { name: "Manhattan", timezone: "America/New_York", country: "USA", uniqueKey: "manhattan-usa" },
-  { name: "Bronx", timezone: "America/New_York", country: "USA", uniqueKey: "bronx-usa" },
-  { name: "Staten Island", timezone: "America/New_York", country: "USA", uniqueKey: "staten-island-usa" },
-  { name: "Buffalo", timezone: "America/New_York", country: "USA", uniqueKey: "buffalo-usa" },
-  { name: "Rochester", timezone: "America/New_York", country: "USA", uniqueKey: "rochester-ny-usa" },
-  { name: "Yonkers", timezone: "America/New_York", country: "USA", uniqueKey: "yonkers-usa" },
-  { name: "Syracuse", timezone: "America/New_York", country: "USA", uniqueKey: "syracuse-usa" },
-  { name: "Albany", timezone: "America/New_York", country: "USA", uniqueKey: "albany-ny-usa" },
-  { name: "Boston", timezone: "America/New_York", country: "USA", uniqueKey: "boston-usa" },
-  { name: "Worcester", timezone: "America/New_York", country: "USA", uniqueKey: "worcester-usa" },
-  { name: "Springfield", timezone: "America/New_York", country: "USA", uniqueKey: "springfield-ma-usa" },
-  { name: "Lowell", timezone: "America/New_York", country: "USA", uniqueKey: "lowell-usa" },
-  { name: "Cambridge", timezone: "America/New_York", country: "USA", uniqueKey: "cambridge-ma-usa" },
-  { name: "Miami", timezone: "America/New_York", country: "USA", uniqueKey: "miami-usa" },
-  { name: "Jacksonville", timezone: "America/New_York", country: "USA", uniqueKey: "jacksonville-usa" },
-  { name: "Tampa", timezone: "America/New_York", country: "USA", uniqueKey: "tampa-usa" },
-  { name: "Orlando", timezone: "America/New_York", country: "USA", uniqueKey: "orlando-usa" },
-  { name: "St. Petersburg", timezone: "America/New_York", country: "USA", uniqueKey: "st-petersburg-usa" },
-  { name: "Tallahassee", timezone: "America/New_York", country: "USA", uniqueKey: "tallahassee-usa" },
-  { name: "Fort Lauderdale", timezone: "America/New_York", country: "USA", uniqueKey: "fort-lauderdale-usa" },
-  { name: "Gainesville", timezone: "America/New_York", country: "USA", uniqueKey: "gainesville-usa" },
-  { name: "West Palm Beach", timezone: "America/New_York", country: "USA", uniqueKey: "west-palm-beach-usa" },
-  { name: "Atlanta", timezone: "America/New_York", country: "USA", uniqueKey: "atlanta-usa" },
-  { name: "Savannah", timezone: "America/New_York", country: "USA", uniqueKey: "savannah-usa" },
-  { name: "Augusta", timezone: "America/New_York", country: "USA", uniqueKey: "augusta-ga-usa" },
-  { name: "Columbus", timezone: "America/New_York", country: "USA", uniqueKey: "columbus-ga-usa" },
-  { name: "Charlotte", timezone: "America/New_York", country: "USA", uniqueKey: "charlotte-usa" },
-  { name: "Raleigh", timezone: "America/New_York", country: "USA", uniqueKey: "raleigh-usa" },
-  { name: "Durham", timezone: "America/New_York", country: "USA", uniqueKey: "durham-usa" },
-  { name: "Greensboro", timezone: "America/New_York", country: "USA", uniqueKey: "greensboro-usa" },
-  { name: "Winston-Salem", timezone: "America/New_York", country: "USA", uniqueKey: "winston-salem-usa" },
-  { name: "Asheville", timezone: "America/New_York", country: "USA", uniqueKey: "asheville-usa" },
-  { name: "Charleston", timezone: "America/New_York", country: "USA", uniqueKey: "charleston-sc-usa" },
-  { name: "Columbia", timezone: "America/New_York", country: "USA", uniqueKey: "columbia-sc-usa" },
-  { name: "Richmond", timezone: "America/New_York", country: "USA", uniqueKey: "richmond-va-usa" },
-  { name: "Virginia Beach", timezone: "America/New_York", country: "USA", uniqueKey: "virginia-beach-usa" },
-  { name: "Norfolk", timezone: "America/New_York", country: "USA", uniqueKey: "norfolk-usa" },
-  { name: "Washington DC", timezone: "America/New_York", country: "USA", uniqueKey: "washington-dc-usa" },
-  { name: "Baltimore", timezone: "America/New_York", country: "USA", uniqueKey: "baltimore-usa" },
-  { name: "Annapolis", timezone: "America/New_York", country: "USA", uniqueKey: "annapolis-usa" },
-  { name: "Philadelphia", timezone: "America/New_York", country: "USA", uniqueKey: "philadelphia-usa" },
-  { name: "Pittsburgh", timezone: "America/New_York", country: "USA", uniqueKey: "pittsburgh-usa" },
-  { name: "Harrisburg", timezone: "America/New_York", country: "USA", uniqueKey: "harrisburg-usa" },
-  { name: "Scranton", timezone: "America/New_York", country: "USA", uniqueKey: "scranton-usa" },
-  { name: "Erie", timezone: "America/New_York", country: "USA", uniqueKey: "erie-usa" },
-  { name: "Reading", timezone: "America/New_York", country: "USA", uniqueKey: "reading-usa" },
-  { name: "Allentown", timezone: "America/New_York", country: "USA", uniqueKey: "allentown-usa" },
-  { name: "Bethlehem", timezone: "America/New_York", country: "USA", uniqueKey: "bethlehem-usa" },
-  { name: "Lancaster", timezone: "America/New_York", country: "USA", uniqueKey: "lancaster-usa" },
-  { name: "York", timezone: "America/New_York", country: "USA", uniqueKey: "york-usa" },
+  { name: "Miami", timezone: "America/New_York", country: "USA", uniqueKey: "miami-usa", latitude: 25.7617, longitude: -80.1918 },
+  { name: "Boston", timezone: "America/New_York", country: "USA", uniqueKey: "boston-usa", latitude: 42.3601, longitude: -71.0589 },
+  { name: "Atlanta", timezone: "America/New_York", country: "USA", uniqueKey: "atlanta-usa", latitude: 33.7490, longitude: -84.3880 },
+  { name: "Philadelphia", timezone: "America/New_York", country: "USA", uniqueKey: "philadelphia-usa", latitude: 39.9526, longitude: -75.1652 },
+  { name: "Washington DC", timezone: "America/New_York", country: "USA", uniqueKey: "washington-dc-usa", latitude: 38.9072, longitude: -77.0369 },
   
   // Canada
-  { name: "Vancouver", timezone: "America/Vancouver", country: "Canada", uniqueKey: "vancouver-canada" },
-  { name: "Montreal", timezone: "America/Montreal", country: "Canada", uniqueKey: "montreal-canada" },
-  { name: "Calgary", timezone: "America/Edmonton", country: "Canada", uniqueKey: "calgary-canada" },
-  { name: "Ottawa", timezone: "America/Toronto", country: "Canada", uniqueKey: "ottawa-canada" },
-  { name: "Edmonton", timezone: "America/Edmonton", country: "Canada", uniqueKey: "edmonton-canada" },
-  { name: "Mississauga", timezone: "America/Toronto", country: "Canada", uniqueKey: "mississauga-canada" },
-  { name: "Winnipeg", timezone: "America/Winnipeg", country: "Canada", uniqueKey: "winnipeg-canada" },
-  { name: "Quebec City", timezone: "America/Montreal", country: "Canada", uniqueKey: "quebec-city-canada" },
-  { name: "Hamilton", timezone: "America/Toronto", country: "Canada", uniqueKey: "hamilton-canada" },
-  { name: "Brampton", timezone: "America/Toronto", country: "Canada", uniqueKey: "brampton-canada" },
-  { name: "Surrey", timezone: "America/Vancouver", country: "Canada", uniqueKey: "surrey-canada" },
-  { name: "Laval", timezone: "America/Montreal", country: "Canada", uniqueKey: "laval-canada" },
-  { name: "Halifax", timezone: "America/Halifax", country: "Canada", uniqueKey: "halifax-canada" },
-  { name: "London", timezone: "America/Toronto", country: "Canada", uniqueKey: "london-canada" },
-  { name: "Markham", timezone: "America/Toronto", country: "Canada", uniqueKey: "markham-canada" },
-  { name: "Vaughan", timezone: "America/Toronto", country: "Canada", uniqueKey: "vaughan-canada" },
-  { name: "Gatineau", timezone: "America/Montreal", country: "Canada", uniqueKey: "gatineau-canada" },
-  { name: "Longueuil", timezone: "America/Montreal", country: "Canada", uniqueKey: "longueuil-canada" },
-  { name: "Burnaby", timezone: "America/Vancouver", country: "Canada", uniqueKey: "burnaby-canada" },
-  { name: "Saskatoon", timezone: "America/Regina", country: "Canada", uniqueKey: "saskatoon-canada" },
-  { name: "Kitchener", timezone: "America/Toronto", country: "Canada", uniqueKey: "kitchener-canada" },
-  { name: "Windsor", timezone: "America/Toronto", country: "Canada", uniqueKey: "windsor-canada" },
-  { name: "Regina", timezone: "America/Regina", country: "Canada", uniqueKey: "regina-canada" },
-  { name: "Richmond", timezone: "America/Vancouver", country: "Canada", uniqueKey: "richmond-canada" },
-  { name: "Richmond Hill", timezone: "America/Toronto", country: "Canada", uniqueKey: "richmond-hill-canada" },
-  { name: "Oakville", timezone: "America/Toronto", country: "Canada", uniqueKey: "oakville-canada" },
-  { name: "Burlington", timezone: "America/Toronto", country: "Canada", uniqueKey: "burlington-canada" },
-  
-  // Mexico
-  { name: "Mexico City", timezone: "America/Mexico_City", country: "Mexico", uniqueKey: "mexico-city-mexico" },
-  { name: "Guadalajara", timezone: "America/Mexico_City", country: "Mexico", uniqueKey: "guadalajara-mexico" },
-  { name: "Tijuana", timezone: "America/Tijuana", country: "Mexico", uniqueKey: "tijuana-mexico" },
-  { name: "Monterrey", timezone: "America/Monterrey", country: "Mexico", uniqueKey: "monterrey-mexico" },
-  { name: "Puebla", timezone: "America/Mexico_City", country: "Mexico", uniqueKey: "puebla-mexico" },
-  { name: "Cancun", timezone: "America/Cancun", country: "Mexico", uniqueKey: "cancun-mexico" },
-  { name: "Merida", timezone: "America/Merida", country: "Mexico", uniqueKey: "merida-mexico" },
-  
-  // South America
-  { name: "Buenos Aires", timezone: "America/Argentina/Buenos_Aires", country: "Argentina", uniqueKey: "buenos-aires-argentina" },
-  { name: "Rio de Janeiro", timezone: "America/Sao_Paulo", country: "Brazil", uniqueKey: "rio-de-janeiro-brazil" },
-  { name: "Lima", timezone: "America/Lima", country: "Peru", uniqueKey: "lima-peru" },
-  { name: "Bogotá", timezone: "America/Bogota", country: "Colombia", uniqueKey: "bogota-colombia" },
-  { name: "Santiago", timezone: "America/Santiago", country: "Chile", uniqueKey: "santiago-chile" },
-  { name: "Caracas", timezone: "America/Caracas", country: "Venezuela", uniqueKey: "caracas-venezuela" },
-  { name: "Montevideo", timezone: "America/Montevideo", country: "Uruguay", uniqueKey: "montevideo-uruguay" },
-  { name: "Quito", timezone: "America/Guayaquil", country: "Ecuador", uniqueKey: "quito-ecuador" },
-  { name: "La Paz", timezone: "America/La_Paz", country: "Bolivia", uniqueKey: "la-paz-bolivia" },
-  { name: "Asunción", timezone: "America/Asuncion", country: "Paraguay", uniqueKey: "asuncion-paraguay" },
+  { name: "Vancouver", timezone: "America/Vancouver", country: "Canada", uniqueKey: "vancouver-canada", latitude: 49.2827, longitude: -123.1207 },
+  { name: "Montreal", timezone: "America/Montreal", country: "Canada", uniqueKey: "montreal-canada", latitude: 45.5017, longitude: -73.5673 },
+  { name: "Calgary", timezone: "America/Edmonton", country: "Canada", uniqueKey: "calgary-canada", latitude: 51.0447, longitude: -114.0719 },
   
   // Europe
-  { name: "Madrid", timezone: "Europe/Madrid", country: "Spain", uniqueKey: "madrid-spain" },
-  { name: "Rome", timezone: "Europe/Rome", country: "Italy", uniqueKey: "rome-italy" },
-  { name: "Amsterdam", timezone: "Europe/Amsterdam", country: "Netherlands", uniqueKey: "amsterdam-netherlands" },
-  { name: "Vienna", timezone: "Europe/Vienna", country: "Austria", uniqueKey: "vienna-austria" },
-  { name: "Brussels", timezone: "Europe/Brussels", country: "Belgium", uniqueKey: "brussels-belgium" },
-  { name: "Zurich", timezone: "Europe/Zurich", country: "Switzerland", uniqueKey: "zurich-switzerland" },
-  { name: "Stockholm", timezone: "Europe/Stockholm", country: "Sweden", uniqueKey: "stockholm-sweden" },
-  { name: "Copenhagen", timezone: "Europe/Copenhagen", country: "Denmark", uniqueKey: "copenhagen-denmark" },
-  { name: "Oslo", timezone: "Europe/Oslo", country: "Norway", uniqueKey: "oslo-norway" },
-  { name: "Helsinki", timezone: "Europe/Helsinki", country: "Finland", uniqueKey: "helsinki-finland" },
-  { name: "Warsaw", timezone: "Europe/Warsaw", country: "Poland", uniqueKey: "warsaw-poland" },
-  { name: "Prague", timezone: "Europe/Prague", country: "Czech Republic", uniqueKey: "prague-czech" },
-  { name: "Budapest", timezone: "Europe/Budapest", country: "Hungary", uniqueKey: "budapest-hungary" },
-  { name: "Athens", timezone: "Europe/Athens", country: "Greece", uniqueKey: "athens-greece" },
-  { name: "Lisbon", timezone: "Europe/Lisbon", country: "Portugal", uniqueKey: "lisbon-portugal" },
-  { name: "Dublin", timezone: "Europe/Dublin", country: "Ireland", uniqueKey: "dublin-ireland" },
-  { name: "Edinburgh", timezone: "Europe/London", country: "UK", uniqueKey: "edinburgh-uk" },
-  { name: "Manchester", timezone: "Europe/London", country: "UK", uniqueKey: "manchester-uk" },
-  { name: "Barcelona", timezone: "Europe/Madrid", country: "Spain", uniqueKey: "barcelona-spain" },
-  { name: "Milan", timezone: "Europe/Rome", country: "Italy", uniqueKey: "milan-italy" },
-  { name: "Munich", timezone: "Europe/Berlin", country: "Germany", uniqueKey: "munich-germany" },
-  { name: "Frankfurt", timezone: "Europe/Berlin", country: "Germany", uniqueKey: "frankfurt-germany" },
-  { name: "Geneva", timezone: "Europe/Zurich", country: "Switzerland", uniqueKey: "geneva-switzerland" },
+  { name: "Madrid", timezone: "Europe/Madrid", country: "Spain", uniqueKey: "madrid-spain", latitude: 40.4168, longitude: -3.7038 },
+  { name: "Rome", timezone: "Europe/Rome", country: "Italy", uniqueKey: "rome-italy", latitude: 41.9028, longitude: 12.4964 },
+  { name: "Amsterdam", timezone: "Europe/Amsterdam", country: "Netherlands", uniqueKey: "amsterdam-netherlands", latitude: 52.3676, longitude: 4.9041 },
+  { name: "Stockholm", timezone: "Europe/Stockholm", country: "Sweden", uniqueKey: "stockholm-sweden", latitude: 59.3293, longitude: 18.0686 },
   
   // Asia
-  { name: "Shanghai", timezone: "Asia/Shanghai", country: "China", uniqueKey: "shanghai-china" },
-  { name: "Seoul", timezone: "Asia/Seoul", country: "South Korea", uniqueKey: "seoul-south-korea" },
-  { name: "Bangkok", timezone: "Asia/Bangkok", country: "Thailand", uniqueKey: "bangkok-thailand" },
-  { name: "Jakarta", timezone: "Asia/Jakarta", country: "Indonesia", uniqueKey: "jakarta-indonesia" },
-  { name: "Manila", timezone: "Asia/Manila", country: "Philippines", uniqueKey: "manila-philippines" },
-  { name: "Kuala Lumpur", timezone: "Asia/Kuala_Lumpur", country: "Malaysia", uniqueKey: "kuala-lumpur-malaysia" },
-  { name: "Ho Chi Minh City", timezone: "Asia/Ho_Chi_Minh", country: "Vietnam", uniqueKey: "ho-chi-minh-vietnam" },
-  { name: "Taipei", timezone: "Asia/Taipei", country: "Taiwan", uniqueKey: "taipei-taiwan" },
-  { name: "Delhi", timezone: "Asia/Kolkata", country: "India", uniqueKey: "delhi-india" },
-  { name: "Bangalore", timezone: "Asia/Kolkata", country: "India", uniqueKey: "bangalore-india" },
-  { name: "Chennai", timezone: "Asia/Kolkata", country: "India", uniqueKey: "chennai-india" },
-  { name: "Hyderabad", timezone: "Asia/Kolkata", country: "India", uniqueKey: "hyderabad-india" },
-  { name: "Pune", timezone: "Asia/Kolkata", country: "India", uniqueKey: "pune-india" },
-  { name: "Kolkata", timezone: "Asia/Kolkata", country: "India", uniqueKey: "kolkata-india" },
-  { name: "Karachi", timezone: "Asia/Karachi", country: "Pakistan", uniqueKey: "karachi-pakistan" },
-  { name: "Lahore", timezone: "Asia/Karachi", country: "Pakistan", uniqueKey: "lahore-pakistan" },
-  { name: "Islamabad", timezone: "Asia/Karachi", country: "Pakistan", uniqueKey: "islamabad-pakistan" },
-  { name: "Dhaka", timezone: "Asia/Dhaka", country: "Bangladesh", uniqueKey: "dhaka-bangladesh" },
-  { name: "Colombo", timezone: "Asia/Colombo", country: "Sri Lanka", uniqueKey: "colombo-sri-lanka" },
-  { name: "Kathmandu", timezone: "Asia/Kathmandu", country: "Nepal", uniqueKey: "kathmandu-nepal" },
-  { name: "Kabul", timezone: "Asia/Kabul", country: "Afghanistan", uniqueKey: "kabul-afghanistan" },
-  { name: "Tehran", timezone: "Asia/Tehran", country: "Iran", uniqueKey: "tehran-iran" },
-  { name: "Baghdad", timezone: "Asia/Baghdad", country: "Iraq", uniqueKey: "baghdad-iraq" },
-  { name: "Kuwait City", timezone: "Asia/Kuwait", country: "Kuwait", uniqueKey: "kuwait-city-kuwait" },
-  { name: "Riyadh", timezone: "Asia/Riyadh", country: "Saudi Arabia", uniqueKey: "riyadh-saudi-arabia" },
-  { name: "Doha", timezone: "Asia/Qatar", country: "Qatar", uniqueKey: "doha-qatar" },
-  { name: "Abu Dhabi", timezone: "Asia/Dubai", country: "UAE", uniqueKey: "abu-dhabi-uae" },
-  { name: "Muscat", timezone: "Asia/Muscat", country: "Oman", uniqueKey: "muscat-oman" },
-  { name: "Baku", timezone: "Asia/Baku", country: "Azerbaijan", uniqueKey: "baku-azerbaijan" },
-  { name: "Tashkent", timezone: "Asia/Tashkent", country: "Uzbekistan", uniqueKey: "tashkent-uzbekistan" },
-  { name: "Almaty", timezone: "Asia/Almaty", country: "Kazakhstan", uniqueKey: "almaty-kazakhstan" },
-  { name: "Ulaanbaatar", timezone: "Asia/Ulaanbaatar", country: "Mongolia", uniqueKey: "ulaanbaatar-mongolia" },
-  { name: "Pyongyang", timezone: "Asia/Pyongyang", country: "North Korea", uniqueKey: "pyongyang-north-korea" },
-  { name: "Osaka", timezone: "Asia/Tokyo", country: "Japan", uniqueKey: "osaka-japan" },
-  { name: "Kyoto", timezone: "Asia/Tokyo", country: "Japan", uniqueKey: "kyoto-japan" },
-  { name: "Yokohama", timezone: "Asia/Tokyo", country: "Japan", uniqueKey: "yokohama-japan" },
-  { name: "Nagoya", timezone: "Asia/Tokyo", country: "Japan", uniqueKey: "nagoya-japan" },
-  { name: "Sapporo", timezone: "Asia/Tokyo", country: "Japan", uniqueKey: "sapporo-japan" },
-  { name: "Kobe", timezone: "Asia/Tokyo", country: "Japan", uniqueKey: "kobe-japan" },
-  { name: "Fukuoka", timezone: "Asia/Tokyo", country: "Japan", uniqueKey: "fukuoka-japan" },
-  { name: "Hiroshima", timezone: "Asia/Tokyo", country: "Japan", uniqueKey: "hiroshima-japan" },
-  { name: "Sendai", timezone: "Asia/Tokyo", country: "Japan", uniqueKey: "sendai-japan" },
-  
-  // Africa
-  { name: "Cairo", timezone: "Africa/Cairo", country: "Egypt", uniqueKey: "cairo-egypt" },
-  { name: "Lagos", timezone: "Africa/Lagos", country: "Nigeria", uniqueKey: "lagos-nigeria" },
-  { name: "Nairobi", timezone: "Africa/Nairobi", country: "Kenya", uniqueKey: "nairobi-kenya" },
-  { name: "Johannesburg", timezone: "Africa/Johannesburg", country: "South Africa", uniqueKey: "johannesburg-south-africa" },
-  { name: "Cape Town", timezone: "Africa/Johannesburg", country: "South Africa", uniqueKey: "cape-town-south-africa" },
-  { name: "Casablanca", timezone: "Africa/Casablanca", country: "Morocco", uniqueKey: "casablanca-morocco" },
-  { name: "Tunis", timezone: "Africa/Tunis", country: "Tunisia", uniqueKey: "tunis-tunisia" },
-  { name: "Algiers", timezone: "Africa/Algiers", country: "Algeria", uniqueKey: "algiers-algeria" },
-  { name: "Addis Ababa", timezone: "Africa/Addis_Ababa", country: "Ethiopia", uniqueKey: "addis-ababa-ethiopia" },
-  { name: "Khartoum", timezone: "Africa/Khartoum", country: "Sudan", uniqueKey: "khartoum-sudan" },
-  { name: "Kampala", timezone: "Africa/Kampala", country: "Uganda", uniqueKey: "kampala-uganda" },
-  { name: "Dar es Salaam", timezone: "Africa/Dar_es_Salaam", country: "Tanzania", uniqueKey: "dar-es-salaam-tanzania" },
-  { name: "Kinshasa", timezone: "Africa/Kinshasa", country: "DR Congo", uniqueKey: "kinshasa-dr-congo" },
-  { name: "Luanda", timezone: "Africa/Luanda", country: "Angola", uniqueKey: "luanda-angola" },
-  { name: "Accra", timezone: "Africa/Accra", country: "Ghana", uniqueKey: "accra-ghana" },
-  { name: "Abidjan", timezone: "Africa/Abidjan", country: "Ivory Coast", uniqueKey: "abidjan-ivory-coast" },
-  { name: "Dakar", timezone: "Africa/Dakar", country: "Senegal", uniqueKey: "dakar-senegal" },
+  { name: "Shanghai", timezone: "Asia/Shanghai", country: "China", uniqueKey: "shanghai-china", latitude: 31.2304, longitude: 121.4737 },
+  { name: "Seoul", timezone: "Asia/Seoul", country: "South Korea", uniqueKey: "seoul-south-korea", latitude: 37.5665, longitude: 126.9780 },
+  { name: "Bangkok", timezone: "Asia/Bangkok", country: "Thailand", uniqueKey: "bangkok-thailand", latitude: 13.7563, longitude: 100.5018 },
+  { name: "Delhi", timezone: "Asia/Kolkata", country: "India", uniqueKey: "delhi-india", latitude: 28.6139, longitude: 77.2090 },
   
   // Oceania
-  { name: "Melbourne", timezone: "Australia/Melbourne", country: "Australia", uniqueKey: "melbourne-australia" },
-  { name: "Brisbane", timezone: "Australia/Brisbane", country: "Australia", uniqueKey: "brisbane-australia" },
-  { name: "Perth", timezone: "Australia/Perth", country: "Australia", uniqueKey: "perth-australia" },
-  { name: "Adelaide", timezone: "Australia/Adelaide", country: "Australia", uniqueKey: "adelaide-australia" },
-  { name: "Gold Coast", timezone: "Australia/Brisbane", country: "Australia", uniqueKey: "gold-coast-australia" },
-  { name: "Newcastle", timezone: "Australia/Sydney", country: "Australia", uniqueKey: "newcastle-australia" },
-  { name: "Canberra", timezone: "Australia/Sydney", country: "Australia", uniqueKey: "canberra-australia" },
-  { name: "Hobart", timezone: "Australia/Hobart", country: "Australia", uniqueKey: "hobart-australia" },
-  { name: "Darwin", timezone: "Australia/Darwin", country: "Australia", uniqueKey: "darwin-australia" },
-  { name: "Auckland", timezone: "Pacific/Auckland", country: "New Zealand", uniqueKey: "auckland-new-zealand" },
-  { name: "Wellington", timezone: "Pacific/Auckland", country: "New Zealand", uniqueKey: "wellington-new-zealand" },
-  { name: "Christchurch", timezone: "Pacific/Auckland", country: "New Zealand", uniqueKey: "christchurch-new-zealand" },
-  { name: "Hamilton", timezone: "Pacific/Auckland", country: "New Zealand", uniqueKey: "hamilton-new-zealand" },
-  { name: "Tauranga", timezone: "Pacific/Auckland", country: "New Zealand", uniqueKey: "tauranga-new-zealand" },
-  { name: "Dunedin", timezone: "Pacific/Auckland", country: "New Zealand", uniqueKey: "dunedin-new-zealand" },
-  { name: "Suva", timezone: "Pacific/Fiji", country: "Fiji", uniqueKey: "suva-fiji" },
-  { name: "Port Moresby", timezone: "Pacific/Port_Moresby", country: "Papua New Guinea", uniqueKey: "port-moresby-png" },
-  { name: "Honolulu", timezone: "Pacific/Honolulu", country: "USA", uniqueKey: "honolulu-usa" },
+  { name: "Melbourne", timezone: "Australia/Melbourne", country: "Australia", uniqueKey: "melbourne-australia", latitude: -37.8136, longitude: 144.9631 },
+  { name: "Auckland", timezone: "Pacific/Auckland", country: "New Zealand", uniqueKey: "auckland-new-zealand", latitude: -36.8485, longitude: 174.7633 },
 ];
+
+const getWeatherIcon = (condition: string, temperature: number) => {
+  const temp = Math.round(temperature);
+  
+  if (condition.includes('rain') || condition.includes('drizzle')) {
+    return <CloudRain className="h-5 w-5 text-blue-400" />;
+  } else if (condition.includes('snow') || condition.includes('sleet')) {
+    return <CloudSnow className="h-5 w-5 text-blue-200" />;
+  } else if (condition.includes('cloud') || condition.includes('overcast')) {
+    return <Cloud className="h-5 w-5 text-gray-400" />;
+  } else if (condition.includes('thunder') || condition.includes('storm')) {
+    return <Zap className="h-5 w-5 text-yellow-400" />;
+  } else {
+    return <Sun className="h-5 w-5 text-yellow-400" />;
+  }
+};
+
+const getSkylineGradient = (city: string, isBusinessHours: boolean) => {
+  const cityColors = {
+    'New York': isBusinessHours ? 'from-blue-900 via-purple-800 to-pink-700' : 'from-gray-900 via-blue-900 to-purple-800',
+    'Tokyo': isBusinessHours ? 'from-red-800 via-pink-700 to-orange-600' : 'from-gray-800 via-red-900 to-purple-900',
+    'London': isBusinessHours ? 'from-green-800 via-blue-700 to-purple-600' : 'from-gray-900 via-slate-800 to-blue-900',
+    'Paris': isBusinessHours ? 'from-pink-800 via-rose-700 to-orange-600' : 'from-gray-800 via-purple-900 to-blue-900',
+    'Sydney': isBusinessHours ? 'from-blue-700 via-teal-600 to-green-500' : 'from-gray-800 via-blue-900 to-purple-800',
+    'San Francisco': isBusinessHours ? 'from-orange-700 via-red-600 to-pink-500' : 'from-gray-900 via-slate-800 to-blue-800',
+    'Los Angeles': isBusinessHours ? 'from-yellow-600 via-orange-500 to-red-500' : 'from-gray-800 via-purple-900 to-pink-900',
+    'Chicago': isBusinessHours ? 'from-blue-800 via-indigo-700 to-purple-600' : 'from-gray-900 via-blue-900 to-slate-800',
+    'Miami': isBusinessHours ? 'from-cyan-600 via-blue-500 to-purple-500' : 'from-gray-800 via-blue-900 to-purple-800',
+    'Dubai': isBusinessHours ? 'from-yellow-700 via-orange-600 to-red-500' : 'from-gray-800 via-yellow-900 to-orange-900',
+  };
+  
+  return cityColors[city as keyof typeof cityColors] || (isBusinessHours ? 'from-blue-800 via-purple-700 to-pink-600' : 'from-gray-900 via-slate-800 to-blue-900');
+};
 
 export default function WorldClocks() {
   const [clocks, setClocks] = useState<WorldClock[]>([]);
@@ -336,7 +141,7 @@ export default function WorldClocks() {
   const [isAddingClock, setIsAddingClock] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Filter cities based on search term with enhanced search
+  // Filter cities based on search term
   const filteredCities = worldCities.filter(city => {
     const searchLower = searchTerm.toLowerCase();
     return city.name.toLowerCase().includes(searchLower) ||
@@ -345,87 +150,137 @@ export default function WorldClocks() {
            city.name.toLowerCase().startsWith(searchLower);
   }).sort((a, b) => {
     const searchLower = searchTerm.toLowerCase();
-    // Prioritize exact matches and starts-with matches
     const aStartsWith = a.name.toLowerCase().startsWith(searchLower);
     const bStartsWith = b.name.toLowerCase().startsWith(searchLower);
     if (aStartsWith && !bStartsWith) return -1;
     if (!aStartsWith && bStartsWith) return 1;
     return a.name.localeCompare(b.name);
-  }).slice(0, 15); // Increased limit to show more options
+  }).slice(0, 15);
 
-  // Update times using World Time API and local formatting
+  // Check if current time is business hours (9 AM - 5 PM local time)
+  const isBusinessHours = (timezone: string): boolean => {
+    const now = new Date();
+    const localTime = new Date(now.toLocaleString("en-US", { timeZone: timezone }));
+    const hour = localTime.getHours();
+    return hour >= 9 && hour < 17; // 9 AM to 5 PM
+  };
+
+  // Fetch weather data from Open-Meteo API (free, no key required)
+  const fetchWeatherData = async (latitude: number, longitude: number) => {
+    try {
+      const response = await fetch(
+        `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&timezone=auto`
+      );
+      
+      if (response.ok) {
+        const data = await response.json();
+        const current = data.current;
+        
+        // Weather code mapping (simplified)
+        const getWeatherCondition = (code: number) => {
+          if (code <= 3) return 'clear';
+          if (code <= 48) return 'cloudy';
+          if (code <= 67) return 'rain';
+          if (code <= 77) return 'snow';
+          if (code <= 82) return 'rain';
+          if (code <= 86) return 'snow';
+          return 'thunderstorm';
+        };
+        
+        const condition = getWeatherCondition(current.weather_code);
+        
+        return {
+          temperature: Math.round(current.temperature_2m),
+          condition,
+          humidity: Math.round(current.relative_humidity_2m),
+          windSpeed: Math.round(current.wind_speed_10m),
+          icon: getWeatherIcon(condition, current.temperature_2m),
+        };
+      }
+    } catch (error) {
+      console.warn('Failed to fetch weather data:', error);
+    }
+    
+    return null;
+  };
+
+  // Update times and weather data
   useEffect(() => {
-    const updateTimes = async () => {
+    const updateClocksData = async () => {
       const updatedClocks = await Promise.all(
         clocks.map(async (clock) => {
           try {
-            // Use World Time API for accurate timezone data
-            const response = await fetch(`https://worldtimeapi.org/api/timezone/${clock.timezone}`);
-            if (response.ok) {
-              const data = await response.json();
-              const date = new Date(data.datetime);
-              
-              return {
-                ...clock,
-                time: new Intl.DateTimeFormat('en-US', {
-                  timeZone: clock.timezone,
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  second: '2-digit',
-                  hour12: true,
-                }).format(date),
-                date: new Intl.DateTimeFormat('en-US', {
-                  timeZone: clock.timezone,
-                  weekday: 'short',
-                  month: 'short',
-                  day: 'numeric',
-                }).format(date),
-              };
+            // Update time using World Time API
+            const timeResponse = await fetch(`https://worldtimeapi.org/api/timezone/${clock.timezone}`);
+            let timeData = null;
+            if (timeResponse.ok) {
+              timeData = await timeResponse.json();
             }
+            
+            const date = timeData ? new Date(timeData.datetime) : new Date();
+            
+            // Get weather data if we have coordinates
+            const weather = await fetchWeatherData(clock.latitude, clock.longitude);
+            
+            return {
+              ...clock,
+              time: new Intl.DateTimeFormat('en-US', {
+                timeZone: clock.timezone,
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: true,
+              }).format(date),
+              date: new Intl.DateTimeFormat('en-US', {
+                timeZone: clock.timezone,
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+              }).format(date),
+              weather,
+              isBusinessHours: isBusinessHours(clock.timezone),
+            };
           } catch (error) {
-            console.warn(`Failed to fetch time for ${clock.city}:`, error);
+            console.warn(`Failed to update data for ${clock.city}:`, error);
+            return {
+              ...clock,
+              time: new Intl.DateTimeFormat('en-US', {
+                timeZone: clock.timezone,
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: true,
+              }).format(new Date()),
+              date: new Intl.DateTimeFormat('en-US', {
+                timeZone: clock.timezone,
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+              }).format(new Date()),
+              isBusinessHours: isBusinessHours(clock.timezone),
+            };
           }
-          
-          // Fallback to local time calculation
-          return {
-            ...clock,
-            time: new Intl.DateTimeFormat('en-US', {
-              timeZone: clock.timezone,
-              hour: '2-digit',
-              minute: '2-digit',
-              second: '2-digit',
-              hour12: true,
-            }).format(new Date()),
-            date: new Intl.DateTimeFormat('en-US', {
-              timeZone: clock.timezone,
-              weekday: 'short',
-              month: 'short',
-              day: 'numeric',
-            }).format(new Date()),
-          };
         })
       );
       
       setClocks(updatedClocks);
     };
 
-    // Initial update
     if (clocks.length > 0) {
-      updateTimes();
+      updateClocksData();
     }
 
-    // Update every 30 seconds (to avoid too many API calls)
+    // Update every 60 seconds
     const interval = setInterval(() => {
       if (clocks.length > 0) {
-        updateTimes();
+        updateClocksData();
       }
-    }, 30000);
+    }, 60000);
 
     return () => clearInterval(interval);
   }, [clocks.length]);
 
   const addClock = async (city: CityOption) => {
-    // Check if city already exists
     if (clocks.some(clock => clock.timezone === city.timezone && clock.city === city.name)) {
       setSearchTerm("");
       setShowSuggestions(false);
@@ -436,35 +291,32 @@ export default function WorldClocks() {
     setIsLoading(true);
     
     try {
-      // Verify timezone is valid by making a test API call
-      const response = await fetch(`https://worldtimeapi.org/api/timezone/${city.timezone}`);
-      if (response.ok) {
-        const data = await response.json();
-        const date = new Date(data.datetime);
-        
-        const newClock: WorldClock = {
-          id: Date.now().toString(),
-          city: city.name,
-          timezone: city.timezone,
-          time: new Intl.DateTimeFormat('en-US', {
-            timeZone: city.timezone,
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            hour12: true,
-          }).format(date),
-          date: new Intl.DateTimeFormat('en-US', {
-            timeZone: city.timezone,
-            weekday: 'short',
-            month: 'short',
-            day: 'numeric',
-          }).format(date),
-        };
+      const weather = await fetchWeatherData(city.latitude, city.longitude);
+      
+      const newClock: WorldClock = {
+        id: Date.now().toString(),
+        city: city.name,
+        timezone: city.timezone,
+        latitude: city.latitude,
+        longitude: city.longitude,
+        time: new Intl.DateTimeFormat('en-US', {
+          timeZone: city.timezone,
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: true,
+        }).format(new Date()),
+        date: new Intl.DateTimeFormat('en-US', {
+          timeZone: city.timezone,
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+        }).format(new Date()),
+        weather,
+        isBusinessHours: isBusinessHours(city.timezone),
+      };
 
-        setClocks(prev => [...prev, newClock]);
-      } else {
-        console.error(`Invalid timezone: ${city.timezone}`);
-      }
+      setClocks(prev => [...prev, newClock]);
     } catch (error) {
       console.error('Failed to add clock:', error);
     } finally {
@@ -485,7 +337,6 @@ export default function WorldClocks() {
   };
 
   const handleInputBlur = () => {
-    // Delay hiding suggestions to allow for click events
     setTimeout(() => {
       setShowSuggestions(false);
       if (!searchTerm) {
@@ -495,14 +346,17 @@ export default function WorldClocks() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold text-card-foreground">World Clocks</h3>
+        <h3 className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
+          World Clocks
+        </h3>
         {!isAddingClock && (
           <Button
             variant="outline"
             size="sm"
             onClick={() => setIsAddingClock(true)}
+            className="border-blue-500/30 hover:border-blue-400 hover:bg-blue-500/10 transition-all duration-300"
             data-testid="button-add-world-clock"
           >
             <Plus className="h-4 w-4 mr-2" />
@@ -515,21 +369,21 @@ export default function WorldClocks() {
       {isAddingClock && (
         <div className="relative">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-blue-400" />
             <Input
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               onFocus={handleInputFocus}
               onBlur={handleInputBlur}
               placeholder="Search for any city worldwide..."
-              className="pl-10 mb-2"
+              className="pl-10 mb-2 border-blue-500/30 focus:border-blue-400 bg-slate-900/50 backdrop-blur-sm"
               data-testid="input-city-search"
               disabled={isLoading}
             />
           </div>
           
           {showSuggestions && (
-            <div className="absolute top-full left-0 right-0 bg-background border rounded-md shadow-lg z-10 max-h-64 overflow-y-auto">
+            <div className="absolute top-full left-0 right-0 bg-slate-900/95 backdrop-blur-sm border border-blue-500/30 rounded-md shadow-2xl z-10 max-h-64 overflow-y-auto">
               {filteredCities.length > 0 ? (
                 filteredCities.map((city) => {
                   const isAlreadyAdded = clocks.some(clock => clock.timezone === city.timezone && clock.city === city.name);
@@ -538,38 +392,38 @@ export default function WorldClocks() {
                       key={city.uniqueKey}
                       onClick={() => !isAlreadyAdded && addClock(city)}
                       className={cn(
-                        "w-full px-3 py-2 text-left flex items-center gap-2",
+                        "w-full px-3 py-3 text-left flex items-center gap-3 transition-all duration-200",
                         isAlreadyAdded 
-                          ? "opacity-50 cursor-not-allowed bg-gray-50 dark:bg-gray-900" 
-                          : "hover:bg-gray-100 dark:hover:bg-gray-800"
+                          ? "opacity-50 cursor-not-allowed" 
+                          : "hover:bg-blue-500/20 hover:border-l-4 hover:border-l-blue-400"
                       )}
                       data-testid={`option-city-${city.uniqueKey}`}
                       disabled={isAlreadyAdded || isLoading}
                     >
-                      <Globe className="h-4 w-4 text-gray-400" />
+                      <Globe className="h-4 w-4 text-blue-400" />
                       <div className="flex-1">
-                        <span className="font-medium">{city.name}</span>
-                        <div className="text-xs text-gray-500">
+                        <span className="font-medium text-white">{city.name}</span>
+                        <div className="text-xs text-blue-300">
                           {city.country} • {city.timezone}
                         </div>
                       </div>
                       {isAlreadyAdded && (
-                        <span className="text-xs text-gray-400">Added</span>
+                        <span className="text-xs text-blue-400">Added</span>
                       )}
                     </button>
                   );
                 })
               ) : searchTerm.length > 2 ? (
-                <div className="px-3 py-4 text-center text-gray-500">
+                <div className="px-3 py-6 text-center text-blue-300">
                   <Globe className="h-8 w-8 mx-auto mb-2 opacity-50" />
                   <p className="text-sm">No cities found for "{searchTerm}"</p>
-                  <p className="text-xs mt-1">Try searching for major cities or capitals</p>
+                  <p className="text-xs mt-1 opacity-75">Try searching for major cities or capitals</p>
                 </div>
               ) : (
-                <div className="px-3 py-4 text-center text-gray-500">
+                <div className="px-3 py-6 text-center text-blue-300">
                   <Search className="h-8 w-8 mx-auto mb-2 opacity-50" />
                   <p className="text-sm">Type to search for cities</p>
-                  <p className="text-xs mt-1">Search by city name, country, or timezone</p>
+                  <p className="text-xs mt-1 opacity-75">Search by city name, country, or timezone</p>
                 </div>
               )}
             </div>
@@ -577,51 +431,121 @@ export default function WorldClocks() {
         </div>
       )}
 
-      {/* World clocks grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      {/* Futuristic World clocks grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
         {clocks.map((clock) => (
-          <Card key={clock.id} data-testid={`card-world-clock-${clock.id}`}>
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div className="flex-1">
-                  <div className="flex items-center justify-between mb-2">
-                    <p className="text-muted-foreground text-sm font-medium">{clock.city}</p>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => removeClock(clock.id)}
-                      className="h-6 w-6 p-0 hover:bg-red-100 hover:text-red-600"
-                      data-testid={`button-remove-clock-${clock.id}`}
-                    >
-                      <X className="h-3 w-3" />
-                    </Button>
-                  </div>
-                  <p className="text-2xl font-bold text-card-foreground" data-testid={`text-clock-time-${clock.id}`}>
-                    {clock.time}
-                  </p>
-                  <p className="text-sm text-muted-foreground mt-1" data-testid={`text-clock-date-${clock.id}`}>
-                    {clock.date}
-                  </p>
-                </div>
-                <div 
-                  className="p-3 rounded-full opacity-10 ml-4"
-                  style={{ backgroundColor: "hsl(203.8863, 88.2845%, 53.1373%)" }}
-                >
-                  <Clock className="text-lg" style={{ color: "hsl(203.8863, 88.2845%, 53.1373%)" }} />
-                </div>
+          <Card 
+            key={clock.id} 
+            className={cn(
+              "relative overflow-hidden border-0 transition-all duration-500 hover:scale-105 hover:shadow-2xl group",
+              clock.isBusinessHours ? "shadow-green-400/20" : "shadow-blue-400/20"
+            )}
+            data-testid={`card-world-clock-${clock.id}`}
+          >
+            {/* Animated background gradient */}
+            <div className={cn(
+              "absolute inset-0 bg-gradient-to-br opacity-90 transition-all duration-700",
+              getSkylineGradient(clock.city, clock.isBusinessHours || false)
+            )} />
+            
+            {/* Skyline silhouette effect */}
+            <div className="absolute bottom-0 left-0 right-0 h-20 bg-gradient-to-t from-black/50 to-transparent" />
+            <div className="absolute bottom-0 left-0 right-0 h-12">
+              <div className="flex items-end h-full space-x-1 px-4">
+                {[...Array(8)].map((_, i) => (
+                  <div
+                    key={i}
+                    className="bg-black/40 backdrop-blur-sm"
+                    style={{
+                      height: `${20 + Math.random() * 30}px`,
+                      width: `${8 + Math.random() * 6}px`,
+                    }}
+                  />
+                ))}
               </div>
+            </div>
+
+            {/* Business hours indicator */}
+            {clock.isBusinessHours && (
+              <div className="absolute top-2 right-2 flex items-center gap-1 bg-green-500/20 backdrop-blur-sm rounded-full px-2 py-1 border border-green-400/30">
+                <Building2 className="h-3 w-3 text-green-400" />
+                <span className="text-xs text-green-300 font-medium">Open</span>
+              </div>
+            )}
+
+            <CardContent className="relative p-6 h-48 flex flex-col justify-between">
+              {/* Header with city name and remove button */}
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-2">
+                  <MapPin className="h-4 w-4 text-blue-300" />
+                  <p className="text-white font-bold text-lg tracking-wide">{clock.city}</p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => removeClock(clock.id)}
+                  className="h-7 w-7 p-0 hover:bg-red-500/20 hover:text-red-300 transition-all duration-300 opacity-0 group-hover:opacity-100"
+                  data-testid={`button-remove-clock-${clock.id}`}
+                >
+                  <X className="h-3 w-3" />
+                </Button>
+              </div>
+
+              {/* Time display */}
+              <div className="text-center my-4">
+                <p className="text-4xl font-bold text-white mb-1 font-mono tracking-wider drop-shadow-lg" data-testid={`text-clock-time-${clock.id}`}>
+                  {clock.time}
+                </p>
+                <p className="text-blue-200 text-sm font-medium" data-testid={`text-clock-date-${clock.id}`}>
+                  {clock.date}
+                </p>
+              </div>
+
+              {/* Weather information */}
+              {clock.weather && (
+                <div className="flex items-center justify-between bg-white/10 backdrop-blur-sm rounded-lg px-3 py-2 border border-white/20">
+                  <div className="flex items-center gap-2">
+                    {clock.weather.icon}
+                    <span className="text-white font-bold text-lg">
+                      {clock.weather.temperature}°C
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs text-blue-200">
+                    <div className="flex items-center gap-1">
+                      <Wind className="h-3 w-3" />
+                      <span>{clock.weather.windSpeed}km/h</span>
+                    </div>
+                    <div className="opacity-75">
+                      {clock.weather.humidity}%
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Floating orbs animation */}
+              <div className="absolute top-4 left-4 w-2 h-2 bg-blue-400/60 rounded-full animate-pulse" />
+              <div className="absolute top-8 right-8 w-1 h-1 bg-purple-400/60 rounded-full animate-pulse" style={{ animationDelay: '1s' }} />
+              <div className="absolute bottom-16 left-8 w-1.5 h-1.5 bg-pink-400/60 rounded-full animate-pulse" style={{ animationDelay: '2s' }} />
             </CardContent>
           </Card>
         ))}
 
-        {/* Empty state */}
+        {/* Enhanced empty state */}
         {clocks.length === 0 && !isAddingClock && (
-          <Card className="col-span-full" data-testid="card-empty-world-clocks">
-            <CardContent className="p-6">
-              <div className="text-center text-muted-foreground">
-                <Clock className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                <p className="text-lg font-medium mb-2">No world clocks added</p>
-                <p className="text-sm">Click "Add Clock" to start tracking time in different cities around the world.</p>
+          <Card className="col-span-full border-0 bg-gradient-to-br from-slate-900 to-slate-800 relative overflow-hidden" data-testid="card-empty-world-clocks">
+            <div className="absolute inset-0 bg-gradient-to-br from-blue-600/10 to-purple-600/10" />
+            <CardContent className="p-12 relative">
+              <div className="text-center text-blue-300">
+                <div className="relative mb-6">
+                  <Clock className="h-16 w-16 mx-auto opacity-50" />
+                  <div className="absolute top-0 left-1/2 transform -translate-x-1/2 w-20 h-20 border-2 border-blue-400/30 rounded-full animate-ping" />
+                </div>
+                <p className="text-xl font-bold mb-2 bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">
+                  No world clocks added
+                </p>
+                <p className="text-sm opacity-75">
+                  Click "Add Clock" to start tracking time in different cities around the world with live weather data.
+                </p>
               </div>
             </CardContent>
           </Card>
