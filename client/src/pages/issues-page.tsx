@@ -19,12 +19,11 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck } from "lucide-react";
-import confetti from "canvas-confetti";
 
 const createIssueSchema = z.object({
   title: z.string().min(1, "Title is required"),
   description: z.string().optional(),
-  priority: z.enum(["low", "medium", "high", "critical"]),
+  priority: z.enum(["personal", "department", "company"]),
   assigneeId: z.string().optional(),
   projectId: z.string().optional(),
 });
@@ -37,7 +36,7 @@ export default function IssuesPage() {
   const [selectedTeamId, setSelectedTeamId] = useState<string>("");
   const [quickIssueTitle, setQuickIssueTitle] = useState<string>("");
   const [quickIssueAssignee, setQuickIssueAssignee] = useState<string>("unassigned");
-  const [quickIssuePriority, setQuickIssuePriority] = useState<string>("medium");
+  const [quickIssuePriority, setQuickIssuePriority] = useState<string>("personal");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
@@ -81,7 +80,7 @@ export default function IssuesPage() {
     defaultValues: {
       title: "",
       description: "",
-      priority: "medium",
+      priority: "personal",
       assigneeId: "unassigned",
       projectId: "no-project",
     },
@@ -92,7 +91,7 @@ export default function IssuesPage() {
       const issueData = {
         title,
         description: "",
-        priority: quickIssuePriority as "low" | "medium" | "high" | "critical",
+        priority: quickIssuePriority as "personal" | "department" | "company",
         teamId: selectedTeamId,
         reporterId: user?.id,
         assigneeId: quickIssueAssignee === "unassigned" ? undefined : quickIssueAssignee,
@@ -105,7 +104,7 @@ export default function IssuesPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
       setQuickIssueTitle("");
       setQuickIssueAssignee("unassigned");
-      setQuickIssuePriority("medium");
+      setQuickIssuePriority("personal");
       toast({
         title: "Success",
         description: "Issue created successfully",
@@ -173,14 +172,6 @@ export default function IssuesPage() {
       return await res.json();
     },
     onSuccess: (data, issueId) => {
-      // Trigger confetti animation
-      confetti({
-        particleCount: 100,
-        spread: 70,
-        origin: { y: 0.6 },
-        colors: ['#00ff00', '#32cd32', '#90ee90', '#98fb98']
-      });
-      
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
       toast({
         title: "🎉 Issue Resolved!",
@@ -260,14 +251,27 @@ export default function IssuesPage() {
 
   const getPriorityBadgeVariant = (priority: string) => {
     switch (priority) {
-      case "critical":
+      case "company":
         return "destructive" as const;
-      case "high":
+      case "department":
         return "default" as const;
-      case "medium":
+      case "personal":
         return "secondary" as const;
       default:
         return "outline" as const;
+    }
+  };
+
+  const getPriorityLabel = (priority: string) => {
+    switch (priority) {
+      case "company":
+        return "Company";
+      case "department":
+        return "Department";
+      case "personal":
+        return "Personal";
+      default:
+        return "Personal";
     }
   };
 
@@ -400,10 +404,9 @@ export default function IssuesPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Priority</SelectItem>
-                    <SelectItem value="critical">Critical</SelectItem>
-                    <SelectItem value="high">High</SelectItem>
-                    <SelectItem value="medium">Medium</SelectItem>
-                    <SelectItem value="low">Low</SelectItem>
+                    <SelectItem value="company">Company</SelectItem>
+                    <SelectItem value="department">Department</SelectItem>
+                    <SelectItem value="personal">Personal</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -454,10 +457,9 @@ export default function IssuesPage() {
                         <SelectValue placeholder="Priority" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="low">Low</SelectItem>
-                        <SelectItem value="medium">Medium</SelectItem>
-                        <SelectItem value="high">High</SelectItem>
-                        <SelectItem value="critical">Critical</SelectItem>
+                        <SelectItem value="personal">Personal</SelectItem>
+                        <SelectItem value="department">Department</SelectItem>
+                        <SelectItem value="company">Company</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -497,24 +499,23 @@ export default function IssuesPage() {
                                 {issue.title}
                               </h3>
                               <Select 
-                                value={issue.priority || "medium"} 
+                                value={issue.priority || "personal"} 
                                 onValueChange={(priority) => 
                                   updateIssuePriorityMutation.mutate({ issueId: issue.id, priority })
                                 }
                               >
                                 <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
                                   <Badge 
-                                    variant={getPriorityBadgeVariant(issue.priority || "medium")}
+                                    variant={getPriorityBadgeVariant(issue.priority || "personal")}
                                     className="cursor-pointer hover:bg-opacity-80 transition-colors"
                                   >
-                                    {issue.priority || "medium"}
+                                    {getPriorityLabel(issue.priority || "personal")}
                                   </Badge>
                                 </SelectTrigger>
                                 <SelectContent>
-                                  <SelectItem value="low">Low</SelectItem>
-                                  <SelectItem value="medium">Medium</SelectItem>
-                                  <SelectItem value="high">High</SelectItem>
-                                  <SelectItem value="critical">Critical</SelectItem>
+                                  <SelectItem value="personal">Personal</SelectItem>
+                                  <SelectItem value="department">Department</SelectItem>
+                                  <SelectItem value="company">Company</SelectItem>
                                 </SelectContent>
                               </Select>
                             </div>
