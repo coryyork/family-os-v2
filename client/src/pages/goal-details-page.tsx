@@ -10,6 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
@@ -52,6 +54,7 @@ export default function GoalDetailsPage() {
   const [editedDescription, setEditedDescription] = useState("");
   const [isEditingDueDate, setIsEditingDueDate] = useState(false);
   const [editedDueDate, setEditedDueDate] = useState("");
+  const [selectedDate, setSelectedDate] = useState<Date>();
   const [newComment, setNewComment] = useState("");
   const [newMilestone, setNewMilestone] = useState({ title: "", description: "", dueDate: "" });
   const [showAddMilestone, setShowAddMilestone] = useState(false);
@@ -201,17 +204,20 @@ export default function GoalDetailsPage() {
   };
 
   const handleStartEditDueDate = () => {
+    setSelectedDate(goal?.dueDate ? new Date(goal.dueDate) : undefined);
     setEditedDueDate(goal?.dueDate ? format(new Date(goal.dueDate), 'yyyy-MM-dd') : "");
     setIsEditingDueDate(true);
   };
 
   const handleSaveDueDate = () => {
-    updateDueDateMutation.mutate(editedDueDate || null);
+    const dateToSave = selectedDate ? selectedDate.toISOString() : null;
+    updateDueDateMutation.mutate(dateToSave);
   };
 
   const handleCancelEditDueDate = () => {
     setIsEditingDueDate(false);
     setEditedDueDate("");
+    setSelectedDate(undefined);
   };
 
   const handleAddComment = () => {
@@ -495,13 +501,27 @@ export default function GoalDetailsPage() {
                     <Calendar className="h-4 w-4 text-gray-400" />
                     {isEditingDueDate ? (
                       <div className="flex items-center gap-2">
-                        <input
-                          type="date"
-                          value={editedDueDate}
-                          onChange={(e) => setEditedDueDate(e.target.value)}
-                          className="text-sm font-medium bg-transparent border-b border-gray-300 focus:border-cyan-500 focus:outline-none"
-                          data-testid="input-edit-due-date"
-                        />
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 text-sm font-medium"
+                              data-testid="button-open-calendar"
+                            >
+                              <Calendar className="mr-2 h-3 w-3" />
+                              {selectedDate ? format(selectedDate, 'MMM d, yyyy') : 'Pick a date'}
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0" align="start">
+                            <CalendarComponent
+                              mode="single"
+                              selected={selectedDate}
+                              onSelect={setSelectedDate}
+                              initialFocus
+                            />
+                          </PopoverContent>
+                        </Popover>
                         <Button 
                           size="sm" 
                           variant="ghost"
