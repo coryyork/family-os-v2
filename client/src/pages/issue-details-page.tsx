@@ -22,10 +22,6 @@ export default function IssueDetailsPage() {
   
   // Manual extraction since useParams() might not be working consistently
   const issueId = params.issueId || location.split('/').pop();
-  
-  console.log("IssueDetailsPage - location:", location);
-  console.log("IssueDetailsPage - params:", params);
-  console.log("IssueDetailsPage - issueId:", issueId);
 
   // Fetch user's teams for sidebar
   const { data: teams } = useQuery<Team[]>({
