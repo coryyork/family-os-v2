@@ -28,7 +28,17 @@ export default function IssueDetailsPage() {
   // Fetch issue details
   const { data: issue, isLoading: issueLoading, error: issueError } = useQuery<Issue>({
     queryKey: [`/api/issues/${issueId}`],
+    queryFn: async () => {
+      const res = await fetch(`/api/issues/${issueId}`, {
+        credentials: "include",
+      });
+      if (!res.ok) {
+        throw new Error(`Failed to fetch issue: ${res.status}`);
+      }
+      return res.json();
+    },
     enabled: !!issueId,
+    retry: 1,
   });
 
   // Fetch team members for assignee info
