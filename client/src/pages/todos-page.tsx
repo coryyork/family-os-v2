@@ -261,22 +261,21 @@ export default function TodosPage() {
         <Header onNewItem={() => {}} />
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
-          <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Todos</h1>
-                <p className="text-muted-foreground mt-1 text-sm sm:text-base">
+          <div className="w-full space-y-4 sm:space-y-6">
+            {/* Title at the very top */}
+            <div className="border-b border-border pb-4">
+              <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Todos</h1>
+              <div className="flex items-center justify-between mt-2">
+                <p className="text-muted-foreground text-sm sm:text-base">
                   Track and manage team todos
                 </p>
-              </div>
-              
-              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
                 <div className="flex items-center space-x-2 text-muted-foreground">
                   <CheckCircle className="h-5 w-5" />
                   <span className="text-sm font-medium">
                     {filteredTodos.length} todo{filteredTodos.length !== 1 ? 's' : ''}
                   </span>
                 </div>
+              </div>
             </div>
 
             {selectedTeamId ? (
@@ -509,7 +508,6 @@ export default function TodosPage() {
                 </div>
               </div>
             )}
-          </div>
           </div>
         </main>
       </div>
