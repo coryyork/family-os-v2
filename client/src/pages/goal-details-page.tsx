@@ -335,25 +335,27 @@ export default function GoalDetailsPage() {
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case "5": return "bg-red-500 text-white";
-      case "4": return "bg-orange-500 text-white";
-      case "3": return "bg-yellow-500 text-white";
-      case "2": return "bg-blue-500 text-white";
-      case "1": return "bg-gray-500 text-white";
-      default: return "bg-yellow-500 text-white";
+      case "company": return "bg-red-500 text-white";
+      case "team": return "bg-orange-500 text-white";
+      case "personal": return "bg-blue-500 text-white";
+      default: return "bg-blue-500 text-white";
     }
   };
 
   const getPriorityLabel = (priority: string) => {
     switch (priority) {
-      case "5": return "Priority 5 (Highest)";
-      case "4": return "Priority 4 (High)";
-      case "3": return "Priority 3 (Medium)";
-      case "2": return "Priority 2 (Low)";
-      case "1": return "Priority 1 (Lowest)";
-      default: return `Priority ${priority}`;
+      case "company": return "Company";
+      case "team": return "Team";
+      case "personal": return "Personal";
+      default: return "Personal";
     }
   };
+
+  const priorityOptions = [
+    { value: "company", label: "Company", color: "bg-red-500" },
+    { value: "team", label: "Team", color: "bg-orange-500" },
+    { value: "personal", label: "Personal", color: "bg-blue-500" }
+  ];
 
   if (isLoading) {
     return (
@@ -434,7 +436,7 @@ export default function GoalDetailsPage() {
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Priority:</span>
                   <Select 
-                    value={goal.priority || '3'} 
+                    value={goal.priority || 'personal'} 
                     onValueChange={handlePriorityUpdate}
                     disabled={updatePriorityMutation.isPending}
                   >
@@ -444,46 +446,32 @@ export default function GoalDetailsPage() {
                     >
                       <SelectValue>
                         <span className={`font-medium ${
-                          goal.priority === '5' ? 'text-red-700 dark:text-red-300' :
-                          goal.priority === '4' ? 'text-orange-700 dark:text-orange-300' :
-                          goal.priority === '3' ? 'text-yellow-700 dark:text-yellow-300' :
-                          goal.priority === '2' ? 'text-blue-700 dark:text-blue-300' :
-                          goal.priority === '1' ? 'text-gray-700 dark:text-gray-300' :
-                          'text-yellow-700 dark:text-yellow-300'
+                          goal.priority === 'company' ? 'text-red-700 dark:text-red-300' :
+                          goal.priority === 'team' ? 'text-orange-700 dark:text-orange-300' :
+                          goal.priority === 'personal' ? 'text-blue-700 dark:text-blue-300' :
+                          'text-blue-700 dark:text-blue-300'
                         }`}>
-                          {getPriorityLabel(goal.priority || '3')}
+                          {getPriorityLabel(goal.priority || 'personal')}
                         </span>
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent data-testid="select-priority-content">
-                      <SelectItem value="5" data-testid="select-priority-5">
+                      <SelectItem value="company" data-testid="select-priority-company">
                         <div className="flex items-center gap-2">
                           <div className="w-2 h-2 rounded-full bg-red-500"></div>
-                          <span>Priority 5 (Highest)</span>
+                          <span>Company</span>
                         </div>
                       </SelectItem>
-                      <SelectItem value="4" data-testid="select-priority-4">
+                      <SelectItem value="team" data-testid="select-priority-team">
                         <div className="flex items-center gap-2">
                           <div className="w-2 h-2 rounded-full bg-orange-500"></div>
-                          <span>Priority 4 (High)</span>
+                          <span>Team</span>
                         </div>
                       </SelectItem>
-                      <SelectItem value="3" data-testid="select-priority-3">
-                        <div className="flex items-center gap-2">
-                          <div className="w-2 h-2 rounded-full bg-yellow-500"></div>
-                          <span>Priority 3 (Medium)</span>
-                        </div>
-                      </SelectItem>
-                      <SelectItem value="2" data-testid="select-priority-2">
+                      <SelectItem value="personal" data-testid="select-priority-personal">
                         <div className="flex items-center gap-2">
                           <div className="w-2 h-2 rounded-full bg-blue-500"></div>
-                          <span>Priority 2 (Low)</span>
-                        </div>
-                      </SelectItem>
-                      <SelectItem value="1" data-testid="select-priority-1">
-                        <div className="flex items-center gap-2">
-                          <div className="w-2 h-2 rounded-full bg-gray-500"></div>
-                          <span>Priority 1 (Lowest)</span>
+                          <span>Personal</span>
                         </div>
                       </SelectItem>
                     </SelectContent>
