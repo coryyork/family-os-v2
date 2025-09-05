@@ -280,119 +280,119 @@ export default function TodosPage() {
             </div>
 
             {selectedTeamId ? (
-            <div className="space-y-6">
-              {/* Search and Filters */}
-              <div className="flex flex-col sm:flex-row gap-4 mb-6">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search todos..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10"
-                  data-testid="input-search-todos"
-                />
-              </div>
-              <div className="flex gap-2">
-                <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger className="w-32" data-testid="select-status-filter">
-                    <SelectValue placeholder="Status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Status</SelectItem>
-                    <SelectItem value="pending">Pending</SelectItem>
-                    <SelectItem value="completed">Completed</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-                  <SelectTrigger className="w-32" data-testid="select-priority-filter">
-                    <SelectValue placeholder="Priority" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Priority</SelectItem>
-                    <SelectItem value="critical">Critical</SelectItem>
-                    <SelectItem value="high">High</SelectItem>
-                    <SelectItem value="medium">Medium</SelectItem>
-                    <SelectItem value="low">Low</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            {/* Always Visible Quick Todo Creation */}
-            <Card className="hover:shadow-md transition-shadow">
-              <CardContent className="p-4 sm:p-6">
-                <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                  {/* Todo Title Input - Takes up most space */}
-                  <div className="flex-1">
+              <div className="space-y-6">
+                {/* Search and Filters */}
+                <div className="flex flex-col sm:flex-row gap-4 mb-6">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
-                      placeholder="Enter todo title and press Enter..."
-                      value={quickTodoTitle}
-                      onChange={(e) => setQuickTodoTitle(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && quickTodoTitle.trim()) {
-                          quickCreateTodoMutation.mutate(quickTodoTitle.trim());
-                        }
-                      }}
-                      disabled={quickCreateTodoMutation.isPending}
-                      className="text-base"
-                      data-testid="input-quick-todo"
+                      placeholder="Search todos..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-10"
+                      data-testid="input-search-todos"
                     />
                   </div>
-
-                  {/* Assignee Selection */}
-                  <div className="w-full sm:w-48">
-                    <Select value={quickTodoAssignee} onValueChange={setQuickTodoAssignee}>
-                      <SelectTrigger data-testid="select-quick-todo-assignee">
-                        <SelectValue placeholder="Assignee" />
+                  <div className="flex gap-2">
+                    <Select value={statusFilter} onValueChange={setStatusFilter}>
+                      <SelectTrigger className="w-32" data-testid="select-status-filter">
+                        <SelectValue placeholder="Status" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="unassigned">Unassigned</SelectItem>
-                        {teamMembers?.map((member) => (
-                          <SelectItem key={member.id} value={member.id}>
-                            {member.name}
-                          </SelectItem>
-                        ))}
+                        <SelectItem value="all">All Status</SelectItem>
+                        <SelectItem value="pending">Pending</SelectItem>
+                        <SelectItem value="completed">Completed</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+                      <SelectTrigger className="w-32" data-testid="select-priority-filter">
+                        <SelectValue placeholder="Priority" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Priority</SelectItem>
+                        <SelectItem value="critical">Critical</SelectItem>
+                        <SelectItem value="high">High</SelectItem>
+                        <SelectItem value="medium">Medium</SelectItem>
+                        <SelectItem value="low">Low</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
-
-                  {/* Due Date and Time */}
-                  <div className="w-full sm:w-48">
-                    <Input
-                      type="datetime-local"
-                      value={quickTodoDueDate}
-                      onChange={(e) => setQuickTodoDueDate(e.target.value)}
-                      className="text-sm"
-                      data-testid="input-quick-todo-due-date"
-                    />
-                  </div>
-
-                  {/* Action Button */}
-                  <Button
-                    onClick={() => quickCreateTodoMutation.mutate(quickTodoTitle.trim())}
-                    disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
-                    className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
-                    data-testid="button-save-quick-todo"
-                  >
-                    {quickCreateTodoMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
-                  </Button>
                 </div>
-              </CardContent>
-            </Card>
 
-            {/* Todos List */}
-            {todosLoading ? (
-              <div className="flex items-center justify-center py-12">
-                <div className="text-muted-foreground">Loading todos...</div>
-              </div>
-            ) : filteredTodos.length > 0 ? (
-              <div className="space-y-4">
-                {filteredTodos.map((todo) => (
-                  <Card key={todo.id} className="hover:shadow-md transition-shadow" data-testid={`card-todo-${todo.id}`}>
-                    <CardContent className="p-4 sm:p-6">
-                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                        <div className="flex items-start space-x-3 flex-1">
+                {/* Always Visible Quick Todo Creation */}
+                <Card className="hover:shadow-md transition-shadow">
+                  <CardContent className="p-4 sm:p-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                      {/* Todo Title Input - Takes up most space */}
+                      <div className="flex-1">
+                        <Input
+                          placeholder="Enter todo title and press Enter..."
+                          value={quickTodoTitle}
+                          onChange={(e) => setQuickTodoTitle(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && quickTodoTitle.trim()) {
+                              quickCreateTodoMutation.mutate(quickTodoTitle.trim());
+                            }
+                          }}
+                          disabled={quickCreateTodoMutation.isPending}
+                          className="text-base"
+                          data-testid="input-quick-todo"
+                        />
+                      </div>
+
+                      {/* Assignee Selection */}
+                      <div className="w-full sm:w-48">
+                        <Select value={quickTodoAssignee} onValueChange={setQuickTodoAssignee}>
+                          <SelectTrigger data-testid="select-quick-todo-assignee">
+                            <SelectValue placeholder="Assignee" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="unassigned">Unassigned</SelectItem>
+                            {teamMembers?.map((member) => (
+                              <SelectItem key={member.id} value={member.id}>
+                                {member.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      {/* Due Date and Time */}
+                      <div className="w-full sm:w-48">
+                        <Input
+                          type="datetime-local"
+                          value={quickTodoDueDate}
+                          onChange={(e) => setQuickTodoDueDate(e.target.value)}
+                          className="text-sm"
+                          data-testid="input-quick-todo-due-date"
+                        />
+                      </div>
+
+                      {/* Action Button */}
+                      <Button
+                        onClick={() => quickCreateTodoMutation.mutate(quickTodoTitle.trim())}
+                        disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
+                        className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
+                        data-testid="button-save-quick-todo"
+                      >
+                        {quickCreateTodoMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Todos List */}
+                {todosLoading ? (
+                  <div className="flex items-center justify-center py-12">
+                    <div className="text-muted-foreground">Loading todos...</div>
+                  </div>
+                ) : filteredTodos.length > 0 ? (
+                  <div className="space-y-4">
+                    {filteredTodos.map((todo) => (
+                      <Card key={todo.id} className="hover:shadow-md transition-shadow" data-testid={`card-todo-${todo.id}`}>
+                        <CardContent className="p-4 sm:p-6">
+                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                            <div className="flex items-start space-x-3 flex-1">
                           <Button
                             variant="ghost"
                             size="sm"
