@@ -49,6 +49,21 @@ export default function GoalDetailsPage() {
   // Fetch goal details
   const { data: goal, isLoading, error } = useQuery<GoalWithDetails>({
     queryKey: [`/api/goals/${goalId}/details`],
+    queryFn: async () => {
+      console.log('Fetching goal details for:', goalId);
+      console.log('URL:', `/api/goals/${goalId}/details`);
+      const res = await fetch(`/api/goals/${goalId}/details`, {
+        credentials: "include",
+      });
+      console.log('Response status:', res.status);
+      if (!res.ok) {
+        console.error('Response not ok:', res.status, res.statusText);
+        throw new Error(`Failed to fetch goal: ${res.status}`);
+      }
+      const data = await res.json();
+      console.log('Goal data:', data);
+      return data;
+    },
     enabled: !!goalId,
     retry: 1,
   });
