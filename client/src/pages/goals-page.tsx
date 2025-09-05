@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,7 +8,9 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Goal, User } from "../../../shared/schema";
+import { Goal, User, Team } from "../../../shared/schema";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
 import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -26,7 +29,9 @@ const priorityOptions = [
 ];
 
 export default function GoalsPage() {
+  const { user } = useAuth();
   const { toast } = useToast();
+  const [selectedTeamId, setSelectedTeamId] = useState<string>("");
   
   // Quick goal creation states
   const [quickGoalTitle, setQuickGoalTitle] = useState<string>("");
@@ -38,15 +43,12 @@ export default function GoalsPage() {
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [showArchived, setShowArchived] = useState<boolean>(false);
 
-  // Get user data for current user ID
-  const { data: user } = useQuery<User>({
-    queryKey: ["/api/user"]
+  // Fetch user's teams for sidebar
+  const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
+    queryKey: ["/api/teams"],
   });
 
   // Get team members for current team
-  const { data: currentTeam } = useQuery({ queryKey: ["/api/user/current-team"] });
-  const selectedTeamId = (currentTeam as any)?.id;
-
   const { data: teamMembers } = useQuery<User[]>({
     queryKey: ["/api/teams", selectedTeamId, "members"],
     enabled: !!selectedTeamId
@@ -57,6 +59,16 @@ export default function GoalsPage() {
     queryKey: ["/api/teams", selectedTeamId, "goals"],
     enabled: !!selectedTeamId
   });
+
+  // Auto-select first team if available and set defaults
+  if (teams?.length && !selectedTeamId) {
+    setSelectedTeamId(teams[0].id);
+  }
+
+  // Set default assignee to current user
+  if (user?.id && quickGoalAssignee === "unassigned") {
+    setQuickGoalAssignee(user.id);
+  }
 
   // Create goal mutation
   const createGoalMutation = useMutation({
@@ -242,7 +254,7 @@ export default function GoalsPage() {
     const matchesSearch = goal.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          (goal.description || '').toLowerCase().includes(searchQuery.toLowerCase());
     const matchesStatus = statusFilter === "all" || goal.status === statusFilter;
-    const matchesPriority = priorityFilter === "all" || goal.priority === priorityFilter;
+    const matchesPriority = priorityFilter === "all" || (goal as any).priority === priorityFilter;
     
     // Filter based on archive view mode
     const matchesArchiveView = showArchived 
@@ -270,79 +282,68 @@ export default function GoalsPage() {
   // Set default assignee to current user
   const defaultAssignee = quickGoalAssignee === "unassigned" ? (user?.id || "unassigned") : quickGoalAssignee;
 
-  if (isLoading) {
-    return (
-      <div className="flex-1 w-full">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="animate-pulse space-y-6">
-            <div className="h-8 bg-muted rounded w-1/4"></div>
-            <div className="h-32 bg-muted rounded"></div>
-            <div className="space-y-4">
-              {[...Array(3)].map((_, i) => (
-                <div key={i} className="h-20 bg-muted rounded"></div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="flex-1 w-full">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center space-x-3">
-            <div className="p-2 bg-primary/10 rounded-lg">
-              <Target className="h-6 w-6 text-primary" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">Goals</h1>
-              <p className="text-muted-foreground">Track team objectives and progress</p>
-            </div>
-          </div>
-          
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-            <div className="flex items-center space-x-4">
-              <div className="flex items-center space-x-2 text-muted-foreground">
-                <Target className="h-5 w-5" />
-                <span className="text-sm font-medium">
-                  {showArchived ? 'Archived: ' : ''}{filteredGoals.length} goal{filteredGoals.length !== 1 ? 's' : ''}
-                </span>
-              </div>
-              
-              <div className="flex items-center space-x-3">
-                {!showArchived && completedGoalsCount > 0 && (
-                  <Button
-                    onClick={() => archiveCompletedGoalsMutation.mutate()}
-                    disabled={archiveCompletedGoalsMutation.isPending}
-                    variant="outline"
-                    size="sm"
-                    className="text-xs"
-                    data-testid="button-archive-completed-goals"
-                  >
-                    {archiveCompletedGoalsMutation.isPending ? 'Archiving...' : `Archive ${completedGoalsCount} Completed`}
-                  </Button>
-                )}
-                
-                <div className="flex items-center space-x-2">
-                  <label htmlFor="goal-archive-toggle" className="text-sm text-muted-foreground cursor-pointer">
-                    Show Archived
-                  </label>
-                  <input
-                    id="goal-archive-toggle"
-                    type="checkbox"
-                    checked={showArchived}
-                    onChange={(e) => setShowArchived(e.target.checked)}
-                    className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 focus:ring-2 cursor-pointer"
-                    data-testid="toggle-show-archived-goals"
-                  />
+    <div className="flex h-screen overflow-hidden bg-background">
+      <Sidebar 
+        user={user} 
+        teams={teams || []} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={setSelectedTeamId}
+      />
+      
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <Header onNewItem={() => {}} />
+        
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="w-full space-y-4 sm:space-y-6">
+            {selectedTeamId ? (
+              <div className="space-y-6">
+                {/* Title at the very top */}
+                <div className="border-b border-border pb-4">
+                  <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Goals</h1>
+                  <div className="flex items-center justify-between mt-2">
+                    <p className="text-muted-foreground text-sm sm:text-base">
+                      Track team objectives and progress
+                    </p>
+                    <div className="flex items-center space-x-4">
+                      <div className="flex items-center space-x-2 text-muted-foreground">
+                        <Target className="h-5 w-5" />
+                        <span className="text-sm font-medium">
+                          {showArchived ? 'Archived: ' : ''}{filteredGoals.length} goal{filteredGoals.length !== 1 ? 's' : ''}
+                        </span>
+                      </div>
+                      
+                      <div className="flex items-center space-x-3">
+                        {!showArchived && completedGoalsCount > 0 && (
+                          <Button
+                            onClick={() => archiveCompletedGoalsMutation.mutate()}
+                            disabled={archiveCompletedGoalsMutation.isPending}
+                            variant="outline"
+                            size="sm"
+                            className="text-xs"
+                            data-testid="button-archive-completed-goals"
+                          >
+                            {archiveCompletedGoalsMutation.isPending ? 'Archiving...' : `Archive ${completedGoalsCount} Completed`}
+                          </Button>
+                        )}
+                        
+                        <div className="flex items-center space-x-2">
+                          <label htmlFor="goal-archive-toggle" className="text-sm text-muted-foreground cursor-pointer">
+                            Show Archived
+                          </label>
+                          <input
+                            id="goal-archive-toggle"
+                            type="checkbox"
+                            checked={showArchived}
+                            onChange={(e) => setShowArchived(e.target.checked)}
+                            className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 focus:ring-2 cursor-pointer"
+                            data-testid="toggle-show-archived-goals"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
-          </div>
-        </div>
 
         {/* Search and Filters */}
         <div className="flex flex-col sm:flex-row gap-4">
@@ -480,7 +481,7 @@ export default function GoalsPage() {
           ) : (
             filteredGoals.map((goal) => {
               const statusOption = getStatusOption(goal.status || "not_started");
-              const priorityOption = getPriorityOption(goal.priority || "medium");
+              const priorityOption = getPriorityOption((goal as any).priority || "medium");
               
               return (
                 <Card key={goal.id} className="hover:shadow-md transition-shadow" data-testid={`card-goal-${goal.id}`}>
@@ -552,7 +553,7 @@ export default function GoalsPage() {
                         >
                           {!showArchived ? (
                             <Select 
-                              value={goal.priority || "medium"}
+                              value={(goal as any).priority || "medium"}
                               onValueChange={(value) => updateGoalPriorityMutation.mutate({ goalId: goal.id, priority: value })}
                             >
                               <SelectTrigger className="h-5 text-xs border-none shadow-none p-0 text-white hover:bg-black/10" data-testid={`select-goal-priority-${goal.id}`}>
@@ -606,17 +607,17 @@ export default function GoalsPage() {
                         {!showArchived ? (
                           <input
                             type="date"
-                            value={goal.targetDate || ""}
+                            value={goal.dueDate ? format(new Date(goal.dueDate), 'yyyy-MM-dd') : ""}
                             onChange={(e) => updateGoalTargetDateMutation.mutate({ 
                               goalId: goal.id, 
-                              targetDate: e.target.value || null 
+                              dueDate: e.target.value || null 
                             })}
                             className="h-7 text-xs border-none shadow-none p-1 hover:bg-muted rounded bg-transparent"
                             data-testid={`input-goal-target-date-${goal.id}`}
                           />
                         ) : (
                           <span className="text-muted-foreground">
-                            {goal.targetDate ? format(new Date(goal.targetDate), 'MMM dd, yyyy') : 'No target date'}
+                            {goal.dueDate ? format(new Date(goal.dueDate), 'MMM dd, yyyy') : 'No target date'}
                           </span>
                         )}
                       </div>
@@ -626,7 +627,19 @@ export default function GoalsPage() {
               );
             })
           )}
-        </div>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-center py-12">
+                <div className="text-center">
+                  <Target className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
+                  <h2 className="text-xl font-semibold text-card-foreground mb-2">Select a Team</h2>
+                  <p className="text-muted-foreground">Choose a team from the sidebar to manage goals</p>
+                </div>
+              </div>
+            )}
+          </div>
+        </main>
       </div>
     </div>
   );
