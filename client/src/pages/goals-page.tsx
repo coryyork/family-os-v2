@@ -237,14 +237,14 @@ export default function GoalsPage() {
     }
 
     const assigneeId = quickGoalAssignee === "unassigned" ? null : quickGoalAssignee;
-    const targetDate = quickGoalTargetDate ? quickGoalTargetDate : null;
+    const dueDate = quickGoalTargetDate ? new Date(quickGoalTargetDate) : null;
 
     createGoalMutation.mutate({
       title: quickGoalTitle,
       description: "",
       status: "todo",
       assigneeId,
-      dueDate: targetDate,
+      dueDate,
       teamId: selectedTeamId
     });
   };
