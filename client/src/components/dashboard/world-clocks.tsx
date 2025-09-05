@@ -236,19 +236,15 @@ export default function WorldClocks() {
   // Update times and weather data
   useEffect(() => {
     const updateClocksData = async () => {
+      if (clocks.length === 0) return;
+      
       const updatedClocks = await Promise.all(
         clocks.map(async (clock) => {
           try {
-            // Update time using World Time API
-            const timeResponse = await fetch(`https://worldtimeapi.org/api/timezone/${clock.timezone}`);
-            let timeData = null;
-            if (timeResponse.ok) {
-              timeData = await timeResponse.json();
-            }
+            // For time updates, we can use local calculation instead of API for better performance
+            const now = new Date();
             
-            const date = timeData ? new Date(timeData.datetime) : new Date();
-            
-            // Get weather data if we have coordinates
+            // Get weather data if we have coordinates (less frequently)
             const weather = await fetchWeatherData(clock.latitude, clock.longitude);
             
             return {
@@ -258,14 +254,14 @@ export default function WorldClocks() {
                 hour: '2-digit',
                 minute: '2-digit',
                 hour12: true,
-              }).format(date),
+              }).format(now),
               date: new Intl.DateTimeFormat('en-US', {
                 timeZone: clock.timezone,
                 weekday: 'short',
                 month: 'short',
                 day: 'numeric',
-              }).format(date),
-              weather: weather || undefined,
+              }).format(now),
+              weather: weather || clock.weather, // Keep existing weather if fetch fails
               isBusinessHours: isBusinessHours(clock.timezone),
             };
           } catch (error) {
@@ -293,18 +289,42 @@ export default function WorldClocks() {
       setClocks(updatedClocks);
     };
 
-    if (clocks.length > 0) {
-      updateClocksData();
-    }
+    // Initial update
+    updateClocksData();
 
-    // Update every 60 seconds
-    const interval = setInterval(() => {
-      if (clocks.length > 0) {
-        updateClocksData();
-      }
-    }, 60000);
+    // Update every minute
+    const interval = setInterval(updateClocksData, 60000);
 
     return () => clearInterval(interval);
+  }, []); // Empty dependency array so it only sets up once
+
+  // Separate effect for updating times when clocks change
+  useEffect(() => {
+    if (clocks.length > 0) {
+      // Update times immediately when clocks are added/removed
+      const updateTimes = () => {
+        setClocks(prevClocks => 
+          prevClocks.map(clock => ({
+            ...clock,
+            time: new Intl.DateTimeFormat('en-US', {
+              timeZone: clock.timezone,
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: true,
+            }).format(new Date()),
+            date: new Intl.DateTimeFormat('en-US', {
+              timeZone: clock.timezone,
+              weekday: 'short',
+              month: 'short',
+              day: 'numeric',
+            }).format(new Date()),
+            isBusinessHours: isBusinessHours(clock.timezone),
+          }))
+        );
+      };
+      
+      updateTimes();
+    }
   }, [clocks.length]);
 
   const addClock = async (city: CityOption) => {
