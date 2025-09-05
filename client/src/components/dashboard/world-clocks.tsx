@@ -117,22 +117,22 @@ const getWeatherIcon = (condition: string, temperature: number) => {
   }
 };
 
-const getSkylineGradient = (city: string, isBusinessHours: boolean) => {
-  // DayZero brand-aligned gradients using black, gray, and white tones
-  const cityColors = {
-    'New York': isBusinessHours ? 'from-gray-600 via-gray-700 to-gray-800' : 'from-gray-900 via-black to-gray-800',
-    'Tokyo': isBusinessHours ? 'from-gray-500 via-gray-600 to-gray-700' : 'from-gray-800 via-gray-900 to-black',
-    'London': isBusinessHours ? 'from-gray-600 via-gray-700 to-gray-800' : 'from-gray-900 via-black to-gray-800',
-    'Paris': isBusinessHours ? 'from-gray-500 via-gray-600 to-gray-700' : 'from-gray-800 via-gray-900 to-black',
-    'Sydney': isBusinessHours ? 'from-gray-600 via-gray-700 to-gray-800' : 'from-gray-800 via-gray-900 to-black',
-    'San Francisco': isBusinessHours ? 'from-gray-500 via-gray-600 to-gray-700' : 'from-gray-900 via-black to-gray-800',
-    'Los Angeles': isBusinessHours ? 'from-gray-600 via-gray-700 to-gray-800' : 'from-gray-800 via-gray-900 to-black',
-    'Chicago': isBusinessHours ? 'from-gray-500 via-gray-600 to-gray-700' : 'from-gray-900 via-black to-gray-800',
-    'Miami': isBusinessHours ? 'from-gray-600 via-gray-700 to-gray-800' : 'from-gray-800 via-gray-900 to-black',
-    'Dubai': isBusinessHours ? 'from-gray-500 via-gray-600 to-gray-700' : 'from-gray-800 via-gray-900 to-black',
-  };
-  
-  return cityColors[city as keyof typeof cityColors] || (isBusinessHours ? 'from-gray-600 via-gray-700 to-gray-800' : 'from-gray-900 via-black to-gray-800');
+// Clean weather condition styling helper
+const getWeatherStyling = (condition: string) => {
+  switch (condition) {
+    case 'clear':
+      return 'from-yellow-400/20 to-orange-400/20';
+    case 'cloudy':
+      return 'from-gray-400/20 to-gray-600/20';
+    case 'rain':
+      return 'from-blue-400/20 to-blue-600/20';
+    case 'snow':
+      return 'from-blue-200/20 to-white/20';
+    case 'thunderstorm':
+      return 'from-purple-400/20 to-gray-700/20';
+    default:
+      return 'from-white/5 to-transparent';
+  }
 };
 
 export default function WorldClocks() {
@@ -147,7 +147,16 @@ export default function WorldClocks() {
     const savedClocks = localStorage.getItem('worldClocks');
     if (savedClocks) {
       try {
-        setClocks(JSON.parse(savedClocks));
+        const parsedClocks = JSON.parse(savedClocks);
+        // Clean up any invalid weather data that might cause rendering issues
+        const cleanClocks = parsedClocks.map((clock: WorldClock) => ({
+          ...clock,
+          weather: clock.weather ? {
+            ...clock.weather,
+            icon: undefined // Remove potentially problematic icon objects
+          } : undefined
+        }));
+        setClocks(cleanClocks);
       } catch (error) {
         console.warn('Failed to load saved clocks:', error);
       }
@@ -457,126 +466,117 @@ export default function WorldClocks() {
         </div>
       )}
 
-      {/* Compact World clocks grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
+      {/* Clean World clocks grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
         {clocks.map((clock) => (
           <Card 
             key={clock.id} 
-            className={cn(
-              "relative overflow-hidden border-0 transition-all duration-500 hover:scale-105 hover:shadow-2xl group",
-              clock.isBusinessHours ? "shadow-green-400/20" : "shadow-gray-400/20"
-            )}
+            className="relative overflow-hidden bg-white/5 backdrop-blur-xl border border-white/10 rounded-xl transition-all duration-300 hover:bg-white/10 hover:border-white/20 group"
             data-testid={`card-world-clock-${clock.id}`}
           >
-            {/* Animated background gradient */}
-            <div className={cn(
-              "absolute inset-0 bg-gradient-to-br opacity-90 transition-all duration-700",
-              getSkylineGradient(clock.city, clock.isBusinessHours || false)
-            )} />
+            {/* Clean gradient background */}
+            <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent" />
             
-            {/* Enhanced Skyline silhouette effect */}
-            <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-black/60 to-transparent" />
-            <div className="absolute bottom-0 left-0 right-0 h-10">
-              <div className="flex items-end h-full space-x-px px-2">
-                {[...Array(12)].map((_, i) => {
-                  const height = 15 + Math.sin(i * 0.8) * 10 + Math.random() * 8;
-                  return (
-                    <div
-                      key={i}
-                      className="bg-black/70 border-r border-gray-600/30"
-                      style={{
-                        height: `${height}px`,
-                        width: `${4 + Math.random() * 3}px`,
-                      }}
-                    >
-                      {/* Building windows */}
-                      {height > 20 && (
-                        <div className="flex flex-col gap-1 p-0.5">
-                          {[...Array(Math.floor(height / 8))].map((_, j) => (
-                            <div
-                              key={j}
-                              className={`w-0.5 h-0.5 ${Math.random() > 0.7 ? 'bg-yellow-400/60' : 'bg-white/20'}`}
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            {/* Weather background effect */}
+            {clock.weather && (
+              <div className={cn(
+                "absolute inset-0 opacity-20 transition-all duration-500",
+                clock.weather.condition === 'clear' && "bg-gradient-to-br from-yellow-400/20 to-orange-400/20",
+                clock.weather.condition === 'cloudy' && "bg-gradient-to-br from-gray-400/20 to-gray-600/20",
+                clock.weather.condition === 'rain' && "bg-gradient-to-br from-blue-400/20 to-blue-600/20",
+                clock.weather.condition === 'snow' && "bg-gradient-to-br from-blue-200/20 to-white/20",
+                clock.weather.condition === 'thunderstorm' && "bg-gradient-to-br from-purple-400/20 to-gray-700/20"
+              )} />
+            )}
 
             {/* Business hours indicator */}
             {clock.isBusinessHours && (
-              <div className="absolute top-2 right-2 flex items-center gap-1 bg-green-500/20 backdrop-blur-sm rounded-full px-2 py-1 border border-green-400/30">
-                <Building2 className="h-3 w-3 text-green-400" />
-                <span className="text-xs text-green-300 font-medium">Open</span>
-              </div>
+              <div className="absolute top-3 right-3 w-2 h-2 bg-green-400 rounded-full animate-pulse" />
             )}
 
-            <CardContent className="relative p-4 h-32 flex flex-col justify-between">
+            <CardContent className="relative p-6 h-40 flex flex-col">
               {/* Header with city name and remove button */}
-              <div className="flex items-start justify-between">
+              <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-gray-300" />
-                  <p className="text-white font-bold text-sm tracking-wide">{clock.city}</p>
+                  <div className="w-1 h-6 bg-white/60 rounded-full" />
+                  <h4 className="text-white font-semibold text-lg">{clock.city}</h4>
                 </div>
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => removeClock(clock.id)}
-                  className="h-7 w-7 p-0 hover:bg-red-500/20 hover:text-red-300 transition-all duration-300 opacity-0 group-hover:opacity-100"
+                  className="h-8 w-8 p-0 hover:bg-white/10 rounded-full transition-all duration-200 opacity-0 group-hover:opacity-100"
                   data-testid={`button-remove-clock-${clock.id}`}
                 >
-                  <X className="h-3 w-3" />
+                  <X className="h-4 w-4 text-white/60" />
                 </Button>
               </div>
 
               {/* Time display */}
-              <div className="text-center">
-                <p className="text-lg font-bold text-white font-mono tracking-wider drop-shadow-lg" data-testid={`text-clock-time-${clock.id}`}>
-                  {clock.time}
-                </p>
-                <p className="text-gray-200 text-xs font-medium" data-testid={`text-clock-date-${clock.id}`}>
-                  {clock.date}
-                </p>
+              <div className="flex-1 flex flex-col justify-center">
+                <div className="text-center space-y-1">
+                  <p className="text-3xl font-light text-white font-mono tracking-wide" data-testid={`text-clock-time-${clock.id}`}>
+                    {clock.time}
+                  </p>
+                  <p className="text-white/60 text-sm font-medium" data-testid={`text-clock-date-${clock.id}`}>
+                    {clock.date}
+                  </p>
+                </div>
               </div>
 
-              {/* Weather information */}
+              {/* Cool Weather Display */}
               {clock.weather && (
-                <div className="flex items-center justify-center bg-white/10 backdrop-blur-sm rounded px-2 py-1 border border-white/20">
-                  <div className="flex items-center gap-1">
-                    <div className="scale-75">{clock.weather.icon}</div>
-                    <span className="text-white font-bold text-xs">
-                      {clock.weather.temperature}°C
-                    </span>
+                <div className="mt-4 bg-white/5 backdrop-blur-sm rounded-lg p-3 border border-white/10">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="text-xl">
+                        {clock.weather.condition === 'clear' && '☀️'}
+                        {clock.weather.condition === 'cloudy' && '☁️'}
+                        {clock.weather.condition === 'rain' && '🌧️'}
+                        {clock.weather.condition === 'snow' && '❄️'}
+                        {clock.weather.condition === 'thunderstorm' && '⛈️'}
+                      </div>
+                      <div>
+                        <div className="text-white font-semibold text-lg">
+                          {clock.weather.temperature}°C
+                        </div>
+                        <div className="text-white/50 text-xs capitalize">
+                          {clock.weather.condition}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-right text-xs text-white/40 space-y-1">
+                      <div className="flex items-center gap-1">
+                        <Wind className="h-3 w-3" />
+                        <span>{clock.weather.windSpeed}km/h</span>
+                      </div>
+                      <div>
+                        {clock.weather.humidity}% humidity
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}
-
-              {/* Floating orbs animation */}
-              <div className="absolute top-2 left-2 w-1 h-1 bg-gray-400/60 rounded-full animate-pulse" />
-              <div className="absolute top-3 right-3 w-0.5 h-0.5 bg-gray-500/60 rounded-full animate-pulse" style={{ animationDelay: '1s' }} />
             </CardContent>
           </Card>
         ))}
 
-        {/* Enhanced empty state */}
+        {/* Clean empty state */}
         {clocks.length === 0 && !isAddingClock && (
-          <Card className="col-span-full border-0 bg-gradient-to-br from-gray-900 to-black relative overflow-hidden" data-testid="card-empty-world-clocks">
-            <div className="absolute inset-0 bg-gradient-to-br from-gray-600/10 to-gray-800/10" />
-            <CardContent className="p-12 relative">
-              <div className="text-center text-gray-300">
-                <div className="relative mb-6">
-                  <Clock className="h-16 w-16 mx-auto opacity-50" />
-                  <div className="absolute top-0 left-1/2 transform -translate-x-1/2 w-20 h-20 border-2 border-gray-400/30 rounded-full animate-ping" />
+          <Card className="col-span-full bg-white/5 backdrop-blur-xl border border-white/10 rounded-xl" data-testid="card-empty-world-clocks">
+            <CardContent className="p-12 text-center">
+              <div className="space-y-4">
+                <div className="mx-auto w-16 h-16 bg-white/10 rounded-full flex items-center justify-center">
+                  <Clock className="h-8 w-8 text-white/60" />
                 </div>
-                <p className="text-xl font-bold mb-2 bg-gradient-to-r from-white to-gray-400 bg-clip-text text-transparent">
-                  No world clocks added
-                </p>
-                <p className="text-sm opacity-75">
-                  Click "Add Clock" to start tracking time in different cities around the world with live weather data.
-                </p>
+                <div className="space-y-2">
+                  <h3 className="text-xl font-semibold text-white">
+                    No world clocks yet
+                  </h3>
+                  <p className="text-white/60 text-sm max-w-md mx-auto">
+                    Add clocks to track time in different cities around the world with live weather information.
+                  </p>
+                </div>
               </div>
             </CardContent>
           </Card>
