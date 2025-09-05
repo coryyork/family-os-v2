@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { format } from "date-fns";
+import { useLocation } from "wouter";
 import { 
   Calendar, 
   Plus, 
@@ -79,6 +80,9 @@ export default function TodosPage() {
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [formTeamId, setFormTeamId] = useState<string>("");
   const [showArchived, setShowArchived] = useState<boolean>(false);
+  const [highlightedTodoId, setHighlightedTodoId] = useState<string | null>(null);
+  
+  const [location] = useLocation();
 
   // Fetch user's teams for sidebar
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -137,6 +141,32 @@ export default function TodosPage() {
       }
     }
   }, [teams, selectedTeamId]);
+
+  // Handle highlighting specific todo from URL
+  useEffect(() => {
+    const urlParams = new URLSearchParams(location.split('?')[1] || '');
+    const highlightId = urlParams.get('highlight');
+    
+    if (highlightId && todos?.length) {
+      const todoExists = todos.some(todo => todo.id === highlightId);
+      if (todoExists) {
+        setHighlightedTodoId(highlightId);
+        
+        // Scroll to highlighted todo after a short delay to ensure it's rendered
+        setTimeout(() => {
+          const element = document.getElementById(`todo-${highlightId}`);
+          if (element) {
+            element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }, 500);
+        
+        // Clear highlight after 10 seconds
+        setTimeout(() => {
+          setHighlightedTodoId(null);
+        }, 10000);
+      }
+    }
+  }, [location, todos]);
 
   // Set default assignee to current user and due date to today
   if (user?.id && quickTodoAssignee === "unassigned") {
@@ -615,7 +645,16 @@ export default function TodosPage() {
                 ) : filteredTodos.length > 0 ? (
                   <div className="space-y-4">
                     {filteredTodos.map((todo) => (
-                      <Card key={todo.id} className="hover:shadow-md transition-shadow" data-testid={`card-todo-${todo.id}`}>
+                      <Card 
+                        key={todo.id} 
+                        id={`todo-${todo.id}`}
+                        className={`hover:shadow-md transition-all duration-500 ${
+                          highlightedTodoId === todo.id 
+                            ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-950/20 shadow-lg' 
+                            : ''
+                        }`} 
+                        data-testid={`card-todo-${todo.id}`}
+                      >
                         <CardContent className="p-4 sm:p-6">
                           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                             <div className="flex items-start space-x-3 flex-1">
