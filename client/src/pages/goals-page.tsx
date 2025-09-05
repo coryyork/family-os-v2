@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -31,6 +32,7 @@ const priorityOptions = [
 export default function GoalsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
   const [selectedTeamId, setSelectedTeamId] = useState<string>("");
   
   // Quick goal creation states
@@ -516,7 +518,7 @@ export default function GoalsPage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => window.location.href = `/goals/${goal.id}`}
+                          onClick={() => setLocation(`/goals/${goal.id}`)}
                           className="h-8 w-8 p-0 text-muted-foreground hover:text-cyan-500"
                           data-testid={`button-view-goal-${goal.id}`}
                         >
