@@ -308,6 +308,21 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateGoal(id: string, updates: Partial<Goal>): Promise<Goal> {
+    // Transform dueDate from string to Date if present
+    if ('dueDate' in updates) {
+      if (updates.dueDate === null) {
+        // Keep null as null
+        updates.dueDate = null;
+      } else if (typeof updates.dueDate === 'string') {
+        if (updates.dueDate.trim() === '') {
+          // Remove empty string dueDate
+          updates.dueDate = null;
+        } else {
+          updates.dueDate = new Date(updates.dueDate);
+        }
+      }
+    }
+
     const [goal] = await db
       .update(goals)
       .set(updates)
