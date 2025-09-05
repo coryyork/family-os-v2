@@ -144,8 +144,7 @@ export default function GoalsPage() {
   // Update goal target date mutation
   const updateGoalTargetDateMutation = useMutation({
     mutationFn: async ({ goalId, dueDate }: { goalId: string; dueDate: string | null }) => {
-      const dueDateObj = dueDate ? new Date(dueDate) : null;
-      const res = await apiRequest("PATCH", `/api/goals/${goalId}`, { dueDate: dueDateObj });
+      const res = await apiRequest("PATCH", `/api/goals/${goalId}`, { dueDate });
       return await res.json();
     },
     onSuccess: () => {
@@ -238,7 +237,7 @@ export default function GoalsPage() {
     }
 
     const assigneeId = quickGoalAssignee === "unassigned" ? null : quickGoalAssignee;
-    const dueDate = quickGoalTargetDate ? new Date(quickGoalTargetDate) : null;
+    const dueDate = quickGoalTargetDate ? quickGoalTargetDate : null;
 
     createGoalMutation.mutate({
       title: quickGoalTitle,

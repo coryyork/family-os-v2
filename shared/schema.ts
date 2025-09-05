@@ -267,6 +267,11 @@ export const insertTeamMemberSchema = createInsertSchema(teamMembers).omit({
 export const insertGoalSchema = createInsertSchema(goals).omit({
   id: true,
   createdAt: true,
+}).extend({
+  dueDate: z.union([z.string(), z.date()]).optional().nullable().transform(val => {
+    if (!val) return null;
+    return typeof val === 'string' ? new Date(val) : val;
+  }),
 });
 
 export const insertProjectSchema = createInsertSchema(projects).omit({
