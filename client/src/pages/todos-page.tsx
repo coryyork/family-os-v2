@@ -655,167 +655,219 @@ export default function TodosPage() {
                         }`} 
                         data-testid={`card-todo-${todo.id}`}
                       >
-                        <CardContent className="p-4 sm:p-6">
-                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                            <div className="flex items-start space-x-3 flex-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="p-1 h-auto"
-                            onClick={() => toggleTodoMutation.mutate({ 
-                              todoId: todo.id, 
-                              completed: !todo.completed 
-                            })}
-                            data-testid={`button-toggle-todo-${todo.id}`}
-                          >
-                            {todo.completed ? (
-                              <CheckCircle className="h-5 w-5 text-green-600" />
-                            ) : (
-                              <Circle className="h-5 w-5 text-muted-foreground" />
-                            )}
-                          </Button>
-                          
-                          <div className="flex-1 min-w-0">
-                            <div className="flex flex-wrap items-center gap-2 mb-2">
-                              <h3 className={`font-medium ${todo.completed ? 'line-through text-muted-foreground' : 'text-card-foreground'}`} data-testid={`text-todo-title-${todo.id}`}>
-                                {todo.title}
-                              </h3>
-                              {/* Show recurrence indicator */}
-                              {(todo.recurrenceType && todo.recurrenceType !== 'none') && (
-                                <div className="flex items-center" title={`Recurring ${todo.recurrenceType}`}>
-                                  <Repeat className="h-4 w-4 text-blue-500" />
-                                </div>
+                        <CardContent className="p-3 sm:p-6">
+                          <div className="flex items-start gap-3">
+                            {/* Completion Toggle - Larger touch target for mobile */}
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="p-2 h-auto min-w-[40px] hover:bg-muted/80"
+                              onClick={() => toggleTodoMutation.mutate({ 
+                                todoId: todo.id, 
+                                completed: !todo.completed 
+                              })}
+                              data-testid={`button-toggle-todo-${todo.id}`}
+                            >
+                              {todo.completed ? (
+                                <CheckCircle className="h-5 w-5 text-green-600" />
+                              ) : (
+                                <Circle className="h-5 w-5 text-muted-foreground" />
                               )}
-                              {todo.isRecurringInstance && (
-                                <div className="flex items-center" title="Recurring instance">
-                                  <Badge variant="outline" className="text-xs py-0 px-1">
-                                    <Repeat className="h-3 w-3 mr-1" />
-                                    Instance
-                                  </Badge>
+                            </Button>
+                            
+                            {/* Main Content */}
+                            <div className="flex-1 min-w-0">
+                              {/* Title and Priority Row */}
+                              <div className="flex items-start justify-between gap-2 mb-2">
+                                <div className="flex-1 min-w-0">
+                                  <h3 className={`font-medium text-base leading-tight ${todo.completed ? 'line-through text-muted-foreground' : 'text-card-foreground'}`} data-testid={`text-todo-title-${todo.id}`}>
+                                    {todo.title}
+                                  </h3>
+                                  
+                                  {/* Mobile: Show indicators below title */}
+                                  <div className="flex items-center gap-2 mt-1 sm:hidden">
+                                    {/* Priority Badge */}
+                                    <Select 
+                                      value={todo.priority || "medium"} 
+                                      onValueChange={(priority) => 
+                                        updateTodoMutation.mutate({ todoId: todo.id, updates: { priority } })
+                                      }
+                                    >
+                                      <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
+                                        <Badge 
+                                          variant={getPriorityBadgeVariant(todo.priority || "medium")}
+                                          className="cursor-pointer hover:bg-opacity-80 transition-colors text-xs"
+                                        >
+                                          {todo.priority || "medium"}
+                                        </Badge>
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="low">Low</SelectItem>
+                                        <SelectItem value="medium">Medium</SelectItem>
+                                        <SelectItem value="high">High</SelectItem>
+                                        <SelectItem value="critical">Critical</SelectItem>
+                                      </SelectContent>
+                                    </Select>
+                                    
+                                    {/* Recurrence indicators */}
+                                    {(todo.recurrenceType && todo.recurrenceType !== 'none') && (
+                                      <div className="flex items-center" title={`Recurring ${todo.recurrenceType}`}>
+                                        <Repeat className="h-4 w-4 text-blue-500" />
+                                      </div>
+                                    )}
+                                    {todo.isRecurringInstance && (
+                                      <Badge variant="outline" className="text-xs py-0 px-2">
+                                        <Repeat className="h-3 w-3 mr-1" />
+                                        Instance
+                                      </Badge>
+                                    )}
+                                  </div>
                                 </div>
-                              )}
-                              <Select 
-                                value={todo.priority || "medium"} 
-                                onValueChange={(priority) => 
-                                  updateTodoMutation.mutate({ todoId: todo.id, updates: { priority } })
-                                }
-                              >
-                                <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
-                                  <Badge 
-                                    variant={getPriorityBadgeVariant(todo.priority || "medium")}
-                                    className="cursor-pointer hover:bg-opacity-80 transition-colors"
+                                
+                                {/* Desktop: Priority and indicators on the right */}
+                                <div className="hidden sm:flex items-center gap-2">
+                                  <Select 
+                                    value={todo.priority || "medium"} 
+                                    onValueChange={(priority) => 
+                                      updateTodoMutation.mutate({ todoId: todo.id, updates: { priority } })
+                                    }
                                   >
-                                    {todo.priority || "medium"}
-                                  </Badge>
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="low">Low</SelectItem>
-                                  <SelectItem value="medium">Medium</SelectItem>
-                                  <SelectItem value="high">High</SelectItem>
-                                  <SelectItem value="critical">Critical</SelectItem>
-                                </SelectContent>
-                              </Select>
-                            </div>
-                            
-                            {todo.description && (
-                              <p className={`text-sm mb-3 ${todo.completed ? 'line-through text-muted-foreground' : 'text-muted-foreground'}`}>
-                                {todo.description}
-                              </p>
-                            )}
-                            
-                            <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-                              <div className="flex items-center space-x-1">
-                                <UserIcon className="h-3 w-3" />
-                                <Select 
-                                  value={todo.assigneeId || "unassigned"} 
-                                  onValueChange={(assigneeId) => 
-                                    updateTodoMutation.mutate({ 
-                                      todoId: todo.id, 
-                                      updates: { assigneeId: assigneeId === "unassigned" ? null : assigneeId } 
-                                    })
-                                  }
-                                >
-                                  <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
-                                    <span className="cursor-pointer hover:text-foreground transition-colors">
-                                      {getAssigneeName(todo.assigneeId)}
-                                    </span>
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="unassigned">Unassigned</SelectItem>
-                                    {teamMembers?.map((member) => (
-                                      <SelectItem key={member.id} value={member.id}>
-                                        {member.name}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
+                                    <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
+                                      <Badge 
+                                        variant={getPriorityBadgeVariant(todo.priority || "medium")}
+                                        className="cursor-pointer hover:bg-opacity-80 transition-colors"
+                                      >
+                                        {todo.priority || "medium"}
+                                      </Badge>
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="low">Low</SelectItem>
+                                      <SelectItem value="medium">Medium</SelectItem>
+                                      <SelectItem value="high">High</SelectItem>
+                                      <SelectItem value="critical">Critical</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                  
+                                  {(todo.recurrenceType && todo.recurrenceType !== 'none') && (
+                                    <div className="flex items-center" title={`Recurring ${todo.recurrenceType}`}>
+                                      <Repeat className="h-4 w-4 text-blue-500" />
+                                    </div>
+                                  )}
+                                  {todo.isRecurringInstance && (
+                                    <Badge variant="outline" className="text-xs py-0 px-1">
+                                      <Repeat className="h-3 w-3 mr-1" />
+                                      Instance
+                                    </Badge>
+                                  )}
+                                </div>
                               </div>
                               
-                              {todo.goalId && (
-                                <div className="flex items-center space-x-1">
-                                  <span>🎯</span>
-                                  <span>{getGoalTitle(todo.goalId)}</span>
-                                </div>
+                              {/* Description */}
+                              {todo.description && (
+                                <p className={`text-sm mb-3 leading-relaxed ${todo.completed ? 'line-through text-muted-foreground' : 'text-muted-foreground'}`}>
+                                  {todo.description}
+                                </p>
                               )}
                               
-                              <div className="flex items-center space-x-1">
-                                <Clock className="h-3 w-3" />
-                                <input
-                                  type="datetime-local"
-                                  value={todo.dueDate ? new Date(todo.dueDate).toISOString().slice(0, 16) : ""}
-                                  onChange={(e) => {
-                                    if (e.target.value) {
+                              {/* Metadata - Optimized for mobile */}
+                              <div className="space-y-2 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:gap-4 text-sm text-muted-foreground">
+                                {/* Assignee - Full row on mobile */}
+                                <div className="flex items-center gap-2 py-1">
+                                  <UserIcon className="h-4 w-4 flex-shrink-0" />
+                                  <Select 
+                                    value={todo.assigneeId || "unassigned"} 
+                                    onValueChange={(assigneeId) => 
                                       updateTodoMutation.mutate({ 
                                         todoId: todo.id, 
-                                        updates: { dueDate: new Date(e.target.value).toISOString() } 
-                                      });
+                                        updates: { assigneeId: assigneeId === "unassigned" ? null : assigneeId } 
+                                      })
                                     }
-                                  }}
-                                  className="bg-transparent border-0 p-0 text-xs text-muted-foreground hover:text-foreground cursor-pointer focus:outline-none focus:ring-0 w-auto"
-                                  style={{ fontSize: '12px', width: '130px' }}
-                                  placeholder="Set due date"
-                                />
-                              </div>
-                              
-                              <div className="flex items-center space-x-1">
-                                <Calendar className="h-3 w-3" />
-                                <span>
-                                  {(() => {
-                                    const createdDate = new Date(todo.createdAt!);
-                                    const daysSince = Math.floor((Date.now() - createdDate.getTime()) / (1000 * 60 * 60 * 24));
-                                    return daysSince === 0 ? 'Created today' : 
-                                           daysSince === 1 ? 'Created 1 day ago' : 
-                                           `Created ${daysSince} days ago`;
-                                  })()}
-                                </span>
+                                  >
+                                    <SelectTrigger className="w-auto h-auto p-1 border-0 bg-transparent hover:bg-muted/50 focus:ring-0 rounded">
+                                      <span className="cursor-pointer hover:text-foreground transition-colors font-medium">
+                                        {getAssigneeName(todo.assigneeId)}
+                                      </span>
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="unassigned">Unassigned</SelectItem>
+                                      {teamMembers?.map((member) => (
+                                        <SelectItem key={member.id} value={member.id}>
+                                          {member.name}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+                                
+                                {/* Goal - Full row on mobile if exists */}
+                                {todo.goalId && (
+                                  <div className="flex items-center gap-2 py-1">
+                                    <span>🎯</span>
+                                    <span className="font-medium">{getGoalTitle(todo.goalId)}</span>
+                                  </div>
+                                )}
+                                
+                                {/* Due Date - Full row on mobile */}
+                                <div className="flex items-center gap-2 py-1">
+                                  <Clock className="h-4 w-4 flex-shrink-0" />
+                                  <input
+                                    type="datetime-local"
+                                    value={todo.dueDate ? new Date(todo.dueDate).toISOString().slice(0, 16) : ""}
+                                    onChange={(e) => {
+                                      if (e.target.value) {
+                                        updateTodoMutation.mutate({ 
+                                          todoId: todo.id, 
+                                          updates: { dueDate: new Date(e.target.value).toISOString() } 
+                                        });
+                                      }
+                                    }}
+                                    className="bg-transparent border-0 p-1 text-sm text-muted-foreground hover:text-foreground cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-500 rounded min-w-0 flex-1 sm:w-auto sm:flex-none"
+                                    placeholder="Set due date"
+                                  />
+                                </div>
+                                
+                                {/* Created Date - Smaller text, less prominent */}
+                                <div className="flex items-center gap-2 py-1 text-xs sm:text-sm opacity-70">
+                                  <Calendar className="h-3 w-3 flex-shrink-0" />
+                                  <span>
+                                    {(() => {
+                                      const createdDate = new Date(todo.createdAt!);
+                                      const daysSince = Math.floor((Date.now() - createdDate.getTime()) / (1000 * 60 * 60 * 24));
+                                      return daysSince === 0 ? 'Today' : 
+                                             daysSince === 1 ? '1 day ago' : 
+                                             `${daysSince} days ago`;
+                                    })()}
+                                  </span>
+                                </div>
                               </div>
                             </div>
+                            
+                            {/* Actions Menu - Better positioned for mobile */}
+                            <div className="flex-shrink-0">
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" size="sm" className="p-2 h-auto min-w-[40px] hover:bg-muted/80" data-testid={`button-todo-menu-${todo.id}`}>
+                                    <MoreVertical className="h-4 w-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem>
+                                    <Pencil className="mr-2 h-4 w-4" />
+                                    Edit
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem 
+                                    className="text-destructive"
+                                    onClick={() => deleteTodoMutation.mutate(todo.id)}
+                                  >
+                                    <Trash2 className="mr-2 h-4 w-4" />
+                                    Delete
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </div>
                           </div>
-                        </div>
-                        
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="sm" className="p-1" data-testid={`button-todo-menu-${todo.id}`}>
-                              <MoreVertical className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem>
-                              <Pencil className="mr-2 h-4 w-4" />
-                              Edit
-                            </DropdownMenuItem>
-                            <DropdownMenuItem 
-                              className="text-destructive"
-                              onClick={() => deleteTodoMutation.mutate(todo.id)}
-                            >
-                              <Trash2 className="mr-2 h-4 w-4" />
-                              Delete
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </div>
-                    </CardContent>
-                  </Card>
+                        </CardContent>
+                      </Card>
                 ))}
               </div>
             ) : (
