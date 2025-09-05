@@ -310,7 +310,7 @@ export default function GoalDetailsPage() {
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Status:</span>
                   <Select 
-                    value={goal.status} 
+                    value={goal.status || 'on_track'} 
                     onValueChange={handleStatusUpdate}
                     disabled={updateStatusMutation.isPending}
                   >
@@ -326,7 +326,7 @@ export default function GoalDetailsPage() {
                           goal.status === 'failed' ? 'text-red-700 dark:text-red-300' :
                           'text-gray-700 dark:text-gray-300'
                         }`}>
-                          {getStatusLabel(goal.status)}
+                          {getStatusLabel(goal.status || 'on_track')}
                         </span>
                       </SelectValue>
                     </SelectTrigger>
