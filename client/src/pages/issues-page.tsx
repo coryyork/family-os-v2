@@ -23,7 +23,7 @@ import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as Use
 const createIssueSchema = z.object({
   title: z.string().min(1, "Title is required"),
   description: z.string().optional(),
-  priority: z.enum(["personal", "department", "company"]),
+  priority: z.enum(["1", "2", "3", "4", "5"]),
   assigneeId: z.string().optional(),
   projectId: z.string().optional(),
 });
@@ -39,7 +39,7 @@ export default function IssuesPage() {
   });
   const [quickIssueTitle, setQuickIssueTitle] = useState<string>("");
   const [quickIssueAssignee, setQuickIssueAssignee] = useState<string>("unassigned");
-  const [quickIssuePriority, setQuickIssuePriority] = useState<string>("personal");
+  const [quickIssuePriority, setQuickIssuePriority] = useState<string>("3");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
@@ -101,7 +101,7 @@ export default function IssuesPage() {
     defaultValues: {
       title: "",
       description: "",
-      priority: "personal",
+      priority: "3",
       assigneeId: "unassigned",
       projectId: "no-project",
     },
@@ -112,7 +112,7 @@ export default function IssuesPage() {
       const issueData = {
         title,
         description: "",
-        priority: quickIssuePriority as "personal" | "department" | "company",
+        priority: quickIssuePriority as "1" | "2" | "3" | "4" | "5",
         teamId: selectedTeamId,
         reporterId: user?.id,
         assigneeId: quickIssueAssignee === "unassigned" ? undefined : quickIssueAssignee,
@@ -272,27 +272,35 @@ export default function IssuesPage() {
 
   const getPriorityBadgeVariant = (priority: string) => {
     switch (priority) {
-      case "company":
-        return "destructive" as const;
-      case "department":
+      case "5":
+        return "destructive" as const; // Highest priority
+      case "4":
         return "default" as const;
-      case "personal":
+      case "3":
         return "secondary" as const;
-      default:
+      case "2":
         return "outline" as const;
+      case "1":
+        return "outline" as const; // Lowest priority
+      default:
+        return "secondary" as const;
     }
   };
 
   const getPriorityLabel = (priority: string) => {
     switch (priority) {
-      case "company":
-        return "Company";
-      case "department":
-        return "Department";
-      case "personal":
-        return "Personal";
+      case "5":
+        return "Priority 5 (Highest)";
+      case "4":
+        return "Priority 4";
+      case "3":
+        return "Priority 3";
+      case "2":
+        return "Priority 2";
+      case "1":
+        return "Priority 1 (Lowest)";
       default:
-        return "Personal";
+        return "Priority 3";
     }
   };
 
@@ -430,9 +438,11 @@ export default function IssuesPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Priority</SelectItem>
-                    <SelectItem value="company">Company</SelectItem>
-                    <SelectItem value="department">Department</SelectItem>
-                    <SelectItem value="personal">Personal</SelectItem>
+                    <SelectItem value="5">Priority 5 (Highest)</SelectItem>
+                    <SelectItem value="4">Priority 4</SelectItem>
+                    <SelectItem value="3">Priority 3</SelectItem>
+                    <SelectItem value="2">Priority 2</SelectItem>
+                    <SelectItem value="1">Priority 1 (Lowest)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -483,9 +493,11 @@ export default function IssuesPage() {
                         <SelectValue placeholder="Priority" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="personal">Personal</SelectItem>
-                        <SelectItem value="department">Department</SelectItem>
-                        <SelectItem value="company">Company</SelectItem>
+                        <SelectItem value="3">Priority 3</SelectItem>
+                        <SelectItem value="2">Priority 2</SelectItem>
+                        <SelectItem value="1">Priority 1 (Lowest)</SelectItem>
+                        <SelectItem value="4">Priority 4</SelectItem>
+                        <SelectItem value="5">Priority 5 (Highest)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -525,23 +537,25 @@ export default function IssuesPage() {
                                 {issue.title}
                               </h3>
                               <Select 
-                                value={issue.priority || "personal"} 
+                                value={issue.priority || "3"} 
                                 onValueChange={(priority) => 
                                   updateIssuePriorityMutation.mutate({ issueId: issue.id, priority })
                                 }
                               >
                                 <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
                                   <Badge 
-                                    variant={getPriorityBadgeVariant(issue.priority || "personal")}
+                                    variant={getPriorityBadgeVariant(issue.priority || "3")}
                                     className="cursor-pointer hover:bg-opacity-80 transition-colors"
                                   >
-                                    {getPriorityLabel(issue.priority || "personal")}
+                                    {getPriorityLabel(issue.priority || "3")}
                                   </Badge>
                                 </SelectTrigger>
                                 <SelectContent>
-                                  <SelectItem value="personal">Personal</SelectItem>
-                                  <SelectItem value="department">Department</SelectItem>
-                                  <SelectItem value="company">Company</SelectItem>
+                                  <SelectItem value="1">Priority 1 (Lowest)</SelectItem>
+                                  <SelectItem value="2">Priority 2</SelectItem>
+                                  <SelectItem value="3">Priority 3</SelectItem>
+                                  <SelectItem value="4">Priority 4</SelectItem>
+                                  <SelectItem value="5">Priority 5 (Highest)</SelectItem>
                                 </SelectContent>
                               </Select>
                             </div>
