@@ -142,6 +142,21 @@ export default function GoalDetailsPage() {
     },
   });
 
+  // Update goal status mutation
+  const updateStatusMutation = useMutation({
+    mutationFn: async (status: string) => {
+      return apiRequest(`/api/goals/${goalId}`, 'PATCH', { status });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      queryClient.invalidateQueries({ queryKey: ['/api/dashboard/teammates'] });
+      toast({ title: "Goal status updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update goal status", variant: "destructive" });
+    },
+  });
+
   const handleStartEditDescription = () => {
     setEditedDescription(goal?.description || "");
     setIsEditingDescription(true);
@@ -165,6 +180,32 @@ export default function GoalDetailsPage() {
   const handleAddMilestone = () => {
     if (newMilestone.title.trim()) {
       addMilestoneMutation.mutate(newMilestone);
+    }
+  };
+
+  const handleStatusUpdate = (status: string) => {
+    updateStatusMutation.mutate(status);
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case "on_track": return "bg-green-500 hover:bg-green-600 text-white";
+      case "off_track": return "bg-orange-500 hover:bg-orange-600 text-white";
+      case "completed": return "bg-blue-500 hover:bg-blue-600 text-white";
+      case "failed": return "bg-red-500 hover:bg-red-600 text-white";
+      case "archived": return "bg-gray-500 hover:bg-gray-600 text-white";
+      default: return "bg-gray-500 hover:bg-gray-600 text-white";
+    }
+  };
+
+  const getStatusLabel = (status: string) => {
+    switch (status) {
+      case "on_track": return "On Track";
+      case "off_track": return "Off Track";
+      case "completed": return "Completed";
+      case "failed": return "Failed";
+      case "archived": return "Archived";
+      default: return status;
     }
   };
 
@@ -246,9 +287,28 @@ export default function GoalDetailsPage() {
                     <Badge className={getPriorityColor(goal.priority || 'personal')} data-testid="badge-priority">
                       {getPriorityLabel(goal.priority || 'personal')}
                     </Badge>
-                    <Badge variant={goal.status === "completed" ? "default" : "secondary"} data-testid="badge-status">
-                      {goal.status}
-                    </Badge>
+                    
+                    {/* Status Update Buttons */}
+                    <div className="flex gap-1">
+                      {["on_track", "off_track", "completed", "failed"].map((status) => (
+                        <Button
+                          key={status}
+                          onClick={() => handleStatusUpdate(status)}
+                          disabled={updateStatusMutation.isPending}
+                          variant={goal.status === status ? "default" : "outline"}
+                          size="sm"
+                          className={`text-xs h-6 px-2 ${
+                            goal.status === status 
+                              ? getStatusColor(status).replace('hover:', '') 
+                              : 'hover:bg-gray-100 dark:hover:bg-gray-800'
+                          }`}
+                          data-testid={`button-status-${status}`}
+                        >
+                          {getStatusLabel(status)}
+                        </Button>
+                      ))}
+                    </div>
+                    
                     {goal.assignee && (
                       <span className="text-sm text-gray-600 dark:text-gray-400" data-testid="text-assignee">
                         Assigned to {goal.assignee.name}
