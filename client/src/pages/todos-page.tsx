@@ -27,6 +27,7 @@ import Header from "@/components/layout/header";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -62,8 +63,9 @@ export default function TodosPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [selectedTeamId, setSelectedTeamId] = useState<string>("");
-  const [showInlineInput, setShowInlineInput] = useState(false);
   const [quickTodoTitle, setQuickTodoTitle] = useState("");
+  const [quickTodoDueDate, setQuickTodoDueDate] = useState("");
+  const [quickTodoAssignee, setQuickTodoAssignee] = useState("unassigned");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
@@ -134,9 +136,9 @@ export default function TodosPage() {
         description: "",
         priority: "medium",
         teamId: selectedTeamId,
-        assigneeId: "unassigned",
+        assigneeId: quickTodoAssignee === "unassigned" ? undefined : quickTodoAssignee,
         projectId: "no-project",
-        dueDate: "",
+        dueDate: quickTodoDueDate ? new Date(quickTodoDueDate).toISOString() : undefined,
       });
       return await res.json();
     },
@@ -144,7 +146,8 @@ export default function TodosPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
       queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
       setQuickTodoTitle("");
-      setShowInlineInput(false);
+      setQuickTodoDueDate("");
+      setQuickTodoAssignee("unassigned");
       toast({
         title: "Success",
         description: "Todo created successfully",
@@ -255,7 +258,7 @@ export default function TodosPage() {
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onNewItem={() => setShowInlineInput(true)} />
+        <Header onNewItem={() => {}} />
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
@@ -274,58 +277,90 @@ export default function TodosPage() {
                     {filteredTodos.length} todo{filteredTodos.length !== 1 ? 's' : ''}
                   </span>
                 </div>
-                
-                {/* Quick Todo Input */}
-                {showInlineInput ? (
-                  <div className="flex gap-2 items-center">
-                    <Input
-                      placeholder="Enter todo title..."
-                      value={quickTodoTitle}
-                      onChange={(e) => setQuickTodoTitle(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && quickTodoTitle.trim()) {
-                          quickCreateTodoMutation.mutate(quickTodoTitle.trim());
-                        }
-                        if (e.key === 'Escape') {
-                          setShowInlineInput(false);
-                          setQuickTodoTitle("");
-                        }
-                      }}
-                      disabled={quickCreateTodoMutation.isPending}
-                      autoFocus
-                      className="flex-1"
-                      data-testid="input-quick-todo"
-                    />
-                    <Button
-                      onClick={() => quickCreateTodoMutation.mutate(quickTodoTitle.trim())}
-                      disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
-                      size="sm"
-                      data-testid="button-save-quick-todo"
-                    >
-                      {quickCreateTodoMutation.isPending ? "Saving..." : "Save"}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setShowInlineInput(false);
-                        setQuickTodoTitle("");
-                      }}
-                      data-testid="button-cancel-quick-todo"
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                ) : (
-                  <Button
-                    onClick={() => setShowInlineInput(true)}
-                    data-testid="button-create-todo"
-                  >
-                    <Plus className="h-4 w-4 mr-2" />
-                    New Todo
-                  </Button>
-                )}
             </div>
+
+            {/* Always Visible Quick Todo Creation */}
+            {selectedTeamId && (
+              <Card className="bg-gradient-to-br from-blue-900/20 to-cyan-900/20 border-blue-500/30">
+                <CardContent className="p-6">
+                  <div className="space-y-4">
+                    <h3 className="text-lg font-semibold text-foreground flex items-center gap-2">
+                      <Plus className="h-5 w-5 text-blue-400" />
+                      Add New Todo
+                    </h3>
+                    
+                    <div className="space-y-4">
+                      {/* Todo Title Input */}
+                      <div className="space-y-2">
+                        <Label htmlFor="quick-todo-title" className="text-sm font-medium">
+                          Todo Title *
+                        </Label>
+                        <Input
+                          id="quick-todo-title"
+                          placeholder="Enter todo title..."
+                          value={quickTodoTitle}
+                          onChange={(e) => setQuickTodoTitle(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && quickTodoTitle.trim()) {
+                              quickCreateTodoMutation.mutate(quickTodoTitle.trim());
+                            }
+                          }}
+                          disabled={quickCreateTodoMutation.isPending}
+                          className="text-base py-3"
+                          data-testid="input-quick-todo"
+                        />
+                      </div>
+
+                      {/* Options Row */}
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        {/* Assignee Selection */}
+                        <div className="space-y-2">
+                          <Label className="text-sm font-medium">Assignee</Label>
+                          <Select value={quickTodoAssignee} onValueChange={setQuickTodoAssignee}>
+                            <SelectTrigger data-testid="select-quick-todo-assignee">
+                              <SelectValue placeholder="Select assignee" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="unassigned">Unassigned</SelectItem>
+                              {teamMembers?.map((member) => (
+                                <SelectItem key={member.id} value={member.id}>
+                                  {member.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        {/* Due Date and Time */}
+                        <div className="space-y-2">
+                          <Label className="text-sm font-medium">Due Date & Time</Label>
+                          <Input
+                            type="datetime-local"
+                            value={quickTodoDueDate}
+                            onChange={(e) => setQuickTodoDueDate(e.target.value)}
+                            className="text-sm"
+                            data-testid="input-quick-todo-due-date"
+                          />
+                        </div>
+
+                        {/* Action Button */}
+                        <div className="space-y-2">
+                          <Label className="text-sm font-medium opacity-0">Action</Label>
+                          <Button
+                            onClick={() => quickCreateTodoMutation.mutate(quickTodoTitle.trim())}
+                            disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
+                            className="w-full bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
+                            data-testid="button-save-quick-todo"
+                          >
+                            {quickCreateTodoMutation.isPending ? "Adding..." : "Add Todo"}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
           </div>
 
             {selectedTeamId ? (
@@ -478,7 +513,7 @@ export default function TodosPage() {
                     }
                   </p>
                   {(!searchQuery && statusFilter === "all" && priorityFilter === "all") && (
-                    <Button onClick={() => setShowInlineInput(true)} data-testid="button-create-first-todo">
+                    <Button onClick={() => {}} data-testid="button-create-first-todo">
                       <Plus className="mr-2 h-4 w-4" />
                       Create First Todo
                     </Button>
