@@ -257,7 +257,6 @@ export default function WorldClocks() {
                 timeZone: clock.timezone,
                 hour: '2-digit',
                 minute: '2-digit',
-                second: '2-digit',
                 hour12: true,
               }).format(date),
               date: new Intl.DateTimeFormat('en-US', {
@@ -277,7 +276,6 @@ export default function WorldClocks() {
                 timeZone: clock.timezone,
                 hour: '2-digit',
                 minute: '2-digit',
-                second: '2-digit',
                 hour12: true,
               }).format(new Date()),
               date: new Intl.DateTimeFormat('en-US', {
@@ -332,7 +330,6 @@ export default function WorldClocks() {
           timeZone: city.timezone,
           hour: '2-digit',
           minute: '2-digit',
-          second: '2-digit',
           hour12: true,
         }).format(new Date()),
         date: new Intl.DateTimeFormat('en-US', {
