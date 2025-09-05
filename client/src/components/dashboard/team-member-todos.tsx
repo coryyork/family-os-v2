@@ -37,10 +37,70 @@ import {
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Loader2 } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 
 interface TeamMemberTodosProps {
   teamId: string;
 }
+
+// UserGoals component
+const UserGoals = ({ userId }: { userId: string }) => {
+  const { data: userGoals, isLoading } = useQuery({
+    queryKey: [`/api/users/${userId}/goals`],
+    enabled: !!userId,
+  });
+
+  if (isLoading) {
+    return <div className="text-xs text-muted-foreground">Loading goals...</div>;
+  }
+
+  if (!userGoals || userGoals.length === 0) {
+    return <div className="text-xs text-muted-foreground italic">No active goals</div>;
+  }
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'on_track': return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300';
+      case 'off_track': return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300';
+      case 'completed': return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300';
+      case 'failed': return 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300';
+      default: return 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300';
+    }
+  };
+
+  const getStatusLabel = (status: string) => {
+    switch (status) {
+      case 'on_track': return 'On Track';
+      case 'off_track': return 'Off Track';
+      case 'completed': return 'Completed';
+      case 'failed': return 'Failed';
+      default: return 'Unknown';
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      {userGoals.slice(0, 3).map((goal: any) => (
+        <div key={goal.id} className="flex items-center justify-between p-2 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors">
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-medium truncate">{goal.title}</p>
+            {goal.dueDate && (
+              <p className="text-[10px] text-muted-foreground mt-0.5">
+                Due: {format(new Date(goal.dueDate), "MMM d, yyyy")}
+              </p>
+            )}
+          </div>
+          <Badge className={`text-[10px] px-2 py-0.5 ${getStatusColor(goal.status)}`}>
+            {getStatusLabel(goal.status)}
+          </Badge>
+        </div>
+      ))}
+      {userGoals.length > 3 && (
+        <p className="text-[10px] text-muted-foreground text-center">+{userGoals.length - 3} more goals</p>
+      )}
+    </div>
+  );
+};
 
 export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -58,6 +118,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   const [selectedTime, setSelectedTime] = useState("");
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const queryClient = useQueryClient();
+  const { toast } = useToast();
 
   // Get dashboard preferences
   const { data: preferences } = useQuery<DashboardPreferences>({
@@ -398,118 +459,37 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                 <Card key={member.id} className="p-4 hover:shadow-lg transition-shadow" data-testid={`player-card-${member.id}`}>
                   {/* Profile Header */}
                   <div className="flex items-center gap-3 mb-4">
-                    <Avatar className="h-12 w-12">
+                    <Avatar className="h-10 w-10">
                       <AvatarImage src={`/api/avatar/${member.id}`} alt={member.name} />
                       <AvatarFallback className="bg-primary/10 text-primary font-medium">
                         {member.name.charAt(0).toUpperCase()}
                       </AvatarFallback>
                     </Avatar>
                     <div className="flex-1 min-w-0">
-                      <h3 className="font-semibold text-sm truncate" data-testid={`text-member-name-${member.id}`}>
+                      <h3 className="font-semibold text-base truncate" data-testid={`text-member-name-${member.id}`}>
                         {member.name}
                       </h3>
                     </div>
                   </div>
 
-                  {/* Progress Overview */}
-                  <div className="mb-4">
-                    <div className="flex items-center justify-between text-xs mb-1">
-                      <span className="text-muted-foreground">Task Completion</span>
-                      <span className="font-medium">{Math.round(completionRate)}%</span>
+                  {/* Goals Section */}
+                  <div className="mb-6">
+                    <div className="flex items-center gap-2 mb-3">
+                      <Target className="h-4 w-4 text-purple-500" />
+                      <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Goals</h4>
+                      <span className="text-xs text-muted-foreground">({((member.stats?.goalsOnTrack || 0) + (member.stats?.goalsOffTrack || 0))} active)</span>
                     </div>
-                    <Progress value={completionRate} className="h-2" />
+                    <UserGoals userId={member.id} />
                   </div>
 
-                  {/* Stats Grid - Redesigned */}
-                  <div className="grid grid-cols-2 gap-3 mb-4">
-                    {/* Todos: Open & Overdue */}
-                    <div className="group relative overflow-hidden bg-gradient-to-br from-blue-500/15 to-cyan-600/15 border border-blue-500/30 rounded-xl p-4 hover:from-blue-500/25 hover:to-cyan-600/25 transition-all duration-300 shadow-sm">
-                      <div className="absolute inset-0 bg-gradient-to-br from-blue-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                      <div className="relative z-10">
-                        <div className="flex items-center gap-2 mb-3">
-                          <div className="relative">
-                            <CheckCircle2 className="h-4 w-4 text-blue-400 drop-shadow-[0_0_6px_rgba(59,130,246,0.6)]" />
-                            <div className="absolute inset-0 bg-blue-400/20 rounded-full blur-sm" />
-                          </div>
-                          <p className="text-xs font-bold text-blue-300 tracking-wide">TODOS</p>
-                        </div>
-                        <div className="grid grid-cols-2 gap-2 text-center">
-                          <div>
-                            <p className="text-lg font-bold text-blue-200 mb-0.5">{member.stats?.pendingTodos || 0}</p>
-                            <p className="text-[10px] text-blue-400/80 font-medium">OPEN</p>
-                          </div>
-                          <div>
-                            <p className="text-lg font-bold text-red-300 mb-0.5">{overdueTodos}</p>
-                            <p className="text-[10px] text-red-400/80 font-medium">OVERDUE</p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    
-                    {/* Goals: Active Count */}
-                    <div className="group relative overflow-hidden bg-gradient-to-br from-violet-500/15 to-purple-600/15 border border-violet-500/30 rounded-xl p-4 hover:from-violet-500/25 hover:to-purple-600/25 transition-all duration-300 shadow-sm">
-                      <div className="absolute inset-0 bg-gradient-to-br from-violet-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                      <div className="relative z-10">
-                        <div className="flex items-center gap-2 mb-3">
-                          <div className="relative">
-                            <Target className="h-4 w-4 text-violet-400 drop-shadow-[0_0_6px_rgba(139,92,246,0.6)]" />
-                            <div className="absolute inset-0 bg-violet-400/20 rounded-full blur-sm" />
-                          </div>
-                          <p className="text-xs font-bold text-violet-300 tracking-wide">GOALS</p>
-                        </div>
-                        <div className="text-center">
-                          <p className="text-xl font-bold text-violet-200 mb-1">{((member.stats?.goalsOnTrack || 0) + (member.stats?.goalsOffTrack || 0))}</p>
-                          <p className="text-[10px] text-violet-400/80 font-medium">ACTIVE GOALS</p>
-                        </div>
-                      </div>
-                    </div>
-                    
-                    {/* Goals Off Track - Critical Alert */}
-                    <div className="group relative overflow-hidden bg-gradient-to-br from-red-500/25 to-orange-600/25 border-2 border-red-500/50 rounded-xl p-4 hover:from-red-500/35 hover:to-orange-600/35 transition-all duration-300 shadow-lg shadow-red-500/20">
-                      <div className="absolute inset-0 bg-gradient-to-br from-red-400/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                      <div className="relative z-10">
-                        <div className="flex items-center gap-2 mb-3">
-                          <div className="relative">
-                            <AlertTriangle className="h-4 w-4 text-red-300 drop-shadow-[0_0_8px_rgba(239,68,68,0.8)] animate-pulse" />
-                            <div className="absolute inset-0 bg-red-400/30 rounded-full blur-sm animate-pulse" />
-                          </div>
-                          <p className="text-xs font-bold text-red-200 tracking-wide">OFF TRACK</p>
-                        </div>
-                        <div className="text-center">
-                          <p className="text-xl font-bold text-red-100 mb-1">{member.stats?.goalsOffTrack || 0}</p>
-                          <p className="text-[10px] text-red-300/90 font-medium">NEED ATTENTION</p>
-                        </div>
-                      </div>
-                      {(member.stats?.goalsOffTrack || 0) > 0 && (
-                        <div className="absolute -top-1 -right-1 w-3 h-3 bg-red-400 rounded-full animate-ping" />
-                      )}
-                    </div>
-                    
-                    {/* Issues Owned */}
-                    <div className="group relative overflow-hidden bg-gradient-to-br from-orange-500/15 to-amber-600/15 border border-orange-500/30 rounded-xl p-4 hover:from-orange-500/25 hover:to-amber-600/25 transition-all duration-300 shadow-sm">
-                      <div className="absolute inset-0 bg-gradient-to-br from-orange-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                      <div className="relative z-10">
-                        <div className="flex items-center gap-2 mb-3">
-                          <div className="relative">
-                            <AlertCircle className="h-4 w-4 text-orange-400 drop-shadow-[0_0_6px_rgba(249,115,22,0.6)]" />
-                            <div className="absolute inset-0 bg-orange-400/20 rounded-full blur-sm" />
-                          </div>
-                          <p className="text-xs font-bold text-orange-300 tracking-wide">ISSUES</p>
-                        </div>
-                        <div className="text-center">
-                          <p className="text-xl font-bold text-orange-200 mb-1">{member.stats?.openIssues || 0}</p>
-                          <p className="text-[10px] text-orange-400/80 font-medium">OWNED</p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Recent Todos */}
+                  {/* Todos Section */}
                   <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                        Recent Tasks
-                      </h4>
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center gap-2">
+                        <CheckCircle2 className="h-4 w-4 text-blue-500" />
+                        <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Todos</h4>
+                        <span className="text-xs text-muted-foreground">({member.stats?.pendingTodos || 0} open)</span>
+                      </div>
                       <Button
                         variant="ghost"
                         size="sm"

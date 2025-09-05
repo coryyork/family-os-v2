@@ -415,6 +415,17 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get goals for a user
+  app.get("/api/users/:userId/goals", requireAuth, async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      const goals = await storage.getGoalsByUser(userId);
+      res.json(goals);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post("/api/goals", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertGoalSchema.parse(req.body);
