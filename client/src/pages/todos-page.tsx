@@ -543,7 +543,15 @@ export default function TodosPage() {
                               
                               <div className="flex items-center space-x-1">
                                 <Calendar className="h-3 w-3" />
-                                <span>Created {format(new Date(todo.createdAt!), "MMM d, yyyy")}</span>
+                                <span>
+                                  {(() => {
+                                    const createdDate = new Date(todo.createdAt!);
+                                    const daysSince = Math.floor((Date.now() - createdDate.getTime()) / (1000 * 60 * 60 * 24));
+                                    return daysSince === 0 ? 'Created today' : 
+                                           daysSince === 1 ? 'Created 1 day ago' : 
+                                           `Created ${daysSince} days ago`;
+                                  })()}
+                                </span>
                               </div>
                             </div>
                           </div>
