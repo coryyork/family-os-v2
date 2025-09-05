@@ -70,6 +70,8 @@ export interface IStorage {
   getTodosByTeam(teamId: string): Promise<Todo[]>;
   createTodo(todo: InsertTodo): Promise<Todo>;
   updateTodo(id: string, updates: Partial<Todo>): Promise<Todo>;
+  generateRecurringTodos(parentTodoId: string): Promise<Todo[]>;
+  getRecurringTodoInstances(parentTodoId: string): Promise<Todo[]>;
   
   // Issue methods
   getIssuesByTeam(teamId: string): Promise<Issue[]>;
@@ -449,11 +451,86 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(todos.createdAt));
   }
 
+  async generateRecurringTodos(parentTodoId: string): Promise<Todo[]> {
+    // Get the parent todo
+    const [parentTodo] = await db
+      .select()
+      .from(todos)
+      .where(eq(todos.id, parentTodoId));
+
+    if (!parentTodo || parentTodo.recurrenceType === 'none' || !parentTodo.recurrenceType) {
+      return [];
+    }
+
+    const generatedTodos: Todo[] = [];
+    const startDate = parentTodo.recurrenceStartDate || parentTodo.dueDate || new Date();
+    const endDate = parentTodo.recurrenceEndDate || new Date(Date.now() + 90 * 24 * 60 * 60 * 1000); // Default to 90 days
+    const interval = parentTodo.recurrenceInterval || 1;
+
+    let currentDate = new Date(startDate);
+    let count = 0;
+    const maxInstances = 30; // Limit to prevent too many instances
+
+    while (currentDate <= endDate && count < maxInstances) {
+      // Calculate next date based on recurrence type
+      if (parentTodo.recurrenceType === 'daily') {
+        currentDate.setDate(currentDate.getDate() + interval);
+      } else if (parentTodo.recurrenceType === 'weekly') {
+        currentDate.setDate(currentDate.getDate() + (7 * interval));
+      } else if (parentTodo.recurrenceType === 'monthly') {
+        currentDate.setMonth(currentDate.getMonth() + interval);
+      } else if (parentTodo.recurrenceType === 'yearly') {
+        currentDate.setFullYear(currentDate.getFullYear() + interval);
+      }
+
+      if (currentDate > endDate) break;
+
+      // Create recurring instance
+      const [newTodo] = await db
+        .insert(todos)
+        .values({
+          title: parentTodo.title,
+          description: parentTodo.description,
+          teamId: parentTodo.teamId,
+          assigneeId: parentTodo.assigneeId,
+          createdBy: parentTodo.createdBy,
+          projectId: parentTodo.projectId,
+          priority: parentTodo.priority,
+          dueDate: new Date(currentDate),
+          parentTodoId: parentTodoId,
+          isRecurringInstance: true,
+          recurrenceType: 'none', // Instances don't recur themselves
+          completed: false,
+          archived: false
+        })
+        .returning();
+
+      generatedTodos.push(newTodo);
+      count++;
+    }
+
+    return generatedTodos;
+  }
+
+  async getRecurringTodoInstances(parentTodoId: string): Promise<Todo[]> {
+    return await db
+      .select()
+      .from(todos)
+      .where(eq(todos.parentTodoId, parentTodoId))
+      .orderBy(todos.dueDate);
+  }
+
   async createTodo(insertTodo: InsertTodo): Promise<Todo> {
     const [todo] = await db
       .insert(todos)
       .values(insertTodo)
       .returning();
+    
+    // If this is a recurring todo, generate initial instances
+    if (todo.recurrenceType && todo.recurrenceType !== 'none') {
+      await this.generateRecurringTodos(todo.id);
+    }
+    
     return todo;
   }
 
@@ -517,7 +594,7 @@ export class DatabaseStorage implements IStorage {
       .from(issues)
       .where(and(
         eq(issues.teamId, teamId), 
-        eq(issues.priority, "company"),
+        eq(issues.priority, "5"),
         eq(issues.status, "open")
       ));
 

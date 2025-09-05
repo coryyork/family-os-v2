@@ -9,6 +9,7 @@ export const priorityEnum = pgEnum("priority", ["1", "2", "3", "4", "5"]);
 export const statusEnum = pgEnum("status", ["on_track", "off_track", "completed", "failed", "archived"]);
 export const goalStatusEnum = pgEnum("goal_status", ["not_started", "in_progress", "completed", "on_hold"]);
 export const issueStatusEnum = pgEnum("issue_status", ["open", "in_progress", "resolved", "closed"]);
+export const recurrenceTypeEnum = pgEnum("recurrence_type", ["none", "daily", "weekly", "monthly", "yearly"]);
 
 // Companies table
 export const companies = pgTable("companies", {
@@ -89,6 +90,14 @@ export const todos = pgTable("todos", {
   createdBy: varchar("created_by").references(() => users.id).notNull(),
   projectId: varchar("project_id").references(() => projects.id),
   priority: priorityEnum("priority").default("3"),
+  // Recurrence fields
+  recurrenceType: recurrenceTypeEnum("recurrence_type").default("none"),
+  recurrenceInterval: integer("recurrence_interval").default(1), // every X days/weeks/months
+  recurrenceEndDate: timestamp("recurrence_end_date"), // when to stop creating recurring instances
+  recurrenceDaysOfWeek: text("recurrence_days_of_week").array(), // for weekly recurrence ["monday", "wednesday", "friday"]
+  parentTodoId: varchar("parent_todo_id"), // links recurring instances to their parent
+  isRecurringInstance: boolean("is_recurring_instance").default(false), // true if this is a generated instance
+  recurrenceStartDate: timestamp("recurrence_start_date"), // original start date for the recurrence
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -235,7 +244,7 @@ export const projectsRelations = relations(projects, ({ one, many }) => ({
   goalProjects: many(goalProjects),
 }));
 
-export const todosRelations = relations(todos, ({ one }) => ({
+export const todosRelations = relations(todos, ({ one, many }) => ({
   team: one(teams, {
     fields: [todos.teamId],
     references: [teams.id],
@@ -252,6 +261,14 @@ export const todosRelations = relations(todos, ({ one }) => ({
   project: one(projects, {
     fields: [todos.projectId],
     references: [projects.id],
+  }),
+  parentTodo: one(todos, {
+    fields: [todos.parentTodoId],
+    references: [todos.id],
+    relationName: "recurringInstances",
+  }),
+  recurringInstances: many(todos, {
+    relationName: "recurringInstances",
   }),
 }));
 

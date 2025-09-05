@@ -588,6 +588,14 @@ export function registerRoutes(app: Express): Server {
         }
       }
       
+      // Handle recurrence dates
+      if (body.recurrenceStartDate) {
+        body.recurrenceStartDate = new Date(body.recurrenceStartDate);
+      }
+      if (body.recurrenceEndDate) {
+        body.recurrenceEndDate = new Date(body.recurrenceEndDate);
+      }
+      
       const validatedData = insertTodoSchema.parse({
         ...body,
         createdBy: req.user!.id,

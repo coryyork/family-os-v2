@@ -15,7 +15,8 @@ import {
   User as UserIcon,
   MoreVertical,
   Pencil,
-  Trash2
+  Trash2,
+  Repeat
 } from "lucide-react";
 
 import { useAuth } from "@/hooks/use-auth";
@@ -69,6 +70,10 @@ export default function TodosPage() {
   const [quickTodoTitle, setQuickTodoTitle] = useState("");
   const [quickTodoDueDate, setQuickTodoDueDate] = useState("");
   const [quickTodoAssignee, setQuickTodoAssignee] = useState("unassigned");
+  const [quickTodoRecurrenceType, setQuickTodoRecurrenceType] = useState("none");
+  const [quickTodoRecurrenceInterval, setQuickTodoRecurrenceInterval] = useState("1");
+  const [quickTodoRecurrenceEndDate, setQuickTodoRecurrenceEndDate] = useState("");
+  const [showRecurrenceOptions, setShowRecurrenceOptions] = useState(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
@@ -163,15 +168,27 @@ export default function TodosPage() {
         throw new Error("No team selected");
       }
       
-      const res = await apiRequest("POST", "/api/todos", {
+      const todoData: any = {
         title,
         description: "",
-        priority: "medium",
+        priority: "3",
         teamId: selectedTeamId,
         assigneeId: quickTodoAssignee === "unassigned" ? undefined : quickTodoAssignee,
         projectId: null,
         dueDate: quickTodoDueDate ? new Date(quickTodoDueDate).toISOString() : undefined,
-      });
+      };
+      
+      // Add recurrence fields if enabled
+      if (quickTodoRecurrenceType !== "none") {
+        todoData.recurrenceType = quickTodoRecurrenceType;
+        todoData.recurrenceInterval = parseInt(quickTodoRecurrenceInterval);
+        todoData.recurrenceStartDate = quickTodoDueDate ? new Date(quickTodoDueDate).toISOString() : new Date().toISOString();
+        if (quickTodoRecurrenceEndDate) {
+          todoData.recurrenceEndDate = new Date(quickTodoRecurrenceEndDate).toISOString();
+        }
+      }
+      
+      const res = await apiRequest("POST", "/api/todos", todoData);
       return await res.json();
     },
     onSuccess: () => {
@@ -180,9 +197,13 @@ export default function TodosPage() {
       setQuickTodoTitle("");
       setQuickTodoDueDate("");
       setQuickTodoAssignee("unassigned");
+      setQuickTodoRecurrenceType("none");
+      setQuickTodoRecurrenceInterval("1");
+      setQuickTodoRecurrenceEndDate("");
+      setShowRecurrenceOptions(false);
       toast({
         title: "Success",
-        description: "Todo created successfully",
+        description: quickTodoRecurrenceType !== "none" ? "Recurring todo created successfully" : "Todo created successfully",
       });
     },
     onError: () => {
@@ -456,61 +477,132 @@ export default function TodosPage() {
                 {/* Always Visible Quick Todo Creation */}
                 <Card className="hover:shadow-md transition-shadow">
                   <CardContent className="p-4 sm:p-6">
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                      {/* Todo Title Input - Takes up most space */}
-                      <div className="flex-1">
-                        <Input
-                          placeholder="Enter todo title and press Enter..."
-                          value={quickTodoTitle}
-                          onChange={(e) => setQuickTodoTitle(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && quickTodoTitle.trim()) {
-                              quickCreateTodoMutation.mutate(quickTodoTitle.trim());
-                            }
-                          }}
-                          disabled={quickCreateTodoMutation.isPending}
-                          className="text-base"
-                          data-testid="input-quick-todo"
-                        />
-                      </div>
+                    <div className="flex flex-col gap-4">
+                      {/* Main Quick Todo Row */}
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                        {/* Todo Title Input - Takes up most space */}
+                        <div className="flex-1">
+                          <Input
+                            placeholder="Enter todo title and press Enter..."
+                            value={quickTodoTitle}
+                            onChange={(e) => setQuickTodoTitle(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && quickTodoTitle.trim()) {
+                                quickCreateTodoMutation.mutate(quickTodoTitle.trim());
+                              }
+                            }}
+                            disabled={quickCreateTodoMutation.isPending}
+                            className="text-base"
+                            data-testid="input-quick-todo"
+                          />
+                        </div>
 
-                      {/* Assignee Selection */}
-                      <div className="w-full sm:w-48">
-                        <Select value={quickTodoAssignee} onValueChange={setQuickTodoAssignee}>
-                          <SelectTrigger data-testid="select-quick-todo-assignee">
-                            <SelectValue placeholder="Assignee" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="unassigned">Unassigned</SelectItem>
-                            {teamMembers?.map((member) => (
-                              <SelectItem key={member.id} value={member.id}>
-                                {member.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
+                        {/* Assignee Selection */}
+                        <div className="w-full sm:w-48">
+                          <Select value={quickTodoAssignee} onValueChange={setQuickTodoAssignee}>
+                            <SelectTrigger data-testid="select-quick-todo-assignee">
+                              <SelectValue placeholder="Assignee" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="unassigned">Unassigned</SelectItem>
+                              {teamMembers?.map((member) => (
+                                <SelectItem key={member.id} value={member.id}>
+                                  {member.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
 
-                      {/* Due Date and Time */}
-                      <div className="w-full sm:w-48">
-                        <Input
-                          type="datetime-local"
-                          value={quickTodoDueDate}
-                          onChange={(e) => setQuickTodoDueDate(e.target.value)}
-                          className="text-sm"
-                          data-testid="input-quick-todo-due-date"
-                        />
-                      </div>
+                        {/* Due Date and Time */}
+                        <div className="w-full sm:w-48">
+                          <Input
+                            type="datetime-local"
+                            value={quickTodoDueDate}
+                            onChange={(e) => setQuickTodoDueDate(e.target.value)}
+                            className="text-sm"
+                            data-testid="input-quick-todo-due-date"
+                          />
+                        </div>
 
-                      {/* Action Button */}
-                      <Button
-                        onClick={() => quickCreateTodoMutation.mutate(quickTodoTitle.trim())}
-                        disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
-                        className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
-                        data-testid="button-save-quick-todo"
-                      >
-                        {quickCreateTodoMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
-                      </Button>
+                        {/* Recurrence Toggle */}
+                        <Button
+                          type="button"
+                          variant={showRecurrenceOptions ? "default" : "outline"}
+                          size="icon"
+                          onClick={() => setShowRecurrenceOptions(!showRecurrenceOptions)}
+                          className="h-10 w-10"
+                          title="Set recurrence"
+                          data-testid="button-toggle-recurrence"
+                        >
+                          <Repeat className={`h-4 w-4 ${showRecurrenceOptions ? 'text-white' : ''}`} />
+                        </Button>
+
+                        {/* Action Button */}
+                        <Button
+                          onClick={() => quickCreateTodoMutation.mutate(quickTodoTitle.trim())}
+                          disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
+                          className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
+                          data-testid="button-save-quick-todo"
+                        >
+                          {quickCreateTodoMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
+                        </Button>
+                      </div>
+                      
+                      {/* Recurrence Options */}
+                      {showRecurrenceOptions && (
+                        <div className="border-t pt-4 mt-2">
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                            <div className="flex items-center space-x-2">
+                              <Label className="text-sm text-muted-foreground">Repeat:</Label>
+                              <Select value={quickTodoRecurrenceType} onValueChange={setQuickTodoRecurrenceType}>
+                                <SelectTrigger className="w-32" data-testid="select-recurrence-type">
+                                  <SelectValue placeholder="Recurrence" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="none">None</SelectItem>
+                                  <SelectItem value="daily">Daily</SelectItem>
+                                  <SelectItem value="weekly">Weekly</SelectItem>
+                                  <SelectItem value="monthly">Monthly</SelectItem>
+                                  <SelectItem value="yearly">Yearly</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                            
+                            {quickTodoRecurrenceType !== "none" && (
+                              <>
+                                <div className="flex items-center space-x-2">
+                                  <Label className="text-sm text-muted-foreground">Every:</Label>
+                                  <Input
+                                    type="number"
+                                    min="1"
+                                    value={quickTodoRecurrenceInterval}
+                                    onChange={(e) => setQuickTodoRecurrenceInterval(e.target.value)}
+                                    className="w-16"
+                                    data-testid="input-recurrence-interval"
+                                  />
+                                  <span className="text-sm text-muted-foreground">
+                                    {quickTodoRecurrenceType === "daily" ? "day(s)" : 
+                                     quickTodoRecurrenceType === "weekly" ? "week(s)" : 
+                                     quickTodoRecurrenceType === "monthly" ? "month(s)" : "year(s)"}
+                                  </span>
+                                </div>
+                                
+                                <div className="flex items-center space-x-2">
+                                  <Label className="text-sm text-muted-foreground">Until:</Label>
+                                  <Input
+                                    type="date"
+                                    value={quickTodoRecurrenceEndDate}
+                                    onChange={(e) => setQuickTodoRecurrenceEndDate(e.target.value)}
+                                    className="w-40"
+                                    data-testid="input-recurrence-end-date"
+                                  />
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -546,9 +638,23 @@ export default function TodosPage() {
                           
                           <div className="flex-1 min-w-0">
                             <div className="flex flex-wrap items-center gap-2 mb-2">
-                              <h3 className={`font-medium ${todo.completed ? 'line-through text-muted-foreground' : 'text-card-foreground'}`}>
+                              <h3 className={`font-medium ${todo.completed ? 'line-through text-muted-foreground' : 'text-card-foreground'}`} data-testid={`text-todo-title-${todo.id}`}>
                                 {todo.title}
                               </h3>
+                              {/* Show recurrence indicator */}
+                              {(todo.recurrenceType && todo.recurrenceType !== 'none') && (
+                                <div className="flex items-center" title={`Recurring ${todo.recurrenceType}`}>
+                                  <Repeat className="h-4 w-4 text-blue-500" />
+                                </div>
+                              )}
+                              {todo.isRecurringInstance && (
+                                <div className="flex items-center" title="Recurring instance">
+                                  <Badge variant="outline" className="text-xs py-0 px-1">
+                                    <Repeat className="h-3 w-3 mr-1" />
+                                    Instance
+                                  </Badge>
+                                </div>
+                              )}
                               <Select 
                                 value={todo.priority || "medium"} 
                                 onValueChange={(priority) => 
