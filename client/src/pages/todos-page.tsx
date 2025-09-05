@@ -106,9 +106,19 @@ export default function TodosPage() {
     enabled: !!formTeamId,
   });
 
-  // Auto-select first team if available
+  // Auto-select first team if available and set defaults
   if (teams?.length && !selectedTeamId) {
     setSelectedTeamId(teams[0].id);
+  }
+
+  // Set default assignee to current user and due date to today
+  if (user?.id && quickTodoAssignee === "unassigned") {
+    setQuickTodoAssignee(user.id);
+  }
+  if (!quickTodoDueDate) {
+    const today = new Date();
+    const todayString = today.toISOString().slice(0, 16); // Format: YYYY-MM-DDTHH:mm
+    setQuickTodoDueDate(todayString);
   }
 
   const createTodoForm = useForm<CreateTodoFormData>({

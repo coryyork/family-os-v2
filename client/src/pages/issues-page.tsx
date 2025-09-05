@@ -64,9 +64,14 @@ export default function IssuesPage() {
     enabled: !!selectedTeamId,
   });
 
-  // Auto-select first team if available
+  // Auto-select first team if available and set defaults
   if (teams?.length && !selectedTeamId) {
     setSelectedTeamId(teams[0].id);
+  }
+
+  // Set default assignee to current user
+  if (user?.id && quickIssueAssignee === "unassigned") {
+    setQuickIssueAssignee(user.id);
   }
 
   const createIssueForm = useForm<CreateIssueFormData>({
