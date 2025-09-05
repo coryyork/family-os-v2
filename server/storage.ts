@@ -505,6 +505,16 @@ export class DatabaseStorage implements IStorage {
         })
         .returning();
 
+      // If the todo is associated with a goal, create the relationship entry
+      if (newTodo.goalId) {
+        await db
+          .insert(goalTodos)
+          .values({
+            goalId: newTodo.goalId,
+            todoId: newTodo.id,
+          });
+      }
+
       generatedTodos.push(newTodo);
       count++;
     }
@@ -525,6 +535,16 @@ export class DatabaseStorage implements IStorage {
       .insert(todos)
       .values(insertTodo)
       .returning();
+    
+    // If the todo is associated with a goal, create the relationship entry
+    if (todo.goalId) {
+      await db
+        .insert(goalTodos)
+        .values({
+          goalId: todo.goalId,
+          todoId: todo.id,
+        });
+    }
     
     // If this is a recurring todo, generate initial instances
     if (todo.recurrenceType && todo.recurrenceType !== 'none') {
