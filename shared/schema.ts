@@ -129,6 +129,38 @@ export const notifications = pgTable("notifications", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Goal Comments table
+export const goalComments = pgTable("goal_comments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  goalId: varchar("goal_id").references(() => goals.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  content: text("content").notNull(),
+  mentionedUserIds: text("mentioned_user_ids").array().default([]), // Array of user IDs mentioned in comment
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Goal-Project relationships (many-to-many)
+export const goalProjects = pgTable("goal_projects", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  goalId: varchar("goal_id").references(() => goals.id).notNull(),
+  projectId: varchar("project_id").references(() => projects.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Goal Milestones table
+export const goalMilestones = pgTable("goal_milestones", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  goalId: varchar("goal_id").references(() => goals.id).notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  completed: boolean("completed").default(false),
+  dueDate: timestamp("due_date"),
+  completedAt: timestamp("completed_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Relations
 export const companiesRelations = relations(companies, ({ many }) => ({
   users: many(users),
@@ -149,6 +181,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   reportedIssues: many(issues, { relationName: "reporter" }),
   dashboardPreferences: many(dashboardPreferences),
   notifications: many(notifications),
+  goalComments: many(goalComments),
 }));
 
 export const teamsRelations = relations(teams, ({ one, many }) => ({
@@ -178,7 +211,7 @@ export const teamMembersRelations = relations(teamMembers, ({ one }) => ({
   }),
 }));
 
-export const goalsRelations = relations(goals, ({ one }) => ({
+export const goalsRelations = relations(goals, ({ one, many }) => ({
   team: one(teams, {
     fields: [goals.teamId],
     references: [teams.id],
@@ -187,6 +220,9 @@ export const goalsRelations = relations(goals, ({ one }) => ({
     fields: [goals.assigneeId],
     references: [users.id],
   }),
+  comments: many(goalComments),
+  goalProjects: many(goalProjects),
+  milestones: many(goalMilestones),
 }));
 
 export const projectsRelations = relations(projects, ({ one, many }) => ({
@@ -196,6 +232,7 @@ export const projectsRelations = relations(projects, ({ one, many }) => ({
   }),
   todos: many(todos),
   issues: many(issues),
+  goalProjects: many(goalProjects),
 }));
 
 export const todosRelations = relations(todos, ({ one }) => ({
@@ -332,5 +369,20 @@ export const insertNotificationSchema = createInsertSchema(notifications).omit({
   createdAt: true,
 });
 
+// New table insert schemas
+export const insertGoalCommentSchema = createInsertSchema(goalComments).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertGoalProjectSchema = createInsertSchema(goalProjects).omit({ id: true, createdAt: true });
+export const insertGoalMilestoneSchema = createInsertSchema(goalMilestones).omit({ id: true, createdAt: true, updatedAt: true });
+
 export type Notification = typeof notifications.$inferSelect;
 export type InsertNotification = z.infer<typeof insertNotificationSchema>;
+
+// New table types
+export type GoalComment = typeof goalComments.$inferSelect;
+export type InsertGoalComment = z.infer<typeof insertGoalCommentSchema>;
+
+export type GoalProject = typeof goalProjects.$inferSelect;
+export type InsertGoalProject = z.infer<typeof insertGoalProjectSchema>;
+
+export type GoalMilestone = typeof goalMilestones.$inferSelect;
+export type InsertGoalMilestone = z.infer<typeof insertGoalMilestoneSchema>;
