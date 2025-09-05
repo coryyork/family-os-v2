@@ -196,6 +196,50 @@ export default function IssuesPage() {
     },
   });
 
+  // Update issue assignee mutation
+  const updateIssueAssigneeMutation = useMutation({
+    mutationFn: async ({ issueId, assigneeId }: { issueId: string; assigneeId: string | null }) => {
+      const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { assigneeId });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
+      toast({
+        title: "Success",
+        description: "Issue assignee updated successfully",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to update issue assignee",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update issue status mutation
+  const updateIssueStatusMutation = useMutation({
+    mutationFn: async ({ issueId, status }: { issueId: string; status: string }) => {
+      const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { status });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
+      toast({
+        title: "Success",
+        description: "Issue status updated successfully",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to update issue status",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Filter issues based on search and filters
   const filteredIssues = issues?.filter(issue => {
     const matchesSearch = issue.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -482,14 +526,57 @@ export default function IssuesPage() {
                             )}
                             
                             <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+                              {/* Status Inline Edit */}
                               <div className="flex items-center gap-1">
                                 <span className="font-medium">Status:</span>
-                                <span>{formatStatus(issue.status || "open")}</span>
+                                {!showArchived ? (
+                                  <Select 
+                                    value={issue.status || "open"}
+                                    onValueChange={(value) => updateIssueStatusMutation.mutate({ issueId: issue.id, status: value })}
+                                  >
+                                    <SelectTrigger className="h-5 text-xs border-none shadow-none p-0 text-muted-foreground hover:text-foreground" data-testid={`select-issue-status-${issue.id}`}>
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="open">Open</SelectItem>
+                                      <SelectItem value="in_progress">In Progress</SelectItem>
+                                      <SelectItem value="resolved">Resolved</SelectItem>
+                                      <SelectItem value="closed">Closed</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                ) : (
+                                  <span>{formatStatus(issue.status || "open")}</span>
+                                )}
                               </div>
+                              
+                              {/* Assignee Inline Edit */}
                               <div className="flex items-center gap-1">
                                 <UserIcon className="h-3 w-3" />
-                                <span>{getAssigneeName(issue.assigneeId || null)}</span>
+                                {!showArchived ? (
+                                  <Select 
+                                    value={issue.assigneeId || "unassigned"}
+                                    onValueChange={(value) => updateIssueAssigneeMutation.mutate({ 
+                                      issueId: issue.id, 
+                                      assigneeId: value === "unassigned" ? null : value 
+                                    })}
+                                  >
+                                    <SelectTrigger className="h-5 text-xs border-none shadow-none p-0 text-muted-foreground hover:text-foreground" data-testid={`select-issue-assignee-${issue.id}`}>
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="unassigned">Unassigned</SelectItem>
+                                      {teamMembers?.map(member => (
+                                        <SelectItem key={member.id} value={member.id}>
+                                          {member.name}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                ) : (
+                                  <span>{getAssigneeName(issue.assigneeId || null)}</span>
+                                )}
                               </div>
+                              
                               <div className="flex items-center gap-1">
                                 <span className="font-medium">Project:</span>
                                 <span>{getProjectName(issue.projectId || null)}</span>
