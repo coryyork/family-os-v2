@@ -28,7 +28,7 @@ interface SidebarProps {
 
 const navigation = [
   { name: "Dashboard", icon: Gauge, href: "/", count: null },
-  { name: "Goals", icon: Target, href: "#", count: 12 },
+  { name: "Goals", icon: Target, href: "/goals", count: null },
   { name: "Projects", icon: FolderKanban, href: "#", count: 5 },
   { name: "Todos", icon: CheckSquare, href: "/todos", count: 23 },
   { name: "Issues", icon: Bug, href: "/issues", count: 7, variant: "destructive" as const },

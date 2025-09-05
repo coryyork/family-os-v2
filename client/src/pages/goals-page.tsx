@@ -1,0 +1,633 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { useToast } from "@/hooks/use-toast";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { Goal, User } from "../../../shared/schema";
+import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2 } from "lucide-react";
+import { format } from "date-fns";
+
+const statusOptions = [
+  { value: "not_started", label: "Not Started", color: "bg-gray-500" },
+  { value: "in_progress", label: "In Progress", color: "bg-blue-500" },
+  { value: "completed", label: "Completed", color: "bg-green-500" },
+  { value: "on_hold", label: "On Hold", color: "bg-yellow-500" }
+];
+
+const priorityOptions = [
+  { value: "low", label: "Low", color: "bg-green-500" },
+  { value: "medium", label: "Medium", color: "bg-yellow-500" },
+  { value: "high", label: "High", color: "bg-orange-500" },
+  { value: "critical", label: "Critical", color: "bg-red-500" }
+];
+
+export default function GoalsPage() {
+  const { toast } = useToast();
+  
+  // Quick goal creation states
+  const [quickGoalTitle, setQuickGoalTitle] = useState<string>("");
+  const [quickGoalAssignee, setQuickGoalAssignee] = useState<string>("unassigned");
+  const [quickGoalPriority, setQuickGoalPriority] = useState<string>("medium");
+  const [quickGoalTargetDate, setQuickGoalTargetDate] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [priorityFilter, setPriorityFilter] = useState<string>("all");
+  const [showArchived, setShowArchived] = useState<boolean>(false);
+
+  // Get user data for current user ID
+  const { data: user } = useQuery<User>({
+    queryKey: ["/api/user"]
+  });
+
+  // Get team members for current team
+  const { data: currentTeam } = useQuery({ queryKey: ["/api/user/current-team"] });
+  const selectedTeamId = (currentTeam as any)?.id;
+
+  const { data: teamMembers } = useQuery<User[]>({
+    queryKey: ["/api/teams", selectedTeamId, "members"],
+    enabled: !!selectedTeamId
+  });
+
+  // Get goals for current team
+  const { data: goals, isLoading } = useQuery<Goal[]>({
+    queryKey: ["/api/teams", selectedTeamId, "goals"],
+    enabled: !!selectedTeamId
+  });
+
+  // Create goal mutation
+  const createGoalMutation = useMutation({
+    mutationFn: async (goalData: any) => {
+      const res = await apiRequest("POST", "/api/goals", goalData);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "goals"] });
+      setQuickGoalTitle("");
+      setQuickGoalAssignee(user?.id || "unassigned");
+      setQuickGoalPriority("medium");
+      setQuickGoalTargetDate("");
+      toast({
+        title: "Success",
+        description: "Goal created successfully",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to create goal",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update goal status mutation
+  const updateGoalStatusMutation = useMutation({
+    mutationFn: async ({ goalId, status }: { goalId: string; status: string }) => {
+      const res = await apiRequest("PATCH", `/api/goals/${goalId}`, { status });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "goals"] });
+      toast({
+        title: "Success",
+        description: "Goal status updated successfully",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to update goal status",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update goal assignee mutation
+  const updateGoalAssigneeMutation = useMutation({
+    mutationFn: async ({ goalId, assigneeId }: { goalId: string; assigneeId: string | null }) => {
+      const res = await apiRequest("PATCH", `/api/goals/${goalId}`, { assigneeId });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "goals"] });
+      toast({
+        title: "Success",
+        description: "Goal assignee updated successfully",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to update goal assignee",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update goal target date mutation
+  const updateGoalTargetDateMutation = useMutation({
+    mutationFn: async ({ goalId, targetDate }: { goalId: string; targetDate: string | null }) => {
+      const res = await apiRequest("PATCH", `/api/goals/${goalId}`, { targetDate });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "goals"] });
+      toast({
+        title: "Success",
+        description: "Goal target date updated successfully",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to update goal target date",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update goal priority mutation
+  const updateGoalPriorityMutation = useMutation({
+    mutationFn: async ({ goalId, priority }: { goalId: string; priority: string }) => {
+      const res = await apiRequest("PATCH", `/api/goals/${goalId}`, { priority });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "goals"] });
+      toast({
+        title: "Success",
+        description: "Goal priority updated successfully",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to update goal priority",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete goal mutation
+  const deleteGoalMutation = useMutation({
+    mutationFn: async (goalId: string) => {
+      const res = await apiRequest("DELETE", `/api/goals/${goalId}`);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "goals"] });
+      toast({
+        title: "Success",
+        description: "Goal deleted successfully",
+      });
+    },
+  });
+
+  const archiveCompletedGoalsMutation = useMutation({
+    mutationFn: async () => {
+      const completedGoals = goals?.filter(goal => goal.status === 'completed' && !(goal as any).archived) || [];
+      const archivePromises = completedGoals.map(goal =>
+        apiRequest("PATCH", `/api/goals/${goal.id}`, { archived: true })
+      );
+      await Promise.all(archivePromises);
+      return completedGoals.length;
+    },
+    onSuccess: (count) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "goals"] });
+      toast({
+        title: "Success",
+        description: `Archived ${count} completed goal${count !== 1 ? 's' : ''}`,
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to archive completed goals",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Handle goal creation
+  const handleCreateGoal = () => {
+    if (!quickGoalTitle.trim()) {
+      toast({
+        title: "Error",
+        description: "Goal title is required",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const assigneeId = quickGoalAssignee === "unassigned" ? null : quickGoalAssignee;
+    const targetDate = quickGoalTargetDate ? quickGoalTargetDate : null;
+
+    createGoalMutation.mutate({
+      title: quickGoalTitle,
+      description: "",
+      status: "not_started",
+      priority: quickGoalPriority,
+      assigneeId,
+      targetDate,
+      teamId: selectedTeamId
+    });
+  };
+
+  // Filter goals based on search and filters
+  const filteredGoals = goals?.filter(goal => {
+    const matchesSearch = goal.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                         (goal.description || '').toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesStatus = statusFilter === "all" || goal.status === statusFilter;
+    const matchesPriority = priorityFilter === "all" || goal.priority === priorityFilter;
+    
+    // Filter based on archive view mode
+    const matchesArchiveView = showArchived 
+      ? ((goal as any).archived === true) // Show only archived goals
+      : ((goal as any).archived !== true); // Show only non-archived goals
+    
+    return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView;
+  }) || [];
+
+  // Count completed goals that are not archived
+  const completedGoalsCount = goals?.filter(goal => goal.status === 'completed' && !(goal as any).archived).length || 0;
+
+  const getStatusOption = (status: string) => statusOptions.find(opt => opt.value === status) || statusOptions[0];
+  const getPriorityOption = (priority: string) => priorityOptions.find(opt => opt.value === priority) || priorityOptions[1];
+
+  const getAssigneeName = (assigneeId: string | null) => {
+    if (!assigneeId) return "Unassigned";
+    const assignee = teamMembers?.find(member => member.id === assigneeId);
+    return assignee ? assignee.name : "Unknown User";
+  };
+
+  // Set default target date to today if not set
+  const defaultTargetDate = quickGoalTargetDate || format(new Date(), 'yyyy-MM-dd');
+
+  // Set default assignee to current user
+  const defaultAssignee = quickGoalAssignee === "unassigned" ? (user?.id || "unassigned") : quickGoalAssignee;
+
+  if (isLoading) {
+    return (
+      <div className="flex-1 w-full">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="animate-pulse space-y-6">
+            <div className="h-8 bg-muted rounded w-1/4"></div>
+            <div className="h-32 bg-muted rounded"></div>
+            <div className="space-y-4">
+              {[...Array(3)].map((_, i) => (
+                <div key={i} className="h-20 bg-muted rounded"></div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex-1 w-full">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center space-x-3">
+            <div className="p-2 bg-primary/10 rounded-lg">
+              <Target className="h-6 w-6 text-primary" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">Goals</h1>
+              <p className="text-muted-foreground">Track team objectives and progress</p>
+            </div>
+          </div>
+          
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+            <div className="flex items-center space-x-4">
+              <div className="flex items-center space-x-2 text-muted-foreground">
+                <Target className="h-5 w-5" />
+                <span className="text-sm font-medium">
+                  {showArchived ? 'Archived: ' : ''}{filteredGoals.length} goal{filteredGoals.length !== 1 ? 's' : ''}
+                </span>
+              </div>
+              
+              <div className="flex items-center space-x-3">
+                {!showArchived && completedGoalsCount > 0 && (
+                  <Button
+                    onClick={() => archiveCompletedGoalsMutation.mutate()}
+                    disabled={archiveCompletedGoalsMutation.isPending}
+                    variant="outline"
+                    size="sm"
+                    className="text-xs"
+                    data-testid="button-archive-completed-goals"
+                  >
+                    {archiveCompletedGoalsMutation.isPending ? 'Archiving...' : `Archive ${completedGoalsCount} Completed`}
+                  </Button>
+                )}
+                
+                <div className="flex items-center space-x-2">
+                  <label htmlFor="goal-archive-toggle" className="text-sm text-muted-foreground cursor-pointer">
+                    Show Archived
+                  </label>
+                  <input
+                    id="goal-archive-toggle"
+                    type="checkbox"
+                    checked={showArchived}
+                    onChange={(e) => setShowArchived(e.target.checked)}
+                    className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 focus:ring-2 cursor-pointer"
+                    data-testid="toggle-show-archived-goals"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Search and Filters */}
+        <div className="flex flex-col sm:flex-row gap-4">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
+            <Input
+              placeholder="Search goals..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-10"
+              data-testid="input-search-goals"
+            />
+          </div>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-full sm:w-48" data-testid="select-status-filter">
+              <SelectValue placeholder="All Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Status</SelectItem>
+              {statusOptions.map(option => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+            <SelectTrigger className="w-full sm:w-48" data-testid="select-priority-filter">
+              <SelectValue placeholder="All Priority" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Priority</SelectItem>
+              {priorityOptions.map(option => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* Quick Goal Creation */}
+        {!showArchived && (
+          <Card className="border-dashed border-2 border-muted-foreground/20">
+            <CardContent className="p-6">
+              <div className="flex flex-col gap-4">
+                <div className="flex items-center space-x-2 text-muted-foreground">
+                  <Plus className="h-4 w-4" />
+                  <span className="text-sm font-medium">Quick Goal</span>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                  <div className="lg:col-span-2">
+                    <Input
+                      placeholder="Goal title..."
+                      value={quickGoalTitle}
+                      onChange={(e) => setQuickGoalTitle(e.target.value)}
+                      data-testid="input-quick-goal-title"
+                      onKeyPress={(e) => {
+                        if (e.key === 'Enter') {
+                          handleCreateGoal();
+                        }
+                      }}
+                    />
+                  </div>
+                  
+                  <Select value={defaultAssignee} onValueChange={setQuickGoalAssignee}>
+                    <SelectTrigger data-testid="select-quick-goal-assignee">
+                      <SelectValue placeholder="Assignee" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unassigned">Unassigned</SelectItem>
+                      {teamMembers?.map(member => (
+                        <SelectItem key={member.id} value={member.id}>
+                          {member.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  
+                  <Select value={quickGoalPriority} onValueChange={setQuickGoalPriority}>
+                    <SelectTrigger data-testid="select-quick-goal-priority">
+                      <SelectValue placeholder="Priority" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {priorityOptions.map(option => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+
+                  <div className="flex items-center space-x-2">
+                    <Input
+                      type="date"
+                      value={quickGoalTargetDate}
+                      onChange={(e) => setQuickGoalTargetDate(e.target.value)}
+                      data-testid="input-quick-goal-target-date"
+                      className="flex-1"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <Button 
+                    onClick={handleCreateGoal}
+                    disabled={createGoalMutation.isPending}
+                    data-testid="button-create-goal"
+                    className="min-w-24"
+                  >
+                    {createGoalMutation.isPending ? "Creating..." : "Create Goal"}
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Goals List */}
+        <div className="space-y-4">
+          {filteredGoals.length === 0 ? (
+            <div className="text-center py-12">
+              <Target className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
+              <h3 className="text-lg font-medium text-muted-foreground">
+                {showArchived ? 'No archived goals' : 'No goals yet'}
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                {showArchived 
+                  ? 'Completed goals will appear here after being archived.' 
+                  : 'Create your first goal to start tracking team objectives.'
+                }
+              </p>
+            </div>
+          ) : (
+            filteredGoals.map((goal) => {
+              const statusOption = getStatusOption(goal.status || "not_started");
+              const priorityOption = getPriorityOption(goal.priority || "medium");
+              
+              return (
+                <Card key={goal.id} className="hover:shadow-md transition-shadow" data-testid={`card-goal-${goal.id}`}>
+                  <CardHeader className="pb-3">
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center space-x-3 mb-2">
+                          <h3 className="font-semibold text-lg" data-testid={`text-goal-title-${goal.id}`}>
+                            {goal.title}
+                          </h3>
+                          <Badge 
+                            className={`${statusOption.color} text-white text-xs px-2 py-1`}
+                            data-testid={`badge-goal-status-${goal.id}`}
+                          >
+                            {statusOption.label}
+                          </Badge>
+                        </div>
+                        {goal.description && (
+                          <p className="text-muted-foreground text-sm mb-3" data-testid={`text-goal-description-${goal.id}`}>
+                            {goal.description}
+                          </p>
+                        )}
+                      </div>
+                      
+                      {!showArchived && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => deleteGoalMutation.mutate(goal.id)}
+                          className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                          data-testid={`button-delete-goal-${goal.id}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                  </CardHeader>
+                  <CardContent className="pt-0">
+                    <div className="flex flex-wrap items-center gap-4 text-sm">
+                      {/* Status Inline Edit */}
+                      <div className="flex items-center space-x-2">
+                        <Circle className="h-4 w-4 text-muted-foreground" />
+                        {!showArchived ? (
+                          <Select 
+                            value={goal.status || "not_started"}
+                            onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
+                          >
+                            <SelectTrigger className="h-7 text-xs border-none shadow-none p-1 hover:bg-muted" data-testid={`select-goal-status-${goal.id}`}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {statusOptions.map(option => (
+                                <SelectItem key={option.value} value={option.value}>
+                                  {option.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <span className="text-muted-foreground">{statusOption.label}</span>
+                        )}
+                      </div>
+
+                      {/* Priority Inline Edit */}
+                      <div className="flex items-center space-x-2">
+                        <Badge 
+                          className={`${priorityOption.color} text-white text-xs`}
+                          data-testid={`badge-goal-priority-${goal.id}`}
+                        >
+                          {!showArchived ? (
+                            <Select 
+                              value={goal.priority || "medium"}
+                              onValueChange={(value) => updateGoalPriorityMutation.mutate({ goalId: goal.id, priority: value })}
+                            >
+                              <SelectTrigger className="h-5 text-xs border-none shadow-none p-0 text-white hover:bg-black/10" data-testid={`select-goal-priority-${goal.id}`}>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {priorityOptions.map(option => (
+                                  <SelectItem key={option.value} value={option.value}>
+                                    {option.label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            priorityOption.label
+                          )}
+                        </Badge>
+                      </div>
+
+                      {/* Assignee Inline Edit */}
+                      <div className="flex items-center space-x-2">
+                        <UserIcon className="h-4 w-4 text-muted-foreground" />
+                        {!showArchived ? (
+                          <Select 
+                            value={goal.assigneeId || "unassigned"}
+                            onValueChange={(value) => updateGoalAssigneeMutation.mutate({ 
+                              goalId: goal.id, 
+                              assigneeId: value === "unassigned" ? null : value 
+                            })}
+                          >
+                            <SelectTrigger className="h-7 text-xs border-none shadow-none p-1 hover:bg-muted" data-testid={`select-goal-assignee-${goal.id}`}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="unassigned">Unassigned</SelectItem>
+                              {teamMembers?.map(member => (
+                                <SelectItem key={member.id} value={member.id}>
+                                  {member.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <span className="text-muted-foreground">{getAssigneeName(goal.assigneeId)}</span>
+                        )}
+                      </div>
+
+                      {/* Target Date Inline Edit */}
+                      <div className="flex items-center space-x-2">
+                        <Calendar className="h-4 w-4 text-muted-foreground" />
+                        {!showArchived ? (
+                          <input
+                            type="date"
+                            value={goal.targetDate || ""}
+                            onChange={(e) => updateGoalTargetDateMutation.mutate({ 
+                              goalId: goal.id, 
+                              targetDate: e.target.value || null 
+                            })}
+                            className="h-7 text-xs border-none shadow-none p-1 hover:bg-muted rounded bg-transparent"
+                            data-testid={`input-goal-target-date-${goal.id}`}
+                          />
+                        ) : (
+                          <span className="text-muted-foreground">
+                            {goal.targetDate ? format(new Date(goal.targetDate), 'MMM dd, yyyy') : 'No target date'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
