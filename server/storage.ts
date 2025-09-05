@@ -508,7 +508,7 @@ export class DatabaseStorage implements IStorage {
       .from(issues)
       .where(and(
         eq(issues.teamId, teamId), 
-        eq(issues.priority, "critical"),
+        eq(issues.priority, "company"),
         eq(issues.status, "open")
       ));
 

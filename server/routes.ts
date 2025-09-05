@@ -447,7 +447,7 @@ export function registerRoutes(app: Express): Server {
   });
 
   // Get goal with details (comments, milestones, related projects)
-  app.get("/api/goals/:goalId", requireAuth, async (req, res, next) => {
+  app.get("/api/goals/:goalId/details", requireAuth, async (req, res, next) => {
     try {
       const goalWithDetails = await storage.getGoalWithDetails(req.params.goalId);
       if (!goalWithDetails) {
@@ -455,7 +455,8 @@ export function registerRoutes(app: Express): Server {
       }
       res.json(goalWithDetails);
     } catch (error) {
-      next(error);
+      console.error('Error fetching goal details:', error);
+      res.status(500).json({ error: 'Failed to fetch goal details' });
     }
   });
 

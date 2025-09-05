@@ -48,7 +48,7 @@ export default function GoalDetailsPage() {
 
   // Fetch goal details
   const { data: goal, isLoading, error } = useQuery<GoalWithDetails>({
-    queryKey: ['/api/goals', goalId],
+    queryKey: ['/api/goals', goalId, 'details'],
     enabled: !!goalId,
   });
 
@@ -70,7 +70,7 @@ export default function GoalDetailsPage() {
       return apiRequest(`/api/goals/${goalId}`, 'PATCH', { description });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/goals', goalId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/goals', goalId, 'details'] });
       setIsEditingDescription(false);
       toast({ title: "Description updated successfully" });
     },
@@ -85,7 +85,7 @@ export default function GoalDetailsPage() {
       return apiRequest(`/api/goals/${goalId}/comments`, 'POST', { content });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/goals', goalId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/goals', goalId, 'details'] });
       setNewComment("");
       toast({ title: "Comment added successfully" });
     },
@@ -103,7 +103,7 @@ export default function GoalDetailsPage() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/goals', goalId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/goals', goalId, 'details'] });
       setNewMilestone({ title: "", description: "", dueDate: "" });
       setShowAddMilestone(false);
       toast({ title: "Milestone added successfully" });
@@ -122,7 +122,7 @@ export default function GoalDetailsPage() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/goals', goalId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/goals', goalId, 'details'] });
     },
   });
 
