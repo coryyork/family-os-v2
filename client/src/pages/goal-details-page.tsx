@@ -146,7 +146,7 @@ export default function GoalDetailsPage() {
   // Update goal status mutation
   const updateStatusMutation = useMutation({
     mutationFn: async (status: string) => {
-      return apiRequest(`/api/goals/${goalId}`, 'PATCH', { status });
+      return apiRequest('PATCH', `/api/goals/${goalId}`, { status });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
