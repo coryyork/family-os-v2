@@ -6,6 +6,7 @@ import { z } from "zod";
 // Enums
 export const userRoleEnum = pgEnum("user_role", ["company_admin", "team_leader", "team_member"]);
 export const priorityEnum = pgEnum("priority", ["1", "2", "3", "4", "5"]);
+export const goalPriorityEnum = pgEnum("goal_priority", ["company", "team", "personal"]);
 export const statusEnum = pgEnum("status", ["on_track", "off_track", "completed", "failed", "archived"]);
 export const goalStatusEnum = pgEnum("goal_status", ["not_started", "in_progress", "completed", "on_hold"]);
 export const issueStatusEnum = pgEnum("issue_status", ["open", "in_progress", "resolved", "cancelled"]);
@@ -60,7 +61,7 @@ export const goals = pgTable("goals", {
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   assigneeId: varchar("assignee_id").references(() => users.id),
   status: statusEnum("status").default("on_track"),
-  priority: priorityEnum("priority").default("3"),
+  priority: goalPriorityEnum("priority").default("personal"),
   archived: boolean("archived").default(false),
   createdAt: timestamp("created_at").defaultNow(),
 });
