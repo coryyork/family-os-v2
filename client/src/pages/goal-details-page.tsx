@@ -35,13 +35,15 @@ interface GoalWithDetails extends Goal {
 }
 
 export default function GoalDetailsPage() {
-  const { goalId } = useParams();
+  const params = useParams();
+  const goalId = params.goalId || params.id;  // Try both parameter names
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   
   console.log('GoalDetailsPage mounted, goalId:', goalId);
-  console.log('URL params:', useParams());
+  console.log('All URL params:', params);
+  console.log('Current location:', window.location.pathname);
   
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [editedDescription, setEditedDescription] = useState("");
