@@ -349,12 +349,6 @@ export default function GoalDetailsPage() {
                         </SelectContent>
                       </Select>
                     </div>
-                    
-                    {goal.assignee && (
-                      <span className="text-sm text-gray-600 dark:text-gray-400" data-testid="text-assignee">
-                        Assigned to {goal.assignee.name}
-                      </span>
-                    )}
                   </div>
                 </div>
               </div>
@@ -489,7 +483,27 @@ export default function GoalDetailsPage() {
                   <CardHeader>
                     <CardTitle className="text-lg">Goal Information</CardTitle>
                   </CardHeader>
-                  <CardContent className="space-y-3">
+                  <CardContent className="space-y-4">
+                    {/* Goal Owner */}
+                    {goal.assignee && (
+                      <div>
+                        <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Goal Owner</label>
+                        <div className="flex items-center gap-3 mt-2 p-3 bg-gradient-to-r from-cyan-50 to-blue-50 dark:from-cyan-950/30 dark:to-blue-950/30 border border-cyan-200 dark:border-cyan-800 rounded-lg">
+                          <div className="w-10 h-10 bg-cyan-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
+                            {goal.assignee.name.charAt(0).toUpperCase()}
+                          </div>
+                          <div>
+                            <div className="font-semibold text-gray-900 dark:text-gray-100" data-testid="text-goal-owner">
+                              {goal.assignee.name}
+                            </div>
+                            <div className="text-xs text-gray-600 dark:text-gray-400">
+                              Responsible for this goal
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    
                     <div>
                       <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Progress</label>
                       <div className="flex items-center gap-2 mt-1">
