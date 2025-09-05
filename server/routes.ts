@@ -447,7 +447,7 @@ export function registerRoutes(app: Express): Server {
   });
 
   // Get goal with details (comments, milestones, related projects)
-  app.get("/api/goals/:goalId/details", requireAuth, async (req, res, next) => {
+  app.get("/api/goals/:goalId/details", async (req, res, next) => {
     try {
       const goalWithDetails = await storage.getGoalWithDetails(req.params.goalId);
       if (!goalWithDetails) {
