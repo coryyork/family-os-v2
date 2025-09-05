@@ -633,19 +633,6 @@ export default function IssuesPage() {
                         </div>
                         
                         <div className="flex items-start gap-2 flex-shrink-0">
-                          {!showArchived && issue.status !== "resolved" && (
-                            <Button 
-                              onClick={() => markResolvedMutation.mutate(issue.id)}
-                              disabled={markResolvedMutation.isPending}
-                              variant="default" 
-                              size="sm" 
-                              className="text-xs px-3 py-1 bg-green-600 hover:bg-green-700 text-white"
-                              data-testid={`button-resolve-issue-${issue.id}`}
-                            >
-                              <CheckCheck className="h-3 w-3 mr-1" />
-                              {markResolvedMutation.isPending ? 'Resolving...' : 'Mark Resolved'}
-                            </Button>
-                          )}
                           <Button variant="outline" size="sm" className="text-xs px-3 py-1" data-testid={`button-edit-issue-${issue.id}`}>
                             Edit
                           </Button>
