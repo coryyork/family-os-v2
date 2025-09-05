@@ -22,6 +22,10 @@ type TeammateWithStats = UserType & {
     openProjects: number;
     openIssues: number;
     completedTodos: number;
+    goalsOnTrack: number;
+    goalsOffTrack: number;
+    goalsCompleted: number;
+    goalCompletionRate: number;
   }
 };
 import {
@@ -453,22 +457,22 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                       </div>
                     </div>
                     
-                    {/* Project Stats */}
+                    {/* Goals Stats */}
                     <div className="group relative overflow-hidden bg-gradient-to-br from-violet-500/10 to-purple-600/10 border border-violet-500/20 rounded-xl p-3 hover:from-violet-500/20 hover:to-purple-600/20 transition-all duration-300">
                       <div className="absolute inset-0 bg-gradient-to-br from-violet-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                       <div className="relative z-10 flex items-center gap-2">
                         <div className="relative">
-                          <FolderOpen className="h-3 w-3 text-violet-400 drop-shadow-[0_0_6px_rgba(139,92,246,0.6)] animate-pulse" />
+                          <Target className="h-3 w-3 text-violet-400 drop-shadow-[0_0_6px_rgba(139,92,246,0.6)] animate-pulse" />
                           <div className="absolute inset-0 bg-violet-400/20 rounded-full blur-sm" />
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-violet-300 drop-shadow-[0_0_4px_rgba(139,92,246,0.8)]">{member.stats?.openProjects || 0}</p>
-                          <p className="text-[10px] text-violet-500/80 font-medium tracking-wide">PROJECTS</p>
+                          <p className="text-xs font-bold text-violet-300 drop-shadow-[0_0_4px_rgba(139,92,246,0.8)]">{member.stats?.goalsOnTrack || 0}</p>
+                          <p className="text-[10px] text-violet-500/80 font-medium tracking-wide">ON TRACK</p>
                         </div>
                       </div>
                     </div>
                     
-                    {/* Issue Stats */}
+                    {/* Goals Off Track */}
                     <div className="group relative overflow-hidden bg-gradient-to-br from-orange-500/10 to-red-600/10 border border-orange-500/20 rounded-xl p-3 hover:from-orange-500/20 hover:to-red-600/20 transition-all duration-300">
                       <div className="absolute inset-0 bg-gradient-to-br from-orange-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                       <div className="relative z-10 flex items-center gap-2">
@@ -477,23 +481,23 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                           <div className="absolute inset-0 bg-orange-400/20 rounded-full blur-sm" />
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-orange-300 drop-shadow-[0_0_4px_rgba(251,146,60,0.8)]">{member.stats?.openIssues || 0}</p>
-                          <p className="text-[10px] text-orange-500/80 font-medium tracking-wide">ISSUES</p>
+                          <p className="text-xs font-bold text-orange-300 drop-shadow-[0_0_4px_rgba(251,146,60,0.8)]">{member.stats?.goalsOffTrack || 0}</p>
+                          <p className="text-[10px] text-orange-500/80 font-medium tracking-wide">OFF TRACK</p>
                         </div>
                       </div>
                     </div>
                     
-                    {/* Performance/Health Score */}
+                    {/* Goal Completion Health */}
                     <div className="group relative overflow-hidden bg-gradient-to-br from-emerald-500/10 to-green-600/10 border border-emerald-500/20 rounded-xl p-3 hover:from-emerald-500/20 hover:to-green-600/20 transition-all duration-300">
                       <div className="absolute inset-0 bg-gradient-to-br from-emerald-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                       <div className="relative z-10 flex items-center gap-2">
                         <div className="relative">
-                          <TrendingUp className="h-3 w-3 text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.6)] animate-pulse" />
+                          <Target className="h-3 w-3 text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.6)] animate-pulse" />
                           <div className="absolute inset-0 bg-emerald-400/20 rounded-full blur-sm" />
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-emerald-300 drop-shadow-[0_0_4px_rgba(52,211,153,0.8)]">{Math.round(completionRate)}%</p>
-                          <p className="text-[10px] text-emerald-500/80 font-medium tracking-wide">RATE</p>
+                          <p className="text-xs font-bold text-emerald-300 drop-shadow-[0_0_4px_rgba(52,211,153,0.8)]">{Math.round(member.stats?.goalCompletionRate || 0)}%</p>
+                          <p className="text-[10px] text-emerald-500/80 font-medium tracking-wide">HEALTH</p>
                         </div>
                       </div>
                     </div>
