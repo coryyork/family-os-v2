@@ -39,7 +39,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 
 import type { Todo, Team, User, Project } from "@shared/schema";
 
-// Form schema for creating todos
+// Simple schema for quick todo creation
+const quickTodoSchema = z.object({
+  title: z.string().min(1, "Title is required"),
+});
+
+// Full form schema for detailed todos (kept for future use)
 const createTodoSchema = z.object({
   title: z.string().min(1, "Title is required"),
   description: z.string().optional(),
@@ -51,12 +56,14 @@ const createTodoSchema = z.object({
 });
 
 type CreateTodoFormData = z.infer<typeof createTodoSchema>;
+type QuickTodoFormData = z.infer<typeof quickTodoSchema>;
 
 export default function TodosPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [selectedTeamId, setSelectedTeamId] = useState<string>("");
-  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showInlineInput, setShowInlineInput] = useState(false);
+  const [quickTodoTitle, setQuickTodoTitle] = useState("");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
@@ -115,6 +122,43 @@ export default function TodosPage() {
     },
   });
 
+  // Quick todo creation mutation
+  const quickCreateTodoMutation = useMutation({
+    mutationFn: async (title: string) => {
+      if (!selectedTeamId) {
+        throw new Error("No team selected");
+      }
+      
+      const res = await apiRequest("POST", "/api/todos", {
+        title,
+        description: "",
+        priority: "medium",
+        teamId: selectedTeamId,
+        assigneeId: "unassigned",
+        projectId: "no-project",
+        dueDate: "",
+      });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
+      setQuickTodoTitle("");
+      setShowInlineInput(false);
+      toast({
+        title: "Success",
+        description: "Todo created successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to create todo",
+        variant: "destructive",
+      });
+    },
+  });
+
   const createTodoMutation = useMutation({
     mutationFn: async (data: CreateTodoFormData) => {
       const todoData = {
@@ -128,7 +172,6 @@ export default function TodosPage() {
     },
     onSuccess: (createdTodo) => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", createdTodo.teamId, "todos"] });
-      setShowCreateDialog(false);
       createTodoForm.reset();
       setFormTeamId("");
       toast({
@@ -212,7 +255,7 @@ export default function TodosPage() {
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onNewItem={() => setShowCreateDialog(true)} />
+        <Header onNewItem={() => setShowInlineInput(true)} />
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
@@ -232,192 +275,56 @@ export default function TodosPage() {
                   </span>
                 </div>
                 
-                <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
-                  <DialogTrigger asChild>
-                    <Button data-testid="button-create-todo">
-                      <Plus className="h-4 w-4 mr-2" />
-                      New Todo
+                {/* Quick Todo Input */}
+                {showInlineInput ? (
+                  <div className="flex gap-2 items-center">
+                    <Input
+                      placeholder="Enter todo title..."
+                      value={quickTodoTitle}
+                      onChange={(e) => setQuickTodoTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && quickTodoTitle.trim()) {
+                          quickCreateTodoMutation.mutate(quickTodoTitle.trim());
+                        }
+                        if (e.key === 'Escape') {
+                          setShowInlineInput(false);
+                          setQuickTodoTitle("");
+                        }
+                      }}
+                      disabled={quickCreateTodoMutation.isPending}
+                      autoFocus
+                      className="flex-1"
+                      data-testid="input-quick-todo"
+                    />
+                    <Button
+                      onClick={() => quickCreateTodoMutation.mutate(quickTodoTitle.trim())}
+                      disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
+                      size="sm"
+                      data-testid="button-save-quick-todo"
+                    >
+                      {quickCreateTodoMutation.isPending ? "Saving..." : "Save"}
                     </Button>
-                  </DialogTrigger>
-                <DialogContent className="sm:max-w-[425px]" data-testid="dialog-create-todo">
-                  <DialogHeader>
-                    <DialogTitle>Create New Todo</DialogTitle>
-                  </DialogHeader>
-                  <Form {...createTodoForm}>
-                    <form onSubmit={createTodoForm.handleSubmit((data) => createTodoMutation.mutate(data))} className="space-y-4">
-                      <FormField
-                        control={createTodoForm.control}
-                        name="title"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Title</FormLabel>
-                            <FormControl>
-                              <Input placeholder="Todo title..." {...field} data-testid="input-todo-title" />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      
-                      <FormField
-                        control={createTodoForm.control}
-                        name="description"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Description</FormLabel>
-                            <FormControl>
-                              <Textarea placeholder="Describe the todo..." {...field} data-testid="textarea-todo-description" />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-
-                      <FormField
-                        control={createTodoForm.control}
-                        name="teamId"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Team *</FormLabel>
-                            <Select 
-                              onValueChange={(value) => {
-                                field.onChange(value);
-                                setFormTeamId(value);
-                                // Reset assignee and project when team changes
-                                createTodoForm.setValue("assigneeId", "unassigned");
-                                createTodoForm.setValue("projectId", "no-project");
-                              }} 
-                              value={field.value}
-                            >
-                              <FormControl>
-                                <SelectTrigger data-testid="select-todo-team">
-                                  <SelectValue placeholder="Select team" />
-                                </SelectTrigger>
-                              </FormControl>
-                              <SelectContent>
-                                {teams?.map((team) => (
-                                  <SelectItem key={team.id} value={team.id}>
-                                    {team.name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-
-                      <FormField
-                        control={createTodoForm.control}
-                        name="priority"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Priority</FormLabel>
-                            <Select onValueChange={field.onChange} defaultValue={field.value}>
-                              <FormControl>
-                                <SelectTrigger data-testid="select-todo-priority">
-                                  <SelectValue placeholder="Select priority" />
-                                </SelectTrigger>
-                              </FormControl>
-                              <SelectContent>
-                                <SelectItem value="critical">Critical</SelectItem>
-                                <SelectItem value="high">High</SelectItem>
-                                <SelectItem value="medium">Medium</SelectItem>
-                                <SelectItem value="low">Low</SelectItem>
-                              </SelectContent>
-                            </Select>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-
-                      <FormField
-                        control={createTodoForm.control}
-                        name="assigneeId"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Assignee</FormLabel>
-                            <Select onValueChange={field.onChange} defaultValue={field.value}>
-                              <FormControl>
-                                <SelectTrigger data-testid="select-todo-assignee">
-                                  <SelectValue placeholder="Select assignee" />
-                                </SelectTrigger>
-                              </FormControl>
-                              <SelectContent>
-                                <SelectItem value="unassigned">Unassigned</SelectItem>
-                                {formTeamMembers?.map((member) => (
-                                  <SelectItem key={member.id} value={member.id}>
-                                    {member.name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-
-                      <FormField
-                        control={createTodoForm.control}
-                        name="projectId"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Project</FormLabel>
-                            <Select onValueChange={field.onChange} defaultValue={field.value}>
-                              <FormControl>
-                                <SelectTrigger data-testid="select-todo-project">
-                                  <SelectValue placeholder="Select project" />
-                                </SelectTrigger>
-                              </FormControl>
-                              <SelectContent>
-                                <SelectItem value="no-project">No Project</SelectItem>
-                                {formTeamProjects?.map((project) => (
-                                  <SelectItem key={project.id} value={project.id}>
-                                    {project.name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-
-                      <FormField
-                        control={createTodoForm.control}
-                        name="dueDate"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Due Date (Optional)</FormLabel>
-                            <FormControl>
-                              <Input type="date" {...field} data-testid="input-todo-due-date" />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-
-                      <div className="flex justify-end space-x-2 pt-4">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => setShowCreateDialog(false)}
-                          data-testid="button-cancel-create-todo"
-                        >
-                          Cancel
-                        </Button>
-                        <Button 
-                          type="submit" 
-                          disabled={createTodoMutation.isPending}
-                          data-testid="button-submit-create-todo"
-                        >
-                          {createTodoMutation.isPending ? "Creating..." : "Create Todo"}
-                        </Button>
-                      </div>
-                    </form>
-                  </Form>
-                </DialogContent>
-              </Dialog>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setShowInlineInput(false);
+                        setQuickTodoTitle("");
+                      }}
+                      data-testid="button-cancel-quick-todo"
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    onClick={() => setShowInlineInput(true)}
+                    data-testid="button-create-todo"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    New Todo
+                  </Button>
+                )}
             </div>
           </div>
 
@@ -571,7 +478,7 @@ export default function TodosPage() {
                     }
                   </p>
                   {(!searchQuery && statusFilter === "all" && priorityFilter === "all") && (
-                    <Button onClick={() => setShowCreateDialog(true)} data-testid="button-create-first-todo">
+                    <Button onClick={() => setShowInlineInput(true)} data-testid="button-create-first-todo">
                       <Plus className="mr-2 h-4 w-4" />
                       Create First Todo
                     </Button>
