@@ -691,6 +691,19 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  app.get("/api/issues/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const issue = await storage.getIssue(id);
+      if (!issue) {
+        return res.status(404).json({ message: "Issue not found" });
+      }
+      res.json(issue);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post("/api/issues", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertIssueSchema.parse({

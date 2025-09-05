@@ -75,6 +75,7 @@ export interface IStorage {
   
   // Issue methods
   getIssuesByTeam(teamId: string): Promise<Issue[]>;
+  getIssue(id: string): Promise<Issue | undefined>;
   createIssue(issue: InsertIssue): Promise<Issue>;
   updateIssue(id: string, updates: Partial<Issue>): Promise<Issue>;
   
@@ -549,6 +550,15 @@ export class DatabaseStorage implements IStorage {
       .from(issues)
       .where(eq(issues.teamId, teamId))
       .orderBy(desc(issues.createdAt));
+  }
+
+  async getIssue(id: string): Promise<Issue | undefined> {
+    const result = await db
+      .select()
+      .from(issues)
+      .where(eq(issues.id, id))
+      .limit(1);
+    return result[0];
   }
 
   async createIssue(insertIssue: InsertIssue): Promise<Issue> {

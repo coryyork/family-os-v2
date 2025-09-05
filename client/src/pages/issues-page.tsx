@@ -18,7 +18,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck } from "lucide-react";
+import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye } from "lucide-react";
+import { useLocation } from "wouter";
 
 const createIssueSchema = z.object({
   title: z.string().min(1, "Title is required"),
@@ -33,6 +34,7 @@ type CreateIssueFormData = z.infer<typeof createIssueSchema>;
 export default function IssuesPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
   const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
     // Initialize from localStorage if available
     return localStorage.getItem('selectedTeamId') || "";
@@ -633,8 +635,15 @@ export default function IssuesPage() {
                         </div>
                         
                         <div className="flex items-start gap-2 flex-shrink-0">
-                          <Button variant="outline" size="sm" className="text-xs px-3 py-1" data-testid={`button-edit-issue-${issue.id}`}>
-                            Edit
+                          <Button 
+                            variant="outline" 
+                            size="sm" 
+                            className="text-xs px-3 py-1" 
+                            onClick={() => setLocation(`/issues/${issue.id}`)}
+                            data-testid={`button-view-issue-${issue.id}`}
+                          >
+                            <Eye className="h-3 w-3 mr-1" />
+                            View
                           </Button>
                         </div>
                       </div>
