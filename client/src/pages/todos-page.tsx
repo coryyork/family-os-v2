@@ -211,6 +211,27 @@ export default function TodosPage() {
     },
   });
 
+  const updateTodoMutation = useMutation({
+    mutationFn: async ({ todoId, updates }: { todoId: string; updates: any }) => {
+      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, updates);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
+      toast({
+        title: "Success",
+        description: "Todo updated successfully",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to update todo",
+        variant: "destructive",
+      });
+    },
+  });
+
   const deleteTodoMutation = useMutation({
     mutationFn: async (todoId: string) => {
       const res = await apiRequest("DELETE", `/api/todos/${todoId}`);
@@ -243,6 +264,19 @@ export default function TodosPage() {
       case "medium": return "bg-blue-500 text-white";
       case "low": return "bg-green-500 text-white";
       default: return "bg-gray-500 text-white";
+    }
+  };
+
+  const getPriorityBadgeVariant = (priority: string) => {
+    switch (priority) {
+      case "critical":
+        return "destructive" as const;
+      case "high":
+        return "default" as const;
+      case "medium":
+        return "secondary" as const;
+      default:
+        return "outline" as const;
     }
   };
 
@@ -424,9 +458,27 @@ export default function TodosPage() {
                               <h3 className={`font-medium ${todo.completed ? 'line-through text-muted-foreground' : 'text-card-foreground'}`}>
                                 {todo.title}
                               </h3>
-                              <Badge className={getPriorityColor(todo.priority || "medium")}>
-                                {todo.priority || "medium"}
-                              </Badge>
+                              <Select 
+                                value={todo.priority || "medium"} 
+                                onValueChange={(priority) => 
+                                  updateTodoMutation.mutate({ todoId: todo.id, updates: { priority } })
+                                }
+                              >
+                                <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
+                                  <Badge 
+                                    variant={getPriorityBadgeVariant(todo.priority || "medium")}
+                                    className="cursor-pointer hover:bg-opacity-80 transition-colors"
+                                  >
+                                    {todo.priority || "medium"}
+                                  </Badge>
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="low">Low</SelectItem>
+                                  <SelectItem value="medium">Medium</SelectItem>
+                                  <SelectItem value="high">High</SelectItem>
+                                  <SelectItem value="critical">Critical</SelectItem>
+                                </SelectContent>
+                              </Select>
                             </div>
                             
                             {todo.description && (
@@ -438,7 +490,29 @@ export default function TodosPage() {
                             <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
                               <div className="flex items-center space-x-1">
                                 <UserIcon className="h-3 w-3" />
-                                <span>{getAssigneeName(todo.assigneeId)}</span>
+                                <Select 
+                                  value={todo.assigneeId || "unassigned"} 
+                                  onValueChange={(assigneeId) => 
+                                    updateTodoMutation.mutate({ 
+                                      todoId: todo.id, 
+                                      updates: { assigneeId: assigneeId === "unassigned" ? null : assigneeId } 
+                                    })
+                                  }
+                                >
+                                  <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
+                                    <span className="cursor-pointer hover:text-foreground transition-colors">
+                                      {getAssigneeName(todo.assigneeId)}
+                                    </span>
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="unassigned">Unassigned</SelectItem>
+                                    {teamMembers?.map((member) => (
+                                      <SelectItem key={member.id} value={member.id}>
+                                        {member.name}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
                               </div>
                               
                               {todo.projectId && (
@@ -448,12 +522,24 @@ export default function TodosPage() {
                                 </div>
                               )}
                               
-                              {todo.dueDate && (
-                                <div className="flex items-center space-x-1">
-                                  <Clock className="h-3 w-3" />
-                                  <span>Due {format(new Date(todo.dueDate), "MMM d, yyyy")}</span>
-                                </div>
-                              )}
+                              <div className="flex items-center space-x-1">
+                                <Clock className="h-3 w-3" />
+                                <input
+                                  type="datetime-local"
+                                  value={todo.dueDate ? new Date(todo.dueDate).toISOString().slice(0, 16) : ""}
+                                  onChange={(e) => {
+                                    if (e.target.value) {
+                                      updateTodoMutation.mutate({ 
+                                        todoId: todo.id, 
+                                        updates: { dueDate: new Date(e.target.value).toISOString() } 
+                                      });
+                                    }
+                                  }}
+                                  className="bg-transparent border-0 p-0 text-xs text-muted-foreground hover:text-foreground cursor-pointer focus:outline-none focus:ring-0 w-auto"
+                                  style={{ fontSize: '12px', width: '130px' }}
+                                  placeholder="Set due date"
+                                />
+                              </div>
                               
                               <div className="flex items-center space-x-1">
                                 <Calendar className="h-3 w-3" />
