@@ -130,7 +130,7 @@ export default function SettingsPage() {
       <div className="flex h-screen overflow-hidden bg-background">
         <Sidebar 
           user={user} 
-          teams={teams} 
+          teams={teams || []} 
           selectedTeamId={selectedTeamId} 
           onTeamChange={setSelectedTeamId}
         />
@@ -148,7 +148,7 @@ export default function SettingsPage() {
     <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar 
         user={user} 
-        teams={teams} 
+        teams={teams || []} 
         selectedTeamId={selectedTeamId} 
         onTeamChange={setSelectedTeamId}
       />
@@ -187,6 +187,7 @@ export default function SettingsPage() {
                 <AvatarImage 
                   src={currentUser.profilePhotoPath ? `${currentUser.profilePhotoPath}` : undefined} 
                   alt={currentUser.name}
+                  className="object-cover"
                 />
                 <AvatarFallback className="bg-gradient-to-br from-blue-500 to-cyan-500 text-white text-lg font-semibold">
                   {currentUser.name.charAt(0).toUpperCase()}
