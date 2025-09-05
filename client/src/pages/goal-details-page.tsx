@@ -46,9 +46,18 @@ export default function GoalDetailsPage() {
   const [newMilestone, setNewMilestone] = useState({ title: "", description: "", dueDate: "" });
   const [showAddMilestone, setShowAddMilestone] = useState(false);
 
-  // Fetch goal details - using direct URL string as query key
+  // Fetch goal details
   const { data: goal, isLoading, error } = useQuery<GoalWithDetails>({
     queryKey: [`/api/goals/${goalId}/details`],
+    queryFn: async () => {
+      const res = await fetch(`/api/goals/${goalId}/details`, {
+        credentials: "include",
+      });
+      if (!res.ok) {
+        throw new Error(`Failed to fetch goal: ${res.status}`);
+      }
+      return res.json();
+    },
     enabled: !!goalId,
     retry: 1,
   });
