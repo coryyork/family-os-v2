@@ -48,16 +48,7 @@ export default function GoalDetailsPage() {
 
   // Fetch goal details
   const { data: goal, isLoading, error } = useQuery<GoalWithDetails>({
-    queryKey: [`/api/goals/${goalId}/details`],
-    queryFn: async () => {
-      const res = await fetch(`/api/goals/${goalId}/details`, {
-        credentials: "include",
-      });
-      if (!res.ok) {
-        throw new Error(`Failed to fetch goal: ${res.status}`);
-      }
-      return res.json();
-    },
+    queryKey: ['/api/goals', goalId, 'details'],
     enabled: !!goalId,
     retry: 1,
   });
@@ -80,7 +71,7 @@ export default function GoalDetailsPage() {
       return apiRequest(`/api/goals/${goalId}`, 'PATCH', { description });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      queryClient.invalidateQueries({ queryKey: ['/api/goals', goalId, 'details'] });
       setIsEditingDescription(false);
       toast({ title: "Description updated successfully" });
     },
@@ -95,7 +86,7 @@ export default function GoalDetailsPage() {
       return apiRequest(`/api/goals/${goalId}/comments`, 'POST', { content });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      queryClient.invalidateQueries({ queryKey: ['/api/goals', goalId, 'details'] });
       setNewComment("");
       toast({ title: "Comment added successfully" });
     },
@@ -113,7 +104,7 @@ export default function GoalDetailsPage() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      queryClient.invalidateQueries({ queryKey: ['/api/goals', goalId, 'details'] });
       setNewMilestone({ title: "", description: "", dueDate: "" });
       setShowAddMilestone(false);
       toast({ title: "Milestone added successfully" });
@@ -132,7 +123,7 @@ export default function GoalDetailsPage() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      queryClient.invalidateQueries({ queryKey: ['/api/goals', goalId, 'details'] });
     },
   });
 
@@ -227,8 +218,8 @@ export default function GoalDetailsPage() {
               {goal.title}
             </h1>
             <div className="flex items-center gap-3 mt-2">
-              <Badge className={getPriorityColor(goal.priority)} data-testid="badge-priority">
-                {getPriorityLabel(goal.priority)}
+              <Badge className={getPriorityColor(goal.priority || 'personal')} data-testid="badge-priority">
+                {getPriorityLabel(goal.priority || 'personal')}
               </Badge>
               <Badge variant={goal.status === "completed" ? "default" : "secondary"} data-testid="badge-status">
                 {goal.status}
@@ -405,7 +396,7 @@ export default function GoalDetailsPage() {
                 <div className="flex items-center gap-2 mt-1">
                   <Calendar className="h-4 w-4 text-gray-400" />
                   <span className="text-sm text-gray-900 dark:text-gray-100">
-                    {format(new Date(goal.createdAt), 'MMM d, yyyy')}
+                    {goal.createdAt ? format(new Date(goal.createdAt), 'MMM d, yyyy') : 'Unknown'}
                   </span>
                 </div>
               </div>
