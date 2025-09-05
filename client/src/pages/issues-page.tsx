@@ -34,7 +34,9 @@ export default function IssuesPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [selectedTeamId, setSelectedTeamId] = useState<string>("");
-  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [quickIssueTitle, setQuickIssueTitle] = useState<string>("");
+  const [quickIssueAssignee, setQuickIssueAssignee] = useState<string>("unassigned");
+  const [quickIssuePriority, setQuickIssuePriority] = useState<string>("medium");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
@@ -78,22 +80,25 @@ export default function IssuesPage() {
     },
   });
 
-  const createIssueMutation = useMutation({
-    mutationFn: async (data: CreateIssueFormData) => {
+  const quickCreateIssueMutation = useMutation({
+    mutationFn: async (title: string) => {
       const issueData = {
-        ...data,
+        title,
+        description: "",
+        priority: quickIssuePriority as "low" | "medium" | "high" | "critical",
         teamId: selectedTeamId,
         reporterId: user?.id,
-        assigneeId: data.assigneeId === "unassigned" ? undefined : data.assigneeId,
-        projectId: data.projectId === "no-project" ? undefined : data.projectId,
+        assigneeId: quickIssueAssignee === "unassigned" ? undefined : quickIssueAssignee,
+        projectId: undefined,
       };
       const res = await apiRequest("POST", "/api/issues", issueData);
       return await res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
-      setShowCreateDialog(false);
-      createIssueForm.reset();
+      setQuickIssueTitle("");
+      setQuickIssueAssignee("unassigned");
+      setQuickIssuePriority("medium");
       toast({
         title: "Success",
         description: "Issue created successfully",
@@ -176,167 +181,28 @@ export default function IssuesPage() {
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onNewItem={() => setShowCreateDialog(true)} />
+        <Header onNewItem={() => {}} />
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
-          <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Issues</h1>
-                <p className="text-muted-foreground mt-1 text-sm sm:text-base">
+          <div className="w-full space-y-4 sm:space-y-6">
+            {/* Title at the very top */}
+            <div className="border-b border-border pb-4">
+              <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Issues</h1>
+              <div className="flex items-center justify-between mt-2">
+                <p className="text-muted-foreground text-sm sm:text-base">
                   Track and manage team issues
                 </p>
-              </div>
-              
-              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
                 <div className="flex items-center space-x-2 text-muted-foreground">
                   <Bug className="h-5 w-5" />
                   <span className="text-sm font-medium">
                     {filteredIssues.length} issue{filteredIssues.length !== 1 ? 's' : ''}
                   </span>
                 </div>
-                
-                <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
-                  <DialogTrigger asChild>
-                    <Button data-testid="button-create-issue">
-                      <Plus className="h-4 w-4 mr-2" />
-                      New Issue
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent className="sm:max-w-md">
-                    <DialogHeader>
-                      <DialogTitle>Create New Issue</DialogTitle>
-                      <DialogDescription>
-                        Report a new issue for your team to track and resolve.
-                      </DialogDescription>
-                    </DialogHeader>
-                    <Form {...createIssueForm}>
-                      <form onSubmit={createIssueForm.handleSubmit((data) => createIssueMutation.mutate(data))} className="space-y-4">
-                        <FormField
-                          control={createIssueForm.control}
-                          name="title"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Title</FormLabel>
-                              <FormControl>
-                                <Input placeholder="Enter issue title" {...field} data-testid="input-issue-title" />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        <FormField
-                          control={createIssueForm.control}
-                          name="description"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Description</FormLabel>
-                              <FormControl>
-                                <Textarea 
-                                  placeholder="Describe the issue in detail"
-                                  className="resize-none"
-                                  rows={3}
-                                  {...field}
-                                  data-testid="textarea-issue-description"
-                                />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        <FormField
-                          control={createIssueForm.control}
-                          name="priority"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Priority</FormLabel>
-                              <FormControl>
-                                <Select onValueChange={field.onChange} value={field.value}>
-                                  <SelectTrigger data-testid="select-issue-priority">
-                                    <SelectValue placeholder="Select priority" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="low">Low</SelectItem>
-                                    <SelectItem value="medium">Medium</SelectItem>
-                                    <SelectItem value="high">High</SelectItem>
-                                    <SelectItem value="critical">Critical</SelectItem>
-                                  </SelectContent>
-                                </Select>
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        <FormField
-                          control={createIssueForm.control}
-                          name="assigneeId"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Assignee (Optional)</FormLabel>
-                              <FormControl>
-                                <Select onValueChange={field.onChange} value={field.value}>
-                                  <SelectTrigger data-testid="select-issue-assignee">
-                                    <SelectValue placeholder="Select assignee" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="unassigned">Unassigned</SelectItem>
-                                    {teamMembers?.map((member) => (
-                                      <SelectItem key={member.id} value={member.id}>
-                                        {member.name}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        <FormField
-                          control={createIssueForm.control}
-                          name="projectId"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Project (Optional)</FormLabel>
-                              <FormControl>
-                                <Select onValueChange={field.onChange} value={field.value}>
-                                  <SelectTrigger data-testid="select-issue-project">
-                                    <SelectValue placeholder="Select project" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="no-project">No Project</SelectItem>
-                                    {teamProjects?.map((project) => (
-                                      <SelectItem key={project.id} value={project.id}>
-                                        {project.name}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        <div className="flex gap-3">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setShowCreateDialog(false)}
-                            className="flex-1"
-                            data-testid="button-cancel-issue"
-                          >
-                            Cancel
-                          </Button>
-                          <Button type="submit" className="flex-1" disabled={createIssueMutation.isPending} data-testid="button-submit-issue">
-                            Create Issue
-                          </Button>
-                        </div>
-                      </form>
-                    </Form>
-                  </DialogContent>
-                </Dialog>
               </div>
             </div>
+
+            {selectedTeamId ? (
+              <div className="space-y-6">
 
             {/* Search and Filters */}
             <div className="flex flex-col sm:flex-row gap-4">
@@ -377,6 +243,72 @@ export default function IssuesPage() {
               </div>
             </div>
 
+            {/* Always Visible Quick Issue Creation */}
+            <Card className="hover:shadow-md transition-shadow">
+              <CardContent className="p-4 sm:p-6">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                  {/* Issue Title Input - Takes up most space */}
+                  <div className="flex-1">
+                    <Input
+                      placeholder="Enter issue title and press Enter..."
+                      value={quickIssueTitle}
+                      onChange={(e) => setQuickIssueTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && quickIssueTitle.trim()) {
+                          quickCreateIssueMutation.mutate(quickIssueTitle.trim());
+                        }
+                      }}
+                      disabled={quickCreateIssueMutation.isPending}
+                      className="text-base"
+                      data-testid="input-quick-issue"
+                    />
+                  </div>
+
+                  {/* Assignee Selection */}
+                  <div className="w-full sm:w-48">
+                    <Select value={quickIssueAssignee} onValueChange={setQuickIssueAssignee}>
+                      <SelectTrigger data-testid="select-quick-issue-assignee">
+                        <SelectValue placeholder="Assignee" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="unassigned">Unassigned</SelectItem>
+                        {teamMembers?.map((member) => (
+                          <SelectItem key={member.id} value={member.id}>
+                            {member.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {/* Priority Selection */}
+                  <div className="w-full sm:w-48">
+                    <Select value={quickIssuePriority} onValueChange={setQuickIssuePriority}>
+                      <SelectTrigger data-testid="select-quick-issue-priority">
+                        <SelectValue placeholder="Priority" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="low">Low</SelectItem>
+                        <SelectItem value="medium">Medium</SelectItem>
+                        <SelectItem value="high">High</SelectItem>
+                        <SelectItem value="critical">Critical</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {/* Action Button */}
+                  <Button
+                    onClick={() => quickCreateIssueMutation.mutate(quickIssueTitle.trim())}
+                    disabled={!quickIssueTitle.trim() || quickCreateIssueMutation.isPending}
+                    className="bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600"
+                    data-testid="button-save-quick-issue"
+                  >
+                    {quickCreateIssueMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
             {/* Issues List */}
             {issuesLoading ? (
               <div className="flex items-center justify-center py-12">
@@ -388,45 +320,49 @@ export default function IssuesPage() {
                   <Card key={issue.id} className="hover:shadow-md transition-shadow" data-testid={`card-issue-${issue.id}`}>
                     <CardContent className="p-4 sm:p-6">
                       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                        <div className="flex-1 space-y-3">
-                          <div className="flex items-center gap-3">
+                        <div className="flex items-start space-x-3 flex-1">
+                          <div className="flex-shrink-0 mt-1">
                             {getStatusIcon(issue.status || "open")}
-                            <h3 className="font-semibold text-foreground text-lg">{issue.title}</h3>
-                            <Badge variant={getPriorityBadgeVariant(issue.priority || "medium")}>
-                              {issue.priority}
-                            </Badge>
                           </div>
                           
-                          {issue.description && (
-                            <p className="text-muted-foreground text-sm leading-relaxed">
-                              {issue.description}
-                            </p>
-                          )}
-                          
-                          <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium">Status:</span>
-                              <span>{formatStatus(issue.status || "open")}</span>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2 mb-2">
+                              <h3 className="font-medium text-card-foreground">
+                                {issue.title}
+                              </h3>
+                              <Badge variant={getPriorityBadgeVariant(issue.priority || "medium")}>
+                                {issue.priority || "medium"}
+                              </Badge>
                             </div>
-                            <div className="flex items-center gap-2">
-                              <UserIcon className="h-4 w-4" />
-                              <span>{getAssigneeName(issue.assigneeId || null)}</span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium">Project:</span>
-                              <span>{getProjectName(issue.projectId || null)}</span>
-                            </div>
-                            {issue.createdAt && (
-                              <div className="flex items-center gap-2">
-                                <span className="font-medium">Created:</span>
-                                <span>{new Date(issue.createdAt).toLocaleDateString()}</span>
-                              </div>
+                            
+                            {issue.description && (
+                              <p className="text-muted-foreground text-sm mb-3 leading-relaxed">
+                                {issue.description}
+                              </p>
                             )}
+                            
+                            <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+                              <div className="flex items-center gap-1">
+                                <span className="font-medium">Status:</span>
+                                <span>{formatStatus(issue.status || "open")}</span>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <UserIcon className="h-3 w-3" />
+                                <span>{getAssigneeName(issue.assigneeId || null)}</span>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <span className="font-medium">Project:</span>
+                                <span>{getProjectName(issue.projectId || null)}</span>
+                              </div>
+                              {issue.createdAt && (
+                                <span>{new Date(issue.createdAt).toLocaleDateString()}</span>
+                              )}
+                            </div>
                           </div>
                         </div>
                         
-                        <div className="flex items-center gap-3">
-                          <Button variant="outline" size="sm" data-testid={`button-edit-issue-${issue.id}`}>
+                        <div className="flex items-start gap-2 flex-shrink-0">
+                          <Button variant="outline" size="sm" className="text-xs px-3 py-1" data-testid={`button-edit-issue-${issue.id}`}>
                             Edit
                           </Button>
                         </div>
@@ -447,13 +383,23 @@ export default function IssuesPage() {
                     }
                   </p>
                   {(!searchQuery && statusFilter === "all" && priorityFilter === "all") && (
-                    <Button onClick={() => setShowCreateDialog(true)} data-testid="button-create-first-issue">
+                    <Button onClick={() => {}} data-testid="button-create-first-issue">
                       <Plus className="h-4 w-4 mr-2" />
                       Create First Issue
                     </Button>
                   )}
                 </CardContent>
               </Card>
+            )}
+              </div>
+            ) : (
+              <div className="flex items-center justify-center py-12">
+                <div className="text-center">
+                  <Bug className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
+                  <h2 className="text-xl font-semibold text-card-foreground mb-2">Select a Team</h2>
+                  <p className="text-muted-foreground">Choose a team from the sidebar to manage issues</p>
+                </div>
+              </div>
             )}
           </div>
         </main>
