@@ -601,6 +601,10 @@ export class DatabaseStorage implements IStorage {
     openProjects: number;
     openIssues: number;
     completedTodos: number;
+    goalsOnTrack: number;
+    goalsOffTrack: number;
+    goalsCompleted: number;
+    goalCompletionRate: number;
   }> {
     const [pendingTodosResult] = await db
       .select({ count: count() })
@@ -628,11 +632,35 @@ export class DatabaseStorage implements IStorage {
       .from(issues)
       .where(and(eq(issues.assigneeId, userId), eq(issues.status, "open")));
 
+    // Count goals by status for this user
+    const [goalsOnTrackResult] = await db
+      .select({ count: count() })
+      .from(goals)
+      .where(and(eq(goals.assigneeId, userId), eq(goals.status, "on_track")));
+
+    const [goalsOffTrackResult] = await db
+      .select({ count: count() })
+      .from(goals)
+      .where(and(eq(goals.assigneeId, userId), eq(goals.status, "off_track")));
+
+    const [goalsCompletedResult] = await db
+      .select({ count: count() })
+      .from(goals)
+      .where(and(eq(goals.assigneeId, userId), eq(goals.status, "completed")));
+
+    // Calculate goal completion rate
+    const totalGoals = goalsOnTrackResult.count + goalsOffTrackResult.count + goalsCompletedResult.count;
+    const goalCompletionRate = totalGoals > 0 ? (goalsCompletedResult.count / totalGoals) * 100 : 0;
+
     return {
       pendingTodos: pendingTodosResult.count,
       openProjects: openProjectsResult.count,
       openIssues: openIssuesResult.count,
       completedTodos: completedTodosResult.count,
+      goalsOnTrack: goalsOnTrackResult.count,
+      goalsOffTrack: goalsOffTrackResult.count,
+      goalsCompleted: goalsCompletedResult.count,
+      goalCompletionRate,
     };
   }
 
