@@ -57,42 +57,43 @@
 }
 
 .dark {
-  --background: hsl(20, 14%, 4%);
-  --foreground: hsl(45, 25%, 91%);
-  --card: hsl(20, 14%, 8%);
-  --card-foreground: hsl(45, 25%, 85%);
-  --popover: hsl(20, 14%, 4%);
-  --popover-foreground: hsl(45, 25%, 91%);
-  --primary: hsl(9, 75%, 61%);
-  --primary-foreground: hsl(0, 0%, 100%);
-  --secondary: hsl(30, 15%, 52%);
-  --secondary-foreground: hsl(0, 0%, 100%);
-  --muted: hsl(20, 14%, 15%);
-  --muted-foreground: hsl(45, 15%, 46%);
-  --accent: hsl(25, 45%, 20%);
-  --accent-foreground: hsl(45, 25%, 85%);
-  --destructive: hsl(356.3033, 90.5579%, 54.3137%);
+  /* DayZero Brand Colors - Clean monochrome palette */
+  --background: hsl(0, 0%, 0%); /* Pure black #000000 */
+  --foreground: hsl(0, 0%, 100%); /* Pure white #FFFFFF */
+  --card: hsl(0, 0%, 15%); /* Dark gray #272727 */
+  --card-foreground: hsl(0, 0%, 100%); /* Pure white */
+  --popover: hsl(0, 0%, 0%); /* Pure black */
+  --popover-foreground: hsl(0, 0%, 100%); /* Pure white */
+  --primary: hsl(0, 0%, 100%); /* Pure white for primary actions */
+  --primary-foreground: hsl(0, 0%, 0%); /* Pure black text */
+  --secondary: hsl(0, 0%, 15%); /* Dark gray #272727 */
+  --secondary-foreground: hsl(0, 0%, 100%); /* Pure white */
+  --muted: hsl(0, 0%, 8%); /* Very dark gray */
+  --muted-foreground: hsl(0, 0%, 70%); /* Light gray */
+  --accent: hsl(0, 0%, 15%); /* Dark gray #272727 */
+  --accent-foreground: hsl(0, 0%, 100%); /* Pure white */
+  --destructive: hsl(0, 84%, 60%); /* Keep red for destructive actions */
   --destructive-foreground: hsl(0, 0%, 100%);
-  --border: hsl(20, 14%, 15%);
-  --input: hsl(20, 14%, 18%);
-  --ring: hsl(9, 75%, 61%);
-  --chart-1: hsl(203.8863, 88.2845%, 53.1373%);
-  --chart-2: hsl(159.7826, 100%, 36.0784%);
-  --chart-3: hsl(42.0290, 92.8251%, 56.2745%);
-  --chart-4: hsl(147.1429, 78.5047%, 41.9608%);
-  --chart-5: hsl(341.4894, 75.2000%, 50.9804%);
-  --sidebar: hsl(20, 14%, 8%);
-  --sidebar-foreground: hsl(45, 25%, 85%);
-  --sidebar-primary: hsl(9, 75%, 61%);
-  --sidebar-primary-foreground: hsl(0, 0%, 100%);
-  --sidebar-accent: hsl(25, 45%, 20%);
-  --sidebar-accent-foreground: hsl(45, 25%, 85%);
-  --sidebar-border: hsl(20, 14%, 15%);
-  --sidebar-ring: hsl(9, 75%, 61%);
-  --dayzero-black: hsl(0, 0%, 0%);
-  --dayzero-darkgray: hsl(0, 0%, 15%);
-  --dayzero-lightgray: hsl(58, 75%, 80%);
-  --dayzero-white: hsl(0, 0%, 100%);
+  --border: hsl(0, 0%, 20%); /* Subtle border */
+  --input: hsl(0, 0%, 10%); /* Dark input background */
+  --ring: hsl(0, 0%, 50%); /* Gray focus ring */
+  --chart-1: hsl(0, 0%, 80%); /* Light gray */
+  --chart-2: hsl(0, 0%, 60%); /* Medium gray */
+  --chart-3: hsl(0, 0%, 40%); /* Dark gray */
+  --chart-4: hsl(0, 0%, 90%); /* Very light gray */
+  --chart-5: hsl(0, 0%, 30%); /* Darker gray */
+  --sidebar: hsl(0, 0%, 8%); /* Very dark gray */
+  --sidebar-foreground: hsl(0, 0%, 100%); /* Pure white */
+  --sidebar-primary: hsl(0, 0%, 100%); /* Pure white for primary */
+  --sidebar-primary-foreground: hsl(0, 0%, 0%); /* Pure black */
+  --sidebar-accent: hsl(0, 0%, 15%); /* Dark gray */
+  --sidebar-accent-foreground: hsl(0, 0%, 100%); /* Pure white */
+  --sidebar-border: hsl(0, 0%, 20%); /* Subtle border */
+  --sidebar-ring: hsl(0, 0%, 50%); /* Gray focus ring */
+  --dayzero-black: hsl(0, 0%, 0%); /* #000000 */
+  --dayzero-darkgray: hsl(0, 0%, 15%); /* #272727 */
+  --dayzero-lightgray: hsl(0, 0%, 90%); /* #E6E6E6 */
+  --dayzero-white: hsl(0, 0%, 100%); /* #FFFFFF */
 }
 
 @layer base {
