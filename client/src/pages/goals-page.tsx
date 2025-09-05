@@ -15,10 +15,11 @@ import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle,
 import { format } from "date-fns";
 
 const statusOptions = [
-  { value: "not_started", label: "Not Started", color: "bg-gray-500" },
+  { value: "todo", label: "To Do", color: "bg-gray-500" },
   { value: "in_progress", label: "In Progress", color: "bg-blue-500" },
+  { value: "review", label: "Review", color: "bg-orange-500" },
   { value: "completed", label: "Completed", color: "bg-green-500" },
-  { value: "on_hold", label: "On Hold", color: "bg-yellow-500" }
+  { value: "cancelled", label: "Cancelled", color: "bg-red-500" }
 ];
 
 const priorityOptions = [
@@ -241,10 +242,9 @@ export default function GoalsPage() {
     createGoalMutation.mutate({
       title: quickGoalTitle,
       description: "",
-      status: "not_started",
-      priority: quickGoalPriority,
+      status: "todo",
       assigneeId,
-      targetDate,
+      dueDate: targetDate,
       teamId: selectedTeamId
     });
   };
@@ -480,7 +480,7 @@ export default function GoalsPage() {
             </div>
           ) : (
             filteredGoals.map((goal) => {
-              const statusOption = getStatusOption(goal.status || "not_started");
+              const statusOption = getStatusOption(goal.status || "todo");
               const priorityOption = getPriorityOption((goal as any).priority || "medium");
               
               return (
@@ -526,7 +526,7 @@ export default function GoalsPage() {
                         <Circle className="h-4 w-4 text-muted-foreground" />
                         {!showArchived ? (
                           <Select 
-                            value={goal.status || "not_started"}
+                            value={goal.status || "todo"}
                             onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
                           >
                             <SelectTrigger className="h-7 text-xs border-none shadow-none p-1 hover:bg-muted" data-testid={`select-goal-status-${goal.id}`}>
