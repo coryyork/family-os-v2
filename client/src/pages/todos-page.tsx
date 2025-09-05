@@ -281,82 +281,63 @@ export default function TodosPage() {
 
             {/* Always Visible Quick Todo Creation */}
             {selectedTeamId && (
-              <Card className="bg-gradient-to-br from-blue-900/20 to-cyan-900/20 border-blue-500/30">
-                <CardContent className="p-6">
-                  <div className="space-y-4">
-                    <h3 className="text-lg font-semibold text-foreground flex items-center gap-2">
-                      <Plus className="h-5 w-5 text-blue-400" />
-                      Add New Todo
-                    </h3>
-                    
-                    <div className="space-y-4">
-                      {/* Todo Title Input */}
-                      <div className="space-y-2">
-                        <Label htmlFor="quick-todo-title" className="text-sm font-medium">
-                          Todo Title *
-                        </Label>
-                        <Input
-                          id="quick-todo-title"
-                          placeholder="Enter todo title..."
-                          value={quickTodoTitle}
-                          onChange={(e) => setQuickTodoTitle(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && quickTodoTitle.trim()) {
-                              quickCreateTodoMutation.mutate(quickTodoTitle.trim());
-                            }
-                          }}
-                          disabled={quickCreateTodoMutation.isPending}
-                          className="text-base py-3"
-                          data-testid="input-quick-todo"
-                        />
-                      </div>
-
-                      {/* Options Row */}
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        {/* Assignee Selection */}
-                        <div className="space-y-2">
-                          <Label className="text-sm font-medium">Assignee</Label>
-                          <Select value={quickTodoAssignee} onValueChange={setQuickTodoAssignee}>
-                            <SelectTrigger data-testid="select-quick-todo-assignee">
-                              <SelectValue placeholder="Select assignee" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="unassigned">Unassigned</SelectItem>
-                              {teamMembers?.map((member) => (
-                                <SelectItem key={member.id} value={member.id}>
-                                  {member.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-
-                        {/* Due Date and Time */}
-                        <div className="space-y-2">
-                          <Label className="text-sm font-medium">Due Date & Time</Label>
-                          <Input
-                            type="datetime-local"
-                            value={quickTodoDueDate}
-                            onChange={(e) => setQuickTodoDueDate(e.target.value)}
-                            className="text-sm"
-                            data-testid="input-quick-todo-due-date"
-                          />
-                        </div>
-
-                        {/* Action Button */}
-                        <div className="space-y-2">
-                          <Label className="text-sm font-medium opacity-0">Action</Label>
-                          <Button
-                            onClick={() => quickCreateTodoMutation.mutate(quickTodoTitle.trim())}
-                            disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
-                            className="w-full bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
-                            data-testid="button-save-quick-todo"
-                          >
-                            {quickCreateTodoMutation.isPending ? "Adding..." : "Add Todo"}
-                          </Button>
-                        </div>
-                      </div>
+              <Card className="hover:shadow-md transition-shadow">
+                <CardContent className="p-4 sm:p-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                    {/* Todo Title Input - Takes up most space */}
+                    <div className="flex-1">
+                      <Input
+                        placeholder="Enter todo title and press Enter..."
+                        value={quickTodoTitle}
+                        onChange={(e) => setQuickTodoTitle(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && quickTodoTitle.trim()) {
+                            quickCreateTodoMutation.mutate(quickTodoTitle.trim());
+                          }
+                        }}
+                        disabled={quickCreateTodoMutation.isPending}
+                        className="text-base"
+                        data-testid="input-quick-todo"
+                      />
                     </div>
+
+                    {/* Assignee Selection */}
+                    <div className="w-full sm:w-48">
+                      <Select value={quickTodoAssignee} onValueChange={setQuickTodoAssignee}>
+                        <SelectTrigger data-testid="select-quick-todo-assignee">
+                          <SelectValue placeholder="Assignee" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="unassigned">Unassigned</SelectItem>
+                          {teamMembers?.map((member) => (
+                            <SelectItem key={member.id} value={member.id}>
+                              {member.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Due Date and Time */}
+                    <div className="w-full sm:w-48">
+                      <Input
+                        type="datetime-local"
+                        value={quickTodoDueDate}
+                        onChange={(e) => setQuickTodoDueDate(e.target.value)}
+                        className="text-sm"
+                        data-testid="input-quick-todo-due-date"
+                      />
+                    </div>
+
+                    {/* Action Button */}
+                    <Button
+                      onClick={() => quickCreateTodoMutation.mutate(quickTodoTitle.trim())}
+                      disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
+                      className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
+                      data-testid="button-save-quick-todo"
+                    >
+                      {quickCreateTodoMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
+                    </Button>
                   </div>
                 </CardContent>
               </Card>
