@@ -471,7 +471,7 @@ export default function WorldClocks() {
         {clocks.map((clock) => (
           <Card 
             key={clock.id} 
-            className="flex-shrink-0 w-64 bg-gray-900/80 backdrop-blur-sm border border-gray-700/50 rounded-lg transition-all duration-200 hover:bg-gray-800/80 group"
+            className="flex-shrink-0 w-64 bg-black border border-gray-700/50 rounded-lg transition-all duration-200 hover:bg-black group"
             data-testid={`card-world-clock-${clock.id}`}
           >
 
@@ -541,7 +541,7 @@ export default function WorldClocks() {
 
         {/* Empty state */}
         {clocks.length === 0 && !isAddingClock && (
-          <Card className="flex-shrink-0 w-64 bg-gray-900/80 backdrop-blur-sm border border-gray-700/50 rounded-lg" data-testid="card-empty-world-clocks">
+          <Card className="flex-shrink-0 w-64 bg-black border border-gray-700/50 rounded-lg" data-testid="card-empty-world-clocks">
             <CardContent className="p-6 text-center">
               <div className="space-y-3">
                 <Clock className="h-12 w-12 mx-auto text-gray-500" />
