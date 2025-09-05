@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -62,7 +62,10 @@ type QuickTodoFormData = z.infer<typeof quickTodoSchema>;
 export default function TodosPage() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [selectedTeamId, setSelectedTeamId] = useState<string>("");
+  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
+    // Initialize from localStorage if available
+    return localStorage.getItem('selectedTeamId') || "";
+  });
   const [quickTodoTitle, setQuickTodoTitle] = useState("");
   const [quickTodoDueDate, setQuickTodoDueDate] = useState("");
   const [quickTodoAssignee, setQuickTodoAssignee] = useState("unassigned");
@@ -107,10 +110,28 @@ export default function TodosPage() {
     enabled: !!formTeamId,
   });
 
-  // Auto-select first team if available and set defaults
-  if (teams?.length && !selectedTeamId) {
-    setSelectedTeamId(teams[0].id);
-  }
+  // Handle team selection with persistence
+  const handleTeamChange = (teamId: string) => {
+    setSelectedTeamId(teamId);
+    localStorage.setItem('selectedTeamId', teamId);
+  };
+
+  // Auto-select team on app load
+  useEffect(() => {
+    if (teams?.length) {
+      const storedTeamId = localStorage.getItem('selectedTeamId');
+      
+      // Check if stored team still exists in user's teams
+      if (storedTeamId && teams.some(team => team.id === storedTeamId)) {
+        setSelectedTeamId(storedTeamId);
+      } else if (!selectedTeamId) {
+        // Fall back to first team if no valid stored selection
+        const firstTeamId = teams[0].id;
+        setSelectedTeamId(firstTeamId);
+        localStorage.setItem('selectedTeamId', firstTeamId);
+      }
+    }
+  }, [teams, selectedTeamId]);
 
   // Set default assignee to current user and due date to today
   if (user?.id && quickTodoAssignee === "unassigned") {
@@ -340,7 +361,7 @@ export default function TodosPage() {
           onNewItem={() => {}} 
           teams={teams || []}
           selectedTeamId={selectedTeamId}
-          onTeamChange={setSelectedTeamId}
+          onTeamChange={handleTeamChange}
         />
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
