@@ -225,349 +225,350 @@ export default function GoalDetailsPage() {
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header onNewItem={() => {}} />
         <main className="flex-1 overflow-auto p-6">
-            <div className="space-y-6" data-testid="goal-details-page">
-              {/* Header */}
-              <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Button 
-            variant="ghost" 
-            size="sm" 
-            onClick={() => setLocation("/goals")}
-            data-testid="button-back-to-goals"
-          >
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Goals
-          </Button>
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100" data-testid="text-goal-title">
-              {goal.title}
-            </h1>
-            <div className="flex items-center gap-3 mt-2">
-              <Badge className={getPriorityColor(goal.priority || 'personal')} data-testid="badge-priority">
-                {getPriorityLabel(goal.priority || 'personal')}
-              </Badge>
-              <Badge variant={goal.status === "completed" ? "default" : "secondary"} data-testid="badge-status">
-                {goal.status}
-              </Badge>
-              {goal.assignee && (
-                <span className="text-sm text-gray-600 dark:text-gray-400" data-testid="text-assignee">
-                  Assigned to {goal.assignee.name}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main Content */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Description */}
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="flex items-center gap-2">
-                <Target className="h-5 w-5 text-cyan-400" />
-                Description
-              </CardTitle>
-              {!isEditingDescription && (
+          <div className="space-y-6" data-testid="goal-details-page">
+            {/* Header */}
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-4">
                 <Button 
                   variant="ghost" 
                   size="sm" 
-                  onClick={handleStartEditDescription}
-                  data-testid="button-edit-description"
+                  onClick={() => setLocation("/goals")}
+                  data-testid="button-back-to-goals"
                 >
-                  <Edit className="h-4 w-4" />
+                  <ArrowLeft className="h-4 w-4 mr-2" />
+                  Back to Goals
                 </Button>
-              )}
-            </CardHeader>
-            <CardContent>
-              {isEditingDescription ? (
-                <div className="space-y-4">
-                  <Textarea
-                    value={editedDescription}
-                    onChange={(e) => setEditedDescription(e.target.value)}
-                    placeholder="Enter goal description..."
-                    className="min-h-32"
-                    data-testid="textarea-edit-description"
-                  />
-                  <div className="flex gap-2">
-                    <Button 
-                      onClick={handleSaveDescription} 
-                      disabled={updateDescriptionMutation.isPending}
-                      data-testid="button-save-description"
-                    >
-                      <Save className="h-4 w-4 mr-2" />
-                      Save
-                    </Button>
-                    <Button 
-                      variant="outline" 
-                      onClick={handleCancelEditDescription}
-                      data-testid="button-cancel-description"
-                    >
-                      <X className="h-4 w-4 mr-2" />
-                      Cancel
-                    </Button>
+                <div>
+                  <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100" data-testid="text-goal-title">
+                    {goal.title}
+                  </h1>
+                  <div className="flex items-center gap-3 mt-2">
+                    <Badge className={getPriorityColor(goal.priority || 'personal')} data-testid="badge-priority">
+                      {getPriorityLabel(goal.priority || 'personal')}
+                    </Badge>
+                    <Badge variant={goal.status === "completed" ? "default" : "secondary"} data-testid="badge-status">
+                      {goal.status}
+                    </Badge>
+                    {goal.assignee && (
+                      <span className="text-sm text-gray-600 dark:text-gray-400" data-testid="text-assignee">
+                        Assigned to {goal.assignee.name}
+                      </span>
+                    )}
                   </div>
                 </div>
-              ) : (
-                <p className="text-gray-700 dark:text-gray-300 whitespace-pre-wrap" data-testid="text-goal-description">
-                  {goal.description || "No description provided."}
-                </p>
-              )}
-            </CardContent>
-          </Card>
+              </div>
+            </div>
 
-          {/* Comments */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <MessageCircle className="h-5 w-5 text-cyan-400" />
-                Comments ({goal.comments?.length || 0})
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {/* Add Comment */}
-              <div className="space-y-3">
-                <Textarea
-                  value={newComment}
-                  onChange={(e) => setNewComment(e.target.value)}
-                  placeholder="Add a comment... (use @username to mention someone)"
-                  className="min-h-20"
-                  data-testid="textarea-new-comment"
-                />
-                <Button 
-                  onClick={handleAddComment}
-                  disabled={!newComment.trim() || addCommentMutation.isPending}
-                  data-testid="button-add-comment"
-                >
-                  <MessageCircle className="h-4 w-4 mr-2" />
-                  Add Comment
-                </Button>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Main Content */}
+              <div className="lg:col-span-2 space-y-6">
+                {/* Description */}
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between">
+                    <CardTitle className="flex items-center gap-2">
+                      <Target className="h-5 w-5 text-cyan-400" />
+                      Description
+                    </CardTitle>
+                    {!isEditingDescription && (
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        onClick={handleStartEditDescription}
+                        data-testid="button-edit-description"
+                      >
+                        <Edit className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </CardHeader>
+                  <CardContent>
+                    {isEditingDescription ? (
+                      <div className="space-y-4">
+                        <Textarea
+                          value={editedDescription}
+                          onChange={(e) => setEditedDescription(e.target.value)}
+                          placeholder="Enter goal description..."
+                          className="min-h-32"
+                          data-testid="textarea-edit-description"
+                        />
+                        <div className="flex gap-2">
+                          <Button 
+                            onClick={handleSaveDescription} 
+                            disabled={updateDescriptionMutation.isPending}
+                            data-testid="button-save-description"
+                          >
+                            <Save className="h-4 w-4 mr-2" />
+                            Save
+                          </Button>
+                          <Button 
+                            variant="outline" 
+                            onClick={handleCancelEditDescription}
+                            data-testid="button-cancel-description"
+                          >
+                            <X className="h-4 w-4 mr-2" />
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-gray-700 dark:text-gray-300 whitespace-pre-wrap" data-testid="text-goal-description">
+                        {goal.description || "No description provided."}
+                      </p>
+                    )}
+                  </CardContent>
+                </Card>
+
+                {/* Comments */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <MessageCircle className="h-5 w-5 text-cyan-400" />
+                      Comments ({goal.comments?.length || 0})
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {/* Add Comment */}
+                    <div className="space-y-3">
+                      <Textarea
+                        value={newComment}
+                        onChange={(e) => setNewComment(e.target.value)}
+                        placeholder="Add a comment... (use @username to mention someone)"
+                        className="min-h-20"
+                        data-testid="textarea-new-comment"
+                      />
+                      <Button 
+                        onClick={handleAddComment}
+                        disabled={!newComment.trim() || addCommentMutation.isPending}
+                        data-testid="button-add-comment"
+                      >
+                        <MessageCircle className="h-4 w-4 mr-2" />
+                        Add Comment
+                      </Button>
+                    </div>
+
+                    <Separator />
+
+                    {/* Comments List */}
+                    <ScrollArea className="max-h-96">
+                      <div className="space-y-4">
+                        {goal.comments?.map((comment) => (
+                          <div key={comment.id} className="flex gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg" data-testid={`comment-${comment.id}`}>
+                            <div className="w-8 h-8 bg-cyan-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
+                              {comment.user.name.charAt(0)}
+                            </div>
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2 mb-1">
+                                <span className="font-medium text-sm text-gray-900 dark:text-gray-100">
+                                  {comment.user.name}
+                                </span>
+                                <span className="text-xs text-gray-500 dark:text-gray-400">
+                                  {comment.createdAt ? format(new Date(comment.createdAt), 'MMM d, yyyy at h:mm a') : 'Just now'}
+                                </span>
+                              </div>
+                              <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap">
+                                {comment.content}
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                        {(!goal.comments || goal.comments.length === 0) && (
+                          <p className="text-center text-gray-500 dark:text-gray-400 py-8" data-testid="text-no-comments">
+                            No comments yet. Be the first to comment!
+                          </p>
+                        )}
+                      </div>
+                    </ScrollArea>
+                  </CardContent>
+                </Card>
               </div>
 
-              <Separator />
-
-              {/* Comments List */}
-              <ScrollArea className="max-h-96">
-                <div className="space-y-4">
-                  {goal.comments?.map((comment) => (
-                    <div key={comment.id} className="flex gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg" data-testid={`comment-${comment.id}`}>
-                      <div className="w-8 h-8 bg-cyan-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
-                        {comment.user.name.charAt(0)}
+              {/* Sidebar */}
+              <div className="space-y-6">
+                {/* Goal Info */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg">Goal Information</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div>
+                      <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Progress</label>
+                      <div className="flex items-center gap-2 mt-1">
+                        <div className="flex-1 bg-gray-200 dark:bg-gray-700 rounded-full h-2">
+                          <div 
+                            className="bg-cyan-500 h-2 rounded-full transition-all"
+                            style={{ width: `${goal.progress}%` }}
+                          />
+                        </div>
+                        <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                          {goal.progress}%
+                        </span>
                       </div>
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="font-medium text-sm text-gray-900 dark:text-gray-100">
-                            {comment.user.name}
-                          </span>
-                          <span className="text-xs text-gray-500 dark:text-gray-400">
-                            {comment.createdAt ? format(new Date(comment.createdAt), 'MMM d, yyyy at h:mm a') : 'Just now'}
+                    </div>
+                    
+                    {goal.dueDate && (
+                      <div>
+                        <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Due Date</label>
+                        <div className="flex items-center gap-2 mt-1">
+                          <Calendar className="h-4 w-4 text-gray-400" />
+                          <span className="text-sm text-gray-900 dark:text-gray-100">
+                            {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d, yyyy') : 'No due date'}
                           </span>
                         </div>
-                        <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap">
-                          {comment.content}
-                        </p>
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Created</label>
+                      <div className="flex items-center gap-2 mt-1">
+                        <Calendar className="h-4 w-4 text-gray-400" />
+                        <span className="text-sm text-gray-900 dark:text-gray-100">
+                          {goal.createdAt ? format(new Date(goal.createdAt), 'MMM d, yyyy') : 'Unknown'}
+                        </span>
                       </div>
                     </div>
-                  ))}
-                  {(!goal.comments || goal.comments.length === 0) && (
-                    <p className="text-center text-gray-500 dark:text-gray-400 py-8" data-testid="text-no-comments">
-                      No comments yet. Be the first to comment!
-                    </p>
-                  )}
-                </div>
-              </ScrollArea>
-            </CardContent>
-          </Card>
-        </div>
+                  </CardContent>
+                </Card>
 
-        {/* Sidebar */}
-        <div className="space-y-6">
-          {/* Goal Info */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Goal Information</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div>
-                <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Progress</label>
-                <div className="flex items-center gap-2 mt-1">
-                  <div className="flex-1 bg-gray-200 dark:bg-gray-700 rounded-full h-2">
-                    <div 
-                      className="bg-cyan-500 h-2 rounded-full transition-all"
-                      style={{ width: `${goal.progress}%` }}
-                    />
-                  </div>
-                  <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                    {goal.progress}%
-                  </span>
-                </div>
-              </div>
-              
-              {goal.dueDate && (
-                <div>
-                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Due Date</label>
-                  <div className="flex items-center gap-2 mt-1">
-                    <Calendar className="h-4 w-4 text-gray-400" />
-                    <span className="text-sm text-gray-900 dark:text-gray-100">
-                      {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d, yyyy') : 'No due date'}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Created</label>
-                <div className="flex items-center gap-2 mt-1">
-                  <Calendar className="h-4 w-4 text-gray-400" />
-                  <span className="text-sm text-gray-900 dark:text-gray-100">
-                    {goal.createdAt ? format(new Date(goal.createdAt), 'MMM d, yyyy') : 'Unknown'}
-                  </span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Milestones */}
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-lg">Milestones</CardTitle>
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                onClick={() => setShowAddMilestone(true)}
-                data-testid="button-add-milestone"
-              >
-                <Plus className="h-4 w-4" />
-              </Button>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {showAddMilestone && (
-                <div className="space-y-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
-                  <Input
-                    value={newMilestone.title}
-                    onChange={(e) => setNewMilestone(prev => ({ ...prev, title: e.target.value }))}
-                    placeholder="Milestone title"
-                    data-testid="input-milestone-title"
-                  />
-                  <Textarea
-                    value={newMilestone.description}
-                    onChange={(e) => setNewMilestone(prev => ({ ...prev, description: e.target.value }))}
-                    placeholder="Description (optional)"
-                    rows={2}
-                    data-testid="textarea-milestone-description"
-                  />
-                  <Input
-                    type="date"
-                    value={newMilestone.dueDate}
-                    onChange={(e) => setNewMilestone(prev => ({ ...prev, dueDate: e.target.value }))}
-                    data-testid="input-milestone-due-date"
-                  />
-                  <div className="flex gap-2">
+                {/* Milestones */}
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between">
+                    <CardTitle className="text-lg">Milestones</CardTitle>
                     <Button 
-                      onClick={handleAddMilestone}
-                      disabled={!newMilestone.title.trim() || addMilestoneMutation.isPending}
-                      size="sm"
-                      data-testid="button-save-milestone"
+                      variant="ghost" 
+                      size="sm" 
+                      onClick={() => setShowAddMilestone(true)}
+                      data-testid="button-add-milestone"
                     >
-                      Save
+                      <Plus className="h-4 w-4" />
                     </Button>
-                    <Button 
-                      variant="outline" 
-                      onClick={() => setShowAddMilestone(false)}
-                      size="sm"
-                      data-testid="button-cancel-milestone"
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              )}
-              
-              <div className="space-y-2">
-                {goal.milestones?.map((milestone) => (
-                  <div 
-                    key={milestone.id} 
-                    className="flex items-start gap-3 p-2 hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded-lg transition-colors"
-                    data-testid={`milestone-${milestone.id}`}
-                  >
-                    <button
-                      onClick={() => toggleMilestoneMutation.mutate({ 
-                        milestoneId: milestone.id, 
-                        completed: !milestone.completed 
-                      })}
-                      className="mt-0.5"
-                      data-testid={`button-toggle-milestone-${milestone.id}`}
-                    >
-                      {milestone.completed ? (
-                        <CheckCircle2 className="h-5 w-5 text-green-500" />
-                      ) : (
-                        <Circle className="h-5 w-5 text-gray-400" />
-                      )}
-                    </button>
-                    <div className="flex-1">
-                      <h4 className={`font-medium text-sm ${milestone.completed ? 'line-through text-gray-500' : 'text-gray-900 dark:text-gray-100'}`}>
-                        {milestone.title}
-                      </h4>
-                      {milestone.description && (
-                        <p className={`text-xs mt-1 ${milestone.completed ? 'line-through text-gray-400' : 'text-gray-600 dark:text-gray-400'}`}>
-                          {milestone.description}
-                        </p>
-                      )}
-                      {milestone.dueDate && (
-                        <p className="text-xs text-gray-500 mt-1">
-                          Due: {milestone.dueDate ? format(new Date(milestone.dueDate), 'MMM d, yyyy') : ''}
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {showAddMilestone && (
+                      <div className="space-y-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
+                        <Input
+                          value={newMilestone.title}
+                          onChange={(e) => setNewMilestone(prev => ({ ...prev, title: e.target.value }))}
+                          placeholder="Milestone title"
+                          data-testid="input-milestone-title"
+                        />
+                        <Textarea
+                          value={newMilestone.description}
+                          onChange={(e) => setNewMilestone(prev => ({ ...prev, description: e.target.value }))}
+                          placeholder="Description (optional)"
+                          rows={2}
+                          data-testid="textarea-milestone-description"
+                        />
+                        <Input
+                          type="date"
+                          value={newMilestone.dueDate}
+                          onChange={(e) => setNewMilestone(prev => ({ ...prev, dueDate: e.target.value }))}
+                          data-testid="input-milestone-due-date"
+                        />
+                        <div className="flex gap-2">
+                          <Button 
+                            onClick={handleAddMilestone}
+                            disabled={!newMilestone.title.trim() || addMilestoneMutation.isPending}
+                            size="sm"
+                            data-testid="button-save-milestone"
+                          >
+                            Save
+                          </Button>
+                          <Button 
+                            variant="outline" 
+                            onClick={() => setShowAddMilestone(false)}
+                            size="sm"
+                            data-testid="button-cancel-milestone"
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                    
+                    <div className="space-y-2">
+                      {goal.milestones?.map((milestone) => (
+                        <div 
+                          key={milestone.id} 
+                          className="flex items-start gap-3 p-2 hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded-lg transition-colors"
+                          data-testid={`milestone-${milestone.id}`}
+                        >
+                          <button
+                            onClick={() => toggleMilestoneMutation.mutate({ 
+                              milestoneId: milestone.id, 
+                              completed: !milestone.completed 
+                            })}
+                            className="mt-0.5"
+                            data-testid={`button-toggle-milestone-${milestone.id}`}
+                          >
+                            {milestone.completed ? (
+                              <CheckCircle2 className="h-5 w-5 text-green-500" />
+                            ) : (
+                              <Circle className="h-5 w-5 text-gray-400" />
+                            )}
+                          </button>
+                          <div className="flex-1">
+                            <h4 className={`font-medium text-sm ${milestone.completed ? 'line-through text-gray-500' : 'text-gray-900 dark:text-gray-100'}`}>
+                              {milestone.title}
+                            </h4>
+                            {milestone.description && (
+                              <p className={`text-xs mt-1 ${milestone.completed ? 'line-through text-gray-400' : 'text-gray-600 dark:text-gray-400'}`}>
+                                {milestone.description}
+                              </p>
+                            )}
+                            {milestone.dueDate && (
+                              <p className="text-xs text-gray-500 mt-1">
+                                Due: {milestone.dueDate ? format(new Date(milestone.dueDate), 'MMM d, yyyy') : ''}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                      {(!goal.milestones || goal.milestones.length === 0) && !showAddMilestone && (
+                        <p className="text-center text-gray-500 dark:text-gray-400 py-4 text-sm" data-testid="text-no-milestones">
+                          No milestones yet.
                         </p>
                       )}
                     </div>
-                  </div>
-                ))}
-                {(!goal.milestones || goal.milestones.length === 0) && !showAddMilestone && (
-                  <p className="text-center text-gray-500 dark:text-gray-400 py-4 text-sm" data-testid="text-no-milestones">
-                    No milestones yet.
-                  </p>
-                )}
-              </div>
-            </CardContent>
-          </Card>
+                  </CardContent>
+                </Card>
 
-          {/* Related Projects */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Folder className="h-5 w-5 text-cyan-400" />
-                Related Projects
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-2">
-                {goal.goalProjects?.map((gp) => (
-                  <div 
-                    key={gp.id} 
-                    className="flex items-center gap-3 p-2 bg-gray-50 dark:bg-gray-800/50 rounded-lg"
-                    data-testid={`related-project-${gp.project.id}`}
-                  >
-                    <Folder className="h-4 w-4 text-gray-400" />
-                    <div>
-                      <h4 className="font-medium text-sm text-gray-900 dark:text-gray-100">
-                        {gp.project.name}
-                      </h4>
-                      {gp.project.description && (
-                        <p className="text-xs text-gray-600 dark:text-gray-400">
-                          {gp.project.description}
+                {/* Related Projects */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <Folder className="h-5 w-5 text-cyan-400" />
+                      Related Projects
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-2">
+                      {goal.goalProjects?.map((gp) => (
+                        <div 
+                          key={gp.id} 
+                          className="flex items-center gap-3 p-2 bg-gray-50 dark:bg-gray-800/50 rounded-lg"
+                          data-testid={`related-project-${gp.project.id}`}
+                        >
+                          <Folder className="h-4 w-4 text-gray-400" />
+                          <div>
+                            <h4 className="font-medium text-sm text-gray-900 dark:text-gray-100">
+                              {gp.project.name}
+                            </h4>
+                            {gp.project.description && (
+                              <p className="text-xs text-gray-600 dark:text-gray-400">
+                                {gp.project.description}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                      {(!goal.goalProjects || goal.goalProjects.length === 0) && (
+                        <p className="text-center text-gray-500 dark:text-gray-400 py-4 text-sm" data-testid="text-no-related-projects">
+                          No related projects.
                         </p>
                       )}
                     </div>
-                  </div>
-                ))}
-                {(!goal.goalProjects || goal.goalProjects.length === 0) && (
-                  <p className="text-center text-gray-500 dark:text-gray-400 py-4 text-sm" data-testid="text-no-related-projects">
-                    No related projects.
-                  </p>
-                )}
+                  </CardContent>
+                </Card>
               </div>
-            </CardContent>
-          </Card>
             </div>
           </div>
         </main>
