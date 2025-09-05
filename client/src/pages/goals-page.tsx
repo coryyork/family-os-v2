@@ -198,6 +198,13 @@ export default function GoalsPage() {
         description: "Goal deleted successfully",
       });
     },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to delete goal",
+        variant: "destructive",
+      });
+    },
   });
 
   const archiveCompletedGoalsMutation = useMutation({

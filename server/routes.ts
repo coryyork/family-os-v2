@@ -436,6 +436,16 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  app.delete("/api/goals/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const result = await storage.deleteGoal(id);
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Projects
   app.get("/api/teams/:teamId/projects", requireAuth, async (req, res, next) => {
     try {
