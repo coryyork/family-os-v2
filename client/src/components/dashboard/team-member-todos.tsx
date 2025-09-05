@@ -717,7 +717,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                       </Popover>
                                     ) : (
                                       <div 
-                                        onClick={() => handleStartEditDate(todo.id, todo.dueDate ? todo.dueDate.toISOString() : null)}
+                                        onClick={() => handleStartEditDate(todo.id, todo.dueDate ? new Date(todo.dueDate).toISOString() : null)}
                                         className="cursor-pointer hover:bg-white/10 rounded px-1 py-0.5 transition-colors"
                                         data-testid={`button-edit-due-date-${todo.id}`}
                                       >

@@ -18,7 +18,10 @@ import { Team, User } from "@shared/schema";
 
 export default function HomePage() {
   const { user } = useAuth();
-  const [selectedTeamId, setSelectedTeamId] = useState<string>("");
+  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
+    // Initialize from localStorage if available
+    return localStorage.getItem('selectedTeamId') || "";
+  });
   const [showPhonePrompt, setShowPhonePrompt] = useState(false);
 
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -40,6 +43,12 @@ export default function HomePage() {
     enabled: !!selectedTeamId,
   });
 
+  // Handle team selection with persistence
+  const handleTeamChange = (teamId: string) => {
+    setSelectedTeamId(teamId);
+    localStorage.setItem('selectedTeamId', teamId);
+  };
+
   // Show phone number prompt if user doesn't have one
   useEffect(() => {
     if (currentUser && !currentUser.phoneNumber) {
@@ -51,10 +60,22 @@ export default function HomePage() {
     }
   }, [currentUser]);
 
-  // Auto-select first team if available
-  if (teams?.length && !selectedTeamId) {
-    setSelectedTeamId(teams[0].id);
-  }
+  // Auto-select team on app load
+  useEffect(() => {
+    if (teams?.length) {
+      const storedTeamId = localStorage.getItem('selectedTeamId');
+      
+      // Check if stored team still exists in user's teams
+      if (storedTeamId && teams.some(team => team.id === storedTeamId)) {
+        setSelectedTeamId(storedTeamId);
+      } else if (!selectedTeamId) {
+        // Fall back to first team if no valid stored selection
+        const firstTeamId = teams[0].id;
+        setSelectedTeamId(firstTeamId);
+        localStorage.setItem('selectedTeamId', firstTeamId);
+      }
+    }
+  }, [teams, selectedTeamId]);
 
   if (teamsLoading) {
     return (
@@ -81,7 +102,7 @@ export default function HomePage() {
         user={user} 
         teams={teams} 
         selectedTeamId={selectedTeamId} 
-        onTeamChange={setSelectedTeamId}
+        onTeamChange={handleTeamChange}
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">
