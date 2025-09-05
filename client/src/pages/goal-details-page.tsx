@@ -48,8 +48,9 @@ export default function GoalDetailsPage() {
 
   // Fetch goal details
   const { data: goal, isLoading, error } = useQuery<GoalWithDetails>({
-    queryKey: ['/api/goals', goalId, 'details'],
+    queryKey: [`/api/goals/${goalId}/details`],
     enabled: !!goalId,
+    retry: 1,
   });
 
   // Fetch team members for @mentions
@@ -70,7 +71,7 @@ export default function GoalDetailsPage() {
       return apiRequest(`/api/goals/${goalId}`, 'PATCH', { description });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/goals', goalId, 'details'] });
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
       setIsEditingDescription(false);
       toast({ title: "Description updated successfully" });
     },
@@ -85,7 +86,7 @@ export default function GoalDetailsPage() {
       return apiRequest(`/api/goals/${goalId}/comments`, 'POST', { content });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/goals', goalId, 'details'] });
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
       setNewComment("");
       toast({ title: "Comment added successfully" });
     },
@@ -103,7 +104,7 @@ export default function GoalDetailsPage() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/goals', goalId, 'details'] });
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
       setNewMilestone({ title: "", description: "", dueDate: "" });
       setShowAddMilestone(false);
       toast({ title: "Milestone added successfully" });
@@ -122,7 +123,7 @@ export default function GoalDetailsPage() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/goals', goalId, 'details'] });
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
     },
   });
 
@@ -179,11 +180,12 @@ export default function GoalDetailsPage() {
   }
 
   if (error || !goal) {
+    console.error('Goal fetch error:', error);
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Goal not found</h3>
-          <p className="text-gray-600 dark:text-gray-400 mt-2">The goal you're looking for doesn't exist.</p>
+          <p className="text-gray-600 dark:text-gray-400 mt-2">{error ? error.message : "The goal you're looking for doesn't exist."}</p>
           <Button 
             onClick={() => setLocation("/goals")} 
             variant="outline" 
