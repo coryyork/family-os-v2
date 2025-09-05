@@ -408,9 +408,6 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                       <h3 className="font-semibold text-sm truncate" data-testid={`text-member-name-${member.id}`}>
                         {member.name}
                       </h3>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {member.username}
-                      </p>
                     </div>
                   </div>
 
