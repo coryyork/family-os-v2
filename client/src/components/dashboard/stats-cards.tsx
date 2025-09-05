@@ -33,14 +33,6 @@ export default function StatsCards({ stats, isLoading }: StatsCardsProps) {
 
   const statsData = [
     {
-      title: "Active Goals",
-      value: stats.activeGoals,
-      change: "+2 this week",
-      changeType: "positive",
-      icon: Target,
-      color: "hsl(203.8863, 88.2845%, 53.1373%)",
-    },
-    {
       title: "Projects", 
       value: stats.totalProjects,
       change: "3 completed",
