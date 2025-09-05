@@ -565,9 +565,9 @@ export default function GoalsPage() {
                               <SelectTrigger className="h-5 text-xs border-none shadow-none p-0 text-white hover:bg-black/10" data-testid={`select-goal-priority-${goal.id}`}>
                                 <SelectValue />
                               </SelectTrigger>
-                              <SelectContent>
+                              <SelectContent className="bg-white dark:bg-gray-800 border shadow-lg">
                                 {priorityOptions.map(option => (
-                                  <SelectItem key={option.value} value={option.value}>
+                                  <SelectItem key={option.value} value={option.value} className="text-gray-900 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700">
                                     {option.label}
                                   </SelectItem>
                                 ))}
