@@ -250,7 +250,7 @@ export default function GoalsPage() {
     createGoalMutation.mutate({
       title: quickGoalTitle,
       description: "",
-      status: "todo",
+      status: "on_track",
       assigneeId,
       dueDate,
       teamId: selectedTeamId
@@ -488,7 +488,7 @@ export default function GoalsPage() {
             </div>
           ) : (
             filteredGoals.map((goal) => {
-              const statusOption = getStatusOption(goal.status || "todo");
+              const statusOption = getStatusOption(goal.status || "on_track");
               const priorityOption = getPriorityOption((goal as any).priority || "personal");
               
               return (
