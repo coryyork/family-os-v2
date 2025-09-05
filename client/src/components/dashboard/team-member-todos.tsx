@@ -4,10 +4,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
-import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck, Plus, Send, Clock, AlertCircle, Users } from "lucide-react";
+import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck, Plus, Send, Clock, AlertCircle, Users, ExternalLink } from "lucide-react";
 import { format, isToday, isYesterday, formatDistanceToNow } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import type { Todo, User as UserType, TeamMember, DashboardPreferences } from "@shared/schema";
+import { useLocation } from "wouter";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
@@ -119,6 +120,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
 
   // Get dashboard preferences
   const { data: preferences } = useQuery<DashboardPreferences>({
@@ -604,11 +606,18 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                 } opacity-0 group-active:opacity-100 group-active:animate-ping`} />
                               </button>
                               <div className="flex-1 min-w-0">
-                                <p className={`text-xs font-medium leading-tight line-clamp-1 ${
-                                  isOverdue ? 'text-red-300 drop-shadow-[0_0_2px_rgba(248,113,113,0.6)]' : ''
-                                }`}>
-                                  {todo.title}
-                                </p>
+                                <div className="flex items-center gap-1 group/title">
+                                  <p 
+                                    className={`text-xs font-medium leading-tight line-clamp-1 cursor-pointer hover:underline transition-colors ${
+                                      isOverdue ? 'text-red-300 hover:text-red-200 drop-shadow-[0_0_2px_rgba(248,113,113,0.6)]' : 'hover:text-primary'
+                                    }`}
+                                    onClick={() => setLocation('/todos')}
+                                    title="Click to view todo details"
+                                  >
+                                    {todo.title}
+                                  </p>
+                                  <ExternalLink className="h-2 w-2 text-muted-foreground/50 opacity-0 group-hover/title:opacity-100 transition-opacity" />
+                                </div>
                                 {/* Due Date Display or Add Due Date */}
                                 <div className={`flex items-center gap-2 mt-0.5 ${
                                   dueDate && isOverdue 
