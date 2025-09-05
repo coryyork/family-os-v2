@@ -23,10 +23,9 @@ const statusOptions = [
 ];
 
 const priorityOptions = [
-  { value: "low", label: "Low", color: "bg-green-500" },
-  { value: "medium", label: "Medium", color: "bg-yellow-500" },
-  { value: "high", label: "High", color: "bg-orange-500" },
-  { value: "critical", label: "Critical", color: "bg-red-500" }
+  { value: "personal", label: "Personal Level", color: "bg-blue-500" },
+  { value: "department", label: "Department Level", color: "bg-orange-500" },
+  { value: "company", label: "Company Level", color: "bg-red-500" }
 ];
 
 export default function GoalsPage() {
@@ -37,7 +36,7 @@ export default function GoalsPage() {
   // Quick goal creation states
   const [quickGoalTitle, setQuickGoalTitle] = useState<string>("");
   const [quickGoalAssignee, setQuickGoalAssignee] = useState<string>("unassigned");
-  const [quickGoalPriority, setQuickGoalPriority] = useState<string>("medium");
+  const [quickGoalPriority, setQuickGoalPriority] = useState<string>("personal");
   const [quickGoalTargetDate, setQuickGoalTargetDate] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -488,7 +487,7 @@ export default function GoalsPage() {
           ) : (
             filteredGoals.map((goal) => {
               const statusOption = getStatusOption(goal.status || "todo");
-              const priorityOption = getPriorityOption((goal as any).priority || "medium");
+              const priorityOption = getPriorityOption((goal as any).priority || "personal");
               
               return (
                 <Card key={goal.id} className="hover:shadow-md transition-shadow" data-testid={`card-goal-${goal.id}`}>
@@ -560,7 +559,7 @@ export default function GoalsPage() {
                         >
                           {!showArchived ? (
                             <Select 
-                              value={(goal as any).priority || "medium"}
+                              value={(goal as any).priority || "personal"}
                               onValueChange={(value) => updateGoalPriorityMutation.mutate({ goalId: goal.id, priority: value })}
                             >
                               <SelectTrigger className="h-5 text-xs border-none shadow-none p-0 text-white hover:bg-black/10" data-testid={`select-goal-priority-${goal.id}`}>
