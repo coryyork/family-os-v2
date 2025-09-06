@@ -673,20 +673,19 @@ export default function TodosPage() {
                     <div className="text-muted-foreground">Loading todos...</div>
                   </div>
                 ) : filteredTodos.length > 0 ? (
-                  <div className="space-y-2 sm:space-y-4">
+                  <div className="space-y-1 sm:space-y-4">
                     {filteredTodos.map((todo) => (
-                      <Card 
+                      <div 
                         key={todo.id} 
                         id={`todo-${todo.id}`}
-                        className={`hover:shadow-md transition-all duration-500 ${
+                        className={`rounded-lg border bg-card p-2 sm:p-6 hover:shadow-md transition-all duration-500 ${
                           highlightedTodoId === todo.id 
                             ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-950/20 shadow-lg' 
                             : ''
                         }`} 
                         data-testid={`card-todo-${todo.id}`}
                       >
-                        <CardContent className="p-2 sm:p-6">
-                          <div className="flex items-start gap-2 sm:gap-3">
+                        <div className="flex items-start gap-2 sm:gap-3">
                             {/* Completion Toggle - Larger touch target for mobile */}
                             <Button
                               variant="ghost"
@@ -896,8 +895,8 @@ export default function TodosPage() {
                               </DropdownMenu>
                             </div>
                           </div>
-                        </CardContent>
-                      </Card>
+                        </div>
+                      </div>
                 ))}
               </div>
             ) : (
