@@ -94,7 +94,7 @@ export default function HomePage() {
           onTeamChange={handleTeamChange}
         />
         
-        <main className="flex-1 overflow-y-auto p-3 sm:p-6 space-y-4 sm:space-y-6">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
           <WorldClocks />
           
           <TeamMemberTodos teamId={selectedTeamId} />

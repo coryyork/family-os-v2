@@ -204,12 +204,12 @@ export default function TeamsPage() {
           onTeamChange={handleTeamChange}
         />
         
-        <main className="flex-1 overflow-y-auto p-3 sm:p-6">
-          <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
+        <main className="flex-1 overflow-y-auto p-6">
+          <div className="max-w-6xl mx-auto space-y-6">
             <div className="flex items-center justify-between">
               <div>
-                <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-2">Teams</h1>
-                <p className="text-muted-foreground text-sm sm:text-base">
+                <h1 className="text-3xl font-bold text-foreground">Teams</h1>
+                <p className="text-muted-foreground mt-1">
                   Manage teams and team members in your organization
                 </p>
               </div>
