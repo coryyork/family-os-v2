@@ -136,12 +136,13 @@ export default function TodosPage() {
       // Only validate if there's already a selected team
       // Check if stored team still exists in user's teams
       if (!teams.some(team => team.id === selectedTeamId)) {
+        console.log("Clearing invalid team selection:", selectedTeamId);
         // Clear invalid selection but don't auto-select
         setSelectedTeamId("");
         localStorage.removeItem('selectedTeamId');
       }
     }
-  }, [teams, selectedTeamId]);
+  }, [teams?.length]); // Remove selectedTeamId dependency to prevent loops
 
   // Handle highlighting specific todo from URL
   useEffect(() => {
