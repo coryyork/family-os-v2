@@ -65,6 +65,12 @@ export default function GoalDetailsPage() {
   const [quickIssueTitle, setQuickIssueTitle] = useState("");
   const [quickIssueAssignee, setQuickIssueAssignee] = useState("unassigned");
   const [quickIssuePriority, setQuickIssuePriority] = useState("3");
+  
+  // @mention functionality
+  const [showMentionSuggestions, setShowMentionSuggestions] = useState(false);
+  const [mentionQuery, setMentionQuery] = useState("");
+  const [cursorPosition, setCursorPosition] = useState(0);
+
 
   // Fetch goal details
   const { data: goal, isLoading, error } = useQuery<GoalWithDetails>({
@@ -87,6 +93,54 @@ export default function GoalDetailsPage() {
     queryKey: ['/api/teams', goal?.teamId, 'members'],
     enabled: !!goal?.teamId && !!goal.teamId,
   });
+
+  // Handle @mention input
+  const handleCommentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const value = e.target.value;
+    const cursorPos = e.target.selectionStart;
+    
+    setNewComment(value);
+    setCursorPosition(cursorPos);
+    
+    // Check if user is typing @mention
+    const textBeforeCursor = value.slice(0, cursorPos);
+    const lastAtIndex = textBeforeCursor.lastIndexOf('@');
+    
+    if (lastAtIndex !== -1) {
+      const textAfterAt = textBeforeCursor.slice(lastAtIndex + 1);
+      
+      // Check if there's no space after @ (valid mention)
+      if (textAfterAt.indexOf(' ') === -1 && textAfterAt.length >= 0) {
+        setMentionQuery(textAfterAt.toLowerCase());
+        setShowMentionSuggestions(true);
+      } else {
+        setShowMentionSuggestions(false);
+      }
+    } else {
+      setShowMentionSuggestions(false);
+    }
+  };
+
+  // Insert mention into text
+  const insertMention = (user: User) => {
+    const textBeforeCursor = newComment.slice(0, cursorPosition);
+    const textAfterCursor = newComment.slice(cursorPosition);
+    const lastAtIndex = textBeforeCursor.lastIndexOf('@');
+    
+    const beforeAt = newComment.slice(0, lastAtIndex);
+    const mention = `@${user.name} `;
+    const newText = beforeAt + mention + textAfterCursor;
+    
+    setNewComment(newText);
+    setShowMentionSuggestions(false);
+    setMentionQuery("");
+  };
+
+  // Filter team members for mention suggestions
+  const mentionSuggestions = teamMembers?.filter(member => 
+    member.name.toLowerCase().includes(mentionQuery) ||
+    member.username.toLowerCase().includes(mentionQuery)
+  ) || [];
 
 
   // Update description mutation
@@ -685,14 +739,42 @@ export default function GoalDetailsPage() {
                   </CardHeader>
                   <CardContent className="space-y-4">
                     {/* Add Comment */}
-                    <div className="space-y-3">
-                      <Textarea
-                        value={newComment}
-                        onChange={(e) => setNewComment(e.target.value)}
-                        placeholder="Add a comment... (use @username to mention someone)"
-                        className="min-h-20"
-                        data-testid="textarea-new-comment"
-                      />
+                    <div className="space-y-3 relative">
+                      <div className="relative">
+                        <Textarea
+                          value={newComment}
+                          onChange={handleCommentChange}
+                          placeholder="Add a comment... (use @username to mention someone)"
+                          className="min-h-20"
+                          data-testid="textarea-new-comment"
+                        />
+                        
+                        {/* @mention suggestions dropdown */}
+                        {showMentionSuggestions && mentionSuggestions.length > 0 && (
+                          <div className="absolute z-10 mt-1 w-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-md shadow-lg max-h-48 overflow-y-auto">
+                            {mentionSuggestions.map((member) => (
+                              <div
+                                key={member.id}
+                                onClick={() => insertMention(member)}
+                                className="flex items-center gap-3 p-3 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer transition-colors"
+                              >
+                                <div className="w-8 h-8 bg-cyan-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
+                                  {member.name.charAt(0).toUpperCase()}
+                                </div>
+                                <div>
+                                  <div className="font-medium text-sm text-gray-900 dark:text-gray-100">
+                                    {member.name}
+                                  </div>
+                                  <div className="text-xs text-gray-500 dark:text-gray-400">
+                                    @{member.username}
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      
                       <Button 
                         onClick={handleAddComment}
                         disabled={!newComment.trim() || addCommentMutation.isPending}
