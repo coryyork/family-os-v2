@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Sidebar from "@/components/layout/sidebar";
@@ -23,7 +23,10 @@ export default function SettingsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [selectedTeamId, setSelectedTeamId] = useState<string>("");
+  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
+    // Initialize from localStorage if available
+    return localStorage.getItem('selectedTeamId') || "";
+  });
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 
   // Fetch teams for sidebar
@@ -31,10 +34,28 @@ export default function SettingsPage() {
     queryKey: ["/api/teams"],
   });
 
-  // Auto-select first team if available
-  if (teams?.length && !selectedTeamId) {
-    setSelectedTeamId(teams[0].id);
-  }
+  // Handle team selection with persistence
+  const handleTeamChange = (teamId: string) => {
+    setSelectedTeamId(teamId);
+    localStorage.setItem('selectedTeamId', teamId);
+  };
+
+  // Auto-select team on app load
+  useEffect(() => {
+    if (teams?.length) {
+      const storedTeamId = localStorage.getItem('selectedTeamId');
+      
+      // Check if stored team still exists in user's teams
+      if (storedTeamId && teams.some(team => team.id === storedTeamId)) {
+        setSelectedTeamId(storedTeamId);
+      } else if (!selectedTeamId) {
+        // Fall back to first team if no valid stored selection
+        const firstTeamId = teams[0].id;
+        setSelectedTeamId(firstTeamId);
+        localStorage.setItem('selectedTeamId', firstTeamId);
+      }
+    }
+  }, [teams, selectedTeamId]);
 
   // Get current user data
   const { data: currentUser } = useQuery<User>({
@@ -132,7 +153,7 @@ export default function SettingsPage() {
           user={user} 
           teams={teams || []} 
           selectedTeamId={selectedTeamId} 
-          onTeamChange={setSelectedTeamId}
+          onTeamChange={handleTeamChange}
         />
         <div className="flex-1 flex flex-col overflow-hidden">
           <Header onNewItem={() => console.log("New item clicked")} />
@@ -150,7 +171,7 @@ export default function SettingsPage() {
         user={user} 
         teams={teams || []} 
         selectedTeamId={selectedTeamId} 
-        onTeamChange={setSelectedTeamId}
+        onTeamChange={handleTeamChange}
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">

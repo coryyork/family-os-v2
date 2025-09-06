@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -33,7 +33,10 @@ export default function GoalsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
-  const [selectedTeamId, setSelectedTeamId] = useState<string>("");
+  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
+    // Initialize from localStorage if available
+    return localStorage.getItem('selectedTeamId') || "";
+  });
   
   // Quick goal creation states
   const [quickGoalTitle, setQuickGoalTitle] = useState<string>("");
@@ -62,10 +65,28 @@ export default function GoalsPage() {
     enabled: !!selectedTeamId
   });
 
-  // Auto-select first team if available and set defaults
-  if (teams?.length && !selectedTeamId) {
-    setSelectedTeamId(teams[0].id);
-  }
+  // Handle team selection with persistence
+  const handleTeamChange = (teamId: string) => {
+    setSelectedTeamId(teamId);
+    localStorage.setItem('selectedTeamId', teamId);
+  };
+
+  // Auto-select team on app load
+  useEffect(() => {
+    if (teams?.length) {
+      const storedTeamId = localStorage.getItem('selectedTeamId');
+      
+      // Check if stored team still exists in user's teams
+      if (storedTeamId && teams.some(team => team.id === storedTeamId)) {
+        setSelectedTeamId(storedTeamId);
+      } else if (!selectedTeamId) {
+        // Fall back to first team if no valid stored selection
+        const firstTeamId = teams[0].id;
+        setSelectedTeamId(firstTeamId);
+        localStorage.setItem('selectedTeamId', firstTeamId);
+      }
+    }
+  }, [teams, selectedTeamId]);
 
   // Set default assignee to current user
   if (user?.id && quickGoalAssignee === "unassigned") {
@@ -296,7 +317,7 @@ export default function GoalsPage() {
         user={user} 
         teams={teams || []} 
         selectedTeamId={selectedTeamId} 
-        onTeamChange={setSelectedTeamId}
+        onTeamChange={handleTeamChange}
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">

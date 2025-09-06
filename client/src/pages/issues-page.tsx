@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Issue, InsertIssue, Team, User, Project } from "@shared/schema";
@@ -33,7 +33,11 @@ type CreateIssueFormData = z.infer<typeof createIssueSchema>;
 export default function IssuesPage() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [selectedTeamId, setSelectedTeamId] = useState<string>("");
+  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
+    console.log('Issues page INIT - Reading from localStorage:', localStorage.getItem('selectedTeamId'));
+    // Initialize from localStorage if available
+    return localStorage.getItem('selectedTeamId') || "";
+  });
   const [quickIssueTitle, setQuickIssueTitle] = useState<string>("");
   const [quickIssueAssignee, setQuickIssueAssignee] = useState<string>("unassigned");
   const [quickIssuePriority, setQuickIssuePriority] = useState<string>("personal");
@@ -65,10 +69,30 @@ export default function IssuesPage() {
     enabled: !!selectedTeamId,
   });
 
-  // Auto-select first team if available and set defaults
-  if (teams?.length && !selectedTeamId) {
-    setSelectedTeamId(teams[0].id);
-  }
+  // Handle team selection with persistence
+  const handleTeamChange = (teamId: string) => {
+    setSelectedTeamId(teamId);
+    localStorage.setItem('selectedTeamId', teamId);
+  };
+
+  // Auto-select team on app load
+  useEffect(() => {
+    console.log('Issues page validation - Teams:', teams?.length, 'Loading:', teamsLoading, 'Selected:', selectedTeamId);
+    if (teams?.length) {
+      const storedTeamId = localStorage.getItem('selectedTeamId');
+      
+      // Check if stored team still exists in user's teams
+      if (storedTeamId && teams.some(team => team.id === storedTeamId)) {
+        console.log('Issues page - Team exists check:', true, 'for team:', storedTeamId);
+        setSelectedTeamId(storedTeamId);
+      } else if (!selectedTeamId) {
+        // Fall back to first team if no valid stored selection
+        const firstTeamId = teams[0].id;
+        setSelectedTeamId(firstTeamId);
+        localStorage.setItem('selectedTeamId', firstTeamId);
+      }
+    }
+  }, [teams, selectedTeamId]);
 
   // Set default assignee to current user
   if (user?.id && quickIssueAssignee === "unassigned") {
@@ -316,7 +340,7 @@ export default function IssuesPage() {
         user={user} 
         teams={teams || []} 
         selectedTeamId={selectedTeamId} 
-        onTeamChange={setSelectedTeamId}
+        onTeamChange={handleTeamChange}
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">
