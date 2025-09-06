@@ -4,6 +4,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { User, Team } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { usePresence } from "@/hooks/use-presence";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,6 +34,7 @@ type InviteUserFormData = z.infer<typeof inviteUserSchema>;
 export default function DirectoryPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const { onlineUsers } = usePresence();
   const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
     // Initialize from localStorage if available
     return localStorage.getItem('selectedTeamId') || "";
@@ -666,12 +668,12 @@ export default function DirectoryPage() {
                             <div className="flex items-center space-x-2">
                               <div className="flex items-center space-x-1">
                                 <Circle className={`h-3 w-3 ${
-                                  (companyUser as any).isOnline ? 'text-green-500 fill-green-500' : 'text-gray-400'
+                                  onlineUsers.has(companyUser.id) ? 'text-green-500 fill-green-500' : 'text-gray-400'
                                 }`} />
                                 <span className={`text-xs font-medium ${
-                                  (companyUser as any).isOnline ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground'
+                                  onlineUsers.has(companyUser.id) ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground'
                                 }`}>
-                                  {(companyUser as any).isOnline ? 'Online' : 'Offline'}
+                                  {onlineUsers.has(companyUser.id) ? 'Online' : 'Offline'}
                                 </span>
                               </div>
                             </div>
@@ -697,7 +699,7 @@ export default function DirectoryPage() {
                           <div className="flex items-center space-x-2">
                             <Clock className="h-3 w-3 text-muted-foreground" />
                             <span className="text-xs text-muted-foreground">
-                              {(companyUser as any).isOnline 
+                              {onlineUsers.has(companyUser.id)
                                 ? 'Currently online'
                                 : (companyUser as any).lastLogin 
                                   ? `Last online ${formatLastSeen((companyUser as any).lastLogin)}`

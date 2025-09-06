@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
+import { WebSocketServer, WebSocket } from "ws";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema } from "@shared/schema";
@@ -944,5 +945,66 @@ export function registerRoutes(app: Express): Server {
   });
 
   const httpServer = createServer(app);
+  
+  // WebSocket server for real-time presence updates
+  const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
+  
+  // Track connected users
+  const connectedUsers = new Map<string, { ws: WebSocket; userId: string; companyId: string }>();
+  
+  wss.on('connection', (ws, req) => {
+    // For now, we'll handle authentication via query params
+    // In production, you might want to use proper session handling
+    const url = new URL(req.url!, `http://${req.headers.host}`);
+    const userId = url.searchParams.get('userId');
+    const companyId = url.searchParams.get('companyId');
+    
+    if (userId && companyId) {
+      connectedUsers.set(userId, { ws, userId, companyId });
+      
+      // Update user online status in database
+      storage.updateUserPresence(userId, true).catch(console.error);
+      
+      // Broadcast presence update to all users in the same company
+      broadcastPresenceUpdate(companyId, userId, true);
+      
+      console.log(`User ${userId} connected to WebSocket`);
+    }
+    
+    ws.on('close', () => {
+      if (userId && companyId) {
+        connectedUsers.delete(userId);
+        
+        // Update user offline status in database
+        storage.updateUserPresence(userId, false).catch(console.error);
+        
+        // Broadcast presence update to all users in the same company
+        broadcastPresenceUpdate(companyId, userId, false);
+        
+        console.log(`User ${userId} disconnected from WebSocket`);
+      }
+    });
+    
+    ws.on('error', (error) => {
+      console.error('WebSocket error:', error);
+    });
+  });
+  
+  // Helper function to broadcast presence updates
+  function broadcastPresenceUpdate(companyId: string, userId: string, isOnline: boolean) {
+    const message = JSON.stringify({
+      type: 'presence_update',
+      userId,
+      isOnline,
+      timestamp: new Date().toISOString()
+    });
+    
+    connectedUsers.forEach(({ ws, companyId: userCompanyId }) => {
+      if (userCompanyId === companyId && ws.readyState === WebSocket.OPEN) {
+        ws.send(message);
+      }
+    });
+  }
+  
   return httpServer;
 }
