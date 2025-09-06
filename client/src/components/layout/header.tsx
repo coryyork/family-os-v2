@@ -39,9 +39,9 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
       </div>
       
       {/* Mobile Team Switcher - Separate row */}
-      {teams.length > 0 && onTeamChange && (
+      {teams && teams.length > 0 && onTeamChange && selectedTeamId && (
         <div className="md:hidden px-4 pb-3 border-t border-border/50">
-          <Select value={selectedTeamId || ""} onValueChange={onTeamChange}>
+          <Select value={selectedTeamId} onValueChange={onTeamChange}>
             <SelectTrigger className="w-full" data-testid="select-team-mobile">
               <SelectValue placeholder="Select a team" />
             </SelectTrigger>

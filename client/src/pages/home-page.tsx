@@ -48,11 +48,11 @@ export default function HomePage() {
 
   // Auto-select first team if none is selected
   useEffect(() => {
-    if (!selectedTeamId && teams?.length > 0) {
+    if (!selectedTeamId && teams && teams.length > 0) {
       console.log("Auto-selecting first team:", teams[0].name);
       handleTeamChange(teams[0].id);
     }
-  }, [selectedTeamId, teams?.length, handleTeamChange]);
+  }, [selectedTeamId, teams, handleTeamChange]);
 
   // ALL HOOKS MUST BE CALLED BEFORE ANY CONDITIONAL RETURNS
   
