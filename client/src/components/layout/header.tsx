@@ -41,15 +41,13 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
       {/* Mobile Team Switcher - Separate row */}
       {teams.length > 0 && onTeamChange && (
         <div className="md:hidden px-4 pb-3 border-t border-border/50">
-          <Select value={selectedTeamId} onValueChange={onTeamChange}>
+          <Select value={selectedTeamId || ""} onValueChange={onTeamChange}>
             <SelectTrigger className="w-full" data-testid="select-team-mobile">
-              <div className="flex items-center justify-between w-full">
-                <span>{teams.find(team => team.id === selectedTeamId)?.name || "Select a team"}</span>
-              </div>
+              <SelectValue placeholder="Select a team" />
             </SelectTrigger>
             <SelectContent>
               {teams.map((team) => (
-                <SelectItem key={team.id} value={team.id}>
+                <SelectItem key={team.id} value={team.id} data-testid={`team-option-mobile-${team.id}`}>
                   {team.name}
                 </SelectItem>
               ))}
