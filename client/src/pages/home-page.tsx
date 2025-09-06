@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+import { useTeam } from "@/contexts/team-context";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import StatsCards from "@/components/dashboard/stats-cards";
@@ -18,30 +19,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 
 export default function HomePage() {
   const { user } = useAuth();
-  const queryClient = useQueryClient();
-  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
-    // Initialize from localStorage if available
-    const storedTeamId = localStorage.getItem('selectedTeamId') || "";
-    console.log("Home page INIT - Reading from localStorage:", storedTeamId);
-    return storedTeamId;
-  });
-  
-  // Sync with localStorage changes
-  useEffect(() => {
-    const handleStorageChange = () => {
-      const newTeamId = localStorage.getItem('selectedTeamId') || "";
-      console.log("Home page - Storage event detected, new team:", newTeamId);
-      setSelectedTeamId(newTeamId);
-    };
-    
-    window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
-  }, []);
+  const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
   const [showPhonePrompt, setShowPhonePrompt] = useState(false);
-
-  const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
-    queryKey: ["/api/teams"],
-  });
 
   const { data: currentUser } = useQuery<User>({
     queryKey: ["/api/user"],
@@ -57,28 +36,6 @@ export default function HomePage() {
     enabled: !!selectedTeamId,
   });
 
-  // Handle team selection with persistence
-  const handleTeamChange = (teamId: string) => {
-    console.log("Team changed to:", teamId, "Team name:", teams?.find(t => t.id === teamId)?.name);
-    
-    // Save to localStorage FIRST (synchronously)
-    try {
-      localStorage.setItem('selectedTeamId', teamId);
-      console.log("Saved to localStorage:", localStorage.getItem('selectedTeamId'));
-    } catch (e) {
-      console.error("Failed to save team selection:", e);
-    }
-    
-    // Then update state
-    setSelectedTeamId(teamId);
-    
-    // Force refresh all team-dependent queries
-    queryClient.invalidateQueries({ queryKey: ['/api/teams', teamId] });
-    queryClient.invalidateQueries({ queryKey: ['/api/dashboard/stats', teamId] });
-    queryClient.invalidateQueries({ queryKey: ['/api/dashboard/team-todos'] });
-    queryClient.invalidateQueries({ queryKey: ['/api/dashboard/teammates'] });
-  };
-
   // Show phone number prompt if user doesn't have one
   useEffect(() => {
     if (currentUser && !currentUser.phoneNumber) {
@@ -89,23 +46,6 @@ export default function HomePage() {
       return () => clearTimeout(timer);
     }
   }, [currentUser]);
-
-  // Validate stored team on app load (but don't auto-select)
-  useEffect(() => {
-    console.log("Validation running - Teams:", teams?.length, "Loading:", teamsLoading, "Selected:", selectedTeamId);
-    // Only validate if teams are fully loaded and we have a selected team
-    if (!teamsLoading && teams?.length && selectedTeamId) {
-      // Check if stored team still exists in user's teams
-      const teamExists = teams.some(team => team.id === selectedTeamId);
-      console.log("Team exists check:", teamExists, "for team:", selectedTeamId);
-      if (!teamExists) {
-        console.log("Clearing invalid team selection:", selectedTeamId, "Available teams:", teams.map(t => ({id: t.id, name: t.name})));
-        // Clear invalid selection but don't auto-select
-        setSelectedTeamId("");
-        localStorage.removeItem('selectedTeamId');
-      }
-    }
-  }, [teams?.length, teamsLoading]); // Add teamsLoading to prevent validation during loading
 
   if (teamsLoading) {
     return (
