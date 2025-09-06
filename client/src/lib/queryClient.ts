@@ -49,9 +49,13 @@ export const queryClient = new QueryClient({
       refetchOnWindowFocus: false,
       staleTime: Infinity,
       retry: false,
+      // Don't throw errors to avoid unhandled rejections
+      throwOnError: false,
     },
     mutations: {
       retry: false,
+      // Don't throw errors to avoid unhandled rejections
+      throwOnError: false,
     },
   },
 });
