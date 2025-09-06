@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Bell, BellRing, X, Check, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,6 +14,7 @@ import { Notification } from "@shared/schema";
 export function NotificationsCenter() {
   const [isOpen, setIsOpen] = useState(false);
   const queryClient = useQueryClient();
+  const previousCountRef = useRef<number>(0);
 
   // Fetch notifications
   const { data: notifications = [], isLoading } = useQuery<Notification[]>({
@@ -21,13 +22,47 @@ export function NotificationsCenter() {
     enabled: isOpen,
   });
 
-  // Fetch unread count
+  // Fetch unread count - more frequent polling for real-time feel
   const { data: unreadCountData } = useQuery<{ count: number }>({
     queryKey: ["/api/notifications/unread-count"],
-    refetchInterval: 30000, // Refetch every 30 seconds
+    refetchInterval: 2000, // Refetch every 2 seconds for near real-time
   });
 
   const unreadCount = unreadCountData?.count || 0;
+
+  // Play notification sound when new notifications arrive
+  const playNotificationSound = () => {
+    try {
+      // Create a simple notification beep sound using Web Audio API
+      const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const oscillator = audioContext.createOscillator();
+      const gainNode = audioContext.createGain();
+      
+      oscillator.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+      
+      // Create a pleasant notification sound (two-tone beep)
+      oscillator.frequency.setValueAtTime(800, audioContext.currentTime);
+      oscillator.frequency.setValueAtTime(1000, audioContext.currentTime + 0.1);
+      
+      gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+      gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+      
+      oscillator.start(audioContext.currentTime);
+      oscillator.stop(audioContext.currentTime + 0.3);
+    } catch (error) {
+      console.warn('Could not play notification sound:', error);
+    }
+  };
+
+  // Track notification count changes and play sound for new notifications
+  useEffect(() => {
+    if (previousCountRef.current > 0 && unreadCount > previousCountRef.current) {
+      // New notifications arrived - play sound
+      playNotificationSound();
+    }
+    previousCountRef.current = unreadCount;
+  }, [unreadCount]);
 
   // Mark notification as read
   const markAsReadMutation = useMutation({
