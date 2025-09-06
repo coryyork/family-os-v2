@@ -445,12 +445,12 @@ export default function TodosPage() {
           onTeamChange={handleTeamChange}
         />
         
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <main className="flex-1 overflow-y-auto p-3 sm:p-6">
           <div className="w-full space-y-4 sm:space-y-6">
             {/* Title at the very top */}
             <div className="border-b border-border pb-4">
-              <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Todos</h1>
-              <div className="flex items-center justify-between mt-2">
+              <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-2">Todos</h1>
+              <div className="flex items-center justify-between">
                 <p className="text-muted-foreground text-sm sm:text-base">
                   Track and manage team todos
                 </p>

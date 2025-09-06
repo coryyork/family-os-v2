@@ -357,17 +357,17 @@ export default function GoalsPage() {
           onTeamChange={handleTeamChange}
         />
         
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <main className="flex-1 overflow-y-auto p-3 sm:p-6">
           <div className="w-full space-y-4 sm:space-y-6">
             {selectedTeamId ? (
-              <div className="space-y-6">
+              <div className="space-y-4 sm:space-y-6">
                 {/* Title at the very top */}
                 <div className="border-b border-border pb-4">
-                  <h1 className="text-3xl sm:text-4xl font-bold text-foreground flex items-center gap-3">
-                    <Target className="h-8 w-8 text-cyan-500" />
+                  <h1 className="text-2xl sm:text-3xl font-bold text-foreground flex items-center gap-3 mb-2">
+                    <Target className="h-7 w-7 text-cyan-500" />
                     Goals
                   </h1>
-                  <div className="flex items-center justify-between mt-3">
+                  <div className="flex items-center justify-between">
                     <p className="text-muted-foreground text-base">
                       Track team objectives and progress
                     </p>
