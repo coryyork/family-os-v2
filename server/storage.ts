@@ -1,11 +1,10 @@
 import { 
-  companies, teams, teamMembers, goals, projects, todos, issues, users, dashboardPreferences, notifications,
-  goalComments, goalProjects, goalMilestones,
+  companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
+  goalComments, goalTodos, goalIssues, goalMilestones,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
   type Goal, type InsertGoal,
-  type Project, type InsertProject,
   type Todo, type InsertTodo,
   type Issue, type InsertIssue,
   type User, type InsertUser,
@@ -13,7 +12,7 @@ import {
   type Notification, type InsertNotification
 } from "@shared/schema";
 import { db, pool } from "./db";
-import { eq, and, desc, count, isNull, inArray, ne } from "drizzle-orm";
+import { eq, and, desc, count, isNull, inArray, ne, sql } from "drizzle-orm";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
 
@@ -25,6 +24,7 @@ export interface IStorage {
   // User methods
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
+  getUsersByUsernames(usernames: string[]): Promise<User[]>;
   createUser(user: InsertUser): Promise<User>;
   updateUser(id: string, updates: Partial<User>): Promise<User>;
   getUsersByCompany(companyId: string): Promise<User[]>;
@@ -45,6 +45,7 @@ export interface IStorage {
   addTeamMember(teamMember: InsertTeamMember): Promise<TeamMember>;
   getTeamMembers(teamId: string): Promise<User[]>;
   updateTeamQRCode(teamId: string, qrCode: string): Promise<Team>;
+  deleteTeam(teamId: string): Promise<void>;
   
   // Goal methods
   getGoalsByTeam(teamId: string): Promise<Goal[]>;
@@ -61,25 +62,23 @@ export interface IStorage {
   createGoalMilestone(milestone: any): Promise<any>;
   updateGoalMilestone(milestoneId: string, updates: any): Promise<any>;
   
-  // Project methods
-  getProjectsByTeam(teamId: string): Promise<Project[]>;
-  createProject(project: InsertProject): Promise<Project>;
-  updateProject(id: string, updates: Partial<Project>): Promise<Project>;
   
   // Todo methods
   getTodosByTeam(teamId: string): Promise<Todo[]>;
   createTodo(todo: InsertTodo): Promise<Todo>;
   updateTodo(id: string, updates: Partial<Todo>): Promise<Todo>;
+  generateRecurringTodos(parentTodoId: string): Promise<Todo[]>;
+  getRecurringTodoInstances(parentTodoId: string): Promise<Todo[]>;
   
   // Issue methods
   getIssuesByTeam(teamId: string): Promise<Issue[]>;
+  getIssue(id: string): Promise<Issue | undefined>;
   createIssue(issue: InsertIssue): Promise<Issue>;
   updateIssue(id: string, updates: Partial<Issue>): Promise<Issue>;
   
   // Dashboard methods
   getDashboardStats(teamId: string): Promise<{
     activeGoals: number;
-    totalProjects: number;
     openTodos: number;
     openIssues: number;
     criticalIssues: number;
@@ -92,7 +91,6 @@ export interface IStorage {
   getTeammatesForUser(userId: string): Promise<User[]>;
   getUserStats(userId: string): Promise<{
     pendingTodos: number;
-    openProjects: number;
     openIssues: number;
     completedTodos: number;
   }>;
@@ -135,6 +133,14 @@ export class DatabaseStorage implements IStorage {
   async getUserByUsername(username: string): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.username, username));
     return user || undefined;
+  }
+
+  async getUsersByUsernames(usernames: string[]): Promise<User[]> {
+    if (usernames.length === 0) return [];
+    return await db
+      .select()
+      .from(users)
+      .where(sql`${users.username} = ANY(${usernames})`);
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
@@ -287,6 +293,14 @@ export class DatabaseStorage implements IStorage {
     return team;
   }
 
+  async deleteTeam(teamId: string): Promise<void> {
+    // Delete team members first (foreign key constraint)
+    await db.delete(teamMembers).where(eq(teamMembers.teamId, teamId));
+    
+    // Then delete the team
+    await db.delete(teams).where(eq(teams.id, teamId));
+  }
+
   async getGoalsByTeam(teamId: string): Promise<Goal[]> {
     return await db
       .select()
@@ -312,6 +326,21 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateGoal(id: string, updates: Partial<Goal>): Promise<Goal> {
+    // Transform dueDate from string to Date if present
+    if ('dueDate' in updates) {
+      if (updates.dueDate === null) {
+        // Keep null as null
+        updates.dueDate = null;
+      } else if (typeof updates.dueDate === 'string') {
+        if (updates.dueDate.trim() === '') {
+          // Remove empty string dueDate
+          updates.dueDate = null;
+        } else {
+          updates.dueDate = new Date(updates.dueDate);
+        }
+      }
+    }
+
     const [goal] = await db
       .update(goals)
       .set(updates)
@@ -367,19 +396,34 @@ export class DatabaseStorage implements IStorage {
       .where(eq(goalMilestones.goalId, goalId))
       .orderBy(goalMilestones.createdAt);
 
-    // Get related projects
-    const goalProjectsData = await db
+    // Get related todos
+    const goalTodosData = await db
       .select({
-        goalProject: goalProjects,
-        project: projects
+        goalTodo: goalTodos,
+        todo: todos
       })
-      .from(goalProjects)
-      .leftJoin(projects, eq(goalProjects.projectId, projects.id))
-      .where(eq(goalProjects.goalId, goalId));
+      .from(goalTodos)
+      .leftJoin(todos, eq(goalTodos.todoId, todos.id))
+      .where(eq(goalTodos.goalId, goalId));
 
-    const relatedProjects = goalProjectsData.map(gp => ({
-      ...gp.goalProject,
-      project: gp.project
+    const relatedTodos = goalTodosData.map(gt => ({
+      ...gt.goalTodo,
+      todo: gt.todo
+    }));
+
+    // Get related issues
+    const goalIssuesData = await db
+      .select({
+        goalIssue: goalIssues,
+        issue: issues
+      })
+      .from(goalIssues)
+      .leftJoin(issues, eq(goalIssues.issueId, issues.id))
+      .where(eq(goalIssues.goalId, goalId));
+
+    const relatedIssues = goalIssuesData.map(gi => ({
+      ...gi.goalIssue,
+      issue: gi.issue
     }));
 
     return {
@@ -387,7 +431,8 @@ export class DatabaseStorage implements IStorage {
       assignee,
       comments,
       milestones,
-      goalProjects: relatedProjects
+      goalTodos: relatedTodos,
+      goalIssues: relatedIssues
     };
   }
 
@@ -416,31 +461,6 @@ export class DatabaseStorage implements IStorage {
     return milestone;
   }
 
-  async getProjectsByTeam(teamId: string): Promise<Project[]> {
-    return await db
-      .select()
-      .from(projects)
-      .where(eq(projects.teamId, teamId))
-      .orderBy(desc(projects.createdAt));
-  }
-
-  async createProject(insertProject: InsertProject): Promise<Project> {
-    const [project] = await db
-      .insert(projects)
-      .values(insertProject)
-      .returning();
-    return project;
-  }
-
-  async updateProject(id: string, updates: Partial<Project>): Promise<Project> {
-    const [project] = await db
-      .update(projects)
-      .set(updates)
-      .where(eq(projects.id, id))
-      .returning();
-    return project;
-  }
-
   async getTodosByTeam(teamId: string): Promise<Todo[]> {
     return await db
       .select()
@@ -449,11 +469,106 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(todos.createdAt));
   }
 
+  async generateRecurringTodos(parentTodoId: string): Promise<Todo[]> {
+    // Get the parent todo
+    const [parentTodo] = await db
+      .select()
+      .from(todos)
+      .where(eq(todos.id, parentTodoId));
+
+    if (!parentTodo || parentTodo.recurrenceType === 'none' || !parentTodo.recurrenceType) {
+      return [];
+    }
+
+    const generatedTodos: Todo[] = [];
+    const startDate = parentTodo.recurrenceStartDate || parentTodo.dueDate || new Date();
+    const endDate = parentTodo.recurrenceEndDate || new Date(Date.now() + 90 * 24 * 60 * 60 * 1000); // Default to 90 days
+    const interval = parentTodo.recurrenceInterval || 1;
+
+    let currentDate = new Date(startDate);
+    let count = 0;
+    const maxInstances = 30; // Limit to prevent too many instances
+
+    while (currentDate <= endDate && count < maxInstances) {
+      // Calculate next date based on recurrence type
+      if (parentTodo.recurrenceType === 'daily') {
+        currentDate.setDate(currentDate.getDate() + interval);
+      } else if (parentTodo.recurrenceType === 'weekly') {
+        currentDate.setDate(currentDate.getDate() + (7 * interval));
+      } else if (parentTodo.recurrenceType === 'monthly') {
+        currentDate.setMonth(currentDate.getMonth() + interval);
+      } else if (parentTodo.recurrenceType === 'yearly') {
+        currentDate.setFullYear(currentDate.getFullYear() + interval);
+      }
+
+      if (currentDate > endDate) break;
+
+      // Create recurring instance
+      const [newTodo] = await db
+        .insert(todos)
+        .values({
+          title: parentTodo.title,
+          description: parentTodo.description,
+          teamId: parentTodo.teamId,
+          assigneeId: parentTodo.assigneeId,
+          createdBy: parentTodo.createdBy,
+          goalId: parentTodo.goalId,
+          priority: parentTodo.priority,
+          dueDate: new Date(currentDate),
+          parentTodoId: parentTodoId,
+          isRecurringInstance: true,
+          recurrenceType: 'none', // Instances don't recur themselves
+          completed: false,
+          archived: false
+        })
+        .returning();
+
+      // If the todo is associated with a goal, create the relationship entry
+      if (newTodo.goalId) {
+        await db
+          .insert(goalTodos)
+          .values({
+            goalId: newTodo.goalId,
+            todoId: newTodo.id,
+          });
+      }
+
+      generatedTodos.push(newTodo);
+      count++;
+    }
+
+    return generatedTodos;
+  }
+
+  async getRecurringTodoInstances(parentTodoId: string): Promise<Todo[]> {
+    return await db
+      .select()
+      .from(todos)
+      .where(eq(todos.parentTodoId, parentTodoId))
+      .orderBy(todos.dueDate);
+  }
+
   async createTodo(insertTodo: InsertTodo): Promise<Todo> {
     const [todo] = await db
       .insert(todos)
       .values(insertTodo)
       .returning();
+    
+    // If the todo is associated with a goal, create the relationship entry
+    if (todo.goalId) {
+      await db
+        .insert(goalTodos)
+        .values({
+          goalId: todo.goalId,
+          todoId: todo.id,
+        });
+    }
+    
+    // If this is a recurring todo, generate initial instances
+    if (todo.recurrenceType && todo.recurrenceType !== 'none') {
+      await this.generateRecurringTodos(todo.id);
+    }
+    
     return todo;
   }
 
@@ -474,11 +589,31 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(issues.createdAt));
   }
 
+  async getIssue(id: string): Promise<Issue | undefined> {
+    const result = await db
+      .select()
+      .from(issues)
+      .where(eq(issues.id, id))
+      .limit(1);
+    return result[0];
+  }
+
   async createIssue(insertIssue: InsertIssue): Promise<Issue> {
     const [issue] = await db
       .insert(issues)
       .values(insertIssue)
       .returning();
+    
+    // If the issue is associated with a goal, create the relationship entry
+    if (issue.goalId) {
+      await db
+        .insert(goalIssues)
+        .values({
+          goalId: issue.goalId,
+          issueId: issue.id,
+        });
+    }
+    
     return issue;
   }
 
@@ -497,11 +632,6 @@ export class DatabaseStorage implements IStorage {
       .from(goals)
       .where(and(eq(goals.teamId, teamId), eq(goals.status, "on_track")));
 
-    const [totalProjectsResult] = await db
-      .select({ count: count() })
-      .from(projects)
-      .where(eq(projects.teamId, teamId));
-
     const [openTodosResult] = await db
       .select({ count: count() })
       .from(todos)
@@ -517,13 +647,12 @@ export class DatabaseStorage implements IStorage {
       .from(issues)
       .where(and(
         eq(issues.teamId, teamId), 
-        eq(issues.priority, "company"),
+        eq(issues.priority, "5"),
         eq(issues.status, "open")
       ));
 
     return {
       activeGoals: activeGoalsResult.count,
-      totalProjects: totalProjectsResult.count,
       openTodos: openTodosResult.count,
       openIssues: openIssuesResult.count,
       criticalIssues: criticalIssuesResult.count,
@@ -607,7 +736,6 @@ export class DatabaseStorage implements IStorage {
 
   async getUserStats(userId: string): Promise<{
     pendingTodos: number;
-    openProjects: number;
     openIssues: number;
     completedTodos: number;
     goalsOnTrack: number;
@@ -624,17 +752,6 @@ export class DatabaseStorage implements IStorage {
       .select({ count: count() })
       .from(todos)
       .where(and(eq(todos.assigneeId, userId), eq(todos.completed, true)));
-
-    // Count projects from teams where user is a member
-    const userTeamIds = await db
-      .select({ teamId: teamMembers.teamId })
-      .from(teamMembers)
-      .where(eq(teamMembers.userId, userId));
-
-    const [openProjectsResult] = userTeamIds.length > 0 ? await db
-      .select({ count: count() })
-      .from(projects)
-      .where(inArray(projects.teamId, userTeamIds.map(t => t.teamId))) : [{ count: 0 }];
 
     const [openIssuesResult] = await db
       .select({ count: count() })
@@ -663,7 +780,6 @@ export class DatabaseStorage implements IStorage {
 
     return {
       pendingTodos: pendingTodosResult.count,
-      openProjects: openProjectsResult.count,
       openIssues: openIssuesResult.count,
       completedTodos: completedTodosResult.count,
       goalsOnTrack: goalsOnTrackResult.count,

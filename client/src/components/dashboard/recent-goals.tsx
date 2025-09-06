@@ -54,6 +54,7 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
             <div className="text-center py-8">
               <Target className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
               <p className="text-muted-foreground">No goals found for this team</p>
+              <p className="text-xs text-muted-foreground mt-2">Team ID: {teamId?.slice(-8)}</p>
             </div>
           ) : (
             recentGoals.map((goal, index) => (

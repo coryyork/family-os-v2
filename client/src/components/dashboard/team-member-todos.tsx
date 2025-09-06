@@ -55,7 +55,7 @@ const UserGoals = ({ userId }: { userId: string }) => {
     return <div className="text-xs text-muted-foreground">Loading goals...</div>;
   }
 
-  if (!userGoals || userGoals.length === 0) {
+  if (!userGoals || !Array.isArray(userGoals) || userGoals.length === 0) {
     return <div className="text-xs text-muted-foreground italic">No active goals</div>;
   }
 
@@ -81,7 +81,7 @@ const UserGoals = ({ userId }: { userId: string }) => {
 
   return (
     <div className="space-y-2">
-      {userGoals.slice(0, 3).map((goal: any) => (
+      {(Array.isArray(userGoals) ? userGoals.slice(0, 3) : []).map((goal: any) => (
         <div key={goal.id} className="flex items-center justify-between p-2 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors">
           <div className="flex-1 min-w-0">
             <p className="text-xs font-medium truncate">{goal.title}</p>
@@ -96,7 +96,7 @@ const UserGoals = ({ userId }: { userId: string }) => {
           </Badge>
         </div>
       ))}
-      {userGoals.length > 3 && (
+      {Array.isArray(userGoals) && userGoals.length > 3 && (
         <p className="text-[10px] text-muted-foreground text-center">+{userGoals.length - 3} more goals</p>
       )}
     </div>
@@ -174,11 +174,8 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
 
   const createTodoMutation = useMutation({
     mutationFn: async (todoData: { title: string; description?: string; assigneeId: string; teamId: string; dueDate?: string }) => {
-      return await apiRequest("/api/todos", {
-        method: "POST",
-        body: JSON.stringify(todoData),
-        headers: { "Content-Type": "application/json" },
-      });
+      const res = await apiRequest("POST", "/api/todos", todoData);
+      return await res.json();
     },
     onSuccess: () => {
       // Force refetch teammates to get updated stats
@@ -243,11 +240,8 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
 
   const updateTodoMutation = useMutation({
     mutationFn: async ({ todoId, updates }: { todoId: string; updates: { dueDate?: string | null } }) => {
-      return await apiRequest(`/api/todos/${todoId}`, {
-        method: "PATCH",
-        body: JSON.stringify(updates),
-        headers: { "Content-Type": "application/json" },
-      });
+      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, updates);
+      return await res.json();
     },
     onSuccess: (updatedTodo) => {
       // Update the specific todo in cache without full refresh
@@ -270,16 +264,18 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
       
       setEditingTodoId(null);
       setEditingDueDate("");
+      setIsDatePickerOpen(false);
+      
+      // Force refetch to ensure UI is up to date
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/teammates"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
     },
   });
 
   const toggleTodoMutation = useMutation({
     mutationFn: async ({ todoId, completed }: { todoId: string; completed: boolean }) => {
-      return await apiRequest(`/api/todos/${todoId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ completed }),
-        headers: { "Content-Type": "application/json" },
-      });
+      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, { completed });
+      return await res.json();
     },
     onSuccess: (updatedTodo) => {
       // Update the specific todo in cache without full refresh
@@ -299,6 +295,10 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
           ) || []
         }));
       });
+      
+      // Force refetch to ensure UI is up to date
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/teammates"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
     },
   });
 
@@ -332,8 +332,6 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
       todoId: editingTodoId,
       updates,
     });
-    
-    setIsDatePickerOpen(false);
   };
 
   const handleCancelEdit = () => {
@@ -556,12 +554,21 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                           const isOverdue = todo.dueDate && !todo.completed && new Date(todo.dueDate) < new Date();
                           const dueDate = todo.dueDate ? new Date(todo.dueDate) : null;
                           
+                          // Check if todo is due today
+                          const today = new Date();
+                          today.setHours(0, 0, 0, 0);
+                          const todoDueDate = dueDate ? new Date(dueDate) : null;
+                          if (todoDueDate) todoDueDate.setHours(0, 0, 0, 0);
+                          const isDueToday = todoDueDate && todoDueDate.getTime() === today.getTime();
+                          
                           return (
                             <div 
                               key={todo.id} 
                               className={`flex items-start gap-2 p-2 rounded transition-all duration-300 ${
                                 isOverdue 
                                   ? 'bg-gradient-to-r from-red-500/20 to-orange-500/20 border border-red-500/30 shadow-lg shadow-red-500/20 animate-pulse' 
+                                  : isDueToday && !todo.completed
+                                  ? 'bg-muted/30 hover:bg-muted/50 border-2 border-green-500/60 shadow-md shadow-green-500/20'
                                   : 'bg-muted/30 hover:bg-muted/50'
                               }`} 
                               data-testid={`todo-item-${todo.id}`}

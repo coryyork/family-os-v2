@@ -30,7 +30,7 @@ export default function SettingsPage() {
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 
   // Fetch teams for sidebar
-  const { data: teams } = useQuery<Team[]>({
+  const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
     queryKey: ["/api/teams"],
   });
 
@@ -40,22 +40,22 @@ export default function SettingsPage() {
     localStorage.setItem('selectedTeamId', teamId);
   };
 
-  // Auto-select team on app load
+  // Validate stored team on app load (but don't auto-select)
   useEffect(() => {
-    if (teams?.length) {
-      const storedTeamId = localStorage.getItem('selectedTeamId');
-      
+    console.log("Settings page validation - Teams:", teams?.length, "Loading:", teamsLoading, "Selected:", selectedTeamId);
+    // Only validate if teams are fully loaded and we have a selected team
+    if (!teamsLoading && teams?.length && selectedTeamId) {
       // Check if stored team still exists in user's teams
-      if (storedTeamId && teams.some(team => team.id === storedTeamId)) {
-        setSelectedTeamId(storedTeamId);
-      } else if (!selectedTeamId) {
-        // Fall back to first team if no valid stored selection
-        const firstTeamId = teams[0].id;
-        setSelectedTeamId(firstTeamId);
-        localStorage.setItem('selectedTeamId', firstTeamId);
+      const teamExists = teams.some(team => team.id === selectedTeamId);
+      console.log("Settings page - Team exists check:", teamExists, "for team:", selectedTeamId);
+      if (!teamExists) {
+        console.log("Settings page - Clearing invalid team selection:", selectedTeamId, "Available teams:", teams.map(t => ({id: t.id, name: t.name})));
+        // Clear invalid selection but don't auto-select
+        setSelectedTeamId("");
+        localStorage.removeItem('selectedTeamId');
       }
     }
-  }, [teams, selectedTeamId]);
+  }, [teams?.length, teamsLoading]); // Add teamsLoading to prevent validation during loading
 
   // Get current user data
   const { data: currentUser } = useQuery<User>({
@@ -153,10 +153,15 @@ export default function SettingsPage() {
           user={user} 
           teams={teams || []} 
           selectedTeamId={selectedTeamId} 
-          onTeamChange={handleTeamChange}
+          onTeamChange={setSelectedTeamId}
         />
         <div className="flex-1 flex flex-col overflow-hidden">
-          <Header onNewItem={() => console.log("New item clicked")} />
+          <Header 
+            onNewItem={() => console.log("New item clicked")} 
+            teams={teams || []}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={handleTeamChange}
+          />
           <main className="flex-1 flex items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin" />
           </main>
@@ -171,11 +176,16 @@ export default function SettingsPage() {
         user={user} 
         teams={teams || []} 
         selectedTeamId={selectedTeamId} 
-        onTeamChange={handleTeamChange}
+        onTeamChange={setSelectedTeamId}
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onNewItem={() => console.log("New item clicked")} />
+        <Header 
+          onNewItem={() => console.log("New item clicked")} 
+          teams={teams || []}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={setSelectedTeamId}
+        />
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="max-w-4xl mx-auto space-y-6">

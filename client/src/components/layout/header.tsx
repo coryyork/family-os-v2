@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { ThemeToggle } from "@/components/theme-toggle";
+import type { User, Team } from "@shared/schema";
 
 interface HeaderProps {
   onNewItem: () => void;
@@ -9,13 +10,16 @@ interface HeaderProps {
 
 export default function Header({ onNewItem }: HeaderProps) {
   return (
-    <header className="bg-card border-b border-border px-4 sm:px-6 py-3 sm:py-4">
-      <div className="flex items-center justify-between">
-        <div className="flex-1 min-w-0 ml-12 md:ml-0">
+    <header className="bg-card border-b border-border">
+      <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4">
+        {/* Left section - Title and description */}
+        <div className="flex-1 min-w-0 pl-10 md:pl-0">
           <h1 className="text-lg sm:text-2xl font-bold text-card-foreground truncate">Team Dashboard</h1>
-          <p className="text-sm text-muted-foreground hidden sm:block">Welcome back! Here's what's happening with your team.</p>
+          <p className="text-sm text-muted-foreground hidden sm:block mt-0.5">Welcome back! Here's what's happening with your team.</p>
         </div>
-        <div className="flex items-center space-x-2 sm:space-x-4 flex-shrink-0">
+        
+        {/* Right section - Actions */}
+        <div className="flex items-center space-x-1 sm:space-x-3 flex-shrink-0">
           <ThemeToggle />
           <Button 
             onClick={onNewItem}

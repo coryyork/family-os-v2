@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Issue, InsertIssue, Team, User, Project } from "@shared/schema";
+import { Issue, InsertIssue, Team, User, Goal } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
@@ -18,14 +18,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck } from "lucide-react";
+import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye } from "lucide-react";
+import { useLocation } from "wouter";
 
 const createIssueSchema = z.object({
   title: z.string().min(1, "Title is required"),
   description: z.string().optional(),
-  priority: z.enum(["personal", "department", "company"]),
+  priority: z.enum(["1", "2", "3", "4", "5"]),
   assigneeId: z.string().optional(),
-  projectId: z.string().optional(),
+  goalId: z.string().optional(),
 });
 
 type CreateIssueFormData = z.infer<typeof createIssueSchema>;
@@ -33,14 +34,28 @@ type CreateIssueFormData = z.infer<typeof createIssueSchema>;
 export default function IssuesPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
   const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
-    console.log('Issues page INIT - Reading from localStorage:', localStorage.getItem('selectedTeamId'));
     // Initialize from localStorage if available
-    return localStorage.getItem('selectedTeamId') || "";
+    const storedTeamId = localStorage.getItem('selectedTeamId') || "";
+    console.log("Issues page INIT - Reading from localStorage:", storedTeamId);
+    return storedTeamId;
   });
+  
+  // Sync with localStorage changes
+  useEffect(() => {
+    const handleStorageChange = () => {
+      const newTeamId = localStorage.getItem('selectedTeamId') || "";
+      console.log("Issues page - Storage event detected, new team:", newTeamId);
+      setSelectedTeamId(newTeamId);
+    };
+    
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
   const [quickIssueTitle, setQuickIssueTitle] = useState<string>("");
   const [quickIssueAssignee, setQuickIssueAssignee] = useState<string>("unassigned");
-  const [quickIssuePriority, setQuickIssuePriority] = useState<string>("personal");
+  const [quickIssuePriority, setQuickIssuePriority] = useState<string>("3");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
@@ -63,36 +78,49 @@ export default function IssuesPage() {
     enabled: !!selectedTeamId,
   });
 
-  // Fetch team projects for project selection
-  const { data: teamProjects } = useQuery<Project[]>({
-    queryKey: ["/api/teams", selectedTeamId, "projects"],
+  // Fetch team goals for goal selection
+  const { data: teamGoals } = useQuery<Goal[]>({
+    queryKey: ["/api/teams", selectedTeamId, "goals"],
     enabled: !!selectedTeamId,
   });
 
   // Handle team selection with persistence
   const handleTeamChange = (teamId: string) => {
+    console.log("Issues page - Team changed to:", teamId, "Team name:", teams?.find(t => t.id === teamId)?.name);
+    
+    // Save to localStorage FIRST (synchronously)
+    try {
+      localStorage.setItem('selectedTeamId', teamId);
+      console.log("Issues page - Saved to localStorage:", localStorage.getItem('selectedTeamId'));
+    } catch (e) {
+      console.error("Failed to save team selection:", e);
+    }
+    
+    // Then update state
     setSelectedTeamId(teamId);
-    localStorage.setItem('selectedTeamId', teamId);
+    
+    // Force refresh all team-dependent queries
+    queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "issues"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "members"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "goals"] });
   };
 
-  // Auto-select team on app load
+  // Validate stored team on app load (but don't auto-select)
   useEffect(() => {
-    console.log('Issues page validation - Teams:', teams?.length, 'Loading:', teamsLoading, 'Selected:', selectedTeamId);
-    if (teams?.length) {
-      const storedTeamId = localStorage.getItem('selectedTeamId');
-      
+    console.log("Issues page validation - Teams:", teams?.length, "Loading:", teamsLoading, "Selected:", selectedTeamId);
+    // Only validate if teams are fully loaded and we have a selected team
+    if (!teamsLoading && teams?.length && selectedTeamId) {
       // Check if stored team still exists in user's teams
-      if (storedTeamId && teams.some(team => team.id === storedTeamId)) {
-        console.log('Issues page - Team exists check:', true, 'for team:', storedTeamId);
-        setSelectedTeamId(storedTeamId);
-      } else if (!selectedTeamId) {
-        // Fall back to first team if no valid stored selection
-        const firstTeamId = teams[0].id;
-        setSelectedTeamId(firstTeamId);
-        localStorage.setItem('selectedTeamId', firstTeamId);
+      const teamExists = teams.some(team => team.id === selectedTeamId);
+      console.log("Issues page - Team exists check:", teamExists, "for team:", selectedTeamId);
+      if (!teamExists) {
+        console.log("Issues page - Clearing invalid team selection:", selectedTeamId, "Available teams:", teams.map(t => ({id: t.id, name: t.name})));
+        // Clear invalid selection but don't auto-select
+        setSelectedTeamId("");
+        localStorage.removeItem('selectedTeamId');
       }
     }
-  }, [teams, selectedTeamId]);
+  }, [teams?.length, teamsLoading]); // Add teamsLoading to prevent validation during loading
 
   // Set default assignee to current user
   if (user?.id && quickIssueAssignee === "unassigned") {
@@ -104,9 +132,9 @@ export default function IssuesPage() {
     defaultValues: {
       title: "",
       description: "",
-      priority: "personal",
+      priority: "3",
       assigneeId: "unassigned",
-      projectId: "no-project",
+      goalId: "no-goal",
     },
   });
 
@@ -115,11 +143,11 @@ export default function IssuesPage() {
       const issueData = {
         title,
         description: "",
-        priority: quickIssuePriority as "personal" | "department" | "company",
+        priority: quickIssuePriority as "1" | "2" | "3" | "4" | "5",
         teamId: selectedTeamId,
         reporterId: user?.id,
         assigneeId: quickIssueAssignee === "unassigned" ? undefined : quickIssueAssignee,
-        projectId: undefined,
+        goalId: undefined,
       };
       const res = await apiRequest("POST", "/api/issues", issueData);
       return await res.json();
@@ -166,24 +194,24 @@ export default function IssuesPage() {
 
   const archiveResolvedIssuesMutation = useMutation({
     mutationFn: async () => {
-      const resolvedIssues = issues?.filter(issue => issue.status === 'resolved' && !(issue as any).archived) || [];
-      const archivePromises = resolvedIssues.map(issue =>
+      const completedIssues = issues?.filter(issue => (issue.status === 'resolved' || issue.status === 'cancelled') && !(issue as any).archived) || [];
+      const archivePromises = completedIssues.map(issue =>
         apiRequest("PATCH", `/api/issues/${issue.id}`, { archived: true })
       );
       await Promise.all(archivePromises);
-      return resolvedIssues.length;
+      return completedIssues.length;
     },
     onSuccess: (count) => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
       toast({
         title: "Success",
-        description: `Archived ${count} resolved issue${count !== 1 ? 's' : ''}`,
+        description: `Archived ${count} completed issue${count !== 1 ? 's' : ''}`,
       });
     },
     onError: (error) => {
       toast({
         title: "Error",
-        description: "Failed to archive resolved issues",
+        description: "Failed to archive completed issues",
         variant: "destructive",
       });
     },
@@ -270,32 +298,40 @@ export default function IssuesPage() {
     return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView;
   }) || [];
 
-  // Count resolved issues that are not archived
-  const resolvedIssuesCount = issues?.filter(issue => issue.status === 'resolved' && !(issue as any).archived).length || 0;
+  // Count resolved and cancelled issues that are not archived
+  const completedIssuesCount = issues?.filter(issue => (issue.status === 'resolved' || issue.status === 'cancelled') && !(issue as any).archived).length || 0;
 
   const getPriorityBadgeVariant = (priority: string) => {
     switch (priority) {
-      case "company":
-        return "destructive" as const;
-      case "department":
+      case "5":
+        return "destructive" as const; // Highest priority
+      case "4":
         return "default" as const;
-      case "personal":
+      case "3":
         return "secondary" as const;
-      default:
+      case "2":
         return "outline" as const;
+      case "1":
+        return "outline" as const; // Lowest priority
+      default:
+        return "secondary" as const;
     }
   };
 
   const getPriorityLabel = (priority: string) => {
     switch (priority) {
-      case "company":
-        return "Company";
-      case "department":
-        return "Department";
-      case "personal":
-        return "Personal";
+      case "5":
+        return "Priority 5 (Highest)";
+      case "4":
+        return "Priority 4";
+      case "3":
+        return "Priority 3";
+      case "2":
+        return "Priority 2";
+      case "1":
+        return "Priority 1 (Lowest)";
       default:
-        return "Personal";
+        return "Priority 3";
     }
   };
 
@@ -307,6 +343,8 @@ export default function IssuesPage() {
         return <Clock className="h-4 w-4" />;
       case "resolved":
         return <CheckCircle className="h-4 w-4" />;
+      case "cancelled":
+        return <CheckCheck className="h-4 w-4" />;
       default:
         return <Bug className="h-4 w-4" />;
     }
@@ -324,10 +362,10 @@ export default function IssuesPage() {
     return assignee?.name || "Unknown";
   };
 
-  const getProjectName = (projectId: string | null) => {
-    if (!projectId) return "No Project";
-    const project = teamProjects?.find(proj => proj.id === projectId);
-    return project?.name || "Unknown Project";
+  const getGoalTitle = (goalId: string | null) => {
+    if (!goalId) return "No Goal";
+    const goal = teamGoals?.find(g => g.id === goalId);
+    return goal?.title || "Unknown Goal";
   };
 
   const getUserInitials = (name: string) => {
@@ -340,11 +378,13 @@ export default function IssuesPage() {
         user={user} 
         teams={teams || []} 
         selectedTeamId={selectedTeamId} 
-        onTeamChange={handleTeamChange}
+        onTeamChange={setSelectedTeamId}
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onNewItem={() => {}} />
+        <Header 
+          onNewItem={() => {}} 
+        />
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="w-full space-y-4 sm:space-y-6">
@@ -364,7 +404,7 @@ export default function IssuesPage() {
                   </div>
                   
                   <div className="flex items-center space-x-3">
-                    {!showArchived && resolvedIssuesCount > 0 && (
+                    {!showArchived && completedIssuesCount > 0 && (
                       <Button
                         onClick={() => archiveResolvedIssuesMutation.mutate()}
                         disabled={archiveResolvedIssuesMutation.isPending}
@@ -373,7 +413,7 @@ export default function IssuesPage() {
                         className="text-xs"
                         data-testid="button-archive-resolved"
                       >
-                        {archiveResolvedIssuesMutation.isPending ? 'Archiving...' : `Archive ${resolvedIssuesCount} Resolved`}
+                        {archiveResolvedIssuesMutation.isPending ? 'Archiving...' : `Archive ${completedIssuesCount} Completed`}
                       </Button>
                     )}
                     
@@ -420,6 +460,7 @@ export default function IssuesPage() {
                     <SelectItem value="open">Open</SelectItem>
                     <SelectItem value="in_progress">In Progress</SelectItem>
                     <SelectItem value="resolved">Resolved</SelectItem>
+                    <SelectItem value="cancelled">Cancelled</SelectItem>
                   </SelectContent>
                 </Select>
                 <Select value={priorityFilter} onValueChange={setPriorityFilter}>
@@ -428,9 +469,11 @@ export default function IssuesPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Priority</SelectItem>
-                    <SelectItem value="company">Company</SelectItem>
-                    <SelectItem value="department">Department</SelectItem>
-                    <SelectItem value="personal">Personal</SelectItem>
+                    <SelectItem value="5">Priority 5 (Highest)</SelectItem>
+                    <SelectItem value="4">Priority 4</SelectItem>
+                    <SelectItem value="3">Priority 3</SelectItem>
+                    <SelectItem value="2">Priority 2</SelectItem>
+                    <SelectItem value="1">Priority 1 (Lowest)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -481,9 +524,11 @@ export default function IssuesPage() {
                         <SelectValue placeholder="Priority" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="personal">Personal</SelectItem>
-                        <SelectItem value="department">Department</SelectItem>
-                        <SelectItem value="company">Company</SelectItem>
+                        <SelectItem value="3">Priority 3</SelectItem>
+                        <SelectItem value="2">Priority 2</SelectItem>
+                        <SelectItem value="1">Priority 1 (Lowest)</SelectItem>
+                        <SelectItem value="4">Priority 4</SelectItem>
+                        <SelectItem value="5">Priority 5 (Highest)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -523,25 +568,32 @@ export default function IssuesPage() {
                                 {issue.title}
                               </h3>
                               <Select 
-                                value={issue.priority || "personal"} 
+                                value={issue.priority || "3"} 
                                 onValueChange={(priority) => 
                                   updateIssuePriorityMutation.mutate({ issueId: issue.id, priority })
                                 }
                               >
                                 <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
                                   <Badge 
-                                    variant={getPriorityBadgeVariant(issue.priority || "personal")}
+                                    variant={getPriorityBadgeVariant(issue.priority || "3")}
                                     className="cursor-pointer hover:bg-opacity-80 transition-colors"
                                   >
-                                    {getPriorityLabel(issue.priority || "personal")}
+                                    {getPriorityLabel(issue.priority || "3")}
                                   </Badge>
                                 </SelectTrigger>
                                 <SelectContent>
-                                  <SelectItem value="personal">Personal</SelectItem>
-                                  <SelectItem value="department">Department</SelectItem>
-                                  <SelectItem value="company">Company</SelectItem>
+                                  <SelectItem value="1">Priority 1 (Lowest)</SelectItem>
+                                  <SelectItem value="2">Priority 2</SelectItem>
+                                  <SelectItem value="3">Priority 3</SelectItem>
+                                  <SelectItem value="4">Priority 4</SelectItem>
+                                  <SelectItem value="5">Priority 5 (Highest)</SelectItem>
                                 </SelectContent>
                               </Select>
+                              {issue.createdAt && (
+                                <Badge variant="outline" className="text-xs">
+                                  Day {Math.floor((new Date().getTime() - new Date(issue.createdAt).getTime()) / (1000 * 60 * 60 * 24))}
+                                </Badge>
+                              )}
                             </div>
                             
                             {issue.description && (
@@ -566,7 +618,7 @@ export default function IssuesPage() {
                                       <SelectItem value="open">Open</SelectItem>
                                       <SelectItem value="in_progress">In Progress</SelectItem>
                                       <SelectItem value="resolved">Resolved</SelectItem>
-                                      <SelectItem value="closed">Closed</SelectItem>
+                                      <SelectItem value="cancelled">Cancelled</SelectItem>
                                     </SelectContent>
                                   </Select>
                                 ) : (
@@ -603,8 +655,8 @@ export default function IssuesPage() {
                               </div>
                               
                               <div className="flex items-center gap-1">
-                                <span className="font-medium">Project:</span>
-                                <span>{getProjectName(issue.projectId || null)}</span>
+                                <span className="font-medium">Goal:</span>
+                                <span>{getGoalTitle(issue.goalId || null)}</span>
                               </div>
                               {issue.createdAt && (
                                 <span>{new Date(issue.createdAt).toLocaleDateString()}</span>
@@ -614,21 +666,15 @@ export default function IssuesPage() {
                         </div>
                         
                         <div className="flex items-start gap-2 flex-shrink-0">
-                          {!showArchived && issue.status !== "resolved" && (
-                            <Button 
-                              onClick={() => markResolvedMutation.mutate(issue.id)}
-                              disabled={markResolvedMutation.isPending}
-                              variant="default" 
-                              size="sm" 
-                              className="text-xs px-3 py-1 bg-green-600 hover:bg-green-700 text-white"
-                              data-testid={`button-resolve-issue-${issue.id}`}
-                            >
-                              <CheckCheck className="h-3 w-3 mr-1" />
-                              {markResolvedMutation.isPending ? 'Resolving...' : 'Mark Resolved'}
-                            </Button>
-                          )}
-                          <Button variant="outline" size="sm" className="text-xs px-3 py-1" data-testid={`button-edit-issue-${issue.id}`}>
-                            Edit
+                          <Button 
+                            variant="outline" 
+                            size="sm" 
+                            className="text-xs px-3 py-1" 
+                            onClick={() => setLocation(`/issues/${issue.id}`)}
+                            data-testid={`button-view-issue-${issue.id}`}
+                          >
+                            <Eye className="h-3 w-3 mr-1" />
+                            View
                           </Button>
                         </div>
                       </div>

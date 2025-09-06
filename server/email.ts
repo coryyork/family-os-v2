@@ -176,8 +176,14 @@ export async function sendTodoAssignmentEmail(
       ? 'https://your-production-domain.com' 
       : 'http://localhost:5000';
   
+  console.log('📍 Email URL Debug:', {
+    REPLIT_DEV_DOMAIN: process.env.REPLIT_DEV_DOMAIN,
+    NODE_ENV: process.env.NODE_ENV,
+    baseUrl,
+    finalUrl: `${baseUrl}/todos?highlight=${todoId}`
+  });
   
-  const todoUrl = `${baseUrl}/#/todos?highlight=${todoId}`;
+  const todoUrl = `${baseUrl}/todos?highlight=${todoId}`;
   
   const subject = `New Task Assigned: ${todoTitle}`;
   const text = `Hi ${assigneeName},
