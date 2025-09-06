@@ -1,9 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Issue, InsertIssue, Team, User, Goal } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useTeam } from "@/contexts/team-context";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,24 +36,7 @@ export default function IssuesPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
-  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
-    // Initialize from localStorage if available
-    const storedTeamId = localStorage.getItem('selectedTeamId') || "";
-    console.log("Issues page INIT - Reading from localStorage:", storedTeamId);
-    return storedTeamId;
-  });
-  
-  // Sync with localStorage changes
-  useEffect(() => {
-    const handleStorageChange = () => {
-      const newTeamId = localStorage.getItem('selectedTeamId') || "";
-      console.log("Issues page - Storage event detected, new team:", newTeamId);
-      setSelectedTeamId(newTeamId);
-    };
-    
-    window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
-  }, []);
+  const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
   const [quickIssueTitle, setQuickIssueTitle] = useState<string>("");
   const [quickIssueAssignee, setQuickIssueAssignee] = useState<string>("unassigned");
   const [quickIssuePriority, setQuickIssuePriority] = useState<string>("3");
@@ -61,10 +45,6 @@ export default function IssuesPage() {
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [showArchived, setShowArchived] = useState<boolean>(false);
 
-  // Fetch user's teams for sidebar
-  const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
-    queryKey: ["/api/teams"],
-  });
 
   // Fetch issues for selected team
   const { data: issues, isLoading: issuesLoading } = useQuery<Issue[]>({
@@ -84,43 +64,7 @@ export default function IssuesPage() {
     enabled: !!selectedTeamId,
   });
 
-  // Handle team selection with persistence
-  const handleTeamChange = (teamId: string) => {
-    console.log("Issues page - Team changed to:", teamId, "Team name:", teams?.find(t => t.id === teamId)?.name);
-    
-    // Save to localStorage FIRST (synchronously)
-    try {
-      localStorage.setItem('selectedTeamId', teamId);
-      console.log("Issues page - Saved to localStorage:", localStorage.getItem('selectedTeamId'));
-    } catch (e) {
-      console.error("Failed to save team selection:", e);
-    }
-    
-    // Then update state
-    setSelectedTeamId(teamId);
-    
-    // Force refresh all team-dependent queries
-    queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "issues"] });
-    queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "members"] });
-    queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "goals"] });
-  };
 
-  // Validate stored team on app load (but don't auto-select)
-  useEffect(() => {
-    console.log("Issues page validation - Teams:", teams?.length, "Loading:", teamsLoading, "Selected:", selectedTeamId);
-    // Only validate if teams are fully loaded and we have a selected team
-    if (!teamsLoading && teams?.length && selectedTeamId) {
-      // Check if stored team still exists in user's teams
-      const teamExists = teams.some(team => team.id === selectedTeamId);
-      console.log("Issues page - Team exists check:", teamExists, "for team:", selectedTeamId);
-      if (!teamExists) {
-        console.log("Issues page - Clearing invalid team selection:", selectedTeamId, "Available teams:", teams.map(t => ({id: t.id, name: t.name})));
-        // Clear invalid selection but don't auto-select
-        setSelectedTeamId("");
-        localStorage.removeItem('selectedTeamId');
-      }
-    }
-  }, [teams?.length, teamsLoading]); // Add teamsLoading to prevent validation during loading
 
   // Set default assignee to current user
   if (user?.id && quickIssueAssignee === "unassigned") {
@@ -378,7 +322,7 @@ export default function IssuesPage() {
         user={user} 
         teams={teams || []} 
         selectedTeamId={selectedTeamId} 
-        onTeamChange={setSelectedTeamId}
+        onTeamChange={handleTeamChange}
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">
