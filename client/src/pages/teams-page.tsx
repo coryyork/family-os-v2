@@ -19,7 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Plus, Users, Settings, Crown, Loader2, Trash2 } from "lucide-react";
+import { Plus, Users, Settings, Crown, Loader2, Trash2, Lock } from "lucide-react";
 
 const createTeamSchema = z.object({
   name: z.string().min(1, "Team name is required"),
@@ -175,7 +175,17 @@ export default function TeamsPage() {
     );
   }
 
-  const displayTeams = companyTeams || teams || [];
+  // Filter teams based on privacy: show all public teams + private teams where user is a member
+  const displayTeams = (companyTeams || teams || []).filter(team => {
+    // If team is not private, show it
+    if (!team.isPrivate) return true;
+    
+    // If team is private, only show if user is a member or leader
+    const isUserMember = teams?.some(userTeam => userTeam.id === team.id);
+    const isUserLeader = team.leaderId === user?.id;
+    
+    return isUserMember || isUserLeader;
+  });
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -332,21 +342,28 @@ export default function TeamsPage() {
                       <CardHeader className="pb-3">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center space-x-2">
-                            <CardTitle className="text-lg font-semibold" data-testid={`text-team-name-${index}`}>
-                              {team.name}
-                            </CardTitle>
-                            {isUserTeamLeader && (
-                              <Badge variant="default" className="text-xs bg-amber-500 hover:bg-amber-600 text-white" data-testid={`badge-leader-${index}`}>
-                                <Crown className="h-3 w-3 mr-1" />
-                                Leader
-                              </Badge>
-                            )}
-                            {isUserMember && !isUserTeamLeader && (
-                              <Badge variant="secondary" className="text-xs bg-green-100 text-green-800 hover:bg-green-200" data-testid={`badge-member-${index}`}>
-                                <Users className="h-3 w-3 mr-1" />
-                                Member
-                              </Badge>
-                            )}
+                            <div className="flex items-center space-x-2">
+                              <CardTitle className="text-lg font-semibold" data-testid={`text-team-name-${index}`}>
+                                {team.name}
+                              </CardTitle>
+                              {team.isPrivate && (
+                                <Lock className="h-4 w-4 text-muted-foreground" data-testid={`icon-private-${index}`} />
+                              )}
+                            </div>
+                            <div className="flex items-center space-x-1">
+                              {isUserTeamLeader && (
+                                <Badge variant="default" className="text-xs bg-amber-500 hover:bg-amber-600 text-white" data-testid={`badge-leader-${index}`}>
+                                  <Crown className="h-3 w-3 mr-1" />
+                                  Leader
+                                </Badge>
+                              )}
+                              {isUserMember && !isUserTeamLeader && (
+                                <Badge variant="secondary" className="text-xs bg-green-100 text-green-800 hover:bg-green-200" data-testid={`badge-member-${index}`}>
+                                  <Users className="h-3 w-3 mr-1" />
+                                  Member
+                                </Badge>
+                              )}
+                            </div>
                           </div>
                           
                           <div className="flex items-center gap-2">
