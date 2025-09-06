@@ -69,6 +69,10 @@ export default function GoalsPage() {
   const handleTeamChange = (teamId: string) => {
     setSelectedTeamId(teamId);
     localStorage.setItem('selectedTeamId', teamId);
+    
+    // Force refresh all team-dependent queries
+    queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "goals"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "members"] });
   };
 
   // Auto-select team on app load

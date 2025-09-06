@@ -44,12 +44,6 @@ export default function HomePage() {
 
   // Handle team selection with persistence
   const handleTeamChange = (teamId: string) => {
-    console.log('🔄 TEAM CHANGE TRIGGERED:', { 
-      oldTeam: selectedTeamId, 
-      newTeam: teamId,
-      teamName: teams?.find(t => t.id === teamId)?.name 
-    });
-    
     setSelectedTeamId(teamId);
     localStorage.setItem('selectedTeamId', teamId);
     
@@ -58,8 +52,6 @@ export default function HomePage() {
     queryClient.invalidateQueries({ queryKey: ['/api/dashboard/stats', teamId] });
     queryClient.invalidateQueries({ queryKey: ['/api/dashboard/team-todos'] });
     queryClient.invalidateQueries({ queryKey: ['/api/dashboard/teammates'] });
-    
-    console.log('✅ Team change completed, queries invalidated');
   };
 
   // Show phone number prompt if user doesn't have one
@@ -108,13 +100,6 @@ export default function HomePage() {
       </div>
     );
   }
-
-  // Debug logging
-  console.log('🐛 HomePage Debug:', { 
-    selectedTeamId, 
-    teamsCount: teams?.length,
-    teamNames: teams?.map(t => ({ id: t.id.slice(-8), name: t.name }))
-  });
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
