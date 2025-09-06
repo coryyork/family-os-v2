@@ -508,12 +508,46 @@ export function registerRoutes(app: Express): Server {
         return res.status(400).json({ error: 'Comment content is required' });
       }
 
+      // Parse @mentions from content
+      const mentionPattern = /@([a-zA-Z0-9._-]+)/g;
+      const mentions = content.match(mentionPattern) || [];
+      const mentionedUsernames = mentions.map((m: string) => m.substring(1)); // Remove @ symbol
+      
+      // Find user IDs for mentioned usernames
+      const mentionedUserIds: string[] = [];
+      if (mentionedUsernames.length > 0) {
+        const mentionedUsers = await storage.getUsersByUsernames(mentionedUsernames);
+        mentionedUserIds.push(...mentionedUsers.map(u => u.id));
+      }
+
       const comment = await storage.createGoalComment({
         goalId,
         userId: userId!,
         content: content.trim(),
-        mentionedUserIds: [], // TODO: Parse @mentions from content
+        mentionedUserIds,
       });
+      
+      // Create notifications for mentioned users
+      if (mentionedUserIds.length > 0) {
+        // Get the goal details for the notification
+        const goal = await storage.getGoalWithDetails(goalId);
+        const commenter = await storage.getUser(userId!);
+        
+        // Create a notification for each mentioned user (excluding self-mentions)
+        for (const mentionedUserId of mentionedUserIds) {
+          if (mentionedUserId !== userId) {
+            await storage.createNotification({
+              userId: mentionedUserId,
+              type: 'mention',
+              title: `${commenter?.name || 'Someone'} mentioned you in a comment`,
+              message: `You were mentioned in a comment on goal "${goal?.title || 'Unknown Goal'}"`,
+              relatedEntityId: goalId,
+              relatedEntityType: 'goal',
+              read: false,
+            });
+          }
+        }
+      }
       
       res.status(201).json(comment);
     } catch (error) {
