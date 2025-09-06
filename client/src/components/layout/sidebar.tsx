@@ -211,12 +211,13 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
   return (
     <>
       {/* Mobile Menu Button */}
-      <div className="md:hidden fixed top-4 left-4 z-50">
+      <div className="md:hidden fixed top-4 left-4 z-[60]">
         <Button 
           variant="outline" 
           size="icon"
           onClick={() => setIsMobileMenuOpen(true)}
           data-testid="button-mobile-menu"
+          className="bg-card/90 backdrop-blur-sm border border-border"
         >
           <Menu className="h-4 w-4" />
         </Button>
