@@ -55,7 +55,7 @@ const UserGoals = ({ userId }: { userId: string }) => {
     return <div className="text-xs text-muted-foreground">Loading goals...</div>;
   }
 
-  if (!userGoals || userGoals.length === 0) {
+  if (!userGoals || !Array.isArray(userGoals) || userGoals.length === 0) {
     return <div className="text-xs text-muted-foreground italic">No active goals</div>;
   }
 
@@ -81,7 +81,7 @@ const UserGoals = ({ userId }: { userId: string }) => {
 
   return (
     <div className="space-y-2">
-      {userGoals.slice(0, 3).map((goal: any) => (
+      {(Array.isArray(userGoals) ? userGoals.slice(0, 3) : []).map((goal: any) => (
         <div key={goal.id} className="flex items-center justify-between p-2 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors">
           <div className="flex-1 min-w-0">
             <p className="text-xs font-medium truncate">{goal.title}</p>
@@ -96,7 +96,7 @@ const UserGoals = ({ userId }: { userId: string }) => {
           </Badge>
         </div>
       ))}
-      {userGoals.length > 3 && (
+      {Array.isArray(userGoals) && userGoals.length > 3 && (
         <p className="text-[10px] text-muted-foreground text-center">+{userGoals.length - 3} more goals</p>
       )}
     </div>
@@ -240,11 +240,8 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
 
   const updateTodoMutation = useMutation({
     mutationFn: async ({ todoId, updates }: { todoId: string; updates: { dueDate?: string | null } }) => {
-      return await apiRequest(`/api/todos/${todoId}`, {
-        method: "PATCH",
-        body: JSON.stringify(updates),
-        headers: { "Content-Type": "application/json" },
-      });
+      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, updates);
+      return await res.json();
     },
     onSuccess: (updatedTodo) => {
       // Update the specific todo in cache without full refresh
@@ -272,11 +269,8 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
 
   const toggleTodoMutation = useMutation({
     mutationFn: async ({ todoId, completed }: { todoId: string; completed: boolean }) => {
-      return await apiRequest(`/api/todos/${todoId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ completed }),
-        headers: { "Content-Type": "application/json" },
-      });
+      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, { completed });
+      return await res.json();
     },
     onSuccess: (updatedTodo) => {
       // Update the specific todo in cache without full refresh
