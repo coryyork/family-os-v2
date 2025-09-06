@@ -58,6 +58,7 @@ export default function TodosPage() {
   });
   
   const [quickTodoTitle, setQuickTodoTitle] = useState("");
+  const [quickTodoPriority, setQuickTodoPriority] = useState<string>("3");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
@@ -90,7 +91,7 @@ export default function TodosPage() {
       const todoData = {
         title,
         description: "",
-        priority: "3",
+        priority: quickTodoPriority,
         teamId: selectedTeamId,
         assigneeId: user?.id,
         goalId: null,
@@ -145,19 +146,73 @@ export default function TodosPage() {
       : ((todo as any).archived !== true);
     
     return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView;
+  }).sort((a, b) => {
+    // Sort by priority (5 = highest, 1 = lowest), then by completion status
+    const priorityA = parseInt(a.priority || "3");
+    const priorityB = parseInt(b.priority || "3");
+    
+    // Completed todos go to bottom
+    if (a.completed && !b.completed) return 1;
+    if (!a.completed && b.completed) return -1;
+    
+    // Higher priority numbers come first
+    return priorityB - priorityA;
   }) || [];
 
-  const getPriorityBadgeVariant = (priority: string) => {
+  // Eisenhower Priority Matrix utilities
+  const getPriorityConfig = (priority: string) => {
     switch (priority) {
-      case "critical":
-        return "destructive" as const;
-      case "high":
-        return "default" as const;
-      case "medium":
-        return "secondary" as const;
+      case "5":
+        return {
+          label: "5 - DO FIRST",
+          shortLabel: "5",
+          description: "Urgent & Important",
+          color: "bg-red-500 text-white",
+          badgeVariant: "destructive" as const,
+          bgClass: "bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800"
+        };
+      case "4":
+        return {
+          label: "4 - SCHEDULE", 
+          shortLabel: "4",
+          description: "Important, Not Urgent",
+          color: "bg-orange-500 text-white",
+          badgeVariant: "default" as const,
+          bgClass: "bg-orange-50 dark:bg-orange-950/20 border-orange-200 dark:border-orange-800"
+        };
+      case "3":
+        return {
+          label: "3 - DELEGATE",
+          shortLabel: "3", 
+          description: "Urgent, Not Important",
+          color: "bg-yellow-500 text-black",
+          badgeVariant: "secondary" as const,
+          bgClass: "bg-yellow-50 dark:bg-yellow-950/20 border-yellow-200 dark:border-yellow-800"
+        };
+      case "2":
+        return {
+          label: "2 - ELIMINATE",
+          shortLabel: "2",
+          description: "Not Urgent, Not Important", 
+          color: "bg-blue-500 text-white",
+          badgeVariant: "outline" as const,
+          bgClass: "bg-blue-50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800"
+        };
+      case "1":
       default:
-        return "outline" as const;
+        return {
+          label: "1 - SOMEDAY",
+          shortLabel: "1",
+          description: "Backlog/Ideas",
+          color: "bg-gray-500 text-white",
+          badgeVariant: "outline" as const,
+          bgClass: "bg-gray-50 dark:bg-gray-950/20 border-gray-200 dark:border-gray-800"
+        };
     }
+  };
+
+  const getPriorityBadgeVariant = (priority: string) => {
+    return getPriorityConfig(priority).badgeVariant;
   };
 
   const getAssigneeName = (assigneeId: string | null) => {
@@ -208,6 +263,18 @@ export default function TodosPage() {
                     }}
                     className="flex-1"
                   />
+                  <Select value={quickTodoPriority} onValueChange={setQuickTodoPriority}>
+                    <SelectTrigger className="w-16 h-10">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="5" title="Urgent & Important">5</SelectItem>
+                      <SelectItem value="4" title="Important, Not Urgent">4</SelectItem>
+                      <SelectItem value="3" title="Urgent, Not Important">3</SelectItem>
+                      <SelectItem value="2" title="Not Urgent, Not Important">2</SelectItem>
+                      <SelectItem value="1" title="Backlog/Ideas">1</SelectItem>
+                    </SelectContent>
+                  </Select>
                   <Button 
                     onClick={() => quickTodoTitle.trim() && quickCreateTodoMutation.mutate(quickTodoTitle.trim())}
                     disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
@@ -216,15 +283,70 @@ export default function TodosPage() {
                   </Button>
                 </div>
 
-                {/* Search */}
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search todos..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-10"
-                  />
+                {/* Search and Filters */}
+                <div className="space-y-3">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      placeholder="Search todos..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-10"
+                    />
+                  </div>
+                  
+                  {/* Filters */}
+                  <div className="flex gap-3 flex-wrap">
+                    <Select value={statusFilter} onValueChange={setStatusFilter}>
+                      <SelectTrigger className="w-32 h-8 text-xs">
+                        <SelectValue placeholder="Status" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Status</SelectItem>
+                        <SelectItem value="pending">Pending</SelectItem>
+                        <SelectItem value="completed">Completed</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    
+                    <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+                      <SelectTrigger className="w-36 h-8 text-xs">
+                        <SelectValue placeholder="Priority" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Priorities</SelectItem>
+                        <SelectItem value="5">
+                          <div className="flex items-center gap-2">
+                            <div className="w-2 h-2 bg-red-500 rounded-full"></div>
+                            5 - DO FIRST
+                          </div>
+                        </SelectItem>
+                        <SelectItem value="4">
+                          <div className="flex items-center gap-2">
+                            <div className="w-2 h-2 bg-orange-500 rounded-full"></div>
+                            4 - SCHEDULE
+                          </div>
+                        </SelectItem>
+                        <SelectItem value="3">
+                          <div className="flex items-center gap-2">
+                            <div className="w-2 h-2 bg-yellow-500 rounded-full"></div>
+                            3 - DELEGATE
+                          </div>
+                        </SelectItem>
+                        <SelectItem value="2">
+                          <div className="flex items-center gap-2">
+                            <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+                            2 - ELIMINATE
+                          </div>
+                        </SelectItem>
+                        <SelectItem value="1">
+                          <div className="flex items-center gap-2">
+                            <div className="w-2 h-2 bg-gray-500 rounded-full"></div>
+                            1 - SOMEDAY
+                          </div>
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
 
                 {/* Compact Todos List */}
@@ -283,10 +405,11 @@ export default function TodosPage() {
                             {/* Priority and Actions */}
                             <div className="flex items-center gap-2">
                               <Badge 
-                                variant={getPriorityBadgeVariant(todo.priority || "medium")}
+                                variant={getPriorityBadgeVariant(todo.priority || "3")}
                                 className="text-xs px-1 py-0"
+                                title={getPriorityConfig(todo.priority || "3").description}
                               >
-                                {(todo.priority || "medium").charAt(0).toUpperCase()}
+                                {getPriorityConfig(todo.priority || "3").shortLabel}
                               </Badge>
                               
                               <DropdownMenu>
