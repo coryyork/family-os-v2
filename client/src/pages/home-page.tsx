@@ -45,8 +45,10 @@ export default function HomePage() {
 
   // Handle team selection with persistence
   const handleTeamChange = (teamId: string) => {
+    console.log("Team changed to:", teamId, "Team name:", teams?.find(t => t.id === teamId)?.name);
     setSelectedTeamId(teamId);
     localStorage.setItem('selectedTeamId', teamId);
+    console.log("Saved to localStorage:", localStorage.getItem('selectedTeamId'));
     
     // Force refresh all team-dependent queries
     queryClient.invalidateQueries({ queryKey: ['/api/teams', teamId] });
@@ -68,11 +70,14 @@ export default function HomePage() {
 
   // Validate stored team on app load (but don't auto-select)
   useEffect(() => {
+    console.log("Validation running - Teams:", teams?.length, "Selected:", selectedTeamId);
     if (teams?.length && selectedTeamId) {
       // Only validate if there's already a selected team
       // Check if stored team still exists in user's teams
-      if (!teams.some(team => team.id === selectedTeamId)) {
-        console.log("Clearing invalid team selection:", selectedTeamId);
+      const teamExists = teams.some(team => team.id === selectedTeamId);
+      console.log("Team exists check:", teamExists, "for team:", selectedTeamId);
+      if (!teamExists) {
+        console.log("Clearing invalid team selection:", selectedTeamId, "Available teams:", teams.map(t => ({id: t.id, name: t.name})));
         // Clear invalid selection but don't auto-select
         setSelectedTeamId("");
         localStorage.removeItem('selectedTeamId');
