@@ -102,9 +102,6 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
             </SelectContent>
           </Select>
         </div>
-        <div className="mt-1 text-xs text-muted-foreground">
-          Selected: {selectedTeam?.name || 'None'}
-        </div>
       </div>
 
       {/* Navigation */}
