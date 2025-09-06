@@ -174,11 +174,8 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
 
   const createTodoMutation = useMutation({
     mutationFn: async (todoData: { title: string; description?: string; assigneeId: string; teamId: string; dueDate?: string }) => {
-      return await apiRequest("/api/todos", {
-        method: "POST",
-        body: JSON.stringify(todoData),
-        headers: { "Content-Type": "application/json" },
-      });
+      const res = await apiRequest("POST", "/api/todos", todoData);
+      return await res.json();
     },
     onSuccess: () => {
       // Force refetch teammates to get updated stats
