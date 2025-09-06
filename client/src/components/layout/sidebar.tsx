@@ -102,11 +102,9 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
             </SelectContent>
           </Select>
         </div>
-        {selectedTeam && (
-          <div className="mt-2 text-xs text-muted-foreground">
-            Team: {selectedTeam.name}
-          </div>
-        )}
+        <div className="mt-2 text-xs text-muted-foreground">
+          Current: {selectedTeam?.name || 'No team selected'}
+        </div>
       </div>
 
       {/* Navigation */}
