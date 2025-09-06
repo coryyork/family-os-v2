@@ -673,7 +673,7 @@ export default function TodosPage() {
                     <div className="text-muted-foreground">Loading todos...</div>
                   </div>
                 ) : filteredTodos.length > 0 ? (
-                  <div className="space-y-4">
+                  <div className="space-y-2 sm:space-y-4">
                     {filteredTodos.map((todo) => (
                       <Card 
                         key={todo.id} 
@@ -685,13 +685,13 @@ export default function TodosPage() {
                         }`} 
                         data-testid={`card-todo-${todo.id}`}
                       >
-                        <CardContent className="p-3 sm:p-6">
-                          <div className="flex items-start gap-3">
+                        <CardContent className="p-2 sm:p-6">
+                          <div className="flex items-start gap-2 sm:gap-3">
                             {/* Completion Toggle - Larger touch target for mobile */}
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="p-2 h-auto min-w-[40px] hover:bg-muted/80"
+                              className="p-1 sm:p-2 h-auto min-w-[32px] sm:min-w-[40px] hover:bg-muted/80"
                               onClick={() => toggleTodoMutation.mutate({ 
                                 todoId: todo.id, 
                                 completed: !todo.completed 
@@ -699,23 +699,23 @@ export default function TodosPage() {
                               data-testid={`button-toggle-todo-${todo.id}`}
                             >
                               {todo.completed ? (
-                                <CheckCircle className="h-5 w-5 text-green-600" />
+                                <CheckCircle className="h-4 w-4 sm:h-5 sm:w-5 text-green-600" />
                               ) : (
-                                <Circle className="h-5 w-5 text-muted-foreground" />
+                                <Circle className="h-4 w-4 sm:h-5 sm:w-5 text-muted-foreground" />
                               )}
                             </Button>
                             
                             {/* Main Content */}
                             <div className="flex-1 min-w-0">
                               {/* Title and Priority Row */}
-                              <div className="flex items-start justify-between gap-2 mb-2">
+                              <div className="flex items-start justify-between gap-2 mb-1 sm:mb-2">
                                 <div className="flex-1 min-w-0">
-                                  <h3 className={`font-medium text-base leading-tight ${todo.completed ? 'line-through text-muted-foreground' : 'text-card-foreground'}`} data-testid={`text-todo-title-${todo.id}`}>
+                                  <h3 className={`font-medium text-sm sm:text-base leading-tight ${todo.completed ? 'line-through text-muted-foreground' : 'text-card-foreground'}`} data-testid={`text-todo-title-${todo.id}`}>
                                     {todo.title}
                                   </h3>
                                   
                                   {/* Mobile: Show indicators below title */}
-                                  <div className="flex items-center gap-2 mt-1 sm:hidden">
+                                  <div className="flex items-center gap-1 mt-1 sm:hidden">
                                     {/* Priority Badge */}
                                     <Select 
                                       value={todo.priority || "medium"} 
@@ -794,15 +794,15 @@ export default function TodosPage() {
                               
                               {/* Description */}
                               {todo.description && (
-                                <p className={`text-sm mb-3 leading-relaxed ${todo.completed ? 'line-through text-muted-foreground' : 'text-muted-foreground'}`}>
+                                <p className={`text-xs sm:text-sm mb-2 sm:mb-3 leading-relaxed ${todo.completed ? 'line-through text-muted-foreground' : 'text-muted-foreground'}`}>
                                   {todo.description}
                                 </p>
                               )}
                               
                               {/* Metadata - Optimized for mobile */}
-                              <div className="space-y-2 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:gap-4 text-sm text-muted-foreground">
+                              <div className="space-y-1 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:gap-4 text-xs sm:text-sm text-muted-foreground">
                                 {/* Assignee - Full row on mobile */}
-                                <div className="flex items-center gap-2 py-1">
+                                <div className="flex items-center gap-2 py-0.5 sm:py-1">
                                   <UserIcon className="h-4 w-4 flex-shrink-0" />
                                   <Select 
                                     value={todo.assigneeId || "unassigned"} 
@@ -831,14 +831,14 @@ export default function TodosPage() {
                                 
                                 {/* Goal - Full row on mobile if exists */}
                                 {todo.goalId && (
-                                  <div className="flex items-center gap-2 py-1">
+                                  <div className="flex items-center gap-2 py-0.5 sm:py-1">
                                     <span>🎯</span>
                                     <span className="font-medium">{getGoalTitle(todo.goalId)}</span>
                                   </div>
                                 )}
                                 
                                 {/* Due Date - Full row on mobile */}
-                                <div className="flex items-center gap-2 py-1">
+                                <div className="flex items-center gap-2 py-0.5 sm:py-1">
                                   <Clock className="h-4 w-4 flex-shrink-0" />
                                   <input
                                     type="datetime-local"
