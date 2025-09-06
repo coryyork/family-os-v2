@@ -79,9 +79,9 @@ export default function GoalsPage() {
 
   // Validate stored team on app load (but don't auto-select)
   useEffect(() => {
-    console.log("Goals page validation - Teams:", teams?.length, "Selected:", selectedTeamId);
-    if (teams?.length && selectedTeamId) {
-      // Only validate if there's already a selected team
+    console.log("Goals page validation - Teams:", teams?.length, "Loading:", teamsLoading, "Selected:", selectedTeamId);
+    // Only validate if teams are fully loaded and we have a selected team
+    if (!teamsLoading && teams?.length && selectedTeamId) {
       // Check if stored team still exists in user's teams
       const teamExists = teams.some(team => team.id === selectedTeamId);
       console.log("Goals page - Team exists check:", teamExists, "for team:", selectedTeamId);
@@ -92,7 +92,7 @@ export default function GoalsPage() {
         localStorage.removeItem('selectedTeamId');
       }
     }
-  }, [teams?.length]); // Remove selectedTeamId dependency to prevent loops
+  }, [teams?.length, teamsLoading]); // Add teamsLoading to prevent validation during loading
 
   // Set default assignee to current user
   if (user?.id && quickGoalAssignee === "unassigned") {

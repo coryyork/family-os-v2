@@ -30,7 +30,7 @@ export default function SettingsPage() {
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 
   // Fetch teams for sidebar
-  const { data: teams } = useQuery<Team[]>({
+  const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
     queryKey: ["/api/teams"],
   });
 
@@ -42,17 +42,20 @@ export default function SettingsPage() {
 
   // Validate stored team on app load (but don't auto-select)
   useEffect(() => {
-    if (teams?.length && selectedTeamId) {
-      // Only validate if there's already a selected team
+    console.log("Settings page validation - Teams:", teams?.length, "Loading:", teamsLoading, "Selected:", selectedTeamId);
+    // Only validate if teams are fully loaded and we have a selected team
+    if (!teamsLoading && teams?.length && selectedTeamId) {
       // Check if stored team still exists in user's teams
-      if (!teams.some(team => team.id === selectedTeamId)) {
-        console.log("Clearing invalid team selection:", selectedTeamId);
+      const teamExists = teams.some(team => team.id === selectedTeamId);
+      console.log("Settings page - Team exists check:", teamExists, "for team:", selectedTeamId);
+      if (!teamExists) {
+        console.log("Settings page - Clearing invalid team selection:", selectedTeamId, "Available teams:", teams.map(t => ({id: t.id, name: t.name})));
         // Clear invalid selection but don't auto-select
         setSelectedTeamId("");
         localStorage.removeItem('selectedTeamId');
       }
     }
-  }, [teams?.length]); // Remove selectedTeamId dependency to prevent loops
+  }, [teams?.length, teamsLoading]); // Add teamsLoading to prevent validation during loading
 
   // Get current user data
   const { data: currentUser } = useQuery<User>({

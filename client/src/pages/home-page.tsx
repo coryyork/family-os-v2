@@ -70,9 +70,9 @@ export default function HomePage() {
 
   // Validate stored team on app load (but don't auto-select)
   useEffect(() => {
-    console.log("Validation running - Teams:", teams?.length, "Selected:", selectedTeamId);
-    if (teams?.length && selectedTeamId) {
-      // Only validate if there's already a selected team
+    console.log("Validation running - Teams:", teams?.length, "Loading:", teamsLoading, "Selected:", selectedTeamId);
+    // Only validate if teams are fully loaded and we have a selected team
+    if (!teamsLoading && teams?.length && selectedTeamId) {
       // Check if stored team still exists in user's teams
       const teamExists = teams.some(team => team.id === selectedTeamId);
       console.log("Team exists check:", teamExists, "for team:", selectedTeamId);
@@ -83,7 +83,7 @@ export default function HomePage() {
         localStorage.removeItem('selectedTeamId');
       }
     }
-  }, [teams?.length]); // Remove selectedTeamId dependency to prevent loops
+  }, [teams?.length, teamsLoading]); // Add teamsLoading to prevent validation during loading
 
   if (teamsLoading) {
     return (

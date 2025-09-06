@@ -132,17 +132,20 @@ export default function TodosPage() {
 
   // Validate stored team on app load (but don't auto-select)
   useEffect(() => {
-    if (teams?.length && selectedTeamId) {
-      // Only validate if there's already a selected team
+    console.log("Todos page validation - Teams:", teams?.length, "Loading:", teamsLoading, "Selected:", selectedTeamId);
+    // Only validate if teams are fully loaded and we have a selected team
+    if (!teamsLoading && teams?.length && selectedTeamId) {
       // Check if stored team still exists in user's teams
-      if (!teams.some(team => team.id === selectedTeamId)) {
-        console.log("Clearing invalid team selection:", selectedTeamId);
+      const teamExists = teams.some(team => team.id === selectedTeamId);
+      console.log("Todos page - Team exists check:", teamExists, "for team:", selectedTeamId);
+      if (!teamExists) {
+        console.log("Todos page - Clearing invalid team selection:", selectedTeamId, "Available teams:", teams.map(t => ({id: t.id, name: t.name})));
         // Clear invalid selection but don't auto-select
         setSelectedTeamId("");
         localStorage.removeItem('selectedTeamId');
       }
     }
-  }, [teams?.length]); // Remove selectedTeamId dependency to prevent loops
+  }, [teams?.length, teamsLoading]); // Add teamsLoading to prevent validation during loading
 
   // Handle highlighting specific todo from URL
   useEffect(() => {
