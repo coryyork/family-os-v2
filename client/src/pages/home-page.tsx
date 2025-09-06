@@ -45,7 +45,7 @@ export default function HomePage() {
     
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
-  }, []);
+  }, [selectedTeamId]);
   const [showPhonePrompt, setShowPhonePrompt] = useState(false);
 
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({

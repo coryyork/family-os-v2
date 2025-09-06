@@ -90,7 +90,7 @@ export default function TodosPage() {
     
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
-  }, []);
+  }, [selectedTeamId]);
   const [quickTodoTitle, setQuickTodoTitle] = useState("");
   const [quickTodoDueDate, setQuickTodoDueDate] = useState("");
   const [quickTodoAssignee, setQuickTodoAssignee] = useState("unassigned");
