@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useTeamSelection } from "@/hooks/use-team-selection";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import StatsCards from "@/components/dashboard/stats-cards";
@@ -20,7 +19,24 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 export default function HomePage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const { selectedTeamId, setSelectedTeamId } = useTeamSelection();
+  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
+    // Initialize from localStorage if available
+    const storedTeamId = localStorage.getItem('selectedTeamId') || "";
+    console.log("Home page INIT - Reading from localStorage:", storedTeamId);
+    return storedTeamId;
+  });
+  
+  // Sync with localStorage changes
+  useEffect(() => {
+    const handleStorageChange = () => {
+      const newTeamId = localStorage.getItem('selectedTeamId') || "";
+      console.log("Home page - Storage event detected, new team:", newTeamId);
+      setSelectedTeamId(newTeamId);
+    };
+    
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
   const [showPhonePrompt, setShowPhonePrompt] = useState(false);
 
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -45,7 +61,15 @@ export default function HomePage() {
   const handleTeamChange = (teamId: string) => {
     console.log("Team changed to:", teamId, "Team name:", teams?.find(t => t.id === teamId)?.name);
     
-    // Update team selection (will save to localStorage and notify other pages)
+    // Save to localStorage FIRST (synchronously)
+    try {
+      localStorage.setItem('selectedTeamId', teamId);
+      console.log("Saved to localStorage:", localStorage.getItem('selectedTeamId'));
+    } catch (e) {
+      console.error("Failed to save team selection:", e);
+    }
+    
+    // Then update state
     setSelectedTeamId(teamId);
     
     // Force refresh all team-dependent queries
@@ -78,9 +102,10 @@ export default function HomePage() {
         console.log("Clearing invalid team selection:", selectedTeamId, "Available teams:", teams.map(t => ({id: t.id, name: t.name})));
         // Clear invalid selection but don't auto-select
         setSelectedTeamId("");
+        localStorage.removeItem('selectedTeamId');
       }
     }
-  }, [teams?.length, teamsLoading, selectedTeamId]); // Add selectedTeamId dependency
+  }, [teams?.length, teamsLoading]); // Add teamsLoading to prevent validation during loading
 
   if (teamsLoading) {
     return (
@@ -115,6 +140,9 @@ export default function HomePage() {
         <div className="flex-1 flex flex-col overflow-hidden">
           <Header 
             onNewItem={() => console.log("New item clicked")} 
+            teams={teams}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={handleTeamChange}
           />
           
           <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
@@ -152,6 +180,9 @@ export default function HomePage() {
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
           onNewItem={() => console.log("New item clicked")} 
+          teams={teams}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={handleTeamChange}
         />
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">

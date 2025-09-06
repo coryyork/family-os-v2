@@ -2,13 +2,17 @@ import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { User, Team } from "@shared/schema";
 
 interface HeaderProps {
   onNewItem: () => void;
+  teams?: Team[];
+  selectedTeamId?: string;
+  onTeamChange?: (teamId: string) => void;
 }
 
-export default function Header({ onNewItem }: HeaderProps) {
+export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamChange }: HeaderProps) {
   return (
     <header className="bg-card border-b border-border">
       <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4">
@@ -33,6 +37,24 @@ export default function Header({ onNewItem }: HeaderProps) {
           <NotificationsCenter />
         </div>
       </div>
+      
+      {/* Mobile Team Switcher - Separate row */}
+      {teams.length > 0 && onTeamChange && (
+        <div className="md:hidden px-4 pb-3 border-t border-border/50">
+          <Select value={selectedTeamId || ""} onValueChange={onTeamChange}>
+            <SelectTrigger className="w-full" data-testid="select-team-mobile">
+              <SelectValue placeholder="Select a team" />
+            </SelectTrigger>
+            <SelectContent>
+              {teams.map((team) => (
+                <SelectItem key={team.id} value={team.id} data-testid={`team-option-mobile-${team.id}`}>
+                  {team.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
     </header>
   );
 }

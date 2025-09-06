@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { useTeamSelection } from "@/hooks/use-team-selection";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
@@ -24,7 +23,10 @@ export default function SettingsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { selectedTeamId, setSelectedTeamId } = useTeamSelection();
+  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
+    // Initialize from localStorage if available
+    return localStorage.getItem('selectedTeamId') || "";
+  });
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 
   // Fetch teams for sidebar
@@ -35,6 +37,7 @@ export default function SettingsPage() {
   // Handle team selection with persistence
   const handleTeamChange = (teamId: string) => {
     setSelectedTeamId(teamId);
+    localStorage.setItem('selectedTeamId', teamId);
   };
 
   // Validate stored team on app load (but don't auto-select)
@@ -49,9 +52,10 @@ export default function SettingsPage() {
         console.log("Settings page - Clearing invalid team selection:", selectedTeamId, "Available teams:", teams.map(t => ({id: t.id, name: t.name})));
         // Clear invalid selection but don't auto-select
         setSelectedTeamId("");
+        localStorage.removeItem('selectedTeamId');
       }
     }
-  }, [teams?.length, teamsLoading, selectedTeamId]); // Add selectedTeamId dependency
+  }, [teams?.length, teamsLoading]); // Add teamsLoading to prevent validation during loading
 
   // Get current user data
   const { data: currentUser } = useQuery<User>({
