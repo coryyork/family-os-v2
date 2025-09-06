@@ -265,6 +265,10 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
       setEditingTodoId(null);
       setEditingDueDate("");
       setIsDatePickerOpen(false);
+      
+      // Force refetch to ensure UI is up to date
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/teammates"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
     },
   });
 
