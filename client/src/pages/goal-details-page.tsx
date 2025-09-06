@@ -37,7 +37,7 @@ import {
   Pencil
 } from "lucide-react";
 import { format } from "date-fns";
-import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, Todo, Issue, User, Team } from "@shared/schema";
+import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, Todo, Issue, User } from "@shared/schema";
 
 interface GoalWithDetails extends Goal {
   assignee?: User;
@@ -100,17 +100,6 @@ export default function GoalDetailsPage() {
     enabled: !!goal?.teamId && !!goal.teamId,
   });
 
-  // Fetch all teams for the user's company
-  const { data: allTeams } = useQuery<Team[]>({
-    queryKey: ["/api/teams"],
-  });
-
-  // Fetch teams associated with this goal
-  const { data: goalTeams } = useQuery<Team[]>({
-    queryKey: ["/api/goals", goalId, "teams"],
-    enabled: !!goalId,
-  });
-
   // Toggle todo status
   const toggleTodoStatusMutation = useMutation({
     mutationFn: async ({ todoId, status }: { todoId: string; status: string }) => {
@@ -144,57 +133,6 @@ export default function GoalDetailsPage() {
     // Navigate to todos page with highlight to allow editing
     setLocation(`/todos?highlight=${todo.id}`);
   };
-
-  // Goal-team relationship mutations
-  const addGoalTeamMutation = useMutation({
-    mutationFn: async (teamId: string) => {
-      return apiRequest(`/api/goals/${goalId}/teams`, {
-        method: 'POST',
-        body: JSON.stringify({ teamId })
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/goals", goalId, "teams"] });
-      toast({
-        title: "Team added",
-        description: "Team has been successfully added to the goal."
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to add team to goal.",
-        variant: "destructive"
-      });
-    }
-  });
-
-  const removeGoalTeamMutation = useMutation({
-    mutationFn: async (teamId: string) => {
-      return apiRequest(`/api/goals/${goalId}/teams/${teamId}`, {
-        method: 'DELETE'
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/goals", goalId, "teams"] });
-      toast({
-        title: "Team removed",
-        description: "Team has been successfully removed from the goal."
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to remove team from goal.",
-        variant: "destructive"
-      });
-    }
-  });
-
-  // Get available teams (teams not already associated with the goal)
-  const availableTeams = allTeams?.filter(team => 
-    !goalTeams?.some(goalTeam => goalTeam.id === team.id)
-  ) || [];
 
   // Handle @mention input
   const handleCommentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -1085,85 +1023,6 @@ export default function GoalDetailsPage() {
                       {(!goal.milestones || goal.milestones.length === 0) && !showAddMilestone && (
                         <p className="text-center text-gray-500 dark:text-gray-400 py-4 text-sm" data-testid="text-no-milestones">
                           No milestones yet.
-                        </p>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-
-                {/* Team Management */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Users className="h-5 w-5 text-purple-400" />
-                      Related Teams
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-4">
-                      {/* Current teams */}
-                      <div>
-                        <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-2">
-                          Associated Teams
-                        </h4>
-                        <div className="space-y-2">
-                          {goalTeams && goalTeams.length > 0 ? (
-                            goalTeams.map((team) => (
-                              <div 
-                                key={team.id} 
-                                className="flex items-center justify-between p-2 bg-gray-50 dark:bg-gray-800/50 rounded-lg"
-                                data-testid={`goal-team-${team.id}`}
-                              >
-                                <div className="flex items-center gap-2">
-                                  <Users className="h-4 w-4 text-gray-400" />
-                                  <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                                    {team.name}
-                                  </span>
-                                </div>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => removeGoalTeamMutation.mutate(team.id)}
-                                  disabled={removeGoalTeamMutation.isPending}
-                                  className="text-red-600 hover:text-red-700 h-6 w-6 p-0"
-                                  data-testid={`button-remove-team-${team.id}`}
-                                >
-                                  <X className="h-3 w-3" />
-                                </Button>
-                              </div>
-                            ))
-                          ) : (
-                            <p className="text-center text-gray-500 dark:text-gray-400 py-4 text-sm" data-testid="text-no-teams">
-                              No teams associated with this goal yet.
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Add new team */}
-                      {availableTeams.length > 0 && (
-                        <div>
-                          <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-2">
-                            Add Team
-                          </h4>
-                          <Select onValueChange={(teamId) => addGoalTeamMutation.mutate(teamId)}>
-                            <SelectTrigger className="w-full" data-testid="select-add-team">
-                              <SelectValue placeholder="Select a team to add..." />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {availableTeams.map((team) => (
-                                <SelectItem key={team.id} value={team.id} data-testid={`team-option-${team.id}`}>
-                                  {team.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      )}
-
-                      {availableTeams.length === 0 && goalTeams && goalTeams.length > 0 && (
-                        <p className="text-center text-gray-500 dark:text-gray-400 py-2 text-sm">
-                          All available teams are already associated with this goal.
                         </p>
                       )}
                     </div>

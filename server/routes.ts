@@ -497,38 +497,6 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Goal-Team relationships
-  app.get("/api/goals/:goalId/teams", requireAuth, async (req, res, next) => {
-    try {
-      const { goalId } = req.params;
-      const teams = await storage.getGoalTeams(goalId);
-      res.json(teams);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.post("/api/goals/:goalId/teams", requireAuth, async (req, res, next) => {
-    try {
-      const { goalId } = req.params;
-      const { teamId } = req.body;
-      const goalTeam = await storage.addGoalTeam(goalId, teamId);
-      res.status(201).json(goalTeam);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.delete("/api/goals/:goalId/teams/:teamId", requireAuth, async (req, res, next) => {
-    try {
-      const { goalId, teamId } = req.params;
-      await storage.removeGoalTeam(goalId, teamId);
-      res.json({ success: true, message: "Team removed from goal successfully" });
-    } catch (error) {
-      next(error);
-    }
-  });
-
   // Goal comments endpoints
   app.post("/api/goals/:goalId/comments", requireAuth, async (req, res, next) => {
     try {

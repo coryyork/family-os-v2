@@ -1,6 +1,6 @@
 import { 
   companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
-  goalComments, goalTodos, goalIssues, goalMilestones, goalTeams,
+  goalComments, goalTodos, goalIssues, goalMilestones,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -9,8 +9,7 @@ import {
   type Issue, type InsertIssue,
   type User, type InsertUser,
   type DashboardPreferences, type InsertDashboardPreferences,
-  type Notification, type InsertNotification,
-  type GoalTeam, type InsertGoalTeam
+  type Notification, type InsertNotification
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, count, isNull, inArray, ne } from "drizzle-orm";
@@ -61,11 +60,6 @@ export interface IStorage {
   // Goal milestones methods  
   createGoalMilestone(milestone: any): Promise<any>;
   updateGoalMilestone(milestoneId: string, updates: any): Promise<any>;
-  
-  // Goal-Team relationship methods
-  getGoalTeams(goalId: string): Promise<Team[]>;
-  addGoalTeam(goalId: string, teamId: string): Promise<GoalTeam>;
-  removeGoalTeam(goalId: string, teamId: string): Promise<void>;
   
   
   // Todo methods
@@ -825,41 +819,6 @@ export class DatabaseStorage implements IStorage {
       .from(notifications)
       .where(and(eq(notifications.userId, userId), eq(notifications.read, false)));
     return result.count;
-  }
-
-  // Goal-Team relationship methods
-  async getGoalTeams(goalId: string): Promise<Team[]> {
-    const result = await db
-      .select()
-      .from(teams)
-      .innerJoin(goalTeams, eq(teams.id, goalTeams.teamId))
-      .where(eq(goalTeams.goalId, goalId));
-    
-    return result.map(row => row.teams);
-  }
-
-  async addGoalTeam(goalId: string, teamId: string): Promise<GoalTeam> {
-    // Check if relationship already exists
-    const existing = await db
-      .select()
-      .from(goalTeams)
-      .where(and(eq(goalTeams.goalId, goalId), eq(goalTeams.teamId, teamId)));
-    
-    if (existing.length > 0) {
-      return existing[0];
-    }
-
-    const [result] = await db
-      .insert(goalTeams)
-      .values({ goalId, teamId })
-      .returning();
-    return result;
-  }
-
-  async removeGoalTeam(goalId: string, teamId: string): Promise<void> {
-    await db
-      .delete(goalTeams)
-      .where(and(eq(goalTeams.goalId, goalId), eq(goalTeams.teamId, teamId)));
   }
 }
 
