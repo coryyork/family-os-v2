@@ -10,6 +10,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { Notification } from "@shared/schema";
+import { useLocation } from "wouter";
 
 export function NotificationsCenter() {
   const [isOpen, setIsOpen] = useState(false);
@@ -177,15 +178,48 @@ interface NotificationItemProps {
   isMarking: boolean;
 }
 
+// Helper function to generate navigation URLs based on notification type and related entity
+const getNotificationUrl = (notification: Notification): string | null => {
+  if (!notification.relatedEntityId || !notification.relatedEntityType) {
+    return null;
+  }
+
+  switch (notification.relatedEntityType) {
+    case 'todo':
+      return `/todos?highlight=${notification.relatedEntityId}`;
+    case 'issue':
+      return `/issues?highlight=${notification.relatedEntityId}`;
+    case 'goal':
+      return `/goals?highlight=${notification.relatedEntityId}`;
+    default:
+      return null;
+  }
+};
+
 function NotificationItem({ notification, onMarkAsRead, isMarking }: NotificationItemProps) {
   const timeAgo = getTimeAgo(notification.createdAt ? new Date(notification.createdAt) : new Date());
+  const [, setLocation] = useLocation();
+  const navigationUrl = getNotificationUrl(notification);
+
+  const handleNotificationClick = () => {
+    if (navigationUrl) {
+      // Mark as read when clicking to navigate
+      if (!notification.read) {
+        onMarkAsRead(notification.id);
+      }
+      // Navigate to the related content
+      setLocation(navigationUrl);
+    }
+  };
 
   return (
     <div
       className={cn(
-        "p-4 hover:bg-cyan-500/5 transition-colors cursor-pointer",
+        "p-4 hover:bg-cyan-500/5 transition-colors",
+        navigationUrl ? "cursor-pointer" : "cursor-default",
         !notification.read && "bg-gradient-to-r from-cyan-500/10 to-transparent border-l-2 border-cyan-400"
       )}
+      onClick={handleNotificationClick}
       data-testid={`notification-${notification.id}`}
     >
       <div className="flex items-start justify-between gap-3">
