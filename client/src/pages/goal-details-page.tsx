@@ -37,7 +37,7 @@ import {
   Pencil
 } from "lucide-react";
 import { format } from "date-fns";
-import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, Todo, Issue, User } from "@shared/schema";
+import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, Todo, Issue, User, Team } from "@shared/schema";
 
 interface GoalWithDetails extends Goal {
   assignee?: User;
@@ -99,6 +99,14 @@ export default function GoalDetailsPage() {
     queryKey: ['/api/teams', goal?.teamId, 'members'],
     enabled: !!goal?.teamId && !!goal.teamId,
   });
+
+  // Fetch team information
+  const { data: teams } = useQuery<Team[]>({
+    queryKey: ["/api/teams"],
+  });
+
+  // Get the current team
+  const currentTeam = teams?.find(team => team.id === goal?.teamId);
 
   // Toggle todo status
   const toggleTodoStatusMutation = useMutation({
@@ -869,6 +877,26 @@ export default function GoalDetailsPage() {
                     <CardTitle className="text-lg">Goal Information</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
+                    {/* Team */}
+                    {currentTeam && (
+                      <div>
+                        <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Team</label>
+                        <div className="flex items-center gap-3 mt-2 p-3 bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-950/30 dark:to-indigo-950/30 border border-purple-200 dark:border-purple-800 rounded-lg">
+                          <div className="w-10 h-10 bg-purple-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
+                            {currentTeam.name.charAt(0).toUpperCase()}
+                          </div>
+                          <div>
+                            <div className="font-semibold text-gray-900 dark:text-gray-100" data-testid="text-goal-team">
+                              {currentTeam.name}
+                            </div>
+                            <div className="text-xs text-gray-600 dark:text-gray-400">
+                              Team working on this goal
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Goal Owner */}
                     {goal.assignee && (
                       <div>
