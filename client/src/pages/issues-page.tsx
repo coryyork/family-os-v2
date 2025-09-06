@@ -37,8 +37,31 @@ export default function IssuesPage() {
   const [, setLocation] = useLocation();
   const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
     // Initialize from localStorage if available
-    return localStorage.getItem('selectedTeamId') || "";
+    const storedTeamId = localStorage.getItem('selectedTeamId') || "";
+    console.log("Issues page INIT - Reading from localStorage:", storedTeamId);
+    return storedTeamId;
   });
+  
+  // Sync with localStorage changes
+  useEffect(() => {
+    const handleStorageChange = () => {
+      const newTeamId = localStorage.getItem('selectedTeamId') || "";
+      console.log("Issues page - Storage event detected, new team:", newTeamId);
+      if (newTeamId !== selectedTeamId) {
+        setSelectedTeamId(newTeamId);
+      }
+    };
+    
+    // Check localStorage on mount in case it changed
+    const currentStored = localStorage.getItem('selectedTeamId') || "";
+    if (currentStored !== selectedTeamId) {
+      console.log("Issues page - Syncing with localStorage on mount:", currentStored);
+      setSelectedTeamId(currentStored);
+    }
+    
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
   const [quickIssueTitle, setQuickIssueTitle] = useState<string>("");
   const [quickIssueAssignee, setQuickIssueAssignee] = useState<string>("unassigned");
   const [quickIssuePriority, setQuickIssuePriority] = useState<string>("3");
@@ -72,8 +95,18 @@ export default function IssuesPage() {
 
   // Handle team selection with persistence
   const handleTeamChange = (teamId: string) => {
+    console.log("Issues page - Team changed to:", teamId, "Team name:", teams?.find(t => t.id === teamId)?.name);
+    
+    // Save to localStorage FIRST (synchronously)
+    try {
+      localStorage.setItem('selectedTeamId', teamId);
+      console.log("Issues page - Saved to localStorage:", localStorage.getItem('selectedTeamId'));
+    } catch (e) {
+      console.error("Failed to save team selection:", e);
+    }
+    
+    // Then update state
     setSelectedTeamId(teamId);
-    localStorage.setItem('selectedTeamId', teamId);
     
     // Force refresh all team-dependent queries
     queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "issues"] });

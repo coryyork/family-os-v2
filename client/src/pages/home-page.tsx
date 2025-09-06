@@ -21,8 +21,31 @@ export default function HomePage() {
   const queryClient = useQueryClient();
   const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
     // Initialize from localStorage if available
-    return localStorage.getItem('selectedTeamId') || "";
+    const storedTeamId = localStorage.getItem('selectedTeamId') || "";
+    console.log("Home page INIT - Reading from localStorage:", storedTeamId);
+    return storedTeamId;
   });
+  
+  // Sync with localStorage changes
+  useEffect(() => {
+    const handleStorageChange = () => {
+      const newTeamId = localStorage.getItem('selectedTeamId') || "";
+      console.log("Home page - Storage event detected, new team:", newTeamId);
+      if (newTeamId !== selectedTeamId) {
+        setSelectedTeamId(newTeamId);
+      }
+    };
+    
+    // Check localStorage on mount in case it changed
+    const currentStored = localStorage.getItem('selectedTeamId') || "";
+    if (currentStored !== selectedTeamId) {
+      console.log("Home page - Syncing with localStorage on mount:", currentStored);
+      setSelectedTeamId(currentStored);
+    }
+    
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
   const [showPhonePrompt, setShowPhonePrompt] = useState(false);
 
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -46,9 +69,17 @@ export default function HomePage() {
   // Handle team selection with persistence
   const handleTeamChange = (teamId: string) => {
     console.log("Team changed to:", teamId, "Team name:", teams?.find(t => t.id === teamId)?.name);
+    
+    // Save to localStorage FIRST (synchronously)
+    try {
+      localStorage.setItem('selectedTeamId', teamId);
+      console.log("Saved to localStorage:", localStorage.getItem('selectedTeamId'));
+    } catch (e) {
+      console.error("Failed to save team selection:", e);
+    }
+    
+    // Then update state
     setSelectedTeamId(teamId);
-    localStorage.setItem('selectedTeamId', teamId);
-    console.log("Saved to localStorage:", localStorage.getItem('selectedTeamId'));
     
     // Force refresh all team-dependent queries
     queryClient.invalidateQueries({ queryKey: ['/api/teams', teamId] });

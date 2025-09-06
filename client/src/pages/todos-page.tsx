@@ -70,6 +70,27 @@ export default function TodosPage() {
     console.log("Todos page INIT - Reading from localStorage:", storedTeamId);
     return storedTeamId;
   });
+  
+  // Sync with localStorage changes from other pages
+  useEffect(() => {
+    const handleStorageChange = () => {
+      const newTeamId = localStorage.getItem('selectedTeamId') || "";
+      console.log("Todos page - Storage event detected, new team:", newTeamId);
+      if (newTeamId !== selectedTeamId) {
+        setSelectedTeamId(newTeamId);
+      }
+    };
+    
+    // Check localStorage on mount in case it changed
+    const currentStored = localStorage.getItem('selectedTeamId') || "";
+    if (currentStored !== selectedTeamId) {
+      console.log("Todos page - Syncing with localStorage on mount:", currentStored);
+      setSelectedTeamId(currentStored);
+    }
+    
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
   const [quickTodoTitle, setQuickTodoTitle] = useState("");
   const [quickTodoDueDate, setQuickTodoDueDate] = useState("");
   const [quickTodoAssignee, setQuickTodoAssignee] = useState("unassigned");
@@ -124,9 +145,17 @@ export default function TodosPage() {
   // Handle team selection with persistence
   const handleTeamChange = (teamId: string) => {
     console.log("Todos page - Team changed to:", teamId, "Team name:", teams?.find(t => t.id === teamId)?.name);
+    
+    // Save to localStorage FIRST (synchronously)
+    try {
+      localStorage.setItem('selectedTeamId', teamId);
+      console.log("Todos page - Saved to localStorage:", localStorage.getItem('selectedTeamId'));
+    } catch (e) {
+      console.error("Failed to save team selection:", e);
+    }
+    
+    // Then update state
     setSelectedTeamId(teamId);
-    localStorage.setItem('selectedTeamId', teamId);
-    console.log("Todos page - Saved to localStorage:", localStorage.getItem('selectedTeamId'));
     
     // Force refresh all team-dependent queries
     queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "todos"] });
