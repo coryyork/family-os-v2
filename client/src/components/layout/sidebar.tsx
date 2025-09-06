@@ -91,7 +91,9 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
         <div className="mt-2">
           <Select value={selectedTeamId} onValueChange={onTeamChange}>
             <SelectTrigger data-testid="select-team">
-              <SelectValue placeholder="Select a team" />
+              <div className="flex items-center justify-between w-full">
+                <span>{selectedTeam ? selectedTeam.name : "Select a team"}</span>
+              </div>
             </SelectTrigger>
             <SelectContent>
               {teams.map((team) => (

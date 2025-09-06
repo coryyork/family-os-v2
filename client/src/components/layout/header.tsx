@@ -43,7 +43,9 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
         <div className="md:hidden px-4 pb-3 border-t border-border/50">
           <Select value={selectedTeamId} onValueChange={onTeamChange}>
             <SelectTrigger className="w-full" data-testid="select-team-mobile">
-              <SelectValue placeholder="Select a team" />
+              <div className="flex items-center justify-between w-full">
+                <span>{teams.find(team => team.id === selectedTeamId)?.name || "Select a team"}</span>
+              </div>
             </SelectTrigger>
             <SelectContent>
               {teams.map((team) => (
