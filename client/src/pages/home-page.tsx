@@ -46,7 +46,8 @@ export default function HomePage() {
     }
   }, [currentUser]);
 
-  if (teamsLoading) {
+  // Show loading while teams are being fetched OR if teams data is undefined
+  if (teamsLoading || teams === undefined) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -54,7 +55,8 @@ export default function HomePage() {
     );
   }
 
-  if (!teams?.length) {
+  // Only show "No Teams Found" if teams is explicitly an empty array and loading is complete
+  if (teams.length === 0) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
