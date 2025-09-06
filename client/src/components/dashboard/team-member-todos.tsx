@@ -547,12 +547,21 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                           const isOverdue = todo.dueDate && !todo.completed && new Date(todo.dueDate) < new Date();
                           const dueDate = todo.dueDate ? new Date(todo.dueDate) : null;
                           
+                          // Check if todo is due today
+                          const today = new Date();
+                          today.setHours(0, 0, 0, 0);
+                          const todoDueDate = dueDate ? new Date(dueDate) : null;
+                          if (todoDueDate) todoDueDate.setHours(0, 0, 0, 0);
+                          const isDueToday = todoDueDate && todoDueDate.getTime() === today.getTime();
+                          
                           return (
                             <div 
                               key={todo.id} 
                               className={`flex items-start gap-2 p-2 rounded transition-all duration-300 ${
                                 isOverdue 
                                   ? 'bg-gradient-to-r from-red-500/20 to-orange-500/20 border border-red-500/30 shadow-lg shadow-red-500/20 animate-pulse' 
+                                  : isDueToday && !todo.completed
+                                  ? 'bg-muted/30 hover:bg-muted/50 border-2 border-green-500/60 shadow-md shadow-green-500/20'
                                   : 'bg-muted/30 hover:bg-muted/50'
                               }`} 
                               data-testid={`todo-item-${todo.id}`}
