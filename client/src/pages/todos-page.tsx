@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { useTeamSelection } from "@/hooks/use-team-selection";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -64,24 +65,7 @@ type QuickTodoFormData = z.infer<typeof quickTodoSchema>;
 export default function TodosPage() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
-    // Initialize from localStorage if available
-    const storedTeamId = localStorage.getItem('selectedTeamId') || "";
-    console.log("Todos page INIT - Reading from localStorage:", storedTeamId);
-    return storedTeamId;
-  });
-  
-  // Sync with localStorage changes from other pages
-  useEffect(() => {
-    const handleStorageChange = () => {
-      const newTeamId = localStorage.getItem('selectedTeamId') || "";
-      console.log("Todos page - Storage event detected, new team:", newTeamId);
-      setSelectedTeamId(newTeamId);
-    };
-    
-    window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
-  }, []);
+  const { selectedTeamId, setSelectedTeamId } = useTeamSelection();
   const [quickTodoTitle, setQuickTodoTitle] = useState("");
   const [quickTodoDueDate, setQuickTodoDueDate] = useState("");
   const [quickTodoAssignee, setQuickTodoAssignee] = useState("unassigned");
@@ -137,15 +121,7 @@ export default function TodosPage() {
   const handleTeamChange = (teamId: string) => {
     console.log("Todos page - Team changed to:", teamId, "Team name:", teams?.find(t => t.id === teamId)?.name);
     
-    // Save to localStorage FIRST (synchronously)
-    try {
-      localStorage.setItem('selectedTeamId', teamId);
-      console.log("Todos page - Saved to localStorage:", localStorage.getItem('selectedTeamId'));
-    } catch (e) {
-      console.error("Failed to save team selection:", e);
-    }
-    
-    // Then update state
+    // Update team selection (will save to localStorage and notify other pages)
     setSelectedTeamId(teamId);
     
     // Force refresh all team-dependent queries
@@ -166,10 +142,9 @@ export default function TodosPage() {
         console.log("Todos page - Clearing invalid team selection:", selectedTeamId, "Available teams:", teams.map(t => ({id: t.id, name: t.name})));
         // Clear invalid selection but don't auto-select
         setSelectedTeamId("");
-        localStorage.removeItem('selectedTeamId');
       }
     }
-  }, [teams?.length, teamsLoading]); // Add teamsLoading to prevent validation during loading
+  }, [teams?.length, teamsLoading, selectedTeamId]); // Add selectedTeamId dependency
 
   // Handle highlighting specific todo from URL
   useEffect(() => {

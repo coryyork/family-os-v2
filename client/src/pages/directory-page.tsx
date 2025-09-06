@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
+import { useTeamSelection } from "@/hooks/use-team-selection";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { User, Team } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -33,10 +34,7 @@ type InviteUserFormData = z.infer<typeof inviteUserSchema>;
 export default function DirectoryPage() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
-    // Initialize from localStorage if available
-    return localStorage.getItem('selectedTeamId') || "";
-  });
+  const { selectedTeamId, setSelectedTeamId } = useTeamSelection();
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [showInviteDialog, setShowInviteDialog] = useState(false);
   const [selectedQRTeamId, setSelectedQRTeamId] = useState<string>("");
@@ -71,7 +69,6 @@ export default function DirectoryPage() {
   // Handle team selection with persistence
   const handleTeamChange = (teamId: string) => {
     setSelectedTeamId(teamId);
-    localStorage.setItem('selectedTeamId', teamId);
   };
 
   // Validate stored team on app load (but don't auto-select)

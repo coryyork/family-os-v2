@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
+import { useTeamSelection } from "@/hooks/use-team-selection";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Issue, InsertIssue, Team, User, Goal } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -35,24 +36,7 @@ export default function IssuesPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
-  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
-    // Initialize from localStorage if available
-    const storedTeamId = localStorage.getItem('selectedTeamId') || "";
-    console.log("Issues page INIT - Reading from localStorage:", storedTeamId);
-    return storedTeamId;
-  });
-  
-  // Sync with localStorage changes
-  useEffect(() => {
-    const handleStorageChange = () => {
-      const newTeamId = localStorage.getItem('selectedTeamId') || "";
-      console.log("Issues page - Storage event detected, new team:", newTeamId);
-      setSelectedTeamId(newTeamId);
-    };
-    
-    window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
-  }, []);
+  const { selectedTeamId, setSelectedTeamId } = useTeamSelection();
   const [quickIssueTitle, setQuickIssueTitle] = useState<string>("");
   const [quickIssueAssignee, setQuickIssueAssignee] = useState<string>("unassigned");
   const [quickIssuePriority, setQuickIssuePriority] = useState<string>("3");
@@ -88,15 +72,7 @@ export default function IssuesPage() {
   const handleTeamChange = (teamId: string) => {
     console.log("Issues page - Team changed to:", teamId, "Team name:", teams?.find(t => t.id === teamId)?.name);
     
-    // Save to localStorage FIRST (synchronously)
-    try {
-      localStorage.setItem('selectedTeamId', teamId);
-      console.log("Issues page - Saved to localStorage:", localStorage.getItem('selectedTeamId'));
-    } catch (e) {
-      console.error("Failed to save team selection:", e);
-    }
-    
-    // Then update state
+    // Update team selection (will save to localStorage and notify other pages)
     setSelectedTeamId(teamId);
     
     // Force refresh all team-dependent queries
@@ -117,10 +93,9 @@ export default function IssuesPage() {
         console.log("Issues page - Clearing invalid team selection:", selectedTeamId, "Available teams:", teams.map(t => ({id: t.id, name: t.name})));
         // Clear invalid selection but don't auto-select
         setSelectedTeamId("");
-        localStorage.removeItem('selectedTeamId');
       }
     }
-  }, [teams?.length, teamsLoading]); // Add teamsLoading to prevent validation during loading
+  }, [teams?.length, teamsLoading, selectedTeamId]); // Add selectedTeamId dependency
 
   // Set default assignee to current user
   if (user?.id && quickIssueAssignee === "unassigned") {

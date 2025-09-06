@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
+import { useTeamSelection } from "@/hooks/use-team-selection";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Team, InsertTeam, User } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -35,10 +36,7 @@ interface TeamWithMembers extends Team {
 export default function TeamsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
-    // Initialize from localStorage if available
-    return localStorage.getItem('selectedTeamId') || "";
-  });
+  const { selectedTeamId, setSelectedTeamId } = useTeamSelection();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showMembersDialog, setShowMembersDialog] = useState(false);
   const [selectedTeamForMembers, setSelectedTeamForMembers] = useState<string>("");
