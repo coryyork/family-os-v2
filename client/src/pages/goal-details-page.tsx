@@ -62,6 +62,7 @@ export default function GoalDetailsPage() {
   const [editedDescription, setEditedDescription] = useState("");
   const [isEditingDueDate, setIsEditingDueDate] = useState(false);
   const [isEditingTeam, setIsEditingTeam] = useState(false);
+  const [isEditingOwner, setIsEditingOwner] = useState(false);
   const [editedDueDate, setEditedDueDate] = useState("");
   const [selectedDate, setSelectedDate] = useState<Date>();
   const [newComment, setNewComment] = useState("");
@@ -151,6 +152,21 @@ export default function GoalDetailsPage() {
     },
     onError: () => {
       toast({ title: "Failed to update goal team", variant: "destructive" });
+    },
+  });
+
+  // Update owner mutation
+  const updateOwnerMutation = useMutation({
+    mutationFn: async (assigneeId: string) => {
+      return apiRequest('PATCH', `/api/goals/${goalId}`, { assigneeId });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      setIsEditingOwner(false);
+      toast({ title: "Goal owner updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update goal owner", variant: "destructive" });
     },
   });
 
@@ -957,20 +973,66 @@ export default function GoalDetailsPage() {
                     {/* Goal Owner */}
                     {goal.assignee && (
                       <div>
-                        <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Goal Owner</label>
-                        <div className="flex items-center gap-3 mt-2 p-3 bg-gradient-to-r from-cyan-50 to-blue-50 dark:from-cyan-950/30 dark:to-blue-950/30 border border-cyan-200 dark:border-cyan-800 rounded-lg">
-                          <div className="w-10 h-10 bg-cyan-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
-                            {goal.assignee.name.charAt(0).toUpperCase()}
-                          </div>
-                          <div>
-                            <div className="font-semibold text-gray-900 dark:text-gray-100" data-testid="text-goal-owner">
-                              {goal.assignee.name}
-                            </div>
-                            <div className="text-xs text-gray-600 dark:text-gray-400">
-                              Responsible for this goal
-                            </div>
-                          </div>
+                        <div className="flex items-center justify-between">
+                          <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Goal Owner</label>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setIsEditingOwner(true)}
+                            className="h-6 w-6 p-0"
+                            data-testid="button-edit-owner"
+                          >
+                            <Edit className="h-3 w-3" />
+                          </Button>
                         </div>
+                        
+                        {isEditingOwner ? (
+                          <div className="mt-2 space-y-2">
+                            <Select 
+                              value={goal?.assigneeId || ""} 
+                              onValueChange={(assigneeId) => updateOwnerMutation.mutate(assigneeId)}
+                            >
+                              <SelectTrigger data-testid="select-goal-owner">
+                                <SelectValue placeholder="Select owner" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="">Unassigned</SelectItem>
+                                {teamMembers?.map((member) => (
+                                  <SelectItem key={member.id} value={member.id} data-testid={`owner-option-${member.id}`}>
+                                    {member.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <div className="flex gap-2">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setIsEditingOwner(false)}
+                                data-testid="button-cancel-owner-edit"
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-3 mt-2 p-3 bg-gradient-to-r from-cyan-50 to-blue-50 dark:from-cyan-950/30 dark:to-blue-950/30 border border-cyan-200 dark:border-cyan-800 rounded-lg cursor-pointer hover:bg-gradient-to-r hover:from-cyan-100 hover:to-blue-100 dark:hover:from-cyan-900/40 dark:hover:to-blue-900/40 transition-colors"
+                            onClick={() => setIsEditingOwner(true)}
+                          >
+                            <div className="w-10 h-10 bg-cyan-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
+                              {goal.assignee.name.charAt(0).toUpperCase()}
+                            </div>
+                            <div className="flex-1">
+                              <div className="font-semibold text-gray-900 dark:text-gray-100" data-testid="text-goal-owner">
+                                {goal.assignee.name}
+                              </div>
+                              <div className="text-xs text-gray-600 dark:text-gray-400">
+                                Responsible for this goal
+                              </div>
+                            </div>
+                            <Edit className="h-4 w-4 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                          </div>
+                        )}
                       </div>
                     )}
                     
