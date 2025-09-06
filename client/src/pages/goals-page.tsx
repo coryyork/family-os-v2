@@ -16,17 +16,17 @@ import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle,
 import { format } from "date-fns";
 
 const statusOptions = [
-  { value: "on_track", label: "On Track", color: "bg-green-500" },
-  { value: "off_track", label: "Off Track", color: "bg-orange-500" },
-  { value: "completed", label: "Completed", color: "bg-blue-500" },
-  { value: "failed", label: "Failed", color: "bg-red-500" },
-  { value: "archived", label: "Archived", color: "bg-gray-500" }
+  { value: "on_track", label: "On Track", color: "bg-cyan-500", textColor: "text-cyan-700" },
+  { value: "off_track", label: "Off Track", color: "bg-amber-500", textColor: "text-amber-700" },
+  { value: "completed", label: "Completed", color: "bg-emerald-500", textColor: "text-emerald-700" },
+  { value: "failed", label: "Failed", color: "bg-rose-500", textColor: "text-rose-700" },
+  { value: "archived", label: "Archived", color: "bg-slate-500", textColor: "text-slate-700" }
 ];
 
 const priorityOptions = [
-  { value: "personal", label: "Personal", color: "bg-blue-500" },
-  { value: "team", label: "Team", color: "bg-orange-500" },
-  { value: "company", label: "Company", color: "bg-red-500" }
+  { value: "personal", label: "Personal", color: "bg-cyan-500", textColor: "text-cyan-700" },
+  { value: "team", label: "Team", color: "bg-blue-500", textColor: "text-blue-700" },
+  { value: "company", label: "Company", color: "bg-indigo-500", textColor: "text-indigo-700" }
 ];
 
 export default function GoalsPage() {
@@ -556,7 +556,7 @@ export default function GoalsPage() {
                             {goal.title}
                           </h3>
                           <Badge 
-                            className={`${statusOption.color} text-white text-xs px-2 py-1`}
+                            className={`${statusOption.color} ${statusOption.textColor} text-xs px-3 py-1 font-medium border border-opacity-20`}
                             data-testid={`badge-goal-status-${goal.id}`}
                           >
                             {statusOption.label}
@@ -628,7 +628,7 @@ export default function GoalsPage() {
                           >
                             <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
                               <Badge 
-                                className={`${priorityOption.color} text-white text-xs cursor-pointer hover:opacity-80 transition-opacity`}
+                                className={`${priorityOption.color} ${priorityOption.textColor} text-xs cursor-pointer hover:opacity-80 transition-opacity font-medium border border-opacity-20`}
                                 data-testid={`badge-goal-priority-${goal.id}`}
                               >
                                 {priorityOption.label}
@@ -644,7 +644,7 @@ export default function GoalsPage() {
                           </Select>
                         ) : (
                           <Badge 
-                            className={`${priorityOption.color} text-white text-xs`}
+                            className={`${priorityOption.color} ${priorityOption.textColor} text-xs font-medium border border-opacity-20`}
                             data-testid={`badge-goal-priority-${goal.id}`}
                           >
                             {priorityOption.label}
