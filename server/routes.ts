@@ -169,7 +169,7 @@ export function registerRoutes(app: Express): Server {
         const emailSent = await sendInvitationEmail(
           username, // email
           name,     // user name
-          inviterUser.name, // inviter name
+          inviterUser?.name || 'Unknown', // inviter name
           company?.name || 'Your Company', // company name
           password, // temporary password
           loginUrl  // login URL
@@ -202,7 +202,11 @@ export function registerRoutes(app: Express): Server {
       const { reassignTo } = req.body;
       const currentUser = req.user;
       
-      // Check if current user is a company admin
+      // Check if current user exists and is a company admin
+      if (!currentUser) {
+        return res.status(401).json({ message: "Authentication required" });
+      }
+      
       if (currentUser.role !== "company_admin") {
         return res.status(403).json({ message: "Only company admins can delete users" });
       }
@@ -230,7 +234,7 @@ export function registerRoutes(app: Express): Server {
       }
       
       // Check if both users are in the same company
-      if (userToDelete.companyId !== currentUser.companyId || reassignUser.companyId !== currentUser.companyId) {
+      if (userToDelete.companyId !== currentUser!.companyId || reassignUser.companyId !== currentUser!.companyId) {
         return res.status(403).json({ message: "You can only manage users from your own company" });
       }
       

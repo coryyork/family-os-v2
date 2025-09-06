@@ -67,6 +67,7 @@ export interface IStorage {
   
   
   // Todo methods
+  getTodo(id: string): Promise<Todo | undefined>;
   getTodosByTeam(teamId: string): Promise<Todo[]>;
   createTodo(todo: InsertTodo): Promise<Todo>;
   updateTodo(id: string, updates: Partial<Todo>): Promise<Todo>;
@@ -365,11 +366,12 @@ export class DatabaseStorage implements IStorage {
         // Keep null as null
         updates.dueDate = null;
       } else if (typeof updates.dueDate === 'string') {
-        if (updates.dueDate.trim() === '') {
+        const dueDateStr = updates.dueDate as string;
+        if (dueDateStr.trim() === '') {
           // Remove empty string dueDate
           updates.dueDate = null;
         } else {
-          updates.dueDate = new Date(updates.dueDate);
+          updates.dueDate = new Date(dueDateStr);
         }
       }
     }
@@ -492,6 +494,14 @@ export class DatabaseStorage implements IStorage {
       .where(eq(goalMilestones.id, milestoneId))
       .returning();
     return milestone;
+  }
+
+  async getTodo(id: string): Promise<Todo | undefined> {
+    const [todo] = await db
+      .select()
+      .from(todos)
+      .where(eq(todos.id, id));
+    return todo;
   }
 
   async getTodosByTeam(teamId: string): Promise<Todo[]> {
