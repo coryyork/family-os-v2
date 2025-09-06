@@ -28,6 +28,5 @@ export function ProtectedRoute({
       </Route>
     );
   }
-
   return <Component />
 }
