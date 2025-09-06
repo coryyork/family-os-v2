@@ -264,6 +264,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
       
       setEditingTodoId(null);
       setEditingDueDate("");
+      setIsDatePickerOpen(false);
     },
   });
 
@@ -323,8 +324,6 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
       todoId: editingTodoId,
       updates,
     });
-    
-    setIsDatePickerOpen(false);
   };
 
   const handleCancelEdit = () => {
