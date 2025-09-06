@@ -65,7 +65,30 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/teams", requireAuth, async (req, res, next) => {
     try {
       const teams = await storage.getUserTeams(req.user!.id);
-      res.json(teams);
+      
+      // If user has no teams, create a default private team for them
+      if (teams.length === 0) {
+        console.log(`Creating default team for user ${req.user!.id} (${req.user!.name})`);
+        
+        const privateTeam = await storage.createTeam({
+          name: `${req.user!.name}'s Private Space`,
+          description: `Private workspace for ${req.user!.name}`,
+          companyId: req.user!.companyId,
+          leaderId: req.user!.id,
+        });
+
+        // Add the user to their private team
+        await storage.addTeamMember({
+          teamId: privateTeam.id,
+          userId: req.user!.id,
+        });
+        
+        // Return the newly created team
+        const updatedTeams = await storage.getUserTeams(req.user!.id);
+        res.json(updatedTeams);
+      } else {
+        res.json(teams);
+      }
     } catch (error) {
       next(error);
     }
