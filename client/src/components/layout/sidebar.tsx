@@ -91,7 +91,9 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
         <div className="mt-2">
           <Select value={selectedTeamId || ""} onValueChange={onTeamChange}>
             <SelectTrigger data-testid="select-team" className="w-full">
-              <SelectValue placeholder="Select a team" />
+              <div className="flex items-center justify-between w-full">
+                <span className="truncate">{selectedTeam?.name || "Select a team"}</span>
+              </div>
             </SelectTrigger>
             <SelectContent>
               {teams.map((team) => (
@@ -101,9 +103,6 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
               ))}
             </SelectContent>
           </Select>
-        </div>
-        <div className="mt-2 text-xs text-muted-foreground">
-          Current: {selectedTeam?.name || 'No team selected'}
         </div>
       </div>
 
