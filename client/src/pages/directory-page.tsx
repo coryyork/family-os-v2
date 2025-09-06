@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Search, Users, Mail, UserCheck, Crown, Plus, UserPlus, QrCode, Link, Copy, Check, Trash2 } from "lucide-react";
+import { Search, Users, Mail, UserCheck, Crown, Plus, UserPlus, QrCode, Link, Copy, Check, Trash2, Clock, Circle } from "lucide-react";
 import { Loader2 } from "lucide-react";
 
 const inviteUserSchema = z.object({
@@ -117,6 +117,28 @@ export default function DirectoryPage() {
     return role.split('_').map(word => 
       word.charAt(0).toUpperCase() + word.slice(1)
     ).join(' ');
+  };
+
+  const formatLastSeen = (dateString: string) => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diffInMinutes = Math.floor((now.getTime() - date.getTime()) / (1000 * 60));
+    
+    if (diffInMinutes < 1) return 'just now';
+    if (diffInMinutes < 60) return `${diffInMinutes}m ago`;
+    
+    const diffInHours = Math.floor(diffInMinutes / 60);
+    if (diffInHours < 24) return `${diffInHours}h ago`;
+    
+    const diffInDays = Math.floor(diffInHours / 24);
+    if (diffInDays < 7) return `${diffInDays}d ago`;
+    
+    // For longer periods, show the actual date
+    return date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined
+    });
   };
 
   const inviteForm = useForm<InviteUserFormData>({
@@ -637,35 +659,61 @@ export default function DirectoryPage() {
                           </Badge>
                         </div>
                         
-                        {companyUser.createdAt && (
-                          <div className="mt-3 pt-3 border-t border-border">
-                            <div className="flex items-center justify-between">
-                              <div className="text-xs text-muted-foreground">
-                                Joined {new Date(companyUser.createdAt).toLocaleDateString('en-US', {
-                                  year: 'numeric',
-                                  month: 'short',
-                                  day: 'numeric'
-                                })}
+                        {/* Presence and Last Online Information */}
+                        <div className="mt-3 pt-3 border-t border-border space-y-2">
+                          {/* Online Status */}
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center space-x-2">
+                              <div className="flex items-center space-x-1">
+                                <Circle className={`h-3 w-3 ${
+                                  (companyUser as any).isOnline ? 'text-green-500 fill-green-500' : 'text-gray-400'
+                                }`} />
+                                <span className={`text-xs font-medium ${
+                                  (companyUser as any).isOnline ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground'
+                                }`}>
+                                  {(companyUser as any).isOnline ? 'Online' : 'Offline'}
+                                </span>
                               </div>
-                              
-                              {/* Delete button - only show for company admins and not for current user */}
-                              {user?.role === "company_admin" && !isCurrentUser && (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => {
-                                    setUserToDelete(companyUser);
-                                    setShowDeleteDialog(true);
-                                  }}
-                                  className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                                  data-testid={`button-delete-user-${index}`}
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
-                              )}
                             </div>
+                            
+                            {/* Delete button - only show for company admins and not for current user */}
+                            {user?.role === "company_admin" && !isCurrentUser && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setUserToDelete(companyUser);
+                                  setShowDeleteDialog(true);
+                                }}
+                                className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                                data-testid={`button-delete-user-${index}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            )}
                           </div>
-                        )}
+                          
+                          {/* Last Online */}
+                          <div className="flex items-center space-x-2">
+                            <Clock className="h-3 w-3 text-muted-foreground" />
+                            <span className="text-xs text-muted-foreground">
+                              {(companyUser as any).isOnline 
+                                ? 'Currently online'
+                                : (companyUser as any).lastLogin 
+                                  ? `Last online ${formatLastSeen((companyUser as any).lastLogin)}`
+                                  : (companyUser as any).lastSeen
+                                    ? `Last seen ${formatLastSeen((companyUser as any).lastSeen)}`
+                                    : companyUser.createdAt
+                                      ? `Joined ${new Date(companyUser.createdAt).toLocaleDateString('en-US', {
+                                          year: 'numeric',
+                                          month: 'short',
+                                          day: 'numeric'
+                                        })}`
+                                      : 'No activity data'
+                              }
+                            </span>
+                          </div>
+                        </div>
                       </CardContent>
                     </Card>
                   );
