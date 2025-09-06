@@ -4,15 +4,18 @@ import { Progress } from "@/components/ui/progress";
 import { Target } from "lucide-react";
 import { Goal } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAuth } from "@/hooks/use-auth";
 
 interface RecentGoalsProps {
   teamId: string;
 }
 
 export default function RecentGoals({ teamId }: RecentGoalsProps) {
+  const { user } = useAuth();
+  
   const { data: goals, isLoading } = useQuery<Goal[]>({
-    queryKey: ["/api/teams", teamId, "goals"],
-    enabled: !!teamId,
+    queryKey: ["/api/users", user?.id, "goals"],
+    enabled: !!user?.id,
   });
 
   if (isLoading) {
@@ -42,8 +45,8 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
     <Card>
       <CardHeader className="border-b border-border">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-lg font-semibold text-card-foreground">Recent Goals</CardTitle>
-          <a href="#" className="text-primary hover:underline text-sm" data-testid="link-view-all-goals">
+          <CardTitle className="text-lg font-semibold text-card-foreground">My Goals</CardTitle>
+          <a href="/goals" className="text-primary hover:underline text-sm" data-testid="link-view-all-goals">
             View all
           </a>
         </div>
@@ -53,8 +56,8 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
           {recentGoals.length === 0 ? (
             <div className="text-center py-8">
               <Target className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-              <p className="text-muted-foreground">No goals found for this team</p>
-              <p className="text-xs text-muted-foreground mt-2">Team ID: {teamId?.slice(-8)}</p>
+              <p className="text-muted-foreground">No goals assigned to you</p>
+              <p className="text-xs text-muted-foreground mt-2">Create goals or ask your team leader to assign you goals</p>
             </div>
           ) : (
             recentGoals.map((goal, index) => (
