@@ -363,9 +363,12 @@ export default function GoalsPage() {
               <div className="space-y-6">
                 {/* Title at the very top */}
                 <div className="border-b border-border pb-4">
-                  <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Goals</h1>
-                  <div className="flex items-center justify-between mt-2">
-                    <p className="text-muted-foreground text-sm sm:text-base">
+                  <h1 className="text-3xl sm:text-4xl font-bold text-foreground flex items-center gap-3">
+                    <Target className="h-8 w-8 text-cyan-500" />
+                    Goals
+                  </h1>
+                  <div className="flex items-center justify-between mt-3">
+                    <p className="text-muted-foreground text-base">
                       Track team objectives and progress
                     </p>
                     <div className="flex items-center space-x-4">
@@ -409,7 +412,7 @@ export default function GoalsPage() {
                 </div>
 
         {/* Search and Filters */}
-        <div className="flex flex-col sm:flex-row gap-4">
+        <div className="flex flex-col sm:flex-row gap-4 bg-card p-4 rounded-lg border">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
             <Input
@@ -450,7 +453,7 @@ export default function GoalsPage() {
 
         {/* Quick Goal Creation */}
         {!showArchived && (
-          <Card className="border-dashed border-2 border-muted-foreground/20">
+          <Card className="border-dashed border-2 border-muted-foreground/20 bg-muted/10 hover:bg-muted/20 transition-colors">
             <CardContent className="p-6">
               <div className="flex flex-col gap-4">
                 <div className="flex items-center space-x-2 text-muted-foreground">
@@ -547,23 +550,23 @@ export default function GoalsPage() {
               const priorityOption = getPriorityOption((goal as any).priority || "personal");
               
               return (
-                <Card key={goal.id} className="hover:shadow-md transition-shadow" data-testid={`card-goal-${goal.id}`}>
-                  <CardHeader className="pb-3">
+                <Card key={goal.id} className="hover:shadow-lg transition-all duration-200 border-l-4 border-l-cyan-500/30 hover:border-l-cyan-500" data-testid={`card-goal-${goal.id}`}>
+                  <CardHeader className="pb-4">
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
-                        <div className="flex items-center space-x-3 mb-2">
-                          <h3 className="font-semibold text-lg" data-testid={`text-goal-title-${goal.id}`}>
+                        <div className="flex items-start justify-between mb-3">
+                          <h3 className="font-semibold text-xl text-foreground" data-testid={`text-goal-title-${goal.id}`}>
                             {goal.title}
                           </h3>
                           <Badge 
-                            className={`${statusOption.color} ${statusOption.textColor} text-xs px-3 py-1 font-medium border border-opacity-20`}
+                            className={`${statusOption.color} ${statusOption.textColor} text-xs px-3 py-1.5 font-medium border border-opacity-20 rounded-full`}
                             data-testid={`badge-goal-status-${goal.id}`}
                           >
                             {statusOption.label}
                           </Badge>
                         </div>
                         {goal.description && (
-                          <p className="text-muted-foreground text-sm mb-3" data-testid={`text-goal-description-${goal.id}`}>
+                          <p className="text-muted-foreground text-base leading-relaxed mb-4" data-testid={`text-goal-description-${goal.id}`}>
                             {goal.description}
                           </p>
                         )}
@@ -593,8 +596,8 @@ export default function GoalsPage() {
                       </div>
                     </div>
                   </CardHeader>
-                  <CardContent className="pt-0">
-                    <div className="flex flex-wrap items-center gap-4 text-sm">
+                  <CardContent className="pt-0 border-t bg-muted/5">
+                    <div className="flex flex-wrap items-center gap-6 text-sm py-3">
                       {/* Status Inline Edit */}
                       <div className="flex items-center space-x-2">
                         <Circle className="h-4 w-4 text-muted-foreground" />
@@ -628,7 +631,7 @@ export default function GoalsPage() {
                           >
                             <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
                               <Badge 
-                                className={`${priorityOption.color} ${priorityOption.textColor} text-xs cursor-pointer hover:opacity-80 transition-opacity font-medium border border-opacity-20`}
+                                className={`${priorityOption.color} ${priorityOption.textColor} text-xs cursor-pointer hover:opacity-80 transition-opacity font-medium border border-opacity-20 rounded-full`}
                                 data-testid={`badge-goal-priority-${goal.id}`}
                               >
                                 {priorityOption.label}
@@ -644,7 +647,7 @@ export default function GoalsPage() {
                           </Select>
                         ) : (
                           <Badge 
-                            className={`${priorityOption.color} ${priorityOption.textColor} text-xs font-medium border border-opacity-20`}
+                            className={`${priorityOption.color} ${priorityOption.textColor} text-xs font-medium border border-opacity-20 rounded-full`}
                             data-testid={`badge-goal-priority-${goal.id}`}
                           >
                             {priorityOption.label}
