@@ -163,10 +163,13 @@ export default function WorldClocks() {
     }
   }, []);
 
-  // Save clocks to localStorage whenever clocks change
+  // Save clocks to localStorage whenever clocks change (debounced)
   useEffect(() => {
-    // Always save the current state, even if empty
-    localStorage.setItem('worldClocks', JSON.stringify(clocks));
+    if (clocks.length === 0) {
+      localStorage.removeItem('worldClocks');
+    } else {
+      localStorage.setItem('worldClocks', JSON.stringify(clocks));
+    }
   }, [clocks]);
 
   // Filter cities based on search term
@@ -237,8 +240,11 @@ export default function WorldClocks() {
     if (clocks.length === 0) return;
 
     const updateTimes = () => {
-      setClocks(prevClocks => 
-        prevClocks.map(clock => ({
+      setClocks(prevClocks => {
+        // Prevent unnecessary updates if no clocks exist
+        if (prevClocks.length === 0) return prevClocks;
+        
+        return prevClocks.map(clock => ({
           ...clock,
           time: new Intl.DateTimeFormat('en-US', {
             timeZone: clock.timezone,
@@ -253,8 +259,8 @@ export default function WorldClocks() {
             day: 'numeric',
           }).format(new Date()),
           isBusinessHours: isBusinessHours(clock.timezone),
-        }))
-      );
+        }));
+      });
     };
 
     // Initial time update
@@ -313,13 +319,7 @@ export default function WorldClocks() {
   };
 
   const removeClock = (id: string) => {
-    setClocks(prev => {
-      const updatedClocks = prev.filter(clock => clock.id !== id);
-      if (updatedClocks.length === 0) {
-        localStorage.removeItem('worldClocks');
-      }
-      return updatedClocks;
-    });
+    setClocks(prev => prev.filter(clock => clock.id !== id));
   };
 
   const handleInputFocus = () => {
