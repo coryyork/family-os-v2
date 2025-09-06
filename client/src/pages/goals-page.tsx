@@ -45,21 +45,12 @@ export default function GoalsPage() {
     const handleStorageChange = () => {
       const newTeamId = localStorage.getItem('selectedTeamId') || "";
       console.log("Goals page - Storage event detected, new team:", newTeamId);
-      if (newTeamId !== selectedTeamId) {
-        setSelectedTeamId(newTeamId);
-      }
+      setSelectedTeamId(newTeamId);
     };
-    
-    // Check localStorage on mount in case it changed
-    const currentStored = localStorage.getItem('selectedTeamId') || "";
-    if (currentStored !== selectedTeamId) {
-      console.log("Goals page - Syncing with localStorage on mount:", currentStored);
-      setSelectedTeamId(currentStored);
-    }
     
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
-  }, [selectedTeamId]);
+  }, []);
   
   // Quick goal creation states
   const [quickGoalTitle, setQuickGoalTitle] = useState<string>("");

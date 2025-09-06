@@ -47,21 +47,12 @@ export default function IssuesPage() {
     const handleStorageChange = () => {
       const newTeamId = localStorage.getItem('selectedTeamId') || "";
       console.log("Issues page - Storage event detected, new team:", newTeamId);
-      if (newTeamId !== selectedTeamId) {
-        setSelectedTeamId(newTeamId);
-      }
+      setSelectedTeamId(newTeamId);
     };
-    
-    // Check localStorage on mount in case it changed
-    const currentStored = localStorage.getItem('selectedTeamId') || "";
-    if (currentStored !== selectedTeamId) {
-      console.log("Issues page - Syncing with localStorage on mount:", currentStored);
-      setSelectedTeamId(currentStored);
-    }
     
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
-  }, [selectedTeamId]);
+  }, []);
   const [quickIssueTitle, setQuickIssueTitle] = useState<string>("");
   const [quickIssueAssignee, setQuickIssueAssignee] = useState<string>("unassigned");
   const [quickIssuePriority, setQuickIssuePriority] = useState<string>("3");

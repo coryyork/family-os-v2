@@ -76,21 +76,12 @@ export default function TodosPage() {
     const handleStorageChange = () => {
       const newTeamId = localStorage.getItem('selectedTeamId') || "";
       console.log("Todos page - Storage event detected, new team:", newTeamId);
-      if (newTeamId !== selectedTeamId) {
-        setSelectedTeamId(newTeamId);
-      }
+      setSelectedTeamId(newTeamId);
     };
-    
-    // Check localStorage on mount in case it changed
-    const currentStored = localStorage.getItem('selectedTeamId') || "";
-    if (currentStored !== selectedTeamId) {
-      console.log("Todos page - Syncing with localStorage on mount:", currentStored);
-      setSelectedTeamId(currentStored);
-    }
     
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
-  }, [selectedTeamId]);
+  }, []);
   const [quickTodoTitle, setQuickTodoTitle] = useState("");
   const [quickTodoDueDate, setQuickTodoDueDate] = useState("");
   const [quickTodoAssignee, setQuickTodoAssignee] = useState("unassigned");
