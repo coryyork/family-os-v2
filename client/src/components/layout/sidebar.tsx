@@ -211,13 +211,13 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
   return (
     <>
       {/* Mobile Menu Button */}
-      <div className="md:hidden fixed top-4 left-4 z-[60]">
+      <div className="md:hidden fixed top-[18px] left-4 z-[60]">
         <Button 
-          variant="outline" 
+          variant="ghost" 
           size="icon"
           onClick={() => setIsMobileMenuOpen(true)}
           data-testid="button-mobile-menu"
-          className="bg-card/90 backdrop-blur-sm border border-border"
+          className="h-8 w-8 text-card-foreground hover:bg-muted/50"
         >
           <Menu className="h-4 w-4" />
         </Button>
@@ -230,18 +230,19 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
 
       {/* Mobile Sidebar Overlay */}
       {isMobileMenuOpen && (
-        <div className="md:hidden fixed inset-0 z-50 bg-black/50" onClick={closeMobileMenu}>
+        <div className="md:hidden fixed inset-0 z-[70] bg-black/50" onClick={closeMobileMenu}>
           <div 
-            className="fixed left-0 top-0 h-full w-80 bg-card border-r border-border flex flex-col overflow-hidden"
+            className="fixed left-0 top-0 h-full w-72 max-w-[85vw] bg-card border-r border-border flex flex-col overflow-hidden shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Mobile Close Button */}
-            <div className="flex justify-end p-4 border-b border-border flex-shrink-0">
+            <div className="flex justify-end p-3 border-b border-border flex-shrink-0">
               <Button 
                 variant="ghost" 
                 size="icon"
                 onClick={closeMobileMenu}
                 data-testid="button-close-mobile-menu"
+                className="h-8 w-8"
               >
                 <X className="h-4 w-4" />
               </Button>
