@@ -13,11 +13,14 @@ import {
   Settings,
   MoreVertical,
   Menu,
-  X
+  X,
+  LogOut
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useAuth } from "@/hooks/use-auth";
 
 interface SidebarProps {
   user: User | null;
@@ -44,6 +47,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
   const [location] = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const selectedTeam = teams.find(team => team.id === selectedTeamId);
+  const { logoutMutation } = useAuth();
 
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
@@ -186,9 +190,24 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
               {user?.role?.replace('_', ' ') || "Member"}
             </div>
           </div>
-          <Button variant="ghost" size="sm" className="p-1" data-testid="button-user-menu">
-            <MoreVertical className="w-4 h-4" />
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="sm" className="p-1" data-testid="button-user-menu">
+                <MoreVertical className="w-4 h-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem 
+                onClick={() => logoutMutation.mutate()}
+                disabled={logoutMutation.isPending}
+                className="cursor-pointer"
+                data-testid="button-logout"
+              >
+                <LogOut className="mr-2 h-4 w-4" />
+                {logoutMutation.isPending ? 'Signing out...' : 'Sign out'}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
     </div>
