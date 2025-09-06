@@ -2,6 +2,29 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 
+// Validate required environment variables before starting
+function validateEnvironment() {
+  const requiredVars = ['DATABASE_URL'];
+  const missingVars = requiredVars.filter(varName => !process.env[varName]);
+  
+  if (missingVars.length > 0) {
+    throw new Error(`Missing required environment variables: ${missingVars.join(', ')}`);
+  }
+  
+  log('✓ All required environment variables are set');
+}
+
+// Set up global error handlers
+process.on('uncaughtException', (error) => {
+  console.error('Uncaught Exception:', error);
+  process.exit(1);
+});
+
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+  process.exit(1);
+});
+
 const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
@@ -36,36 +59,71 @@ app.use((req, res, next) => {
   next();
 });
 
-(async () => {
-  const server = await registerRoutes(app);
+async function startServer() {
+  try {
+    log('🚀 Starting server initialization...');
+    
+    // Validate environment before proceeding
+    validateEnvironment();
+    
+    log('📡 Registering routes...');
+    const server = await registerRoutes(app);
+    log('✓ Routes registered successfully');
 
-  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    const status = err.status || err.statusCode || 500;
-    const message = err.message || "Internal Server Error";
+    // Global error handler middleware
+    app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+      const status = err.status || err.statusCode || 500;
+      const message = err.message || "Internal Server Error";
+      
+      console.error('Express error handler caught:', err);
+      res.status(status).json({ message });
+    });
 
-    res.status(status).json({ message });
-    throw err;
-  });
+    // Setup development/production serving
+    const environment = app.get("env") || process.env.NODE_ENV || "development";
+    log(`🌍 Environment: ${environment}`);
+    
+    if (environment === "development") {
+      log('⚡ Setting up Vite development server...');
+      await setupVite(app, server);
+      log('✓ Vite development server ready');
+    } else {
+      log('📁 Setting up static file serving...');
+      serveStatic(app);
+      log('✓ Static file serving ready');
+    }
 
-  // importantly only setup vite in development and after
-  // setting up all the other routes so the catch-all route
-  // doesn't interfere with the other routes
-  if (app.get("env") === "development") {
-    await setupVite(app, server);
-  } else {
-    serveStatic(app);
+    // Start the HTTP server
+    const port = parseInt(process.env.PORT || '5000', 10);
+    log(`🔌 Starting HTTP server on port ${port}...`);
+    
+    await new Promise<void>((resolve, reject) => {
+      const serverInstance = server.listen({
+        port,
+        host: "0.0.0.0",
+        reusePort: true,
+      }, (err?: Error) => {
+        if (err) {
+          reject(err);
+        } else {
+          log(`✅ Server successfully started on port ${port}`);
+          log(`🌐 Application ready at http://0.0.0.0:${port}`);
+          resolve();
+        }
+      });
+      
+      serverInstance.on('error', (error) => {
+        console.error('Server error:', error);
+        reject(error);
+      });
+    });
+    
+  } catch (error) {
+    console.error('❌ Server startup failed:', error);
+    console.error('Stack trace:', error instanceof Error ? error.stack : 'No stack trace available');
+    process.exit(1);
   }
+}
 
-  // ALWAYS serve the app on the port specified in the environment variable PORT
-  // Other ports are firewalled. Default to 5000 if not specified.
-  // this serves both the API and the client.
-  // It is the only port that is not firewalled.
-  const port = parseInt(process.env.PORT || '5000', 10);
-  server.listen({
-    port,
-    host: "0.0.0.0",
-    reusePort: true,
-  }, () => {
-    log(`serving on port ${port}`);
-  });
-})();
+// Start the server
+startServer();
