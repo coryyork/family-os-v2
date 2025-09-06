@@ -130,22 +130,18 @@ export default function TodosPage() {
     queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "goals"] });
   };
 
-  // Auto-select team on app load
+  // Validate stored team on app load (but don't auto-select)
   useEffect(() => {
-    if (teams?.length && !selectedTeamId) {
-      const storedTeamId = localStorage.getItem('selectedTeamId');
-      
+    if (teams?.length && selectedTeamId) {
+      // Only validate if there's already a selected team
       // Check if stored team still exists in user's teams
-      if (storedTeamId && teams.some(team => team.id === storedTeamId)) {
-        setSelectedTeamId(storedTeamId);
-      } else {
-        // Fall back to first team if no valid stored selection
-        const firstTeamId = teams[0].id;
-        setSelectedTeamId(firstTeamId);
-        localStorage.setItem('selectedTeamId', firstTeamId);
+      if (!teams.some(team => team.id === selectedTeamId)) {
+        // Clear invalid selection but don't auto-select
+        setSelectedTeamId("");
+        localStorage.removeItem('selectedTeamId');
       }
     }
-  }, [teams]);
+  }, [teams, selectedTeamId]);
 
   // Handle highlighting specific todo from URL
   useEffect(() => {
