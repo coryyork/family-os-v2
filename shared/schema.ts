@@ -5,12 +5,10 @@ import { z } from "zod";
 
 // Enums
 export const userRoleEnum = pgEnum("user_role", ["company_admin", "team_leader", "team_member"]);
-export const priorityEnum = pgEnum("priority", ["1", "2", "3", "4", "5"]);
-export const goalPriorityEnum = pgEnum("goal_priority", ["company", "team", "personal"]);
+export const priorityEnum = pgEnum("priority", ["personal", "department", "company"]);
 export const statusEnum = pgEnum("status", ["on_track", "off_track", "completed", "failed", "archived"]);
 export const goalStatusEnum = pgEnum("goal_status", ["not_started", "in_progress", "completed", "on_hold"]);
-export const issueStatusEnum = pgEnum("issue_status", ["open", "in_progress", "resolved", "cancelled"]);
-export const recurrenceTypeEnum = pgEnum("recurrence_type", ["none", "daily", "weekly", "monthly", "yearly"]);
+export const issueStatusEnum = pgEnum("issue_status", ["open", "in_progress", "resolved", "closed"]);
 
 // Companies table
 export const companies = pgTable("companies", {
@@ -61,11 +59,22 @@ export const goals = pgTable("goals", {
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   assigneeId: varchar("assignee_id").references(() => users.id),
   status: statusEnum("status").default("on_track"),
-  priority: goalPriorityEnum("priority").default("personal"),
+  priority: priorityEnum("priority").default("personal"),
   archived: boolean("archived").default(false),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Projects table
+export const projects = pgTable("projects", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  description: text("description"),
+  progress: integer("progress").default(0),
+  dueDate: timestamp("due_date"),
+  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  status: statusEnum("status").default("on_track"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
 
 // Todos table
 export const todos = pgTable("todos", {
@@ -78,16 +87,8 @@ export const todos = pgTable("todos", {
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   assigneeId: varchar("assignee_id").references(() => users.id),
   createdBy: varchar("created_by").references(() => users.id).notNull(),
-  goalId: varchar("goal_id").references(() => goals.id),
-  priority: priorityEnum("priority").default("3"),
-  // Recurrence fields
-  recurrenceType: recurrenceTypeEnum("recurrence_type").default("none"),
-  recurrenceInterval: integer("recurrence_interval").default(1), // every X days/weeks/months
-  recurrenceEndDate: timestamp("recurrence_end_date"), // when to stop creating recurring instances
-  recurrenceDaysOfWeek: text("recurrence_days_of_week").array(), // for weekly recurrence ["monday", "wednesday", "friday"]
-  parentTodoId: varchar("parent_todo_id"), // links recurring instances to their parent
-  isRecurringInstance: boolean("is_recurring_instance").default(false), // true if this is a generated instance
-  recurrenceStartDate: timestamp("recurrence_start_date"), // original start date for the recurrence
+  projectId: varchar("project_id").references(() => projects.id),
+  priority: priorityEnum("priority").default("personal"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -96,13 +97,13 @@ export const issues = pgTable("issues", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   title: text("title").notNull(),
   description: text("description"),
-  priority: priorityEnum("priority").default("3"),
+  priority: priorityEnum("priority").default("personal"),
   status: issueStatusEnum("status").default("open"),
   archived: boolean("archived").default(false),
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   assigneeId: varchar("assignee_id").references(() => users.id),
   reporterId: varchar("reporter_id").references(() => users.id),
-  goalId: varchar("goal_id").references(() => goals.id),
+  projectId: varchar("project_id").references(() => projects.id),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -139,19 +140,11 @@ export const goalComments = pgTable("goal_comments", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-// Goal-Todo relationships (many-to-many)
-export const goalTodos = pgTable("goal_todos", {
+// Goal-Project relationships (many-to-many)
+export const goalProjects = pgTable("goal_projects", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   goalId: varchar("goal_id").references(() => goals.id).notNull(),
-  todoId: varchar("todo_id").references(() => todos.id).notNull(),
-  createdAt: timestamp("created_at").defaultNow(),
-});
-
-// Goal-Issue relationships (many-to-many)
-export const goalIssues = pgTable("goal_issues", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  goalId: varchar("goal_id").references(() => goals.id).notNull(),
-  issueId: varchar("issue_id").references(() => issues.id).notNull(),
+  projectId: varchar("project_id").references(() => projects.id).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -202,6 +195,7 @@ export const teamsRelations = relations(teams, ({ one, many }) => ({
   }),
   members: many(teamMembers),
   goals: many(goals),
+  projects: many(projects),
   todos: many(todos),
   issues: many(issues),
 }));
@@ -227,12 +221,21 @@ export const goalsRelations = relations(goals, ({ one, many }) => ({
     references: [users.id],
   }),
   comments: many(goalComments),
-  goalTodos: many(goalTodos),
-  goalIssues: many(goalIssues),
+  goalProjects: many(goalProjects),
   milestones: many(goalMilestones),
 }));
 
-export const todosRelations = relations(todos, ({ one, many }) => ({
+export const projectsRelations = relations(projects, ({ one, many }) => ({
+  team: one(teams, {
+    fields: [projects.teamId],
+    references: [teams.id],
+  }),
+  todos: many(todos),
+  issues: many(issues),
+  goalProjects: many(goalProjects),
+}));
+
+export const todosRelations = relations(todos, ({ one }) => ({
   team: one(teams, {
     fields: [todos.teamId],
     references: [teams.id],
@@ -246,17 +249,9 @@ export const todosRelations = relations(todos, ({ one, many }) => ({
     references: [users.id],
     relationName: "creator",
   }),
-  goal: one(goals, {
-    fields: [todos.goalId],
-    references: [goals.id],
-  }),
-  parentTodo: one(todos, {
-    fields: [todos.parentTodoId],
-    references: [todos.id],
-    relationName: "recurringInstances",
-  }),
-  recurringInstances: many(todos, {
-    relationName: "recurringInstances",
+  project: one(projects, {
+    fields: [todos.projectId],
+    references: [projects.id],
   }),
 }));
 
@@ -274,31 +269,9 @@ export const issuesRelations = relations(issues, ({ one }) => ({
     references: [users.id],
     relationName: "reporter",
   }),
-  goal: one(goals, {
-    fields: [issues.goalId],
-    references: [goals.id],
-  }),
-}));
-
-export const goalTodosRelations = relations(goalTodos, ({ one }) => ({
-  goal: one(goals, {
-    fields: [goalTodos.goalId],
-    references: [goals.id],
-  }),
-  todo: one(todos, {
-    fields: [goalTodos.todoId],
-    references: [todos.id],
-  }),
-}));
-
-export const goalIssuesRelations = relations(goalIssues, ({ one }) => ({
-  goal: one(goals, {
-    fields: [goalIssues.goalId],
-    references: [goals.id],
-  }),
-  issue: one(issues, {
-    fields: [goalIssues.issueId],
-    references: [issues.id],
+  project: one(projects, {
+    fields: [issues.projectId],
+    references: [projects.id],
   }),
 }));
 
@@ -340,6 +313,11 @@ export const insertGoalSchema = createInsertSchema(goals).omit({
   }),
 });
 
+export const insertProjectSchema = createInsertSchema(projects).omit({
+  id: true,
+  createdAt: true,
+});
+
 export const insertTodoSchema = createInsertSchema(todos).omit({
   id: true,
   createdAt: true,
@@ -368,6 +346,8 @@ export type TeamMember = typeof teamMembers.$inferSelect;
 export type InsertTeamMember = z.infer<typeof insertTeamMemberSchema>;
 export type Goal = typeof goals.$inferSelect;
 export type InsertGoal = z.infer<typeof insertGoalSchema>;
+export type Project = typeof projects.$inferSelect;
+export type InsertProject = z.infer<typeof insertProjectSchema>;
 export type Todo = typeof todos.$inferSelect;
 export type InsertTodo = z.infer<typeof insertTodoSchema>;
 export type Issue = typeof issues.$inferSelect;
@@ -391,8 +371,7 @@ export const insertNotificationSchema = createInsertSchema(notifications).omit({
 
 // New table insert schemas
 export const insertGoalCommentSchema = createInsertSchema(goalComments).omit({ id: true, createdAt: true, updatedAt: true });
-export const insertGoalTodoSchema = createInsertSchema(goalTodos).omit({ id: true, createdAt: true });
-export const insertGoalIssueSchema = createInsertSchema(goalIssues).omit({ id: true, createdAt: true });
+export const insertGoalProjectSchema = createInsertSchema(goalProjects).omit({ id: true, createdAt: true });
 export const insertGoalMilestoneSchema = createInsertSchema(goalMilestones).omit({ id: true, createdAt: true, updatedAt: true });
 
 export type Notification = typeof notifications.$inferSelect;
@@ -402,11 +381,8 @@ export type InsertNotification = z.infer<typeof insertNotificationSchema>;
 export type GoalComment = typeof goalComments.$inferSelect;
 export type InsertGoalComment = z.infer<typeof insertGoalCommentSchema>;
 
-export type GoalTodo = typeof goalTodos.$inferSelect;
-export type InsertGoalTodo = z.infer<typeof insertGoalTodoSchema>;
-
-export type GoalIssue = typeof goalIssues.$inferSelect;
-export type InsertGoalIssue = z.infer<typeof insertGoalIssueSchema>;
+export type GoalProject = typeof goalProjects.$inferSelect;
+export type InsertGoalProject = z.infer<typeof insertGoalProjectSchema>;
 
 export type GoalMilestone = typeof goalMilestones.$inferSelect;
 export type InsertGoalMilestone = z.infer<typeof insertGoalMilestoneSchema>;

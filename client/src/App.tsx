@@ -12,7 +12,6 @@ import HomePage from "@/pages/home-page";
 import TeamsPage from "@/pages/teams-page";
 import DirectoryPage from "@/pages/directory-page";
 import IssuesPage from "@/pages/issues-page";
-import IssueDetailsPage from "@/pages/issue-details-page";
 import TodosPage from "@/pages/todos-page";
 import GoalsPage from "@/pages/goals-page";
 import GoalDetailsPage from "@/pages/goal-details-page";
@@ -26,7 +25,6 @@ function Router() {
       <ProtectedRoute path="/teams" component={TeamsPage} />
       <ProtectedRoute path="/directory" component={DirectoryPage} />
       <ProtectedRoute path="/issues" component={IssuesPage} />
-      <ProtectedRoute path="/issues/:issueId" component={IssueDetailsPage} />
       <ProtectedRoute path="/todos" component={TodosPage} />
       <ProtectedRoute path="/goals" component={GoalsPage} />
       <ProtectedRoute path="/goals/:goalId" component={GoalDetailsPage} />

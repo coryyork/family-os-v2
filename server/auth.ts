@@ -135,14 +135,8 @@ export function setupAuth(app: Express) {
     });
   });
 
-  app.get("/api/user", async (req, res, next) => {
+  app.get("/api/user", (req, res) => {
     if (!req.isAuthenticated()) return res.sendStatus(401);
-    try {
-      const user = await storage.getUser(req.user!.id);
-      if (!user) return res.sendStatus(404);
-      res.json(user);
-    } catch (error) {
-      next(error);
-    }
+    res.json(req.user);
   });
 }

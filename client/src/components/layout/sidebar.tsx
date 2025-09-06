@@ -13,14 +13,11 @@ import {
   Settings,
   MoreVertical,
   Menu,
-  X,
-  LogOut
+  X
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { useAuth } from "@/hooks/use-auth";
 
 interface SidebarProps {
   user: User | null;
@@ -32,12 +29,13 @@ interface SidebarProps {
 const navigation = [
   { name: "My Day Zero", icon: Gauge, href: "/", count: null },
   { name: "Goals", icon: Target, href: "/goals", count: null },
+  { name: "Projects", icon: FolderKanban, href: "#", count: 5 },
   { name: "Todos", icon: CheckSquare, href: "/todos", count: 23 },
   { name: "Issues", icon: Bug, href: "/issues", count: 7, variant: "destructive" as const },
 ];
 
 const management = [
-  { name: "Teams", icon: Users, href: "/teams" },
+  { name: "Team Members", icon: Users, href: "/teams" },
   { name: "Directory", icon: Users, href: "/directory" },
   { name: "Reports", icon: BarChart3, href: "#" },
   { name: "Settings", icon: Settings, href: "/settings" },
@@ -47,7 +45,6 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
   const [location] = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const selectedTeam = teams.find(team => team.id === selectedTeamId);
-  const { logoutMutation } = useAuth();
 
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
@@ -89,19 +86,24 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
           Current Team
         </label>
         <div className="mt-2">
-          <Select value={selectedTeamId || ""} onValueChange={onTeamChange}>
-            <SelectTrigger data-testid="select-team" className="w-full">
+          <Select value={selectedTeamId} onValueChange={onTeamChange}>
+            <SelectTrigger data-testid="select-team">
               <SelectValue placeholder="Select a team" />
             </SelectTrigger>
             <SelectContent>
               {teams.map((team) => (
-                <SelectItem key={team.id} value={team.id} data-testid={`team-option-${team.id}`}>
+                <SelectItem key={team.id} value={team.id}>
                   {team.name}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
+        {selectedTeam && (
+          <div className="mt-2 text-xs text-muted-foreground">
+            Team: {selectedTeam.name}
+          </div>
+        )}
       </div>
 
       {/* Navigation */}
@@ -185,24 +187,9 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
               {user?.role?.replace('_', ' ') || "Member"}
             </div>
           </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="p-1" data-testid="button-user-menu">
-                <MoreVertical className="w-4 h-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem 
-                onClick={() => logoutMutation.mutate()}
-                disabled={logoutMutation.isPending}
-                className="cursor-pointer"
-                data-testid="button-logout"
-              >
-                <LogOut className="mr-2 h-4 w-4" />
-                {logoutMutation.isPending ? 'Signing out...' : 'Sign out'}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <Button variant="ghost" size="sm" className="p-1" data-testid="button-user-menu">
+            <MoreVertical className="w-4 h-4" />
+          </Button>
         </div>
       </div>
     </div>

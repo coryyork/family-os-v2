@@ -163,11 +163,9 @@ export default function WorldClocks() {
     }
   }, []);
 
-  // Save clocks to localStorage whenever clocks change (debounced)
+  // Save clocks to localStorage whenever clocks change
   useEffect(() => {
-    if (clocks.length === 0) {
-      localStorage.removeItem('worldClocks');
-    } else {
+    if (clocks.length > 0) {
       localStorage.setItem('worldClocks', JSON.stringify(clocks));
     }
   }, [clocks]);
@@ -235,42 +233,99 @@ export default function WorldClocks() {
     return null;
   };
 
-  // Update times only - separate from clocks state changes to avoid conflicts
+  // Update times and weather data
   useEffect(() => {
-    if (clocks.length === 0) return;
-
-    const updateTimes = () => {
-      setClocks(prevClocks => {
-        // Prevent unnecessary updates if no clocks exist
-        if (prevClocks.length === 0) return prevClocks;
-        
-        return prevClocks.map(clock => ({
-          ...clock,
-          time: new Intl.DateTimeFormat('en-US', {
-            timeZone: clock.timezone,
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: true,
-          }).format(new Date()),
-          date: new Intl.DateTimeFormat('en-US', {
-            timeZone: clock.timezone,
-            weekday: 'short',
-            month: 'short',
-            day: 'numeric',
-          }).format(new Date()),
-          isBusinessHours: isBusinessHours(clock.timezone),
-        }));
-      });
+    const updateClocksData = async () => {
+      if (clocks.length === 0) return;
+      
+      const updatedClocks = await Promise.all(
+        clocks.map(async (clock) => {
+          try {
+            // For time updates, we can use local calculation instead of API for better performance
+            const now = new Date();
+            
+            // Get weather data if we have coordinates (less frequently)
+            const weather = await fetchWeatherData(clock.latitude, clock.longitude);
+            
+            return {
+              ...clock,
+              time: new Intl.DateTimeFormat('en-US', {
+                timeZone: clock.timezone,
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true,
+              }).format(now),
+              date: new Intl.DateTimeFormat('en-US', {
+                timeZone: clock.timezone,
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+              }).format(now),
+              weather: weather || clock.weather, // Keep existing weather if fetch fails
+              isBusinessHours: isBusinessHours(clock.timezone),
+            };
+          } catch (error) {
+            console.warn(`Failed to update data for ${clock.city}:`, error);
+            return {
+              ...clock,
+              time: new Intl.DateTimeFormat('en-US', {
+                timeZone: clock.timezone,
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true,
+              }).format(new Date()),
+              date: new Intl.DateTimeFormat('en-US', {
+                timeZone: clock.timezone,
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+              }).format(new Date()),
+              isBusinessHours: isBusinessHours(clock.timezone),
+            };
+          }
+        })
+      );
+      
+      setClocks(updatedClocks);
     };
 
-    // Initial time update
-    updateTimes();
+    // Initial update
+    updateClocksData();
 
-    // Update times every minute
-    const interval = setInterval(updateTimes, 60000);
+    // Update every minute
+    const interval = setInterval(updateClocksData, 60000);
 
     return () => clearInterval(interval);
-  }, [clocks.length]); // Only depend on the number of clocks, not their content
+  }, []); // Empty dependency array so it only sets up once
+
+  // Separate effect for updating times when clocks change
+  useEffect(() => {
+    if (clocks.length > 0) {
+      // Update times immediately when clocks are added/removed
+      const updateTimes = () => {
+        setClocks(prevClocks => 
+          prevClocks.map(clock => ({
+            ...clock,
+            time: new Intl.DateTimeFormat('en-US', {
+              timeZone: clock.timezone,
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: true,
+            }).format(new Date()),
+            date: new Intl.DateTimeFormat('en-US', {
+              timeZone: clock.timezone,
+              weekday: 'short',
+              month: 'short',
+              day: 'numeric',
+            }).format(new Date()),
+            isBusinessHours: isBusinessHours(clock.timezone),
+          }))
+        );
+      };
+      
+      updateTimes();
+    }
+  }, [clocks.length]);
 
   const addClock = async (city: CityOption) => {
     if (clocks.some(clock => clock.timezone === city.timezone && clock.city === city.name)) {
@@ -319,7 +374,13 @@ export default function WorldClocks() {
   };
 
   const removeClock = (id: string) => {
-    setClocks(prev => prev.filter(clock => clock.id !== id));
+    setClocks(prev => {
+      const updatedClocks = prev.filter(clock => clock.id !== id);
+      if (updatedClocks.length === 0) {
+        localStorage.removeItem('worldClocks');
+      }
+      return updatedClocks;
+    });
   };
 
   const handleInputFocus = () => {

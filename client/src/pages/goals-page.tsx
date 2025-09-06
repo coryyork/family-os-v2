@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -24,33 +24,16 @@ const statusOptions = [
 ];
 
 const priorityOptions = [
-  { value: "personal", label: "Personal", color: "bg-blue-500" },
-  { value: "team", label: "Team", color: "bg-orange-500" },
-  { value: "company", label: "Company", color: "bg-red-500" }
+  { value: "personal", label: "Personal Level", color: "bg-blue-500" },
+  { value: "department", label: "Department Level", color: "bg-orange-500" },
+  { value: "company", label: "Company Level", color: "bg-red-500" }
 ];
 
 export default function GoalsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
-  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
-    // Initialize from localStorage if available
-    const storedTeamId = localStorage.getItem('selectedTeamId') || "";
-    console.log("Goals page INIT - Reading from localStorage:", storedTeamId);
-    return storedTeamId;
-  });
-  
-  // Sync with localStorage changes
-  useEffect(() => {
-    const handleStorageChange = () => {
-      const newTeamId = localStorage.getItem('selectedTeamId') || "";
-      console.log("Goals page - Storage event detected, new team:", newTeamId);
-      setSelectedTeamId(newTeamId);
-    };
-    
-    window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
-  }, []);
+  const [selectedTeamId, setSelectedTeamId] = useState<string>("");
   
   // Quick goal creation states
   const [quickGoalTitle, setQuickGoalTitle] = useState<string>("");
@@ -79,42 +62,10 @@ export default function GoalsPage() {
     enabled: !!selectedTeamId
   });
 
-  // Handle team selection with persistence
-  const handleTeamChange = (teamId: string) => {
-    console.log("Goals page - Team changed to:", teamId, "Team name:", teams?.find(t => t.id === teamId)?.name);
-    
-    // Save to localStorage FIRST (synchronously)
-    try {
-      localStorage.setItem('selectedTeamId', teamId);
-      console.log("Goals page - Saved to localStorage:", localStorage.getItem('selectedTeamId'));
-    } catch (e) {
-      console.error("Failed to save team selection:", e);
-    }
-    
-    // Then update state
-    setSelectedTeamId(teamId);
-    
-    // Force refresh all team-dependent queries
-    queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "goals"] });
-    queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "members"] });
-  };
-
-  // Validate stored team on app load (but don't auto-select)
-  useEffect(() => {
-    console.log("Goals page validation - Teams:", teams?.length, "Loading:", teamsLoading, "Selected:", selectedTeamId);
-    // Only validate if teams are fully loaded and we have a selected team
-    if (!teamsLoading && teams?.length && selectedTeamId) {
-      // Check if stored team still exists in user's teams
-      const teamExists = teams.some(team => team.id === selectedTeamId);
-      console.log("Goals page - Team exists check:", teamExists, "for team:", selectedTeamId);
-      if (!teamExists) {
-        console.log("Goals page - Clearing invalid team selection:", selectedTeamId, "Available teams:", teams.map(t => ({id: t.id, name: t.name})));
-        // Clear invalid selection but don't auto-select
-        setSelectedTeamId("");
-        localStorage.removeItem('selectedTeamId');
-      }
-    }
-  }, [teams?.length, teamsLoading]); // Add teamsLoading to prevent validation during loading
+  // Auto-select first team if available and set defaults
+  if (teams?.length && !selectedTeamId) {
+    setSelectedTeamId(teams[0].id);
+  }
 
   // Set default assignee to current user
   if (user?.id && quickGoalAssignee === "unassigned") {
@@ -131,7 +82,7 @@ export default function GoalsPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "goals"] });
       setQuickGoalTitle("");
       setQuickGoalAssignee(user?.id || "unassigned");
-      setQuickGoalPriority("personal");
+      setQuickGoalPriority("medium");
       setQuickGoalTargetDate("");
       toast({
         title: "Success",
@@ -302,7 +253,6 @@ export default function GoalsPage() {
       status: "on_track",
       assigneeId,
       dueDate,
-      priority: quickGoalPriority,
       teamId: selectedTeamId
     });
   };
@@ -326,7 +276,7 @@ export default function GoalsPage() {
   const completedGoalsCount = goals?.filter(goal => goal.status === 'completed' && !(goal as any).archived).length || 0;
 
   const getStatusOption = (status: string) => statusOptions.find(opt => opt.value === status) || statusOptions[0];
-  const getPriorityOption = (priority: string) => priorityOptions.find(opt => opt.value === priority) || priorityOptions[0];
+  const getPriorityOption = (priority: string) => priorityOptions.find(opt => opt.value === priority) || priorityOptions[1];
 
   const getAssigneeName = (assigneeId: string | null) => {
     if (!assigneeId) return "Unassigned";
@@ -350,9 +300,7 @@ export default function GoalsPage() {
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header 
-          onNewItem={() => {}} 
-        />
+        <Header onNewItem={() => {}} />
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="w-full space-y-4 sm:space-y-6">
@@ -618,35 +566,30 @@ export default function GoalsPage() {
 
                       {/* Priority Inline Edit */}
                       <div className="flex items-center space-x-2">
-                        {!showArchived ? (
-                          <Select 
-                            value={(goal as any).priority || "personal"}
-                            onValueChange={(value) => updateGoalPriorityMutation.mutate({ goalId: goal.id, priority: value })}
-                          >
-                            <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
-                              <Badge 
-                                className={`${priorityOption.color} text-white text-xs cursor-pointer hover:opacity-80 transition-opacity`}
-                                data-testid={`badge-goal-priority-${goal.id}`}
-                              >
-                                {priorityOption.label}
-                              </Badge>
-                            </SelectTrigger>
-                            <SelectContent>
-                              {priorityOptions.map(option => (
-                                <SelectItem key={option.value} value={option.value}>
-                                  {option.label}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <Badge 
-                            className={`${priorityOption.color} text-white text-xs`}
-                            data-testid={`badge-goal-priority-${goal.id}`}
-                          >
-                            {priorityOption.label}
-                          </Badge>
-                        )}
+                        <Badge 
+                          className={`${priorityOption.color} text-white text-xs`}
+                          data-testid={`badge-goal-priority-${goal.id}`}
+                        >
+                          {!showArchived ? (
+                            <Select 
+                              value={(goal as any).priority || "personal"}
+                              onValueChange={(value) => updateGoalPriorityMutation.mutate({ goalId: goal.id, priority: value })}
+                            >
+                              <SelectTrigger className="h-5 text-xs border-none shadow-none p-0 text-white hover:bg-black/10" data-testid={`select-goal-priority-${goal.id}`}>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent className="bg-white dark:bg-gray-800 border shadow-lg">
+                                {priorityOptions.map(option => (
+                                  <SelectItem key={option.value} value={option.value} className="text-gray-900 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700">
+                                    {option.label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            priorityOption.label
+                          )}
+                        </Badge>
                       </div>
 
                       {/* Assignee Inline Edit */}

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { User, Team } from "@shared/schema";
@@ -33,10 +33,7 @@ type InviteUserFormData = z.infer<typeof inviteUserSchema>;
 export default function DirectoryPage() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
-    // Initialize from localStorage if available
-    return localStorage.getItem('selectedTeamId') || "";
-  });
+  const [selectedTeamId, setSelectedTeamId] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [showInviteDialog, setShowInviteDialog] = useState(false);
   const [selectedQRTeamId, setSelectedQRTeamId] = useState<string>("");
@@ -68,28 +65,10 @@ export default function DirectoryPage() {
     enabled: !!selectedQRTeamId,
   });
 
-  // Handle team selection with persistence
-  const handleTeamChange = (teamId: string) => {
-    setSelectedTeamId(teamId);
-    localStorage.setItem('selectedTeamId', teamId);
-  };
-
-  // Validate stored team on app load (but don't auto-select)
-  useEffect(() => {
-    console.log("Directory page validation - Teams:", teams?.length, "Loading:", teamsLoading, "Selected:", selectedTeamId);
-    // Only validate if teams are fully loaded and we have a selected team
-    if (!teamsLoading && teams?.length && selectedTeamId) {
-      // Check if stored team still exists in user's teams
-      const teamExists = teams.some(team => team.id === selectedTeamId);
-      console.log("Directory page - Team exists check:", teamExists, "for team:", selectedTeamId);
-      if (!teamExists) {
-        console.log("Directory page - Clearing invalid team selection:", selectedTeamId, "Available teams:", teams.map(t => ({id: t.id, name: t.name})));
-        // Clear invalid selection but don't auto-select
-        setSelectedTeamId("");
-        localStorage.removeItem('selectedTeamId');
-      }
-    }
-  }, [teams?.length, teamsLoading]); // Add teamsLoading to prevent validation during loading
+  // Auto-select first team if available
+  if (teams?.length && !selectedTeamId) {
+    setSelectedTeamId(teams[0].id);
+  }
 
   // Filter users based on search query
   const filteredUsers = companyUsers?.filter(companyUser =>
@@ -229,12 +208,7 @@ export default function DirectoryPage() {
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header 
-          onNewItem={() => {}} 
-          teams={teams || []}
-          selectedTeamId={selectedTeamId}
-          onTeamChange={handleTeamChange}
-        />
+        <Header onNewItem={() => {}} />
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">

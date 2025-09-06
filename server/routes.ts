@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertProjectSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
@@ -247,32 +247,6 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  app.delete("/api/teams/:teamId", requireAuth, async (req, res, next) => {
-    try {
-      const { teamId } = req.params;
-      
-      // Check if user is company admin
-      if (req.user!.role !== 'company_admin') {
-        return res.status(403).json({ error: "Only company admins can delete teams" });
-      }
-      
-      // Verify team exists and belongs to user's company
-      const team = await storage.getTeam(teamId);
-      if (!team) {
-        return res.status(404).json({ error: "Team not found" });
-      }
-      
-      if (team.companyId !== req.user!.companyId) {
-        return res.status(403).json({ error: "Not authorized to delete this team" });
-      }
-      
-      await storage.deleteTeam(teamId);
-      res.sendStatus(204);
-    } catch (error) {
-      next(error);
-    }
-  });
-
   app.get("/api/teams/:teamId/qr", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
@@ -483,7 +457,7 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Get goal with details (comments, milestones, related todos and issues)
+  // Get goal with details (comments, milestones, related projects)
   app.get("/api/goals/:goalId/details", async (req, res, next) => {
     try {
       const goalWithDetails = await storage.getGoalWithDetails(req.params.goalId);
@@ -508,46 +482,12 @@ export function registerRoutes(app: Express): Server {
         return res.status(400).json({ error: 'Comment content is required' });
       }
 
-      // Parse @mentions from content
-      const mentionPattern = /@([a-zA-Z0-9._-]+)/g;
-      const mentions = content.match(mentionPattern) || [];
-      const mentionedUsernames = mentions.map((m: string) => m.substring(1)); // Remove @ symbol
-      
-      // Find user IDs for mentioned usernames
-      const mentionedUserIds: string[] = [];
-      if (mentionedUsernames.length > 0) {
-        const mentionedUsers = await storage.getUsersByUsernames(mentionedUsernames);
-        mentionedUserIds.push(...mentionedUsers.map(u => u.id));
-      }
-
       const comment = await storage.createGoalComment({
         goalId,
         userId: userId!,
         content: content.trim(),
-        mentionedUserIds,
+        mentionedUserIds: [], // TODO: Parse @mentions from content
       });
-      
-      // Create notifications for mentioned users
-      if (mentionedUserIds.length > 0) {
-        // Get the goal details for the notification
-        const goal = await storage.getGoalWithDetails(goalId);
-        const commenter = await storage.getUser(userId!);
-        
-        // Create a notification for each mentioned user (excluding self-mentions)
-        for (const mentionedUserId of mentionedUserIds) {
-          if (mentionedUserId !== userId) {
-            await storage.createNotification({
-              userId: mentionedUserId,
-              type: 'mention',
-              title: `${commenter?.name || 'Someone'} mentioned you in a comment`,
-              message: `You were mentioned in a comment on goal "${goal?.title || 'Unknown Goal'}"`,
-              relatedEntityId: goalId,
-              relatedEntityType: 'goal',
-              read: false,
-            });
-          }
-        }
-      }
       
       res.status(201).json(comment);
     } catch (error) {
@@ -590,6 +530,38 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Projects
+  app.get("/api/teams/:teamId/projects", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const projects = await storage.getProjectsByTeam(teamId);
+      res.json(projects);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/projects", requireAuth, async (req, res, next) => {
+    try {
+      const validatedData = insertProjectSchema.parse(req.body);
+      const project = await storage.createProject(validatedData);
+      res.status(201).json(project);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/projects/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      const project = await storage.updateProject(id, updates);
+      res.json(project);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Todos
   app.get("/api/teams/:teamId/todos", requireAuth, async (req, res, next) => {
     try {
@@ -614,14 +586,6 @@ export function registerRoutes(app: Express): Server {
             body.dueDate = new Date(body.dueDate);
           }
         }
-      }
-      
-      // Handle recurrence dates
-      if (body.recurrenceStartDate) {
-        body.recurrenceStartDate = new Date(body.recurrenceStartDate);
-      }
-      if (body.recurrenceEndDate) {
-        body.recurrenceEndDate = new Date(body.recurrenceEndDate);
       }
       
       const validatedData = insertTodoSchema.parse({
@@ -714,19 +678,6 @@ export function registerRoutes(app: Express): Server {
       const { teamId } = req.params;
       const issues = await storage.getIssuesByTeam(teamId);
       res.json(issues);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  app.get("/api/issues/:id", requireAuth, async (req, res, next) => {
-    try {
-      const { id } = req.params;
-      const issue = await storage.getIssue(id);
-      if (!issue) {
-        return res.status(404).json({ message: "Issue not found" });
-      }
-      res.json(issue);
     } catch (error) {
       next(error);
     }

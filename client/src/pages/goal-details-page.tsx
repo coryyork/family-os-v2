@@ -10,12 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { useToast } from "@/hooks/use-toast";
-import { useAuth } from "@/hooks/use-auth";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { 
@@ -30,20 +25,15 @@ import {
   Circle,
   Plus,
   Folder,
-  Users,
-  User as UserIcon,
-  MoreVertical,
-  Eye,
-  Pencil
+  Users
 } from "lucide-react";
 import { format } from "date-fns";
-import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, Todo, Issue, User, Team } from "@shared/schema";
+import type { Goal, GoalComment, GoalProject, GoalMilestone, Project, User } from "@shared/schema";
 
 interface GoalWithDetails extends Goal {
   assignee?: User;
   comments?: (GoalComment & { user: User })[];
-  goalTodos?: (GoalTodo & { todo: Todo })[];
-  goalIssues?: (GoalIssue & { issue: Issue })[];
+  goalProjects?: (GoalProject & { project: Project })[];
   milestones?: GoalMilestone[];
 }
 
@@ -52,7 +42,6 @@ export default function GoalDetailsPage() {
   const [location] = useLocation();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  const { user } = useAuth();
   const queryClient = useQueryClient();
   
   // Manual extraction since useParams() isn't working
@@ -60,25 +49,9 @@ export default function GoalDetailsPage() {
   
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [editedDescription, setEditedDescription] = useState("");
-  const [isEditingDueDate, setIsEditingDueDate] = useState(false);
-  const [isEditingTeam, setIsEditingTeam] = useState(false);
-  const [isEditingOwner, setIsEditingOwner] = useState(false);
-  const [editedDueDate, setEditedDueDate] = useState("");
-  const [selectedDate, setSelectedDate] = useState<Date>();
   const [newComment, setNewComment] = useState("");
   const [newMilestone, setNewMilestone] = useState({ title: "", description: "", dueDate: "" });
   const [showAddMilestone, setShowAddMilestone] = useState(false);
-  const [quickTodoTitle, setQuickTodoTitle] = useState("");
-  const [quickTodoAssignee, setQuickTodoAssignee] = useState("unassigned");
-  const [quickIssueTitle, setQuickIssueTitle] = useState("");
-  const [quickIssueAssignee, setQuickIssueAssignee] = useState("unassigned");
-  const [quickIssuePriority, setQuickIssuePriority] = useState("3");
-  
-  // @mention functionality
-  const [showMentionSuggestions, setShowMentionSuggestions] = useState(false);
-  const [mentionQuery, setMentionQuery] = useState("");
-  const [cursorPosition, setCursorPosition] = useState(0);
-
 
   // Fetch goal details
   const { data: goal, isLoading, error } = useQuery<GoalWithDetails>({
@@ -102,127 +75,16 @@ export default function GoalDetailsPage() {
     enabled: !!goal?.teamId && !!goal.teamId,
   });
 
-  // Fetch team information
-  const { data: teams } = useQuery<Team[]>({
-    queryKey: ["/api/teams"],
+  // Fetch team projects
+  const { data: teamProjects } = useQuery<Project[]>({
+    queryKey: ['/api/teams', goal?.teamId, 'projects'],
+    enabled: !!goal?.teamId && !!goal.teamId,
   });
-
-  // Get the current team
-  const currentTeam = teams?.find(team => team.id === goal?.teamId);
-
-  // Toggle todo status
-  const toggleTodoStatusMutation = useMutation({
-    mutationFn: async ({ todoId, completed }: { todoId: string; completed: boolean }) => {
-      return apiRequest('PATCH', `/api/todos/${todoId}`, { completed: !completed });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-      toast({
-        title: "Todo updated",
-        description: "Todo status has been updated successfully."
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to update todo status.",
-        variant: "destructive"
-      });
-    }
-  });
-
-  const handleToggleTodoStatus = (todoId: string, completed: boolean) => {
-    toggleTodoStatusMutation.mutate({ todoId, completed });
-  };
-
-  const handleQuickEditTodo = (todo: Todo) => {
-    // Navigate to todos page with highlight to allow editing
-    setLocation(`/todos?highlight=${todo.id}`);
-  };
-
-  // Update team mutation
-  const updateTeamMutation = useMutation({
-    mutationFn: async (teamId: string) => {
-      return apiRequest('PATCH', `/api/goals/${goalId}`, { teamId });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-      setIsEditingTeam(false);
-      toast({ title: "Goal team updated successfully" });
-    },
-    onError: () => {
-      toast({ title: "Failed to update goal team", variant: "destructive" });
-    },
-  });
-
-  // Update owner mutation
-  const updateOwnerMutation = useMutation({
-    mutationFn: async (assigneeId: string) => {
-      return apiRequest('PATCH', `/api/goals/${goalId}`, { assigneeId });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-      setIsEditingOwner(false);
-      toast({ title: "Goal owner updated successfully" });
-    },
-    onError: () => {
-      toast({ title: "Failed to update goal owner", variant: "destructive" });
-    },
-  });
-
-  // Handle @mention input
-  const handleCommentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const value = e.target.value;
-    const cursorPos = e.target.selectionStart;
-    
-    setNewComment(value);
-    setCursorPosition(cursorPos);
-    
-    // Check if user is typing @mention
-    const textBeforeCursor = value.slice(0, cursorPos);
-    const lastAtIndex = textBeforeCursor.lastIndexOf('@');
-    
-    if (lastAtIndex !== -1) {
-      const textAfterAt = textBeforeCursor.slice(lastAtIndex + 1);
-      
-      // Check if there's no space after @ (valid mention)
-      if (textAfterAt.indexOf(' ') === -1 && textAfterAt.length >= 0) {
-        setMentionQuery(textAfterAt.toLowerCase());
-        setShowMentionSuggestions(true);
-      } else {
-        setShowMentionSuggestions(false);
-      }
-    } else {
-      setShowMentionSuggestions(false);
-    }
-  };
-
-  // Insert mention into text
-  const insertMention = (user: User) => {
-    const textBeforeCursor = newComment.slice(0, cursorPosition);
-    const textAfterCursor = newComment.slice(cursorPosition);
-    const lastAtIndex = textBeforeCursor.lastIndexOf('@');
-    
-    const beforeAt = newComment.slice(0, lastAtIndex);
-    const mention = `@${user.name} `;
-    const newText = beforeAt + mention + textAfterCursor;
-    
-    setNewComment(newText);
-    setShowMentionSuggestions(false);
-    setMentionQuery("");
-  };
-
-  // Filter team members for mention suggestions
-  const mentionSuggestions = teamMembers?.filter(member => 
-    member.name.toLowerCase().includes(mentionQuery) ||
-    member.username.toLowerCase().includes(mentionQuery)
-  ) || [];
-
 
   // Update description mutation
   const updateDescriptionMutation = useMutation({
     mutationFn: async (description: string) => {
-      return apiRequest('PATCH', `/api/goals/${goalId}`, { description });
+      return apiRequest(`/api/goals/${goalId}`, 'PATCH', { description });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
@@ -234,25 +96,10 @@ export default function GoalDetailsPage() {
     },
   });
 
-  // Update due date mutation
-  const updateDueDateMutation = useMutation({
-    mutationFn: async (dueDate: string | null) => {
-      return apiRequest('PATCH', `/api/goals/${goalId}`, { dueDate });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-      setIsEditingDueDate(false);
-      toast({ title: "Due date updated successfully" });
-    },
-    onError: () => {
-      toast({ title: "Failed to update due date", variant: "destructive" });
-    },
-  });
-
   // Add comment mutation
   const addCommentMutation = useMutation({
     mutationFn: async (content: string) => {
-      return apiRequest('POST', `/api/goals/${goalId}/comments`, { content });
+      return apiRequest(`/api/goals/${goalId}/comments`, 'POST', { content });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
@@ -267,7 +114,7 @@ export default function GoalDetailsPage() {
   // Add milestone mutation
   const addMilestoneMutation = useMutation({
     mutationFn: async (milestone: { title: string; description?: string; dueDate?: string }) => {
-      return apiRequest('POST', `/api/goals/${goalId}/milestones`, {
+      return apiRequest(`/api/goals/${goalId}/milestones`, 'POST', {
         ...milestone,
         dueDate: milestone.dueDate ? new Date(milestone.dueDate).toISOString() : null,
       });
@@ -286,7 +133,7 @@ export default function GoalDetailsPage() {
   // Toggle milestone completion
   const toggleMilestoneMutation = useMutation({
     mutationFn: async ({ milestoneId, completed }: { milestoneId: string; completed: boolean }) => {
-      return apiRequest('PATCH', `/api/milestones/${milestoneId}`, { 
+      return apiRequest(`/api/milestones/${milestoneId}`, 'PATCH', { 
         completed, 
         completedAt: completed ? new Date().toISOString() : null 
       });
@@ -311,21 +158,6 @@ export default function GoalDetailsPage() {
     },
   });
 
-  // Update goal priority mutation
-  const updatePriorityMutation = useMutation({
-    mutationFn: async (priority: string) => {
-      return apiRequest('PATCH', `/api/goals/${goalId}`, { priority });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-      queryClient.invalidateQueries({ queryKey: ['/api/dashboard/teammates'] });
-      toast({ title: "Goal priority updated successfully" });
-    },
-    onError: () => {
-      toast({ title: "Failed to update goal priority", variant: "destructive" });
-    },
-  });
-
   const handleStartEditDescription = () => {
     setEditedDescription(goal?.description || "");
     setIsEditingDescription(true);
@@ -338,23 +170,6 @@ export default function GoalDetailsPage() {
   const handleCancelEditDescription = () => {
     setIsEditingDescription(false);
     setEditedDescription("");
-  };
-
-  const handleStartEditDueDate = () => {
-    setSelectedDate(goal?.dueDate ? new Date(goal.dueDate) : undefined);
-    setEditedDueDate(goal?.dueDate ? format(new Date(goal.dueDate), 'yyyy-MM-dd') : "");
-    setIsEditingDueDate(true);
-  };
-
-  const handleSaveDueDate = () => {
-    const dateToSave = selectedDate ? selectedDate.toISOString() : null;
-    updateDueDateMutation.mutate(dateToSave);
-  };
-
-  const handleCancelEditDueDate = () => {
-    setIsEditingDueDate(false);
-    setEditedDueDate("");
-    setSelectedDate(undefined);
   };
 
   const handleAddComment = () => {
@@ -372,76 +187,6 @@ export default function GoalDetailsPage() {
   const handleStatusUpdate = (status: string) => {
     updateStatusMutation.mutate(status);
   };
-
-  const handlePriorityUpdate = (priority: string) => {
-    updatePriorityMutation.mutate(priority);
-  };
-
-  // Quick todo creation mutation
-  const quickCreateTodoMutation = useMutation({
-    mutationFn: async (title: string) => {
-      const todoData = {
-        title,
-        description: "",
-        priority: "3",
-        teamId: goal?.teamId,
-        assigneeId: quickTodoAssignee === "unassigned" ? undefined : quickTodoAssignee,
-        goalId: goal?.id,
-      };
-      const res = await apiRequest("POST", "/api/todos", todoData);
-      return await res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-      setQuickTodoTitle("");
-      setQuickTodoAssignee(user?.id || "unassigned");
-      toast({
-        title: "Success",
-        description: "Todo created and linked to goal successfully",
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to create todo",
-        variant: "destructive",
-      });
-    },
-  });
-
-  // Quick issue creation mutation
-  const quickCreateIssueMutation = useMutation({
-    mutationFn: async (title: string) => {
-      const issueData = {
-        title,
-        description: "",
-        priority: quickIssuePriority as "1" | "2" | "3" | "4" | "5",
-        teamId: goal?.teamId,
-        reporterId: user?.id,
-        assigneeId: quickIssueAssignee === "unassigned" ? undefined : quickIssueAssignee,
-        goalId: goal?.id,
-      };
-      const res = await apiRequest("POST", "/api/issues", issueData);
-      return await res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-      setQuickIssueTitle("");
-      setQuickIssueAssignee(user?.id || "unassigned");
-      setQuickIssuePriority("3");
-      toast({
-        title: "Success",
-        description: "Issue created and linked to goal successfully",
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to create issue",
-        variant: "destructive",
-      });
-    },
-  });
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -468,26 +213,20 @@ export default function GoalDetailsPage() {
   const getPriorityColor = (priority: string) => {
     switch (priority) {
       case "company": return "bg-red-500 text-white";
-      case "team": return "bg-orange-500 text-white";
+      case "department": return "bg-orange-500 text-white";
       case "personal": return "bg-blue-500 text-white";
-      default: return "bg-blue-500 text-white";
+      default: return "bg-gray-500 text-white";
     }
   };
 
   const getPriorityLabel = (priority: string) => {
     switch (priority) {
-      case "company": return "Company";
-      case "team": return "Team";
-      case "personal": return "Personal";
-      default: return "Personal";
+      case "company": return "Company Level";
+      case "department": return "Department Level";
+      case "personal": return "Personal Level";
+      default: return priority;
     }
   };
-
-  const priorityOptions = [
-    { value: "company", label: "Company", color: "bg-red-500" },
-    { value: "team", label: "Team", color: "bg-orange-500" },
-    { value: "personal", label: "Personal", color: "bg-blue-500" }
-  ];
 
   if (isLoading) {
     return (
@@ -526,12 +265,7 @@ export default function GoalDetailsPage() {
         onTeamChange={() => {}}
       />
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header 
-          onNewItem={() => {}} 
-          teams={[]}
-          selectedTeamId=""
-          onTeamChange={() => {}}
-        />
+        <Header onNewItem={() => {}} />
         <main className="flex-1 overflow-auto p-6">
           <div className="space-y-6" data-testid="goal-details-page">
             {/* Header */}
@@ -564,50 +298,12 @@ export default function GoalDetailsPage() {
 
               {/* Goal Metadata */}
               <div className="flex flex-wrap items-center gap-6">
-                {/* Priority Dropdown */}
-                <div className="flex items-center gap-3">
+                {/* Priority Badge */}
+                <div className="flex items-center gap-2">
                   <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Priority:</span>
-                  <Select 
-                    value={goal.priority || 'personal'} 
-                    onValueChange={handlePriorityUpdate}
-                    disabled={updatePriorityMutation.isPending}
-                  >
-                    <SelectTrigger 
-                      className="w-44 h-10 font-medium border-2 shadow-sm"
-                      data-testid="select-priority-trigger"
-                    >
-                      <SelectValue>
-                        <span className={`font-medium ${
-                          goal.priority === 'company' ? 'text-red-700 dark:text-red-300' :
-                          goal.priority === 'team' ? 'text-orange-700 dark:text-orange-300' :
-                          goal.priority === 'personal' ? 'text-blue-700 dark:text-blue-300' :
-                          'text-blue-700 dark:text-blue-300'
-                        }`}>
-                          {getPriorityLabel(goal.priority || 'personal')}
-                        </span>
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent data-testid="select-priority-content">
-                      <SelectItem value="company" data-testid="select-priority-company">
-                        <div className="flex items-center gap-2">
-                          <div className="w-2 h-2 rounded-full bg-red-500"></div>
-                          <span>Company</span>
-                        </div>
-                      </SelectItem>
-                      <SelectItem value="team" data-testid="select-priority-team">
-                        <div className="flex items-center gap-2">
-                          <div className="w-2 h-2 rounded-full bg-orange-500"></div>
-                          <span>Team</span>
-                        </div>
-                      </SelectItem>
-                      <SelectItem value="personal" data-testid="select-priority-personal">
-                        <div className="flex items-center gap-2">
-                          <div className="w-2 h-2 rounded-full bg-blue-500"></div>
-                          <span>Personal</span>
-                        </div>
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <Badge className={getPriorityColor(goal.priority || 'personal')} data-testid="badge-priority">
+                    {getPriorityLabel(goal.priority || 'personal')}
+                  </Badge>
                 </div>
                 
                 {/* Status Dropdown */}
@@ -686,64 +382,17 @@ export default function GoalDetailsPage() {
                 </div>
 
                 {/* Due Date */}
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Due:</span>
-                  <div className="flex items-center gap-1">
-                    <Calendar className="h-4 w-4 text-gray-400" />
-                    {isEditingDueDate ? (
-                      <div className="flex items-center gap-2">
-                        <Popover>
-                          <PopoverTrigger asChild>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-8 text-sm font-medium"
-                              data-testid="button-open-calendar"
-                            >
-                              <Calendar className="mr-2 h-3 w-3" />
-                              {selectedDate ? format(selectedDate, 'MMM d, yyyy') : 'Pick a date'}
-                            </Button>
-                          </PopoverTrigger>
-                          <PopoverContent className="w-auto p-0" align="start">
-                            <CalendarComponent
-                              mode="single"
-                              selected={selectedDate}
-                              onSelect={setSelectedDate}
-                              initialFocus
-                            />
-                          </PopoverContent>
-                        </Popover>
-                        <Button 
-                          size="sm" 
-                          variant="ghost"
-                          onClick={handleSaveDueDate}
-                          disabled={updateDueDateMutation.isPending}
-                          className="h-6 w-6 p-0"
-                          data-testid="button-save-due-date"
-                        >
-                          <Save className="h-3 w-3" />
-                        </Button>
-                        <Button 
-                          size="sm" 
-                          variant="ghost"
-                          onClick={handleCancelEditDueDate}
-                          className="h-6 w-6 p-0"
-                          data-testid="button-cancel-edit-due-date"
-                        >
-                          <X className="h-3 w-3" />
-                        </Button>
-                      </div>
-                    ) : (
-                      <span 
-                        className="text-sm font-medium text-gray-900 dark:text-gray-100 cursor-pointer hover:text-cyan-500 transition-colors"
-                        onClick={handleStartEditDueDate}
-                        data-testid="text-goal-due-date"
-                      >
-                        {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d, yyyy') : 'Set due date'}
+                {goal.dueDate && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Due:</span>
+                    <div className="flex items-center gap-1">
+                      <Calendar className="h-4 w-4 text-gray-400" />
+                      <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                        {format(new Date(goal.dueDate), 'MMM d, yyyy')}
                       </span>
-                    )}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             </div>
 
@@ -815,42 +464,14 @@ export default function GoalDetailsPage() {
                   </CardHeader>
                   <CardContent className="space-y-4">
                     {/* Add Comment */}
-                    <div className="space-y-3 relative">
-                      <div className="relative">
-                        <Textarea
-                          value={newComment}
-                          onChange={handleCommentChange}
-                          placeholder="Add a comment... (use @username to mention someone)"
-                          className="min-h-20"
-                          data-testid="textarea-new-comment"
-                        />
-                        
-                        {/* @mention suggestions dropdown */}
-                        {showMentionSuggestions && mentionSuggestions.length > 0 && (
-                          <div className="absolute z-10 mt-1 w-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-md shadow-lg max-h-48 overflow-y-auto">
-                            {mentionSuggestions.map((member) => (
-                              <div
-                                key={member.id}
-                                onClick={() => insertMention(member)}
-                                className="flex items-center gap-3 p-3 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer transition-colors"
-                              >
-                                <div className="w-8 h-8 bg-cyan-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
-                                  {member.name.charAt(0).toUpperCase()}
-                                </div>
-                                <div>
-                                  <div className="font-medium text-sm text-gray-900 dark:text-gray-100">
-                                    {member.name}
-                                  </div>
-                                  <div className="text-xs text-gray-500 dark:text-gray-400">
-                                    @{member.username}
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                      
+                    <div className="space-y-3">
+                      <Textarea
+                        value={newComment}
+                        onChange={(e) => setNewComment(e.target.value)}
+                        placeholder="Add a comment... (use @username to mention someone)"
+                        className="min-h-20"
+                        data-testid="textarea-new-comment"
+                      />
                       <Button 
                         onClick={handleAddComment}
                         disabled={!newComment.trim() || addCommentMutation.isPending}
@@ -905,134 +526,23 @@ export default function GoalDetailsPage() {
                     <CardTitle className="text-lg">Goal Information</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {/* Team */}
-                    {currentTeam && (
-                      <div>
-                        <div className="flex items-center justify-between">
-                          <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Team</label>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setIsEditingTeam(true)}
-                            className="h-6 w-6 p-0"
-                            data-testid="button-edit-team"
-                          >
-                            <Edit className="h-3 w-3" />
-                          </Button>
-                        </div>
-                        
-                        {isEditingTeam ? (
-                          <div className="mt-2 space-y-2">
-                            <Select 
-                              value={goal?.teamId || ""} 
-                              onValueChange={(teamId) => updateTeamMutation.mutate(teamId)}
-                            >
-                              <SelectTrigger data-testid="select-goal-team">
-                                <SelectValue placeholder="Select team" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {teams?.map((team) => (
-                                  <SelectItem key={team.id} value={team.id} data-testid={`team-option-${team.id}`}>
-                                    {team.name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <div className="flex gap-2">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setIsEditingTeam(false)}
-                                data-testid="button-cancel-team-edit"
-                              >
-                                Cancel
-                              </Button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-3 mt-2 p-3 bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-950/30 dark:to-indigo-950/30 border border-purple-200 dark:border-purple-800 rounded-lg cursor-pointer hover:bg-gradient-to-r hover:from-purple-100 hover:to-indigo-100 dark:hover:from-purple-900/40 dark:hover:to-indigo-900/40 transition-colors"
-                            onClick={() => setIsEditingTeam(true)}
-                          >
-                            <div className="w-10 h-10 bg-purple-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
-                              {currentTeam.name.charAt(0).toUpperCase()}
-                            </div>
-                            <div className="flex-1">
-                              <div className="font-semibold text-gray-900 dark:text-gray-100" data-testid="text-goal-team">
-                                {currentTeam.name}
-                              </div>
-                              <div className="text-xs text-gray-600 dark:text-gray-400">
-                                Team working on this goal
-                              </div>
-                            </div>
-                            <Edit className="h-4 w-4 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                          </div>
-                        )}
-                      </div>
-                    )}
-
                     {/* Goal Owner */}
                     {goal.assignee && (
                       <div>
-                        <div className="flex items-center justify-between">
-                          <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Goal Owner</label>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setIsEditingOwner(true)}
-                            className="h-6 w-6 p-0"
-                            data-testid="button-edit-owner"
-                          >
-                            <Edit className="h-3 w-3" />
-                          </Button>
+                        <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Goal Owner</label>
+                        <div className="flex items-center gap-3 mt-2 p-3 bg-gradient-to-r from-cyan-50 to-blue-50 dark:from-cyan-950/30 dark:to-blue-950/30 border border-cyan-200 dark:border-cyan-800 rounded-lg">
+                          <div className="w-10 h-10 bg-cyan-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
+                            {goal.assignee.name.charAt(0).toUpperCase()}
+                          </div>
+                          <div>
+                            <div className="font-semibold text-gray-900 dark:text-gray-100" data-testid="text-goal-owner">
+                              {goal.assignee.name}
+                            </div>
+                            <div className="text-xs text-gray-600 dark:text-gray-400">
+                              Responsible for this goal
+                            </div>
+                          </div>
                         </div>
-                        
-                        {isEditingOwner ? (
-                          <div className="mt-2 space-y-2">
-                            <Select 
-                              value={goal?.assigneeId || ""} 
-                              onValueChange={(assigneeId) => updateOwnerMutation.mutate(assigneeId)}
-                            >
-                              <SelectTrigger data-testid="select-goal-owner">
-                                <SelectValue placeholder="Select owner" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="">Unassigned</SelectItem>
-                                {teamMembers?.map((member) => (
-                                  <SelectItem key={member.id} value={member.id} data-testid={`owner-option-${member.id}`}>
-                                    {member.name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <div className="flex gap-2">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setIsEditingOwner(false)}
-                                data-testid="button-cancel-owner-edit"
-                              >
-                                Cancel
-                              </Button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-3 mt-2 p-3 bg-gradient-to-r from-cyan-50 to-blue-50 dark:from-cyan-950/30 dark:to-blue-950/30 border border-cyan-200 dark:border-cyan-800 rounded-lg cursor-pointer hover:bg-gradient-to-r hover:from-cyan-100 hover:to-blue-100 dark:hover:from-cyan-900/40 dark:hover:to-blue-900/40 transition-colors"
-                            onClick={() => setIsEditingOwner(true)}
-                          >
-                            <div className="w-10 h-10 bg-cyan-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
-                              {goal.assignee.name.charAt(0).toUpperCase()}
-                            </div>
-                            <div className="flex-1">
-                              <div className="font-semibold text-gray-900 dark:text-gray-100" data-testid="text-goal-owner">
-                                {goal.assignee.name}
-                              </div>
-                              <div className="text-xs text-gray-600 dark:text-gray-400">
-                                Responsible for this goal
-                              </div>
-                            </div>
-                            <Edit className="h-4 w-4 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                          </div>
-                        )}
                       </div>
                     )}
                     
@@ -1051,15 +561,17 @@ export default function GoalDetailsPage() {
                       </div>
                     </div>
                     
-                    <div>
-                      <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Due Date</label>
-                      <div className="flex items-center gap-2 mt-1">
-                        <Calendar className="h-4 w-4 text-gray-400" />
-                        <span className="text-sm text-gray-900 dark:text-gray-100">
-                          {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d, yyyy') : 'No due date set'}
-                        </span>
+                    {goal.dueDate && (
+                      <div>
+                        <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Due Date</label>
+                        <div className="flex items-center gap-2 mt-1">
+                          <Calendar className="h-4 w-4 text-gray-400" />
+                          <span className="text-sm text-gray-900 dark:text-gray-100">
+                            {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d, yyyy') : 'No due date'}
+                          </span>
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     <div>
                       <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Created</label>
@@ -1176,256 +688,38 @@ export default function GoalDetailsPage() {
                   </CardContent>
                 </Card>
 
-                {/* Related Todos & Issues */}
+                {/* Related Projects */}
                 <Card>
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
-                      <Target className="h-5 w-5 text-blue-400" />
-                      Related Todos & Issues
+                      <Folder className="h-5 w-5 text-cyan-400" />
+                      Related Projects
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <div className="space-y-6">
-                      {/* Quick Todo Creation */}
-                      <div className="border-b pb-4">
-                        <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-                          <Plus className="h-4 w-4" />
-                          Quick Add Todo
-                        </h4>
-                        <div className="space-y-3">
-                          <div className="flex gap-2">
-                            <Input
-                              placeholder="Enter todo title and press Enter..."
-                              value={quickTodoTitle}
-                              onChange={(e) => setQuickTodoTitle(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && quickTodoTitle.trim()) {
-                                  quickCreateTodoMutation.mutate(quickTodoTitle.trim());
-                                }
-                              }}
-                              disabled={quickCreateTodoMutation.isPending}
-                              className="flex-1"
-                              data-testid="input-quick-todo-goal"
-                            />
-                            <Button
-                              onClick={() => quickCreateTodoMutation.mutate(quickTodoTitle.trim())}
-                              disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
-                              size="sm"
-                              className="bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600"
-                              data-testid="button-save-quick-todo-goal"
-                            >
-                              {quickCreateTodoMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
-                            </Button>
-                          </div>
-                          <div className="flex gap-2">
-                            <Select value={quickTodoAssignee} onValueChange={setQuickTodoAssignee}>
-                              <SelectTrigger className="w-40" data-testid="select-quick-todo-assignee-goal">
-                                <SelectValue placeholder="Assignee" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="unassigned">Unassigned</SelectItem>
-                                {teamMembers?.map((member) => (
-                                  <SelectItem key={member.id} value={member.id}>
-                                    {member.name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
+                    <div className="space-y-2">
+                      {goal.goalProjects?.map((gp) => (
+                        <div 
+                          key={gp.id} 
+                          className="flex items-center gap-3 p-2 bg-gray-50 dark:bg-gray-800/50 rounded-lg"
+                          data-testid={`related-project-${gp.project.id}`}
+                        >
+                          <Folder className="h-4 w-4 text-gray-400" />
+                          <div>
+                            <h4 className="font-medium text-sm text-gray-900 dark:text-gray-100">
+                              {gp.project.name}
+                            </h4>
+                            {gp.project.description && (
+                              <p className="text-xs text-gray-600 dark:text-gray-400">
+                                {gp.project.description}
+                              </p>
+                            )}
                           </div>
                         </div>
-                      </div>
-
-                      {/* Quick Issue Creation */}
-                      <div className="border-b pb-4">
-                        <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-                          <Plus className="h-4 w-4" />
-                          Quick Add Issue
-                        </h4>
-                        <div className="space-y-3">
-                          <div className="flex gap-2">
-                            <Input
-                              placeholder="Enter issue title and press Enter..."
-                              value={quickIssueTitle}
-                              onChange={(e) => setQuickIssueTitle(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && quickIssueTitle.trim()) {
-                                  quickCreateIssueMutation.mutate(quickIssueTitle.trim());
-                                }
-                              }}
-                              disabled={quickCreateIssueMutation.isPending}
-                              className="flex-1"
-                              data-testid="input-quick-issue-goal"
-                            />
-                            <Button
-                              onClick={() => quickCreateIssueMutation.mutate(quickIssueTitle.trim())}
-                              disabled={!quickIssueTitle.trim() || quickCreateIssueMutation.isPending}
-                              size="sm"
-                              className="bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600"
-                              data-testid="button-save-quick-issue-goal"
-                            >
-                              {quickCreateIssueMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
-                            </Button>
-                          </div>
-                          <div className="flex gap-2">
-                            <Select value={quickIssueAssignee} onValueChange={setQuickIssueAssignee}>
-                              <SelectTrigger className="w-40" data-testid="select-quick-issue-assignee-goal">
-                                <SelectValue placeholder="Assignee" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="unassigned">Unassigned</SelectItem>
-                                {teamMembers?.map((member) => (
-                                  <SelectItem key={member.id} value={member.id}>
-                                    {member.name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <Select value={quickIssuePriority} onValueChange={setQuickIssuePriority}>
-                              <SelectTrigger className="w-40" data-testid="select-quick-issue-priority-goal">
-                                <SelectValue placeholder="Priority" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="1">Priority 1 (Lowest)</SelectItem>
-                                <SelectItem value="2">Priority 2</SelectItem>
-                                <SelectItem value="3">Priority 3</SelectItem>
-                                <SelectItem value="4">Priority 4</SelectItem>
-                                <SelectItem value="5">Priority 5 (Highest)</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Related Todos */}
-                      {goal.goalTodos && goal.goalTodos.length > 0 && (
-                        <div>
-                          <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-2">Todos</h4>
-                          <div className="space-y-2">
-                            {goal.goalTodos.map((gt) => (
-                              <div 
-                                key={gt.id} 
-                                className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors group"
-                                data-testid={`related-todo-${gt.todo.id}`}
-                              >
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className={cn(
-                                    "h-5 w-5 p-0 shrink-0",
-                                    gt.todo.completed 
-                                      ? "text-green-600 hover:text-green-700" 
-                                      : "text-gray-400 hover:text-green-600"
-                                  )}
-                                  onClick={() => handleToggleTodoStatus(gt.todo.id, gt.todo.completed || false)}
-                                  data-testid={`button-toggle-todo-${gt.todo.id}`}
-                                >
-                                  {gt.todo.completed ? (
-                                    <CheckCircle2 className="h-4 w-4" />
-                                  ) : (
-                                    <Circle className="h-4 w-4" />
-                                  )}
-                                </Button>
-                                
-                                <div 
-                                  className="flex-1 cursor-pointer"
-                                  onClick={() => setLocation(`/todos?highlight=${gt.todo.id}`)}
-                                >
-                                  <h5 className={cn(
-                                    "font-medium text-sm",
-                                    gt.todo.completed 
-                                      ? "line-through text-gray-500 dark:text-gray-400" 
-                                      : "text-gray-900 dark:text-gray-100"
-                                  )}>
-                                    {gt.todo.title}
-                                  </h5>
-                                  {gt.todo.description && (
-                                    <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
-                                      {gt.todo.description}
-                                    </p>
-                                  )}
-                                  <div className="flex items-center gap-4 mt-2 text-xs text-gray-500 dark:text-gray-400">
-                                    {gt.todo.dueDate && (
-                                      <span className="flex items-center gap-1">
-                                        <Calendar className="h-3 w-3" />
-                                        {format(new Date(gt.todo.dueDate), 'MMM d')}
-                                      </span>
-                                    )}
-                                    {gt.todo.assigneeId && (
-                                      <span className="flex items-center gap-1">
-                                        <UserIcon className="h-3 w-3" />
-                                        {teamMembers?.find(m => m.id === gt.todo.assigneeId)?.name || 'Unknown'}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-
-                                <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                  <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                      <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-6 w-6 p-0"
-                                        data-testid={`button-todo-menu-${gt.todo.id}`}
-                                      >
-                                        <MoreVertical className="h-3 w-3" />
-                                      </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end">
-                                      <DropdownMenuItem 
-                                        onClick={() => setLocation(`/todos?highlight=${gt.todo.id}`)}
-                                        data-testid={`menu-view-todo-${gt.todo.id}`}
-                                      >
-                                        <Eye className="mr-2 h-4 w-4" />
-                                        View Details
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem 
-                                        onClick={() => handleQuickEditTodo(gt.todo)}
-                                        data-testid={`menu-edit-todo-${gt.todo.id}`}
-                                      >
-                                        <Pencil className="mr-2 h-4 w-4" />
-                                        Quick Edit
-                                      </DropdownMenuItem>
-                                    </DropdownMenuContent>
-                                  </DropdownMenu>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                      
-                      {/* Related Issues */}
-                      {goal.goalIssues && goal.goalIssues.length > 0 && (
-                        <div>
-                          <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-2">Issues</h4>
-                          <div className="space-y-2">
-                            {goal.goalIssues.map((gi) => (
-                              <div 
-                                key={gi.id} 
-                                className="flex items-center gap-3 p-2 bg-gray-50 dark:bg-gray-800/50 rounded-lg"
-                                data-testid={`related-issue-${gi.issue.id}`}
-                              >
-                                <Circle className="h-4 w-4 text-gray-400" />
-                                <div>
-                                  <h5 className="font-medium text-sm text-gray-900 dark:text-gray-100">
-                                    {gi.issue.title}
-                                  </h5>
-                                  {gi.issue.description && (
-                                    <p className="text-xs text-gray-600 dark:text-gray-400">
-                                      {gi.issue.description}
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                      
-                      {(!goal.goalTodos || goal.goalTodos.length === 0) && (!goal.goalIssues || goal.goalIssues.length === 0) && (
-                        <p className="text-center text-gray-500 dark:text-gray-400 py-4 text-sm" data-testid="text-no-related-items">
-                          No related todos or issues.
+                      ))}
+                      {(!goal.goalProjects || goal.goalProjects.length === 0) && (
+                        <p className="text-center text-gray-500 dark:text-gray-400 py-4 text-sm" data-testid="text-no-related-projects">
+                          No related projects.
                         </p>
                       )}
                     </div>

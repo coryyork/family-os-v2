@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { Bell, BellRing, X, Check, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,12 +10,10 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { Notification } from "@shared/schema";
-import { useLocation } from "wouter";
 
 export function NotificationsCenter() {
   const [isOpen, setIsOpen] = useState(false);
   const queryClient = useQueryClient();
-  const previousCountRef = useRef<number>(0);
 
   // Fetch notifications
   const { data: notifications = [], isLoading } = useQuery<Notification[]>({
@@ -23,47 +21,13 @@ export function NotificationsCenter() {
     enabled: isOpen,
   });
 
-  // Fetch unread count - more frequent polling for real-time feel
+  // Fetch unread count
   const { data: unreadCountData } = useQuery<{ count: number }>({
     queryKey: ["/api/notifications/unread-count"],
-    refetchInterval: 2000, // Refetch every 2 seconds for near real-time
+    refetchInterval: 30000, // Refetch every 30 seconds
   });
 
   const unreadCount = unreadCountData?.count || 0;
-
-  // Play notification sound when new notifications arrive
-  const playNotificationSound = () => {
-    try {
-      // Create a simple notification beep sound using Web Audio API
-      const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-      const oscillator = audioContext.createOscillator();
-      const gainNode = audioContext.createGain();
-      
-      oscillator.connect(gainNode);
-      gainNode.connect(audioContext.destination);
-      
-      // Create a pleasant notification sound (two-tone beep)
-      oscillator.frequency.setValueAtTime(800, audioContext.currentTime);
-      oscillator.frequency.setValueAtTime(1000, audioContext.currentTime + 0.1);
-      
-      gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
-      gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
-      
-      oscillator.start(audioContext.currentTime);
-      oscillator.stop(audioContext.currentTime + 0.3);
-    } catch (error) {
-      console.warn('Could not play notification sound:', error);
-    }
-  };
-
-  // Track notification count changes and play sound for new notifications
-  useEffect(() => {
-    if (previousCountRef.current > 0 && unreadCount > previousCountRef.current) {
-      // New notifications arrived - play sound
-      playNotificationSound();
-    }
-    previousCountRef.current = unreadCount;
-  }, [unreadCount]);
 
   // Mark notification as read
   const markAsReadMutation = useMutation({
@@ -178,48 +142,15 @@ interface NotificationItemProps {
   isMarking: boolean;
 }
 
-// Helper function to generate navigation URLs based on notification type and related entity
-const getNotificationUrl = (notification: Notification): string | null => {
-  if (!notification.relatedEntityId || !notification.relatedEntityType) {
-    return null;
-  }
-
-  switch (notification.relatedEntityType) {
-    case 'todo':
-      return `/todos?highlight=${notification.relatedEntityId}`;
-    case 'issue':
-      return `/issues?highlight=${notification.relatedEntityId}`;
-    case 'goal':
-      return `/goals?highlight=${notification.relatedEntityId}`;
-    default:
-      return null;
-  }
-};
-
 function NotificationItem({ notification, onMarkAsRead, isMarking }: NotificationItemProps) {
   const timeAgo = getTimeAgo(notification.createdAt ? new Date(notification.createdAt) : new Date());
-  const [, setLocation] = useLocation();
-  const navigationUrl = getNotificationUrl(notification);
-
-  const handleNotificationClick = () => {
-    if (navigationUrl) {
-      // Mark as read when clicking to navigate
-      if (!notification.read) {
-        onMarkAsRead(notification.id);
-      }
-      // Navigate to the related content
-      setLocation(navigationUrl);
-    }
-  };
 
   return (
     <div
       className={cn(
-        "p-4 hover:bg-cyan-500/5 transition-colors",
-        navigationUrl ? "cursor-pointer" : "cursor-default",
+        "p-4 hover:bg-cyan-500/5 transition-colors cursor-pointer",
         !notification.read && "bg-gradient-to-r from-cyan-500/10 to-transparent border-l-2 border-cyan-400"
       )}
-      onClick={handleNotificationClick}
       data-testid={`notification-${notification.id}`}
     >
       <div className="flex items-start justify-between gap-3">
