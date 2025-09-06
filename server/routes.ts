@@ -480,6 +480,24 @@ export function registerRoutes(app: Express): Server {
     try {
       const validatedData = insertGoalSchema.parse(req.body);
       const goal = await storage.createGoal(validatedData);
+      
+      // Create activity entry for goal creation
+      if (req.user) {
+        try {
+          await storage.createTeamActivity({
+            teamId: goal.teamId,
+            userId: req.user.id,
+            action: 'created_goal',
+            entityType: 'goal',
+            entityId: goal.id,
+            entityTitle: goal.title,
+            details: goal.description || undefined,
+          });
+        } catch (activityError) {
+          console.error('Failed to create goal activity entry:', activityError);
+        }
+      }
+      
       res.status(201).json(goal);
     } catch (error) {
       next(error);
@@ -654,6 +672,21 @@ export function registerRoutes(app: Express): Server {
       });
       const todo = await storage.createTodo(validatedData);
       
+      // Create activity entry for todo creation
+      try {
+        await storage.createTeamActivity({
+          teamId: todo.teamId,
+          userId: req.user!.id,
+          action: 'created_todo',
+          entityType: 'todo',
+          entityId: todo.id,
+          entityTitle: todo.title,
+          details: todo.description || undefined,
+        });
+      } catch (activityError) {
+        console.error('Failed to create activity entry:', activityError);
+      }
+      
       // Send notification and email if there's an assignee
       if (todo.assigneeId && todo.assigneeId !== req.user!.id) {
         console.log(`🔔 Todo assigned to different user (${todo.assigneeId}), sending notification...`);
@@ -725,7 +758,27 @@ export function registerRoutes(app: Express): Server {
         }
       }
       
+      // Get original todo to check if it was completed
+      const originalTodo = await storage.getTodo(id);
       const todo = await storage.updateTodo(id, updates);
+      
+      // Track activity if todo was just completed
+      if (originalTodo && !originalTodo.completed && todo.completed && req.user) {
+        try {
+          await storage.createTeamActivity({
+            teamId: todo.teamId,
+            userId: req.user.id,
+            action: 'completed_todo',
+            entityType: 'todo',
+            entityId: todo.id,
+            entityTitle: todo.title,
+            details: `Marked todo as completed`,
+          });
+        } catch (activityError) {
+          console.error('Failed to create completion activity entry:', activityError);
+        }
+      }
+      
       res.json(todo);
     } catch (error) {
       next(error);

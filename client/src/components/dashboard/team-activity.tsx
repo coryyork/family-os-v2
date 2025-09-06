@@ -165,7 +165,7 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
                     <div className="flex items-center space-x-2 mt-1">
                       <Calendar className="h-3 w-3 text-muted-foreground" />
                       <span className="text-xs text-muted-foreground">
-                        {formatTimeAgo(activity.createdAt)}
+                        {activity.createdAt ? formatTimeAgo(activity.createdAt) : 'Unknown time'}
                       </span>
                     </div>
                   </div>
