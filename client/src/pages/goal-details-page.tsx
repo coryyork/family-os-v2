@@ -61,6 +61,7 @@ export default function GoalDetailsPage() {
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [editedDescription, setEditedDescription] = useState("");
   const [isEditingDueDate, setIsEditingDueDate] = useState(false);
+  const [isEditingTeam, setIsEditingTeam] = useState(false);
   const [editedDueDate, setEditedDueDate] = useState("");
   const [selectedDate, setSelectedDate] = useState<Date>();
   const [newComment, setNewComment] = useState("");
@@ -110,12 +111,8 @@ export default function GoalDetailsPage() {
 
   // Toggle todo status
   const toggleTodoStatusMutation = useMutation({
-    mutationFn: async ({ todoId, status }: { todoId: string; status: string }) => {
-      const newStatus = status === 'completed' ? 'open' : 'completed';
-      return apiRequest(`/api/todos/${todoId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status: newStatus })
-      });
+    mutationFn: async ({ todoId, completed }: { todoId: string; completed: boolean }) => {
+      return apiRequest('PATCH', `/api/todos/${todoId}`, { completed: !completed });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
@@ -133,14 +130,29 @@ export default function GoalDetailsPage() {
     }
   });
 
-  const handleToggleTodoStatus = (todoId: string, currentStatus: string) => {
-    toggleTodoStatusMutation.mutate({ todoId, status: currentStatus });
+  const handleToggleTodoStatus = (todoId: string, completed: boolean) => {
+    toggleTodoStatusMutation.mutate({ todoId, completed });
   };
 
   const handleQuickEditTodo = (todo: Todo) => {
     // Navigate to todos page with highlight to allow editing
     setLocation(`/todos?highlight=${todo.id}`);
   };
+
+  // Update team mutation
+  const updateTeamMutation = useMutation({
+    mutationFn: async (teamId: string) => {
+      return apiRequest('PATCH', `/api/goals/${goalId}`, { teamId });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      setIsEditingTeam(false);
+      toast({ title: "Goal team updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update goal team", variant: "destructive" });
+    },
+  });
 
   // Handle @mention input
   const handleCommentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -880,20 +892,65 @@ export default function GoalDetailsPage() {
                     {/* Team */}
                     {currentTeam && (
                       <div>
-                        <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Team</label>
-                        <div className="flex items-center gap-3 mt-2 p-3 bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-950/30 dark:to-indigo-950/30 border border-purple-200 dark:border-purple-800 rounded-lg">
-                          <div className="w-10 h-10 bg-purple-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
-                            {currentTeam.name.charAt(0).toUpperCase()}
-                          </div>
-                          <div>
-                            <div className="font-semibold text-gray-900 dark:text-gray-100" data-testid="text-goal-team">
-                              {currentTeam.name}
-                            </div>
-                            <div className="text-xs text-gray-600 dark:text-gray-400">
-                              Team working on this goal
-                            </div>
-                          </div>
+                        <div className="flex items-center justify-between">
+                          <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Team</label>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setIsEditingTeam(true)}
+                            className="h-6 w-6 p-0"
+                            data-testid="button-edit-team"
+                          >
+                            <Edit className="h-3 w-3" />
+                          </Button>
                         </div>
+                        
+                        {isEditingTeam ? (
+                          <div className="mt-2 space-y-2">
+                            <Select 
+                              value={goal?.teamId || ""} 
+                              onValueChange={(teamId) => updateTeamMutation.mutate(teamId)}
+                            >
+                              <SelectTrigger data-testid="select-goal-team">
+                                <SelectValue placeholder="Select team" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {teams?.map((team) => (
+                                  <SelectItem key={team.id} value={team.id} data-testid={`team-option-${team.id}`}>
+                                    {team.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <div className="flex gap-2">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setIsEditingTeam(false)}
+                                data-testid="button-cancel-team-edit"
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-3 mt-2 p-3 bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-950/30 dark:to-indigo-950/30 border border-purple-200 dark:border-purple-800 rounded-lg cursor-pointer hover:bg-gradient-to-r hover:from-purple-100 hover:to-indigo-100 dark:hover:from-purple-900/40 dark:hover:to-indigo-900/40 transition-colors"
+                            onClick={() => setIsEditingTeam(true)}
+                          >
+                            <div className="w-10 h-10 bg-purple-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
+                              {currentTeam.name.charAt(0).toUpperCase()}
+                            </div>
+                            <div className="flex-1">
+                              <div className="font-semibold text-gray-900 dark:text-gray-100" data-testid="text-goal-team">
+                                {currentTeam.name}
+                              </div>
+                              <div className="text-xs text-gray-600 dark:text-gray-400">
+                                Team working on this goal
+                              </div>
+                            </div>
+                            <Edit className="h-4 w-4 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -1193,14 +1250,14 @@ export default function GoalDetailsPage() {
                                   size="sm"
                                   className={cn(
                                     "h-5 w-5 p-0 shrink-0",
-                                    gt.todo.status === 'completed' 
+                                    gt.todo.completed 
                                       ? "text-green-600 hover:text-green-700" 
                                       : "text-gray-400 hover:text-green-600"
                                   )}
-                                  onClick={() => handleToggleTodoStatus(gt.todo.id, gt.todo.status)}
+                                  onClick={() => handleToggleTodoStatus(gt.todo.id, gt.todo.completed || false)}
                                   data-testid={`button-toggle-todo-${gt.todo.id}`}
                                 >
-                                  {gt.todo.status === 'completed' ? (
+                                  {gt.todo.completed ? (
                                     <CheckCircle2 className="h-4 w-4" />
                                   ) : (
                                     <Circle className="h-4 w-4" />
@@ -1213,7 +1270,7 @@ export default function GoalDetailsPage() {
                                 >
                                   <h5 className={cn(
                                     "font-medium text-sm",
-                                    gt.todo.status === 'completed' 
+                                    gt.todo.completed 
                                       ? "line-through text-gray-500 dark:text-gray-400" 
                                       : "text-gray-900 dark:text-gray-100"
                                   )}>
