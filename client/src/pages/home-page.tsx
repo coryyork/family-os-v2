@@ -46,6 +46,16 @@ export default function HomePage() {
     }
   }, [currentUser]);
 
+  // Auto-select first team if none is selected
+  useEffect(() => {
+    if (!selectedTeamId && teams?.length > 0) {
+      console.log("Auto-selecting first team:", teams[0].name);
+      handleTeamChange(teams[0].id);
+    }
+  }, [selectedTeamId, teams?.length, handleTeamChange]);
+
+  // ALL HOOKS MUST BE CALLED BEFORE ANY CONDITIONAL RETURNS
+  
   // Show loading while teams are being fetched OR if teams data is undefined
   if (teamsLoading || teams === undefined) {
     return (
@@ -66,14 +76,6 @@ export default function HomePage() {
       </div>
     );
   }
-
-  // Auto-select first team if none is selected
-  useEffect(() => {
-    if (!selectedTeamId && teams?.length > 0) {
-      console.log("Auto-selecting first team:", teams[0].name);
-      handleTeamChange(teams[0].id);
-    }
-  }, [selectedTeamId, teams?.length, handleTeamChange]);
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
