@@ -66,7 +66,9 @@ export default function TodosPage() {
   const { toast } = useToast();
   const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
     // Initialize from localStorage if available
-    return localStorage.getItem('selectedTeamId') || "";
+    const storedTeamId = localStorage.getItem('selectedTeamId') || "";
+    console.log("Todos page INIT - Reading from localStorage:", storedTeamId);
+    return storedTeamId;
   });
   const [quickTodoTitle, setQuickTodoTitle] = useState("");
   const [quickTodoDueDate, setQuickTodoDueDate] = useState("");
@@ -121,8 +123,10 @@ export default function TodosPage() {
 
   // Handle team selection with persistence
   const handleTeamChange = (teamId: string) => {
+    console.log("Todos page - Team changed to:", teamId, "Team name:", teams?.find(t => t.id === teamId)?.name);
     setSelectedTeamId(teamId);
     localStorage.setItem('selectedTeamId', teamId);
+    console.log("Todos page - Saved to localStorage:", localStorage.getItem('selectedTeamId'));
     
     // Force refresh all team-dependent queries
     queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "todos"] });
