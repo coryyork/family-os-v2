@@ -29,6 +29,9 @@ export const users = pgTable("users", {
   role: userRoleEnum("role").default("team_member"),
   profilePhotoPath: text("profile_photo_path"),
   phoneNumber: text("phone_number"),
+  lastLogin: timestamp("last_login"),
+  isOnline: boolean("is_online").default(false),
+  lastSeen: timestamp("last_seen").defaultNow(),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
