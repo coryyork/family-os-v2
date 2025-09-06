@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/hooks/use-auth";
 import { ProtectedRoute } from "./lib/protected-route";
 import { ThemeProvider } from "@/components/theme-provider";
+import { TeamProvider } from "@/contexts/team-context";
 import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth-page";
 import HomePage from "@/pages/home-page";
@@ -44,8 +45,10 @@ function App() {
       <ThemeProvider defaultTheme="light" storageKey="dayzero-ui-theme">
         <TooltipProvider>
           <AuthProvider>
-            <Toaster />
-            <Router />
+            <TeamProvider>
+              <Toaster />
+              <Router />
+            </TeamProvider>
           </AuthProvider>
         </TooltipProvider>
       </ThemeProvider>
