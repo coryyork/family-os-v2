@@ -124,15 +124,34 @@ export function setupAuth(app: Express) {
     }
   });
 
-  app.post("/api/login", passport.authenticate("local"), (req, res) => {
-    res.status(200).json(req.user);
+  app.post("/api/login", passport.authenticate("local"), async (req, res) => {
+    try {
+      // Update last login and online status
+      await storage.updateUserLastLogin(req.user!.id);
+      res.status(200).json(req.user);
+    } catch (error) {
+      console.error('Error updating last login:', error);
+      res.status(200).json(req.user); // Still return success even if tracking fails
+    }
   });
 
-  app.post("/api/logout", (req, res, next) => {
-    req.logout((err) => {
-      if (err) return next(err);
-      res.sendStatus(200);
-    });
+  app.post("/api/logout", async (req, res, next) => {
+    try {
+      if (req.user) {
+        // Mark user as offline when they logout
+        await storage.updateUserPresence(req.user.id, false);
+      }
+      req.logout((err) => {
+        if (err) return next(err);
+        res.sendStatus(200);
+      });
+    } catch (error) {
+      console.error('Error updating user presence on logout:', error);
+      req.logout((err) => {
+        if (err) return next(err);
+        res.sendStatus(200);
+      });
+    }
   });
 
   app.get("/api/user", async (req, res, next) => {

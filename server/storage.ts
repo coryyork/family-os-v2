@@ -30,6 +30,8 @@ export interface IStorage {
   getUsersByCompany(companyId: string): Promise<User[]>;
   deleteUser(userId: string): Promise<void>;
   deleteUserWithReassignment(userId: string, reassignToUserId: string): Promise<void>;
+  updateUserPresence(userId: string, isOnline: boolean): Promise<User>;
+  updateUserLastLogin(userId: string): Promise<User>;
   
   // Company methods
   getCompany(id: string): Promise<Company | undefined>;
@@ -237,6 +239,31 @@ export class DatabaseStorage implements IStorage {
     
     // Finally, delete the user account
     await db.delete(users).where(eq(users.id, userId));
+  }
+
+  async updateUserPresence(userId: string, isOnline: boolean): Promise<User> {
+    const [user] = await db
+      .update(users)
+      .set({ 
+        isOnline,
+        lastSeen: new Date()
+      })
+      .where(eq(users.id, userId))
+      .returning();
+    return user;
+  }
+
+  async updateUserLastLogin(userId: string): Promise<User> {
+    const [user] = await db
+      .update(users)
+      .set({ 
+        lastLogin: new Date(),
+        isOnline: true,
+        lastSeen: new Date()
+      })
+      .where(eq(users.id, userId))
+      .returning();
+    return user;
   }
 
   async getTeam(id: string): Promise<Team | undefined> {
