@@ -311,9 +311,15 @@ export default function TeamsPage() {
                               {team.name}
                             </CardTitle>
                             {isUserTeamLeader && (
-                              <Badge variant="secondary" className="text-xs" data-testid={`badge-leader-${index}`}>
+                              <Badge variant="default" className="text-xs bg-amber-500 hover:bg-amber-600 text-white" data-testid={`badge-leader-${index}`}>
                                 <Crown className="h-3 w-3 mr-1" />
                                 Leader
+                              </Badge>
+                            )}
+                            {isUserMember && !isUserTeamLeader && (
+                              <Badge variant="secondary" className="text-xs bg-green-100 text-green-800 hover:bg-green-200" data-testid={`badge-member-${index}`}>
+                                <Users className="h-3 w-3 mr-1" />
+                                Member
                               </Badge>
                             )}
                           </div>
@@ -358,9 +364,9 @@ export default function TeamsPage() {
                           </div>
                           
                           <div className="flex items-center space-x-1">
-                            {isUserMember && (
-                              <Badge variant="outline" className="text-xs" data-testid={`badge-member-${index}`}>
-                                Member
+                            {!isUserMember && (
+                              <Badge variant="outline" className="text-xs text-gray-500 border-gray-300" data-testid={`badge-not-member-${index}`}>
+                                Not a Member
                               </Badge>
                             )}
                           </div>
