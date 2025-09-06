@@ -77,20 +77,20 @@ export default function GoalsPage() {
 
   // Auto-select team on app load
   useEffect(() => {
-    if (teams?.length) {
+    if (teams?.length && !selectedTeamId) {
       const storedTeamId = localStorage.getItem('selectedTeamId');
       
       // Check if stored team still exists in user's teams
       if (storedTeamId && teams.some(team => team.id === storedTeamId)) {
         setSelectedTeamId(storedTeamId);
-      } else if (!selectedTeamId) {
+      } else {
         // Fall back to first team if no valid stored selection
         const firstTeamId = teams[0].id;
         setSelectedTeamId(firstTeamId);
         localStorage.setItem('selectedTeamId', firstTeamId);
       }
     }
-  }, [teams, selectedTeamId]);
+  }, [teams]);
 
   // Set default assignee to current user
   if (user?.id && quickGoalAssignee === "unassigned") {
