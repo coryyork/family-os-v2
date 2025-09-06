@@ -1,6 +1,6 @@
 import { 
   companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
-  goalComments, goalTodos, goalIssues, goalMilestones,
+  goalComments, goalTodos, goalIssues, goalMilestones, teamActivities,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -9,7 +9,8 @@ import {
   type Issue, type InsertIssue,
   type User, type InsertUser,
   type DashboardPreferences, type InsertDashboardPreferences,
-  type Notification, type InsertNotification
+  type Notification, type InsertNotification,
+  type TeamActivity, type InsertTeamActivity
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, count, isNull, inArray, ne, sql } from "drizzle-orm";
@@ -103,6 +104,11 @@ export interface IStorage {
   markNotificationAsRead(notificationId: string): Promise<Notification>;
   markAllNotificationsAsRead(userId: string): Promise<void>;
   getUnreadNotificationCount(userId: string): Promise<number>;
+
+  // Team Activity methods
+  getTeamActivities(teamId: string, limit?: number): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'> })[]>;
+  createTeamActivity(activity: InsertTeamActivity): Promise<TeamActivity>;
+  getUserTeamActivities(userId: string, limit?: number): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'> })[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -855,6 +861,67 @@ export class DatabaseStorage implements IStorage {
       .from(notifications)
       .where(and(eq(notifications.userId, userId), eq(notifications.read, false)));
     return result.count;
+  }
+
+  // Team Activity methods
+  async getTeamActivities(teamId: string, limit: number = 20): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'> })[]> {
+    const results = await db
+      .select({
+        activity: teamActivities,
+        user: {
+          id: users.id,
+          name: users.name,
+        },
+      })
+      .from(teamActivities)
+      .innerJoin(users, eq(teamActivities.userId, users.id))
+      .where(eq(teamActivities.teamId, teamId))
+      .orderBy(desc(teamActivities.createdAt))
+      .limit(limit);
+
+    return results.map(result => ({
+      ...result.activity,
+      user: result.user,
+    }));
+  }
+
+  async createTeamActivity(activity: InsertTeamActivity): Promise<TeamActivity> {
+    const [result] = await db
+      .insert(teamActivities)
+      .values(activity)
+      .returning();
+    return result;
+  }
+
+  async getUserTeamActivities(userId: string, limit: number = 20): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'> })[]> {
+    // Get user's teams first
+    const userTeams = await db
+      .select({ teamId: teamMembers.teamId })
+      .from(teamMembers)
+      .where(eq(teamMembers.userId, userId));
+
+    if (userTeams.length === 0) return [];
+
+    const teamIds = userTeams.map(t => t.teamId);
+
+    const results = await db
+      .select({
+        activity: teamActivities,
+        user: {
+          id: users.id,
+          name: users.name,
+        },
+      })
+      .from(teamActivities)
+      .innerJoin(users, eq(teamActivities.userId, users.id))
+      .where(inArray(teamActivities.teamId, teamIds))
+      .orderBy(desc(teamActivities.createdAt))
+      .limit(limit);
+
+    return results.map(result => ({
+      ...result.activity,
+      user: result.user,
+    }));
   }
 }
 

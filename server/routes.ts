@@ -318,6 +318,29 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Team Activity routes
+  app.get("/api/teams/:teamId/activities", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : 20;
+      const activities = await storage.getTeamActivities(teamId, limit);
+      res.json(activities);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/user/activities", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : 20;
+      const activities = await storage.getUserTeamActivities(userId, limit);
+      res.json(activities);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Get team info for invite page (no auth required for public invites)
   app.get("/api/teams/:teamId", async (req, res, next) => {
     try {

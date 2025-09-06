@@ -171,6 +171,19 @@ export const goalMilestones = pgTable("goal_milestones", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Team Activities table
+export const teamActivities = pgTable("team_activities", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  action: text("action").notNull(), // 'created_todo', 'completed_todo', 'created_goal', 'completed_goal', 'created_issue', 'resolved_issue', 'joined_team', 'user_login'
+  entityType: text("entity_type"), // 'todo', 'goal', 'issue', 'team', 'user'
+  entityId: varchar("entity_id"), // ID of the related entity
+  entityTitle: text("entity_title"), // Title/name of the entity for display
+  details: text("details"), // Additional context or description
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Relations
 export const companiesRelations = relations(companies, ({ many }) => ({
   users: many(users),
@@ -192,6 +205,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   dashboardPreferences: many(dashboardPreferences),
   notifications: many(notifications),
   goalComments: many(goalComments),
+  activities: many(teamActivities),
 }));
 
 export const teamsRelations = relations(teams, ({ one, many }) => ({
@@ -207,6 +221,7 @@ export const teamsRelations = relations(teams, ({ one, many }) => ({
   goals: many(goals),
   todos: many(todos),
   issues: many(issues),
+  activities: many(teamActivities),
 }));
 
 export const teamMembersRelations = relations(teamMembers, ({ one }) => ({
@@ -413,3 +428,24 @@ export type InsertGoalIssue = z.infer<typeof insertGoalIssueSchema>;
 
 export type GoalMilestone = typeof goalMilestones.$inferSelect;
 export type InsertGoalMilestone = z.infer<typeof insertGoalMilestoneSchema>;
+
+// Team Activities relations
+export const teamActivitiesRelations = relations(teamActivities, ({ one }) => ({
+  team: one(teams, {
+    fields: [teamActivities.teamId],
+    references: [teams.id],
+  }),
+  user: one(users, {
+    fields: [teamActivities.userId],
+    references: [users.id],
+  }),
+}));
+
+// Team Activities schema and types
+export const insertTeamActivitySchema = createInsertSchema(teamActivities).omit({ 
+  id: true, 
+  createdAt: true 
+});
+
+export type TeamActivity = typeof teamActivities.$inferSelect;
+export type InsertTeamActivity = z.infer<typeof insertTeamActivitySchema>;
