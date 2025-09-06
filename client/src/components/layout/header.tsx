@@ -14,7 +14,7 @@ interface HeaderProps {
 
 export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamChange }: HeaderProps) {
   return (
-    <header className="bg-card border-b border-border">
+    <header className="sticky top-0 z-50 bg-card border-b border-border">
       <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4">
         {/* Left section - Title and description */}
         <div className="flex-1 min-w-0 pl-10 md:pl-0">
