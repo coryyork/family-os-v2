@@ -18,7 +18,14 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
       <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4">
         {/* Left section - Title and description */}
         <div className="flex-1 min-w-0 pl-10 md:pl-0">
-          <h1 className="text-lg sm:text-2xl font-bold text-card-foreground truncate">Team Dashboard</h1>
+          <div className="flex items-center gap-3">
+            <h1 className="text-lg sm:text-2xl font-bold text-card-foreground truncate">Team Dashboard</h1>
+            {selectedTeamId && (
+              <div className="bg-primary/10 text-primary px-3 py-1 rounded-full text-sm font-medium">
+                {teams.find(team => team.id === selectedTeamId)?.name || 'Unknown Team'}
+              </div>
+            )}
+          </div>
           <p className="text-sm text-muted-foreground hidden sm:block mt-0.5">Welcome back! Here's what's happening with your team.</p>
         </div>
         
