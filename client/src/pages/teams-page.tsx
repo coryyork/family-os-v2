@@ -15,6 +15,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -23,6 +24,7 @@ import { Plus, Users, Settings, Crown, Loader2, Trash2 } from "lucide-react";
 const createTeamSchema = z.object({
   name: z.string().min(1, "Team name is required"),
   description: z.string().optional(),
+  isPrivate: z.boolean().default(false),
 });
 
 type CreateTeamFormData = z.infer<typeof createTeamSchema>;
@@ -67,6 +69,7 @@ export default function TeamsPage() {
     defaultValues: {
       name: "",
       description: "",
+      isPrivate: false,
     },
   });
 
@@ -250,6 +253,28 @@ export default function TeamsPage() {
                               />
                             </FormControl>
                             <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+
+                      <FormField
+                        control={createTeamForm.control}
+                        name="isPrivate"
+                        render={({ field }) => (
+                          <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                            <div className="space-y-0.5">
+                              <FormLabel className="text-base">Private Team</FormLabel>
+                              <div className="text-sm text-muted-foreground">
+                                Only team members can see this team
+                              </div>
+                            </div>
+                            <FormControl>
+                              <Switch
+                                checked={field.value}
+                                onCheckedChange={field.onChange}
+                                data-testid="switch-team-private"
+                              />
+                            </FormControl>
                           </FormItem>
                         )}
                       />
