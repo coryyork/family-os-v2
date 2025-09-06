@@ -89,13 +89,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
           Current Team
         </label>
         <div className="mt-2">
-          <Select 
-            value={selectedTeamId || ""} 
-            onValueChange={(value) => {
-              console.log('Team selected:', value);
-              onTeamChange(value);
-            }}
-          >
+          <Select value={selectedTeamId || ""} onValueChange={onTeamChange}>
             <SelectTrigger data-testid="select-team" className="w-full">
               <SelectValue placeholder="Select a team" />
             </SelectTrigger>

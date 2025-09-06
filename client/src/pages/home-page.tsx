@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import StatsCards from "@/components/dashboard/stats-cards";
@@ -17,6 +17,7 @@ import { Team, User } from "@shared/schema";
 
 export default function HomePage() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
     // Initialize from localStorage if available
     return localStorage.getItem('selectedTeamId') || "";
@@ -45,6 +46,12 @@ export default function HomePage() {
   const handleTeamChange = (teamId: string) => {
     setSelectedTeamId(teamId);
     localStorage.setItem('selectedTeamId', teamId);
+    
+    // Force refresh all team-dependent queries
+    queryClient.invalidateQueries({ queryKey: ['/api/teams', teamId] });
+    queryClient.invalidateQueries({ queryKey: ['/api/dashboard/stats', teamId] });
+    queryClient.invalidateQueries({ queryKey: ['/api/dashboard/team-todos'] });
+    queryClient.invalidateQueries({ queryKey: ['/api/dashboard/teammates'] });
   };
 
   // Show phone number prompt if user doesn't have one
