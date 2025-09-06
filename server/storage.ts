@@ -44,6 +44,7 @@ export interface IStorage {
   addTeamMember(teamMember: InsertTeamMember): Promise<TeamMember>;
   getTeamMembers(teamId: string): Promise<User[]>;
   updateTeamQRCode(teamId: string, qrCode: string): Promise<Team>;
+  deleteTeam(teamId: string): Promise<void>;
   
   // Goal methods
   getGoalsByTeam(teamId: string): Promise<Goal[]>;
@@ -281,6 +282,14 @@ export class DatabaseStorage implements IStorage {
       .where(eq(teams.id, teamId))
       .returning();
     return team;
+  }
+
+  async deleteTeam(teamId: string): Promise<void> {
+    // Delete team members first (foreign key constraint)
+    await db.delete(teamMembers).where(eq(teamMembers.teamId, teamId));
+    
+    // Then delete the team
+    await db.delete(teams).where(eq(teams.id, teamId));
   }
 
   async getGoalsByTeam(teamId: string): Promise<Goal[]> {

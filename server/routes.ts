@@ -247,6 +247,32 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  app.delete("/api/teams/:teamId", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      
+      // Check if user is company admin
+      if (req.user!.role !== 'company_admin') {
+        return res.status(403).json({ error: "Only company admins can delete teams" });
+      }
+      
+      // Verify team exists and belongs to user's company
+      const team = await storage.getTeam(teamId);
+      if (!team) {
+        return res.status(404).json({ error: "Team not found" });
+      }
+      
+      if (team.companyId !== req.user!.companyId) {
+        return res.status(403).json({ error: "Not authorized to delete this team" });
+      }
+      
+      await storage.deleteTeam(teamId);
+      res.sendStatus(204);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get("/api/teams/:teamId/qr", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;

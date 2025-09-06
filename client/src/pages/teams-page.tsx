@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Plus, Users, Settings, Crown, Loader2 } from "lucide-react";
+import { Plus, Users, Settings, Crown, Loader2, Trash2 } from "lucide-react";
 
 const createTeamSchema = z.object({
   name: z.string().min(1, "Team name is required"),
@@ -42,6 +42,8 @@ export default function TeamsPage() {
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showMembersDialog, setShowMembersDialog] = useState(false);
   const [selectedTeamForMembers, setSelectedTeamForMembers] = useState<string>("");
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [teamToDelete, setTeamToDelete] = useState<Team | null>(null);
 
   // Fetch all teams in the user's company
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -92,6 +94,29 @@ export default function TeamsPage() {
     },
   });
 
+  const deleteTeamMutation = useMutation({
+    mutationFn: async (teamId: string) => {
+      await apiRequest("DELETE", `/api/teams/${teamId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/companies"] });
+      setShowDeleteDialog(false);
+      setTeamToDelete(null);
+      toast({
+        title: "Success",
+        description: "Team deleted successfully",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
   const onCreateTeam = (data: CreateTeamFormData) => {
     createTeamMutation.mutate(data);
   };
@@ -104,6 +129,16 @@ export default function TeamsPage() {
   const closeMembersDialog = () => {
     setSelectedTeamForMembers("");
     setShowMembersDialog(false);
+  };
+
+  const openDeleteDialog = (team: Team) => {
+    setTeamToDelete(team);
+    setShowDeleteDialog(true);
+  };
+
+  const closeDeleteDialog = () => {
+    setShowDeleteDialog(false);
+    setTeamToDelete(null);
   };
 
   // Handle team selection with persistence
@@ -283,14 +318,27 @@ export default function TeamsPage() {
                             )}
                           </div>
                           
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => openMembersDialog(team.id)}
-                            data-testid={`button-manage-members-${index}`}
-                          >
-                            <Settings className="h-4 w-4" />
-                          </Button>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openMembersDialog(team.id)}
+                              data-testid={`button-manage-members-${index}`}
+                            >
+                              <Settings className="h-4 w-4" />
+                            </Button>
+                            {user?.role === 'company_admin' && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => openDeleteDialog(team)}
+                                className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                                data-testid={`button-delete-team-${index}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            )}
+                          </div>
                         </div>
                         
                         {team.description && (
@@ -382,6 +430,43 @@ export default function TeamsPage() {
                 <p className="text-muted-foreground">No members in this team</p>
               </div>
             )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Team Confirmation Dialog */}
+      <Dialog open={showDeleteDialog} onOpenChange={closeDeleteDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete Team</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete "{teamToDelete?.name}"? This action cannot be undone.
+              All team data including members, goals, todos, and issues will be permanently removed.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="flex gap-3 mt-6">
+            <Button
+              variant="outline"
+              onClick={closeDeleteDialog}
+              className="flex-1"
+              data-testid="button-cancel-delete"
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (teamToDelete) {
+                  deleteTeamMutation.mutate(teamToDelete.id);
+                }
+              }}
+              disabled={deleteTeamMutation.isPending}
+              className="flex-1"
+              data-testid="button-confirm-delete"
+            >
+              {deleteTeamMutation.isPending ? "Deleting..." : "Delete Team"}
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
