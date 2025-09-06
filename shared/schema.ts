@@ -168,6 +168,14 @@ export const goalMilestones = pgTable("goal_milestones", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Goal-Team relationships (many-to-many)
+export const goalTeams = pgTable("goal_teams", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  goalId: varchar("goal_id").references(() => goals.id).notNull(),
+  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Relations
 export const companiesRelations = relations(companies, ({ many }) => ({
   users: many(users),
@@ -204,6 +212,7 @@ export const teamsRelations = relations(teams, ({ one, many }) => ({
   goals: many(goals),
   todos: many(todos),
   issues: many(issues),
+  goalTeams: many(goalTeams),
 }));
 
 export const teamMembersRelations = relations(teamMembers, ({ one }) => ({
@@ -230,6 +239,7 @@ export const goalsRelations = relations(goals, ({ one, many }) => ({
   goalTodos: many(goalTodos),
   goalIssues: many(goalIssues),
   milestones: many(goalMilestones),
+  goalTeams: many(goalTeams),
 }));
 
 export const todosRelations = relations(todos, ({ one, many }) => ({
@@ -410,3 +420,20 @@ export type InsertGoalIssue = z.infer<typeof insertGoalIssueSchema>;
 
 export type GoalMilestone = typeof goalMilestones.$inferSelect;
 export type InsertGoalMilestone = z.infer<typeof insertGoalMilestoneSchema>;
+
+// Goal-Team relations
+export const goalTeamsRelations = relations(goalTeams, ({ one }) => ({
+  goal: one(goals, {
+    fields: [goalTeams.goalId],
+    references: [goals.id],
+  }),
+  team: one(teams, {
+    fields: [goalTeams.teamId],
+    references: [teams.id],
+  }),
+}));
+
+export const insertGoalTeamSchema = createInsertSchema(goalTeams).omit({ id: true, createdAt: true });
+
+export type GoalTeam = typeof goalTeams.$inferSelect;
+export type InsertGoalTeam = z.infer<typeof insertGoalTeamSchema>;
