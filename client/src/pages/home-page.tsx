@@ -15,7 +15,6 @@ import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { Loader2 } from "lucide-react";
 import { Team, User } from "@shared/schema";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export default function HomePage() {
   const { user } = useAuth();
@@ -66,47 +65,13 @@ export default function HomePage() {
     );
   }
 
-  // Show team selection prompt if no team is selected
-  if (!selectedTeamId && teams?.length > 0) {
-    return (
-      <div className="flex h-screen overflow-hidden bg-background">
-        <Sidebar 
-          user={user} 
-          teams={teams} 
-          selectedTeamId={selectedTeamId} 
-          onTeamChange={handleTeamChange}
-        />
-        
-        <div className="flex-1 flex flex-col overflow-hidden">
-          <Header 
-            onNewItem={() => console.log("New item clicked")} 
-            teams={teams}
-            selectedTeamId={selectedTeamId}
-            onTeamChange={handleTeamChange}
-          />
-          
-          <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
-            <div className="text-center">
-              <h2 className="text-2xl font-semibold text-foreground mb-3">Select a Team</h2>
-              <p className="text-muted-foreground mb-6">Please select a team from the sidebar to view your dashboard.</p>
-              <Select value={selectedTeamId || ""} onValueChange={handleTeamChange}>
-                <SelectTrigger className="w-64 mx-auto" data-testid="select-team-prompt">
-                  <SelectValue placeholder="Choose a team" />
-                </SelectTrigger>
-                <SelectContent>
-                  {teams.map((team) => (
-                    <SelectItem key={team.id} value={team.id} data-testid={`team-prompt-option-${team.id}`}>
-                      {team.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </main>
-        </div>
-      </div>
-    );
-  }
+  // Auto-select first team if none is selected
+  useEffect(() => {
+    if (!selectedTeamId && teams?.length > 0) {
+      console.log("Auto-selecting first team:", teams[0].name);
+      handleTeamChange(teams[0].id);
+    }
+  }, [selectedTeamId, teams?.length, handleTeamChange]);
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
