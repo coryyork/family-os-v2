@@ -876,60 +876,6 @@ export class DatabaseStorage implements IStorage {
     return uniqueTeammates;
   }
 
-  async getUserStats(userId: string): Promise<{
-    pendingTodos: number;
-    openIssues: number;
-    completedTodos: number;
-    goalsOnTrack: number;
-    goalsOffTrack: number;
-    goalsCompleted: number;
-    goalCompletionRate: number;
-  }> {
-    const [pendingTodosResult] = await db
-      .select({ count: count() })
-      .from(todos)
-      .where(and(eq(todos.assigneeId, userId), ne(todos.status, "completed")));
-
-    const [completedTodosResult] = await db
-      .select({ count: count() })
-      .from(todos)
-      .where(and(eq(todos.assigneeId, userId), eq(todos.status, "completed")));
-
-    const [openIssuesResult] = await db
-      .select({ count: count() })
-      .from(issues)
-      .where(and(eq(issues.assigneeId, userId), eq(issues.status, "open")));
-
-    // Count goals by status for this user
-    const [goalsOnTrackResult] = await db
-      .select({ count: count() })
-      .from(goals)
-      .where(and(eq(goals.assigneeId, userId), eq(goals.status, "on_track")));
-
-    const [goalsOffTrackResult] = await db
-      .select({ count: count() })
-      .from(goals)
-      .where(and(eq(goals.assigneeId, userId), eq(goals.status, "off_track")));
-
-    const [goalsCompletedResult] = await db
-      .select({ count: count() })
-      .from(goals)
-      .where(and(eq(goals.assigneeId, userId), eq(goals.status, "completed")));
-
-    // Calculate goal completion rate
-    const totalGoals = goalsOnTrackResult.count + goalsOffTrackResult.count + goalsCompletedResult.count;
-    const goalCompletionRate = totalGoals > 0 ? (goalsCompletedResult.count / totalGoals) * 100 : 0;
-
-    return {
-      pendingTodos: pendingTodosResult.count,
-      openIssues: openIssuesResult.count,
-      completedTodos: completedTodosResult.count,
-      goalsOnTrack: goalsOnTrackResult.count,
-      goalsOffTrack: goalsOffTrackResult.count,
-      goalsCompleted: goalsCompletedResult.count,
-      goalCompletionRate,
-    };
-  }
 
   // Notification methods
   async getUserNotifications(userId: string): Promise<Notification[]> {
@@ -1331,7 +1277,6 @@ export class DatabaseStorage implements IStorage {
         priority: todos.priority,
         dueDate: todos.dueDate,
         createdAt: todos.createdAt,
-        updatedAt: todos.updatedAt,
         goalTitle: sql<string | null>`${goals.title}`,
       })
       .from(todos)
