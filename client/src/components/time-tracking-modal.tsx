@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -88,7 +88,7 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
   // Start timer mutation
   const startTimerMutation = useMutation({
     mutationFn: async ({ description }: { description?: string }) => {
-      return apiRequest(`/api/todos/${todoId}/timer/start`, 'POST', { description });
+      return apiRequest('POST', `/api/todos/${todoId}/timer/start`, { description });
     },
     onSuccess: () => {
       toast({ title: "Timer started successfully" });
@@ -101,7 +101,7 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
   // Stop timer mutation
   const stopTimerMutation = useMutation({
     mutationFn: async () => {
-      return apiRequest(`/api/todos/${todoId}/timer/stop`, 'POST');
+      return apiRequest('POST', `/api/todos/${todoId}/timer/stop`);
     },
     onSuccess: () => {
       toast({ title: "Timer stopped and time logged" });
@@ -114,7 +114,7 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
   // Manual time entry mutation
   const addTimeEntryMutation = useMutation({
     mutationFn: async (data: any) => {
-      return apiRequest('/api/time-entries', 'POST', data);
+      return apiRequest('POST', '/api/time-entries', data);
     },
     onSuccess: () => {
       toast({ title: "Time entry added successfully" });
@@ -219,11 +219,10 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
             <Clock className="h-5 w-5" />
             Time tracking for "{todoTitle}"
           </DialogTitle>
-          {totalTimeData && (
-            <p className="text-sm text-muted-foreground">
-              Total time tracked: {formatDuration(totalTimeData.totalTime)}
-            </p>
-          )}
+          <DialogDescription>
+            Track your time with timers or add manual entries for this task.
+            {totalTimeData && ` Total time tracked: ${formatDuration(totalTimeData.totalTime)}`}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-6">
