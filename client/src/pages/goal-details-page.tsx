@@ -1221,7 +1221,7 @@ export default function GoalDetailsPage() {
                                       gi.issue.status === 'resolved' ? "bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-300" :
                                       "bg-gray-100 text-gray-700 dark:bg-gray-900/20 dark:text-gray-300"
                                     )}>
-                                      {gi.issue.status.replace('_', ' ')}
+                                      {gi.issue.status?.replace('_', ' ') || 'Open'}
                                     </span>
                                     {gi.issue.assigneeId && (
                                       <span className="flex items-center gap-1">
@@ -1416,7 +1416,7 @@ export default function GoalDetailsPage() {
                         value={goal?.assigneeId || "unassigned"} 
                         onValueChange={(assigneeId) => {
                           const finalAssigneeId = assigneeId === "unassigned" ? null : assigneeId;
-                          updateOwnerMutation.mutate(finalAssigneeId);
+                          updateOwnerMutation.mutate(finalAssigneeId as string);
                         }}
                       >
                         <SelectTrigger data-testid="select-goal-owner">

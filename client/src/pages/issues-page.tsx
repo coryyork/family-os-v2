@@ -87,7 +87,7 @@ export default function IssuesPage() {
       const issueData = {
         title,
         description: "",
-        priority: quickIssueLevel as "1" | "2" | "3" | "4" | "5",
+        priority: quickIssuePriority as "1" | "2" | "3" | "4" | "5",
         teamId: selectedTeamId,
         reporterId: user?.id,
         assigneeId: quickIssueAssignee === "unassigned" ? undefined : quickIssueAssignee,
@@ -100,7 +100,7 @@ export default function IssuesPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
       setQuickIssueTitle("");
       setQuickIssueAssignee("unassigned");
-      setQuickIssueLevel("personal");
+      setQuickIssuePriority("personal");
       toast({
         title: "Success",
         description: "Issue created successfully",
@@ -115,7 +115,7 @@ export default function IssuesPage() {
     },
   });
 
-  const updateIssueLevelMutation = useMutation({
+  const updateIssuePriorityMutation = useMutation({
     mutationFn: async ({ issueId, priority }: { issueId: string; priority: string }) => {
       const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { priority });
       return await res.json();
@@ -410,7 +410,7 @@ export default function IssuesPage() {
                     <SelectItem value="cancelled">Cancelled</SelectItem>
                   </SelectContent>
                 </Select>
-                <Select value={priorityFilter} onValueChange={setLevelFilter}>
+                <Select value={priorityFilter} onValueChange={setPriorityFilter}>
                   <SelectTrigger className="w-32" data-testid="select-priority-filter">
                     <SelectValue placeholder="Level" />
                   </SelectTrigger>
@@ -466,7 +466,7 @@ export default function IssuesPage() {
 
                   {/* Level Selection */}
                   <div className="w-full sm:w-48">
-                    <Select value={quickIssueLevel} onValueChange={setQuickIssueLevel}>
+                    <Select value={quickIssuePriority} onValueChange={setQuickIssuePriority}>
                       <SelectTrigger data-testid="select-quick-issue-priority">
                         <SelectValue placeholder="Level" />
                       </SelectTrigger>
@@ -517,7 +517,7 @@ export default function IssuesPage() {
                               <Select 
                                 value={issue.priority || "3"} 
                                 onValueChange={(priority) => 
-                                  updateIssueLevelMutation.mutate({ issueId: issue.id, priority })
+                                  updateIssuePriorityMutation.mutate({ issueId: issue.id, priority })
                                 }
                               >
                                 <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">

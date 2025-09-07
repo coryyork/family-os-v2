@@ -80,7 +80,7 @@ export default function IssueDetailsPage() {
   });
 
   // Update issue priority mutation
-  const updateIssueLevelMutation = useMutation({
+  const updateIssuePriorityMutation = useMutation({
     mutationFn: async ({ priority }: { priority: string }) => {
       const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { priority });
       return await res.json();
@@ -292,7 +292,7 @@ export default function IssueDetailsPage() {
                     <Select 
                       value={issue.priority || "3"} 
                       onValueChange={(priority) => 
-                        updateIssueLevelMutation.mutate({ priority })
+                        updateIssuePriorityMutation.mutate({ priority })
                       }
                     >
                       <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
