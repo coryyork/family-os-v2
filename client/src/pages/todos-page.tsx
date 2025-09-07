@@ -236,17 +236,22 @@ export default function TodosPage() {
                     {filteredTodos.map((todo) => (
                       <div 
                         key={todo.id}
-                        className="flex items-center gap-3 p-2 rounded border bg-card hover:bg-muted/20 transition-colors"
+                        className="flex items-center gap-3 p-2 rounded border bg-card hover:bg-muted/20 transition-colors cursor-pointer"
+                        onClick={() => navigate(`/todos/${todo.id}`)}
+                        data-testid={`todo-item-${todo.id}`}
                       >
                         {/* Completion Toggle */}
                         <Button
                           variant="ghost"
                           size="sm"
                           className="p-1 h-auto min-w-[24px] hover:bg-muted/80"
-                          onClick={() => toggleTodoMutation.mutate({ 
-                            todoId: todo.id, 
-                            completed: !todo.completed 
-                          })}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleTodoMutation.mutate({ 
+                              todoId: todo.id, 
+                              completed: !todo.completed 
+                            });
+                          }}
                         >
                           {todo.completed ? (
                             <CheckCircle className="h-4 w-4 text-green-600" />
@@ -290,14 +295,22 @@ export default function TodosPage() {
                               
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="sm" className="p-1 h-auto min-w-[20px]">
+                                  <Button 
+                                    variant="ghost" 
+                                    size="sm" 
+                                    className="p-1 h-auto min-w-[20px]"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
                                     <MoreVertical className="h-3 w-3" />
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
                                   <DropdownMenuItem 
                                     className="text-destructive"
-                                    onClick={() => deleteTodoMutation.mutate(todo.id)}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      deleteTodoMutation.mutate(todo.id);
+                                    }}
                                   >
                                     <Trash2 className="mr-2 h-4 w-4" />
                                     Delete
