@@ -613,6 +613,28 @@ export function registerRoutes(app: Express): Server {
       next(error);
     }
   });
+  
+  // Get user's time tracking entries
+  app.get("/api/users/:userId/time-entries", requireAuth, async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      // Check if user has access (same company)
+      if (user.companyId !== req.user!.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const timeEntries = await storage.getTimeEntriesByUser(userId);
+      res.json(timeEntries);
+    } catch (error) {
+      next(error);
+    }
+  });
 
   app.post("/api/goals", requireAuth, async (req, res, next) => {
     try {
