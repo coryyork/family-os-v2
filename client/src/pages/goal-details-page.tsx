@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import { format } from "date-fns";
 import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, Todo, Issue, User, Team } from "@shared/schema";
+import GoalActivityFeed from "@/components/goal-activity-feed";
 
 interface GoalWithDetails extends Goal {
   assignee?: User;
@@ -1270,94 +1271,16 @@ export default function GoalDetailsPage() {
                   </CardContent>
                 </Card>
 
-                {/* Comments */}
+                {/* Activity Feed */}
                 <Card>
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                       <MessageCircle className="h-5 w-5 text-cyan-400" />
-                      Comments ({goal.comments?.length || 0})
+                      Activity & Comments
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="space-y-4">
-                    {/* Add Comment */}
-                    <div className="space-y-3 relative">
-                      <div className="relative">
-                        <Textarea
-                          value={newComment}
-                          onChange={handleCommentChange}
-                          placeholder="Add a comment... (use @username to mention someone)"
-                          className="min-h-20"
-                          data-testid="textarea-new-comment"
-                        />
-                        
-                        {/* @mention suggestions dropdown */}
-                        {showMentionSuggestions && mentionSuggestions.length > 0 && (
-                          <div className="absolute z-10 mt-1 w-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-md shadow-lg max-h-48 overflow-y-auto">
-                            {mentionSuggestions.map((member) => (
-                              <div
-                                key={member.id}
-                                onClick={() => insertMention(member)}
-                                className="flex items-center gap-3 p-3 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer transition-colors"
-                              >
-                                <div className="w-8 h-8 bg-cyan-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
-                                  {member.name.charAt(0).toUpperCase()}
-                                </div>
-                                <div>
-                                  <div className="font-medium text-sm text-gray-900 dark:text-gray-100">
-                                    {member.name}
-                                  </div>
-                                  <div className="text-xs text-gray-500 dark:text-gray-400">
-                                    @{member.username}
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                      
-                      <Button 
-                        onClick={handleAddComment}
-                        disabled={!newComment.trim() || addCommentMutation.isPending}
-                        data-testid="button-add-comment"
-                      >
-                        <MessageCircle className="h-4 w-4 mr-2" />
-                        Add Comment
-                      </Button>
-                    </div>
-
-                    <Separator />
-
-                    {/* Comments List */}
-                    <ScrollArea className="max-h-96">
-                      <div className="space-y-4">
-                        {goal.comments?.map((comment) => (
-                          <div key={comment.id} className="flex gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg" data-testid={`comment-${comment.id}`}>
-                            <div className="w-8 h-8 bg-cyan-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
-                              {comment.user.name.charAt(0)}
-                            </div>
-                            <div className="flex-1">
-                              <div className="flex items-center gap-2 mb-1">
-                                <span className="font-medium text-sm text-gray-900 dark:text-gray-100">
-                                  {comment.user.name}
-                                </span>
-                                <span className="text-xs text-gray-500 dark:text-gray-400">
-                                  {comment.createdAt ? format(new Date(comment.createdAt), 'MMM d, yyyy at h:mm a') : 'Just now'}
-                                </span>
-                              </div>
-                              <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap">
-                                {comment.content}
-                              </p>
-                            </div>
-                          </div>
-                        ))}
-                        {(!goal.comments || goal.comments.length === 0) && (
-                          <p className="text-center text-gray-500 dark:text-gray-400 py-8" data-testid="text-no-comments">
-                            No comments yet. Be the first to comment!
-                          </p>
-                        )}
-                      </div>
-                    </ScrollArea>
+                  <CardContent>
+                    <GoalActivityFeed goalId={goalId!} />
                   </CardContent>
                 </Card>
               </div>
