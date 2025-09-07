@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
@@ -56,6 +57,18 @@ export default function TodoDetailsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
       navigate("/todos");
+    },
+  });
+
+  // Update assignee mutation
+  const updateAssigneeMutation = useMutation({
+    mutationFn: async (assigneeId: string | null) => {
+      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, { assigneeId });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todos", todoId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
     },
   });
 
@@ -239,14 +252,31 @@ export default function TodoDetailsPage() {
                       <Separator />
 
                       {/* Assignee */}
-                      <div className="flex items-center justify-between">
+                      <div className="space-y-2">
                         <span className="text-sm font-medium flex items-center gap-2">
                           <User className="h-4 w-4" />
                           Assignee
                         </span>
-                        <span className="text-sm text-muted-foreground" data-testid="text-assignee">
-                          {getAssigneeName(todo.assigneeId)}
-                        </span>
+                        <Select
+                          value={todo.assigneeId || "unassigned"}
+                          onValueChange={(value) => {
+                            const assigneeId = value === "unassigned" ? null : value;
+                            updateAssigneeMutation.mutate(assigneeId);
+                          }}
+                          disabled={updateAssigneeMutation.isPending}
+                        >
+                          <SelectTrigger className="w-full" data-testid="select-assignee">
+                            <SelectValue placeholder="Select assignee" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="unassigned">Unassigned</SelectItem>
+                            {teamMembers.map((member) => (
+                              <SelectItem key={member.id} value={member.id}>
+                                {member.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       </div>
 
                       {/* Due Date */}
