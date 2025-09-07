@@ -438,10 +438,10 @@ export default function GoalsPage() {
           </Select>
           <Select value={priorityFilter} onValueChange={setPriorityFilter}>
             <SelectTrigger className="w-full sm:w-48" data-testid="select-priority-filter">
-              <SelectValue placeholder="All Priority" />
+              <SelectValue placeholder="All Level" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Priority</SelectItem>
+              <SelectItem value="all">All Level</SelectItem>
               {priorityOptions.map(option => (
                 <SelectItem key={option.value} value={option.value}>
                   {option.label}

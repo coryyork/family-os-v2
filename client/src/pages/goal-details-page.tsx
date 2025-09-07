@@ -1163,14 +1163,14 @@ export default function GoalDetailsPage() {
                             </Select>
                             <Select value={quickIssuePriority} onValueChange={setQuickIssuePriority}>
                               <SelectTrigger className="w-40" data-testid="select-quick-issue-priority-goal">
-                                <SelectValue placeholder="Priority" />
+                                <SelectValue placeholder="Level" />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="1">Priority 1 (Lowest)</SelectItem>
-                                <SelectItem value="2">Priority 2</SelectItem>
-                                <SelectItem value="3">Priority 3</SelectItem>
-                                <SelectItem value="4">Priority 4</SelectItem>
-                                <SelectItem value="5">Priority 5 (Highest)</SelectItem>
+                                <SelectItem value="1">Level 1 (Lowest)</SelectItem>
+                                <SelectItem value="2">Level 2</SelectItem>
+                                <SelectItem value="3">Level 3</SelectItem>
+                                <SelectItem value="4">Level 4</SelectItem>
+                                <SelectItem value="5">Level 5 (Highest)</SelectItem>
                               </SelectContent>
                             </Select>
                           </div>

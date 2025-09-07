@@ -80,7 +80,7 @@ export default function IssueDetailsPage() {
   });
 
   // Update issue priority mutation
-  const updateIssuePriorityMutation = useMutation({
+  const updateIssueLevelMutation = useMutation({
     mutationFn: async ({ priority }: { priority: string }) => {
       const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { priority });
       return await res.json();
@@ -125,7 +125,7 @@ export default function IssueDetailsPage() {
     },
   });
 
-  const getPriorityBadgeVariant = (priority: string) => {
+  const getLevelBadgeVariant = (priority: string) => {
     switch (priority) {
       case "5":
         return "destructive" as const;
@@ -142,20 +142,20 @@ export default function IssueDetailsPage() {
     }
   };
 
-  const getPriorityLabel = (priority: string) => {
+  const getLevelLabel = (priority: string) => {
     switch (priority) {
       case "5":
-        return "Priority 5 (Highest)";
+        return "Level 5 (Highest)";
       case "4":
-        return "Priority 4";
+        return "Level 4";
       case "3":
-        return "Priority 3";
+        return "Level 3";
       case "2":
-        return "Priority 2";
+        return "Level 2";
       case "1":
-        return "Priority 1 (Lowest)";
+        return "Level 1 (Lowest)";
       default:
-        return "Priority 3";
+        return "Level 3";
     }
   };
 
@@ -292,23 +292,23 @@ export default function IssueDetailsPage() {
                     <Select 
                       value={issue.priority || "3"} 
                       onValueChange={(priority) => 
-                        updateIssuePriorityMutation.mutate({ priority })
+                        updateIssueLevelMutation.mutate({ priority })
                       }
                     >
                       <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
                         <Badge 
-                          variant={getPriorityBadgeVariant(issue.priority || "3")}
+                          variant={getLevelBadgeVariant(issue.priority || "3")}
                           className="cursor-pointer hover:bg-opacity-80 transition-colors"
                         >
-                          {getPriorityLabel(issue.priority || "3")}
+                          {getLevelLabel(issue.priority || "3")}
                         </Badge>
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="1">Priority 1 (Lowest)</SelectItem>
-                        <SelectItem value="2">Priority 2</SelectItem>
-                        <SelectItem value="3">Priority 3</SelectItem>
-                        <SelectItem value="4">Priority 4</SelectItem>
-                        <SelectItem value="5">Priority 5 (Highest)</SelectItem>
+                        <SelectItem value="1">Level 1 (Lowest)</SelectItem>
+                        <SelectItem value="2">Level 2</SelectItem>
+                        <SelectItem value="3">Level 3</SelectItem>
+                        <SelectItem value="4">Level 4</SelectItem>
+                        <SelectItem value="5">Level 5 (Highest)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
