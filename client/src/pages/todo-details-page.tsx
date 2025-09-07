@@ -306,11 +306,26 @@ export default function TodoDetailsPage() {
                       <Separator />
 
                       {/* Priority */}
-                      <div className="flex items-center justify-between">
+                      <div className="space-y-2">
                         <span className="text-sm font-medium">Priority</span>
-                        <Badge variant={priorityDisplay.variant} data-testid="badge-priority">
-                          {priorityDisplay.text}
-                        </Badge>
+                        <Select
+                          value={todo.priority || "3"}
+                          onValueChange={(value) => {
+                            updateTodoMutation.mutate({ priority: value });
+                          }}
+                          disabled={updateTodoMutation.isPending}
+                        >
+                          <SelectTrigger className="w-full" data-testid="select-priority">
+                            <SelectValue placeholder="Select priority" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="1">🔥 Critical</SelectItem>
+                            <SelectItem value="2">⚠️ High</SelectItem>
+                            <SelectItem value="3">📋 Medium</SelectItem>
+                            <SelectItem value="4">📝 Low</SelectItem>
+                            <SelectItem value="5">⬇️ Lowest</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
 
                       <Separator />
