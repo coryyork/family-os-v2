@@ -53,6 +53,7 @@ type QuickTodoFormData = z.infer<typeof quickTodoSchema>;
 export default function TodosPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const [, navigate] = useLocation();
   const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
     return localStorage.getItem('selectedTeamId') || "";
   });
