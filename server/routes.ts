@@ -800,11 +800,60 @@ export function registerRoutes(app: Express): Server {
         }
       }
       
-      // Get original todo to check if it was completed
+      // Get original todo to track changes
       const originalTodo = await storage.getTodo(id);
+      if (!originalTodo) {
+        return res.status(404).json({ error: "Todo not found" });
+      }
+      
       const todo = await storage.updateTodo(id, updates);
       
-      // Track activity if todo was just completed
+      // Track changes in todo activity
+      const changes: any = {};
+      let action = 'updated';
+      
+      if (originalTodo.completed !== todo.completed) {
+        action = todo.completed ? 'completed' : 'reopened';
+        changes.completed = { from: originalTodo.completed, to: todo.completed };
+      }
+      
+      if (originalTodo.assigneeId !== todo.assigneeId) {
+        action = 'reassigned';
+        changes.assignee = { from: originalTodo.assigneeId, to: todo.assigneeId };
+      }
+      
+      if (originalTodo.priority !== todo.priority) {
+        action = 'priority_changed';
+        changes.priority = { from: originalTodo.priority, to: todo.priority };
+      }
+      
+      if (originalTodo.title !== todo.title) {
+        changes.title = { from: originalTodo.title, to: todo.title };
+      }
+      
+      if (originalTodo.description !== todo.description) {
+        changes.description = { from: originalTodo.description, to: todo.description };
+      }
+      
+      if (originalTodo.dueDate?.getTime() !== todo.dueDate?.getTime()) {
+        changes.dueDate = { from: originalTodo.dueDate, to: todo.dueDate };
+      }
+      
+      // Create todo activity entry
+      if (Object.keys(changes).length > 0) {
+        try {
+          await storage.createTodoActivity({
+            todoId: id,
+            userId: req.user!.id,
+            action,
+            changes: JSON.stringify(changes)
+          });
+        } catch (activityError) {
+          console.error('Failed to create todo activity:', activityError);
+        }
+      }
+      
+      // Track activity if todo was just completed (keeping existing team activity)
       if (originalTodo && !originalTodo.completed && todo.completed && req.user) {
         try {
           await storage.createTeamActivity({
@@ -822,6 +871,82 @@ export function registerRoutes(app: Express): Server {
       }
       
       res.json(todo);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Todo Activities
+  app.get("/api/todos/:todoId/activities", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId } = req.params;
+      const activities = await storage.getTodoActivities(todoId);
+      res.json(activities);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Todo Comments
+  app.get("/api/todos/:todoId/comments", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId } = req.params;
+      const comments = await storage.getTodoComments(todoId);
+      res.json(comments);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/todos/:todoId/comments", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId } = req.params;
+      const { content, mentionedUserIds = [] } = req.body;
+      
+      if (!content || content.trim() === '') {
+        return res.status(400).json({ error: "Comment content is required" });
+      }
+      
+      // Create the comment
+      const comment = await storage.createTodoComment({
+        todoId,
+        userId: req.user!.id,
+        content,
+        mentionedUserIds
+      });
+      
+      // Create an activity for the comment
+      await storage.createTodoActivity({
+        todoId,
+        userId: req.user!.id,
+        action: 'commented',
+        changes: JSON.stringify({ comment: content })
+      });
+      
+      // Send notifications to mentioned users
+      if (mentionedUserIds.length > 0) {
+        const todo = await storage.getTodo(todoId);
+        const commenter = req.user!;
+        
+        for (const mentionedUserId of mentionedUserIds) {
+          if (mentionedUserId !== req.user!.id) { // Don't notify self
+            try {
+              await storage.createNotification({
+                userId: mentionedUserId,
+                type: 'todo_mention',
+                title: 'You were mentioned in a comment',
+                message: `${commenter.name} mentioned you in a comment on "${todo?.title}"`,
+                relatedEntityId: todoId,
+                relatedEntityType: 'todo'
+              });
+            } catch (notifError) {
+              console.error('Failed to create mention notification:', notifError);
+            }
+          }
+        }
+      }
+      
+      res.status(201).json(comment);
     } catch (error) {
       next(error);
     }
