@@ -1,0 +1,479 @@
+import { useState } from "react";
+import { useParams, useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { 
+  ArrowLeft, 
+  Mail, 
+  Calendar, 
+  Clock, 
+  CheckSquare, 
+  Bug, 
+  Target,
+  Timer,
+  Users,
+  Crown,
+  Circle,
+  User
+} from "lucide-react";
+import { format, formatDistanceToNow } from "date-fns";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
+import { useAuth } from "@/hooks/use-auth";
+import { useTeam } from "@/contexts/team-context";
+
+interface ProfileUser {
+  id: string;
+  name: string;
+  username: string;
+  role: string;
+  createdAt: string;
+  profilePhotoPath?: string;
+  lastSeen?: string;
+  lastLogin?: string;
+}
+
+interface UserStats {
+  totalTodos: number;
+  completedTodos: number;
+  openIssues: number;
+  totalTimeTracked: number; // in seconds
+  teamsCount: number;
+}
+
+interface UserActivity {
+  id: string;
+  type: string;
+  description: string;
+  timestamp: string;
+  todoTitle?: string;
+  issueTitle?: string;
+}
+
+export default function ProfilePage() {
+  const { userId } = useParams<{ userId: string }>();
+  const [, setLocation] = useLocation();
+  const { user } = useAuth();
+  const { teams, selectedTeamId, setSelectedTeamId } = useTeam();
+
+  // Get profile user data
+  const { data: profileUser, isLoading: userLoading } = useQuery<ProfileUser>({
+    queryKey: [`/api/users/${userId}`],
+    enabled: !!userId,
+  });
+
+  // Get user statistics
+  const { data: userStats } = useQuery<UserStats>({
+    queryKey: [`/api/users/${userId}/stats`],
+    enabled: !!userId,
+  });
+
+  // Get user's recent activity
+  const { data: userActivity = [] } = useQuery<UserActivity[]>({
+    queryKey: [`/api/users/${userId}/activity`],
+    enabled: !!userId,
+  });
+
+  // Get user's assigned todos
+  const { data: assignedTodos = [] } = useQuery<any[]>({
+    queryKey: [`/api/users/${userId}/todos`],
+    enabled: !!userId,
+  });
+
+  // Get user's teams
+  const { data: userTeams = [] } = useQuery<any[]>({
+    queryKey: [`/api/users/${userId}/teams`],
+    enabled: !!userId,
+  });
+
+  const getUserInitials = (name: string) => {
+    return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  };
+
+  const formatRole = (role: string) => {
+    switch (role) {
+      case 'company_admin': return 'Company Admin';
+      case 'team_leader': return 'Team Leader';
+      case 'team_member': return 'Team Member';
+      default: return 'Member';
+    }
+  };
+
+  const getRoleBadgeVariant = (role: string) => {
+    switch (role) {
+      case 'company_admin': return 'default' as const;
+      case 'team_leader': return 'secondary' as const;
+      default: return 'outline' as const;
+    }
+  };
+
+  const formatTime = (seconds: number) => {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+  };
+
+  if (!userId) {
+    return <div>User ID not provided</div>;
+  }
+
+  if (userLoading) {
+    return (
+      <div className="min-h-screen bg-background">
+        <div className="flex">
+          <Sidebar 
+            user={user!}
+            teams={teams}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={setSelectedTeamId}
+          />
+          <div className="flex-1 flex flex-col">
+            <Header 
+              onNewItem={() => {}}
+              teams={teams}
+              selectedTeamId={selectedTeamId}
+              onTeamChange={setSelectedTeamId}
+            />
+            <main className="flex-1 p-6">
+              <div className="max-w-6xl mx-auto">
+                <div className="text-center py-12">
+                  <div className="animate-pulse space-y-4">
+                    <div className="h-8 bg-muted rounded w-1/3 mx-auto"></div>
+                    <div className="h-4 bg-muted rounded w-1/4 mx-auto"></div>
+                  </div>
+                </div>
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!profileUser) {
+    return (
+      <div className="min-h-screen bg-background">
+        <div className="flex">
+          <Sidebar 
+            user={user!}
+            teams={teams}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={setSelectedTeamId}
+          />
+          <div className="flex-1 flex flex-col">
+            <Header 
+              onNewItem={() => {}}
+              teams={teams}
+              selectedTeamId={selectedTeamId}
+              onTeamChange={setSelectedTeamId}
+            />
+            <main className="flex-1 p-6">
+              <div className="max-w-6xl mx-auto">
+                <div className="text-center py-12">
+                  <h2 className="text-2xl font-bold text-muted-foreground mb-2">User Not Found</h2>
+                  <p className="text-muted-foreground mb-4">The requested user profile could not be found.</p>
+                  <Button onClick={() => setLocation("/directory")} variant="outline">
+                    <ArrowLeft className="mr-2 h-4 w-4" />
+                    Back to Directory
+                  </Button>
+                </div>
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const isCurrentUser = profileUser.id === user?.id;
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="flex">
+        <Sidebar 
+          user={user!}
+          teams={teams}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={setSelectedTeamId}
+        />
+        <div className="flex-1 flex flex-col">
+          <Header 
+            onNewItem={() => {}}
+            teams={teams}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={setSelectedTeamId}
+          />
+          <main className="flex-1 p-6">
+            <div className="max-w-6xl mx-auto">
+              {/* Back Button */}
+              <div className="mb-6">
+                <Button
+                  variant="ghost"
+                  onClick={() => setLocation("/directory")}
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <ArrowLeft className="mr-2 h-4 w-4" />
+                  Back to Directory
+                </Button>
+              </div>
+
+              {/* Profile Header */}
+              <Card className="mb-6">
+                <CardContent className="p-6">
+                  <div className="flex flex-col lg:flex-row lg:items-center gap-6">
+                    <Avatar className="h-24 w-24">
+                      <AvatarImage src={profileUser.profilePhotoPath} />
+                      <AvatarFallback className="text-2xl font-medium">
+                        {getUserInitials(profileUser.name)}
+                      </AvatarFallback>
+                    </Avatar>
+                    
+                    <div className="flex-1">
+                      <div className="flex items-center gap-3 mb-2">
+                        <h1 className="text-3xl font-bold">{profileUser.name}</h1>
+                        {isCurrentUser && (
+                          <Badge variant="secondary">You</Badge>
+                        )}
+                        {profileUser.role === "company_admin" && (
+                          <Crown className="h-5 w-5 text-yellow-600" />
+                        )}
+                      </div>
+                      
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2 text-muted-foreground">
+                          <Mail className="h-4 w-4" />
+                          <span>{profileUser.username}</span>
+                        </div>
+                        
+                        <div className="flex items-center gap-2">
+                          <User className="h-4 w-4 text-muted-foreground" />
+                          <Badge variant={getRoleBadgeVariant(profileUser.role)}>
+                            {formatRole(profileUser.role)}
+                          </Badge>
+                        </div>
+                        
+                        <div className="flex items-center gap-2 text-muted-foreground">
+                          <Calendar className="h-4 w-4" />
+                          <span>Joined {format(new Date(profileUser.createdAt), 'MMMM yyyy')}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Stats Cards */}
+                    {userStats && (
+                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="text-center">
+                          <div className="text-2xl font-bold text-primary">{userStats.completedTodos}</div>
+                          <div className="text-xs text-muted-foreground">Completed</div>
+                        </div>
+                        <div className="text-center">
+                          <div className="text-2xl font-bold text-orange-600">{userStats.totalTodos - userStats.completedTodos}</div>
+                          <div className="text-xs text-muted-foreground">Active</div>
+                        </div>
+                        <div className="text-center">
+                          <div className="text-2xl font-bold text-red-600">{userStats.openIssues}</div>
+                          <div className="text-xs text-muted-foreground">Issues</div>
+                        </div>
+                        <div className="text-center">
+                          <div className="text-2xl font-bold text-blue-600">{formatTime(userStats.totalTimeTracked)}</div>
+                          <div className="text-xs text-muted-foreground">Time</div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Content Tabs */}
+              <Tabs defaultValue="overview" className="space-y-6">
+                <TabsList className="grid w-full grid-cols-4">
+                  <TabsTrigger value="overview">Overview</TabsTrigger>
+                  <TabsTrigger value="activity">Activity</TabsTrigger>
+                  <TabsTrigger value="work">Assigned Work</TabsTrigger>
+                  <TabsTrigger value="teams">Teams</TabsTrigger>
+                </TabsList>
+
+                {/* Overview Tab */}
+                <TabsContent value="overview" className="space-y-6">
+                  <div className="grid lg:grid-cols-2 gap-6">
+                    {/* Recent Activity */}
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                          <Clock className="h-5 w-5" />
+                          Recent Activity
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        {userActivity.length > 0 ? (
+                          <div className="space-y-4">
+                            {userActivity.slice(0, 5).map((activity) => (
+                              <div key={activity.id} className="flex items-start gap-3 text-sm">
+                                <div className="w-2 h-2 rounded-full bg-primary mt-2 flex-shrink-0" />
+                                <div className="flex-1">
+                                  <p className="text-foreground">{activity.description}</p>
+                                  <p className="text-muted-foreground text-xs">
+                                    {formatDistanceToNow(new Date(activity.timestamp), { addSuffix: true })}
+                                  </p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-muted-foreground text-center py-4">No recent activity</p>
+                        )}
+                      </CardContent>
+                    </Card>
+
+                    {/* Quick Stats */}
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>Work Summary</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="space-y-4">
+                          <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+                            <div className="flex items-center gap-3">
+                              <CheckSquare className="h-5 w-5 text-primary" />
+                              <span>Total Todos</span>
+                            </div>
+                            <span className="font-medium">{userStats?.totalTodos || 0}</span>
+                          </div>
+                          
+                          <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+                            <div className="flex items-center gap-3">
+                              <Bug className="h-5 w-5 text-red-600" />
+                              <span>Open Issues</span>
+                            </div>
+                            <span className="font-medium">{userStats?.openIssues || 0}</span>
+                          </div>
+                          
+                          <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+                            <div className="flex items-center gap-3">
+                              <Timer className="h-5 w-5 text-blue-600" />
+                              <span>Time Tracked</span>
+                            </div>
+                            <span className="font-medium">{formatTime(userStats?.totalTimeTracked || 0)}</span>
+                          </div>
+                          
+                          <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+                            <div className="flex items-center gap-3">
+                              <Users className="h-5 w-5 text-green-600" />
+                              <span>Teams</span>
+                            </div>
+                            <span className="font-medium">{userStats?.teamsCount || 0}</span>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </div>
+                </TabsContent>
+
+                {/* Activity Tab */}
+                <TabsContent value="activity">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Activity History</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      {userActivity.length > 0 ? (
+                        <div className="space-y-4">
+                          {userActivity.map((activity) => (
+                            <div key={activity.id} className="flex items-start gap-3 p-4 border rounded-lg">
+                              <div className="w-3 h-3 rounded-full bg-primary mt-1 flex-shrink-0" />
+                              <div className="flex-1">
+                                <p className="font-medium">{activity.description}</p>
+                                {activity.todoTitle && (
+                                  <p className="text-sm text-muted-foreground">Todo: {activity.todoTitle}</p>
+                                )}
+                                {activity.issueTitle && (
+                                  <p className="text-sm text-muted-foreground">Issue: {activity.issueTitle}</p>
+                                )}
+                                <p className="text-xs text-muted-foreground mt-1">
+                                  {format(new Date(activity.timestamp), 'PPpp')}
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-muted-foreground text-center py-8">No activity recorded</p>
+                      )}
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+
+                {/* Assigned Work Tab */}
+                <TabsContent value="work">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Assigned Todos</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      {assignedTodos.length > 0 ? (
+                        <div className="space-y-3">
+                          {assignedTodos.map((todo) => (
+                            <div key={todo.id} className="flex items-center justify-between p-3 border rounded-lg">
+                              <div className="flex items-center gap-3">
+                                <Circle className={`h-4 w-4 ${
+                                  todo.status === 'completed' ? 'text-green-600' : 'text-muted-foreground'
+                                }`} />
+                                <span className={todo.status === 'completed' ? 'line-through text-muted-foreground' : ''}>
+                                  {todo.title}
+                                </span>
+                              </div>
+                              <Badge variant={todo.status === 'completed' ? 'default' : 'secondary'}>
+                                {todo.status === 'completed' ? 'Completed' : 'Active'}
+                              </Badge>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-muted-foreground text-center py-8">No assigned todos</p>
+                      )}
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+
+                {/* Teams Tab */}
+                <TabsContent value="teams">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Team Memberships</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      {userTeams.length > 0 ? (
+                        <div className="space-y-3">
+                          {userTeams.map((team) => (
+                            <div key={team.id} className="flex items-center justify-between p-4 border rounded-lg">
+                              <div>
+                                <h3 className="font-medium">{team.name}</h3>
+                                {team.description && (
+                                  <p className="text-sm text-muted-foreground mt-1">{team.description}</p>
+                                )}
+                              </div>
+                              <Badge variant={team.leaderId === profileUser.id ? 'default' : 'secondary'}>
+                                {team.leaderId === profileUser.id ? 'Leader' : 'Member'}
+                              </Badge>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-muted-foreground text-center py-8">Not a member of any teams</p>
+                      )}
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+              </Tabs>
+            </div>
+          </main>
+        </div>
+      </div>
+    </div>
+  );
+}
