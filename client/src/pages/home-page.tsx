@@ -88,7 +88,6 @@ export default function HomePage() {
       
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
-          onNewItem={() => console.log("New item clicked")} 
           teams={teams}
           selectedTeamId={selectedTeamId}
           onTeamChange={handleTeamChange}
