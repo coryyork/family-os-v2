@@ -184,10 +184,18 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
       {/* User Profile */}
       <div className="p-4 border-t border-border">
         <div className="flex items-center space-x-3">
-          <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center">
-            <span className="text-primary-foreground font-medium text-sm">
-              {user?.name ? getUserInitials(user.name) : "??"}
-            </span>
+          <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center overflow-hidden">
+            {user?.profilePhotoPath ? (
+              <img
+                src={user.profilePhotoPath}
+                alt={user?.name || "User"}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <span className="text-primary-foreground font-medium text-sm">
+                {user?.name ? getUserInitials(user.name) : "??"}
+              </span>
+            )}
           </div>
           <div className="flex-1 min-w-0">
             <div className="font-medium text-card-foreground truncate" data-testid="text-user-name">
