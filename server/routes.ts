@@ -687,7 +687,7 @@ export function registerRoutes(app: Express): Server {
 
   app.post("/api/todos", requireAuth, async (req, res, next) => {
     try {
-      // Transform dueDate from string to Date if present, or remove if empty
+      // Transform dates from string to Date if present, or remove if empty
       const body = { ...req.body };
       if (body.dueDate) {
         if (typeof body.dueDate === 'string') {
@@ -696,6 +696,17 @@ export function registerRoutes(app: Express): Server {
             delete body.dueDate;
           } else {
             body.dueDate = new Date(body.dueDate);
+          }
+        }
+      }
+      
+      if (body.startDate) {
+        if (typeof body.startDate === 'string') {
+          if (body.startDate.trim() === '') {
+            // Remove empty string startDate
+            delete body.startDate;
+          } else {
+            body.startDate = new Date(body.startDate);
           }
         }
       }
@@ -813,6 +824,12 @@ export function registerRoutes(app: Express): Server {
           updates.startDate = new Date(updates.startDate);
         }
       }
+
+      console.log('Final updates being sent to database:', {
+        keys: Object.keys(updates),
+        startDate: updates.startDate ? updates.startDate.constructor.name : 'not present',
+        dueDate: updates.dueDate ? updates.dueDate.constructor.name : 'not present'
+      });
       
       // Get original todo to track changes
       const originalTodo = await storage.getTodo(id);
