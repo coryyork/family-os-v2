@@ -181,6 +181,7 @@ export default function TodosPage() {
           teams={teams || []}
           selectedTeamId={selectedTeamId}
           onTeamChange={setSelectedTeamId}
+          user={user || undefined}
         />
         
         <main className="flex-1 overflow-y-auto p-3 sm:p-6">

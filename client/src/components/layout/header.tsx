@@ -10,16 +10,19 @@ interface HeaderProps {
   teams?: Team[];
   selectedTeamId?: string;
   onTeamChange?: (teamId: string) => void;
+  user?: User;
 }
 
-export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamChange }: HeaderProps) {
+export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamChange, user }: HeaderProps) {
   return (
     <header className="sticky top-0 z-50 bg-card border-b border-border">
       <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4">
         {/* Left section - Title and description */}
         <div className="flex-1 min-w-0 pl-12 md:pl-0">
           <h1 className="text-lg sm:text-2xl font-bold text-card-foreground truncate">Team Dashboard</h1>
-          <p className="text-sm text-muted-foreground hidden sm:block mt-0.5">Welcome back! Here's what's happening with your team.</p>
+          <p className="text-sm text-muted-foreground hidden sm:block mt-0.5">
+            Welcome back{user?.name ? `, ${user.name}` : ''}! Here's what's happening with your team.
+          </p>
         </div>
         
         {/* Right section - Actions */}

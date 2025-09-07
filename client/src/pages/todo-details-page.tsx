@@ -72,6 +72,7 @@ export default function TodoDetailsPage() {
               teams={[]}
               selectedTeamId=""
               onTeamChange={() => {}}
+              user={user || undefined}
             />
             <main className="flex-1 p-6">
               <div className="max-w-7xl mx-auto">
