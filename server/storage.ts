@@ -389,7 +389,7 @@ export class DatabaseStorage implements IStorage {
           .select()
           .from(goalMilestones)
           .where(eq(goalMilestones.goalId, goal.id))
-          .orderBy(goalMilestones.createdAt);
+          .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
         
         return {
           ...goal,
@@ -487,7 +487,7 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(goalMilestones)
       .where(eq(goalMilestones.goalId, goalId))
-      .orderBy(goalMilestones.createdAt);
+      .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
 
     // Get related todos
     const goalTodosData = await db
