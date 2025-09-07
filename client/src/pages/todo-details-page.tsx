@@ -58,7 +58,7 @@ export default function TodoDetailsPage() {
               onTeamChange={() => {}}
             />
             <main className="flex-1 p-6">
-              <div className="container mx-auto max-w-4xl">
+              <div className="max-w-7xl mx-auto">
                 <div className="text-center py-12">
                   <h2 className="text-2xl font-bold text-muted-foreground mb-2">Invalid Todo URL</h2>
                   <p className="text-muted-foreground mb-4">No todo ID provided in the URL.</p>
