@@ -1372,13 +1372,18 @@ export default function GoalDetailsPage() {
                     </CardHeader>
                     <CardContent className="space-y-4">
                       <Select 
-                        value={goal?.teamId || ""} 
-                        onValueChange={(teamId) => updateTeamMutation.mutate(teamId)}
+                        value={goal?.teamId || "no-team"} 
+                        onValueChange={(teamId) => {
+                          if (teamId !== "no-team") {
+                            updateTeamMutation.mutate(teamId);
+                          }
+                        }}
                       >
                         <SelectTrigger data-testid="select-goal-team">
                           <SelectValue placeholder="Select team" />
                         </SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="no-team" data-testid="team-option-no-team">No Team</SelectItem>
                           {teams?.map((team) => (
                             <SelectItem key={team.id} value={team.id} data-testid={`team-option-${team.id}`}>
                               {team.name}
@@ -1408,14 +1413,17 @@ export default function GoalDetailsPage() {
                     </CardHeader>
                     <CardContent className="space-y-4">
                       <Select 
-                        value={goal?.assigneeId || ""} 
-                        onValueChange={(assigneeId) => updateOwnerMutation.mutate(assigneeId)}
+                        value={goal?.assigneeId || "unassigned"} 
+                        onValueChange={(assigneeId) => {
+                          const finalAssigneeId = assigneeId === "unassigned" ? null : assigneeId;
+                          updateOwnerMutation.mutate(finalAssigneeId);
+                        }}
                       >
                         <SelectTrigger data-testid="select-goal-owner">
                           <SelectValue placeholder="Select owner" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="">Unassigned</SelectItem>
+                          <SelectItem value="unassigned">Unassigned</SelectItem>
                           {teamMembers?.map((member) => (
                             <SelectItem key={member.id} value={member.id} data-testid={`owner-option-${member.id}`}>
                               {member.name}
