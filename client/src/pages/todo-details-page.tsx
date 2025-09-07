@@ -328,214 +328,206 @@ export default function TodoDetailsPage() {
                     </div>
                   </div>
 
-                  {/* Form Fields */}
-                  <div className="space-y-6">
-                    {/* Status */}
-                    <div className="flex items-center justify-between py-3 border-b">
-                      <div className="flex items-center gap-2">
+                  {/* Compact Properties Grid */}
+                  <div className="bg-muted/20 rounded-lg p-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      {/* Status */}
+                      <div className="flex items-center gap-3">
                         <CheckCircle className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm font-medium">Status</span>
+                        <div className="flex-1">
+                          <div className="text-sm font-medium text-muted-foreground mb-1">Status</div>
+                          <Select
+                            value={todo.status || "not_started"}
+                            onValueChange={(value) => {
+                              updateTodoMutation.mutate({ status: value as any });
+                            }}
+                            disabled={updateTodoMutation.isPending}
+                          >
+                            <SelectTrigger className="h-8 text-sm border-0 bg-transparent hover:bg-muted p-0" data-testid="select-status">
+                              <SelectValue placeholder="Select status" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="not_started">TO DO</SelectItem>
+                              <SelectItem value="in_progress">IN PROGRESS</SelectItem>
+                              <SelectItem value="completed">COMPLETED</SelectItem>
+                              <SelectItem value="on_hold">ON HOLD</SelectItem>
+                              <SelectItem value="blocked">BLOCKED</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
                       </div>
-                      <Select
-                        value={todo.status || "not_started"}
-                        onValueChange={(value) => {
-                          updateTodoMutation.mutate({ status: value as any });
-                        }}
-                        disabled={updateTodoMutation.isPending}
-                      >
-                        <SelectTrigger className="w-48" data-testid="select-status">
-                          <SelectValue placeholder="Select status" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="not_started">TO DO</SelectItem>
-                          <SelectItem value="in_progress">IN PROGRESS</SelectItem>
-                          <SelectItem value="completed">COMPLETED</SelectItem>
-                          <SelectItem value="on_hold">ON HOLD</SelectItem>
-                          <SelectItem value="blocked">BLOCKED</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
 
-                    {/* Assignee */}
-                    <div className="flex items-center justify-between py-3 border-b">
-                      <div className="flex items-center gap-2">
+                      {/* Assignees */}
+                      <div className="flex items-center gap-3">
                         <User className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm font-medium">Assignees</span>
+                        <div className="flex-1">
+                          <div className="text-sm font-medium text-muted-foreground mb-1">Assignees</div>
+                          <Select
+                            value={todo.assigneeId || "unassigned"}
+                            onValueChange={(value) => {
+                              const assigneeId = value === "unassigned" ? null : value;
+                              updateAssigneeMutation.mutate(assigneeId);
+                            }}
+                            disabled={updateAssigneeMutation.isPending}
+                          >
+                            <SelectTrigger className="h-8 text-sm border-0 bg-transparent hover:bg-muted p-0" data-testid="select-assignee">
+                              <SelectValue placeholder="Unassigned" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="unassigned">Unassigned</SelectItem>
+                              {allUsers.map((user) => (
+                                <SelectItem key={user.id} value={user.id}>
+                                  {user.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
                       </div>
-                      <Select
-                        value={todo.assigneeId || "unassigned"}
-                        onValueChange={(value) => {
-                          const assigneeId = value === "unassigned" ? null : value;
-                          updateAssigneeMutation.mutate(assigneeId);
-                        }}
-                        disabled={updateAssigneeMutation.isPending}
-                      >
-                        <SelectTrigger className="w-48" data-testid="select-assignee">
-                          <SelectValue placeholder="Select assignee" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="unassigned">Unassigned</SelectItem>
-                          {allUsers.map((user) => (
-                            <SelectItem key={user.id} value={user.id}>
-                              {user.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
 
-                    {/* Dates */}
-                    <div className="flex items-center justify-between py-3 border-b">
-                      <div className="flex items-center gap-2">
+                      {/* Dates */}
+                      <div className="flex items-center gap-3">
                         <Calendar className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm font-medium">Dates</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {isEditingDates ? (
-                          <div className="flex items-center gap-2">
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  className={cn(
-                                    "justify-start text-left font-normal",
-                                    !selectedStartDate && "text-muted-foreground"
-                                  )}
-                                >
-                                  <Calendar className="mr-2 h-4 w-4" />
-                                  {selectedStartDate ? format(selectedStartDate, "MMM dd") : "Start"}
-                                </Button>
-                              </PopoverTrigger>
-                              <PopoverContent className="w-auto p-0" align="start">
-                                <CalendarComponent
-                                  mode="single"
-                                  selected={selectedStartDate}
-                                  onSelect={setSelectedStartDate}
-                                  initialFocus
-                                />
-                              </PopoverContent>
-                            </Popover>
-                            {selectedStartDate && (
+                        <div className="flex-1">
+                          <div className="text-sm font-medium text-muted-foreground mb-1">Dates</div>
+                          {isEditingDates ? (
+                            <div className="flex items-center gap-1">
+                              <Popover>
+                                <PopoverTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className={cn(
+                                      "h-8 px-2 text-sm font-normal",
+                                      !selectedStartDate && "text-muted-foreground"
+                                    )}
+                                  >
+                                    {selectedStartDate ? format(selectedStartDate, "MMM dd") : "Start"}
+                                  </Button>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-auto p-0" align="start">
+                                  <CalendarComponent
+                                    mode="single"
+                                    selected={selectedStartDate}
+                                    onSelect={setSelectedStartDate}
+                                    initialFocus
+                                  />
+                                </PopoverContent>
+                              </Popover>
+                              <span className="text-muted-foreground">-</span>
+                              <Popover>
+                                <PopoverTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className={cn(
+                                      "h-8 px-2 text-sm font-normal",
+                                      !selectedDueDate && "text-muted-foreground"
+                                    )}
+                                  >
+                                    {selectedDueDate ? format(selectedDueDate, "MMM dd") : "Due"}
+                                  </Button>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-auto p-0" align="start">
+                                  <CalendarComponent
+                                    mode="single"
+                                    selected={selectedDueDate}
+                                    onSelect={setSelectedDueDate}
+                                    initialFocus
+                                  />
+                                </PopoverContent>
+                              </Popover>
                               <Button
-                                variant="outline"
                                 size="sm"
-                                className="px-2"
-                                onClick={() => setSelectedStartDate(undefined)}
-                                data-testid="button-clear-start-date"
+                                onClick={handleSaveDates}
+                                disabled={updateTodoMutation.isPending}
+                                data-testid="button-save-dates"
+                                className="h-6 px-2"
                               >
-                                <X className="h-4 w-4" />
+                                ✓
                               </Button>
-                            )}
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  className={cn(
-                                    "justify-start text-left font-normal",
-                                    !selectedDueDate && "text-muted-foreground"
-                                  )}
-                                >
-                                  <Calendar className="mr-2 h-4 w-4" />
-                                  {selectedDueDate ? format(selectedDueDate, "MMM dd") : "Due"}
-                                </Button>
-                              </PopoverTrigger>
-                              <PopoverContent className="w-auto p-0" align="start">
-                                <CalendarComponent
-                                  mode="single"
-                                  selected={selectedDueDate}
-                                  onSelect={setSelectedDueDate}
-                                  initialFocus
-                                />
-                              </PopoverContent>
-                            </Popover>
-                            {selectedDueDate && (
                               <Button
-                                variant="outline"
+                                variant="ghost"
                                 size="sm"
-                                className="px-2"
-                                onClick={() => setSelectedDueDate(undefined)}
-                                data-testid="button-clear-due-date"
+                                onClick={handleCancelEditDates}
+                                disabled={updateTodoMutation.isPending}
+                                className="h-6 px-2"
                               >
-                                <X className="h-4 w-4" />
+                                ✕
                               </Button>
-                            )}
+                            </div>
+                          ) : (
                             <Button
+                              variant="ghost"
                               size="sm"
-                              onClick={handleSaveDates}
-                              disabled={updateTodoMutation.isPending}
-                              data-testid="button-save-dates"
+                              onClick={handleStartEditDates}
+                              className="h-8 p-0 text-sm font-normal hover:bg-muted justify-start"
                             >
-                              <Save className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={handleCancelEditDates}
-                              disabled={updateTodoMutation.isPending}
-                            >
-                              <X className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-2">
-                            <div className="text-sm text-muted-foreground">
                               {todo.startDate && (
-                                <span>Start: {format(new Date(todo.startDate), "MMM dd")} • </span>
+                                <span>{format(new Date(todo.startDate), "MMM dd")} - </span>
                               )}
                               {todo.dueDate ? (
-                                <span>Due: {format(new Date(todo.dueDate), "MMM dd")}</span>
+                                <span>{format(new Date(todo.dueDate), "MMM dd")}</span>
                               ) : (
-                                <span>No dates set</span>
+                                <span className="text-muted-foreground">Add dates</span>
                               )}
-                            </div>
-                            <Button variant="ghost" size="sm" onClick={handleStartEditDates}>
-                              <Edit className="h-4 w-4" />
                             </Button>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </div>
-                    </div>
 
-                    {/* Priority */}
-                    <div className="flex items-center justify-between py-3 border-b">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xl">
+                      {/* Priority */}
+                      <div className="flex items-center gap-3">
+                        <span className="text-lg">
                           {todo.priority === "1" ? "🔥" : 
                            todo.priority === "2" ? "⚠️" : 
                            todo.priority === "3" ? "📋" : 
                            todo.priority === "4" ? "📝" : "⬇️"}
                         </span>
-                        <span className="text-sm font-medium">Priority</span>
+                        <div className="flex-1">
+                          <div className="text-sm font-medium text-muted-foreground mb-1">Priority</div>
+                          <Select
+                            value={todo.priority || "3"}
+                            onValueChange={(value) => {
+                              updateTodoMutation.mutate({ priority: value });
+                            }}
+                            disabled={updateTodoMutation.isPending}
+                          >
+                            <SelectTrigger className="h-8 text-sm border-0 bg-transparent hover:bg-muted p-0" data-testid="select-priority">
+                              <SelectValue placeholder="Select priority" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="1">Critical</SelectItem>
+                              <SelectItem value="2">High</SelectItem>
+                              <SelectItem value="3">Medium</SelectItem>
+                              <SelectItem value="4">Low</SelectItem>
+                              <SelectItem value="5">Lowest</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
                       </div>
-                      <Select
-                        value={todo.priority || "3"}
-                        onValueChange={(value) => {
-                          updateTodoMutation.mutate({ priority: value });
-                        }}
-                        disabled={updateTodoMutation.isPending}
-                      >
-                        <SelectTrigger className="w-48" data-testid="select-priority">
-                          <SelectValue placeholder="Select priority" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="1">🔥 Critical</SelectItem>
-                          <SelectItem value="2">⚠️ High</SelectItem>
-                          <SelectItem value="3">📋 Medium</SelectItem>
-                          <SelectItem value="4">📝 Low</SelectItem>
-                          <SelectItem value="5">⬇️ Lowest</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
 
-                    {/* Tags */}
-                    <div className="flex items-center justify-between py-3 border-b">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm">🏷️</span>
-                        <span className="text-sm font-medium">Tags</span>
+                      {/* Track Time */}
+                      <div className="flex items-center gap-3">
+                        <span className="text-sm">⏱️</span>
+                        <div className="flex-1">
+                          <div className="text-sm font-medium text-muted-foreground mb-1">Track Time</div>
+                          <Button variant="ghost" size="sm" className="h-8 p-0 text-sm font-normal hover:bg-muted justify-start text-muted-foreground">
+                            Add time
+                          </Button>
+                        </div>
                       </div>
-                      <div className="text-sm text-muted-foreground">Empty</div>
+
+                      {/* Tags */}
+                      <div className="flex items-center gap-3">
+                        <span className="text-sm">🏷️</span>
+                        <div className="flex-1">
+                          <div className="text-sm font-medium text-muted-foreground mb-1">Tags</div>
+                          <Button variant="ghost" size="sm" className="h-8 p-0 text-sm font-normal hover:bg-muted justify-start text-muted-foreground">
+                            Empty
+                          </Button>
+                        </div>
+                      </div>
                     </div>
                   </div>
 
