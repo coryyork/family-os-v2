@@ -256,7 +256,7 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
               {timeline.map((item: any, index: number) => (
                 <div key={`${item.type}-${item.id}`} className="flex gap-3">
                   <Avatar className="h-8 w-8">
-                    <AvatarImage src={item.user?.profilePhotoURL} />
+                    <AvatarImage src={item.user?.profilePhotoPath} />
                     <AvatarFallback>
                       {item.user?.name?.charAt(0) || 'U'}
                     </AvatarFallback>
@@ -331,7 +331,7 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
                         className="cursor-pointer"
                       >
                         <Avatar className="h-6 w-6 mr-2">
-                          <AvatarImage src={u.profilePhotoURL} />
+                          <AvatarImage src={u.profilePhotoPath} />
                           <AvatarFallback>{u.name?.charAt(0) || 'U'}</AvatarFallback>
                         </Avatar>
                         <div className="flex flex-col">
