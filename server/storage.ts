@@ -41,6 +41,7 @@ export interface IStorage {
   getUserStats(userId: string): Promise<{ totalTodos: number; completedTodos: number; openIssues: number; totalTimeTracked: number; teamsCount: number; }>;
   getUserActivity(userId: string): Promise<any[]>;
   getUserTodos(userId: string): Promise<any[]>;
+  getActiveTimers(userId: string): Promise<any[]>;
   
   // Company methods
   getCompany(id: string): Promise<Company | undefined>;
@@ -1144,6 +1145,29 @@ export class DatabaseStorage implements IStorage {
       .limit(1);
     
     return result || undefined;
+  }
+
+  async getActiveTimers(userId: string): Promise<(TimeEntry & { todo: { title: string } | null })[]> {
+    const results = await db
+      .select({
+        timeEntry: timeEntries,
+        todo: {
+          id: todos.id,
+          title: todos.title,
+        }
+      })
+      .from(timeEntries)
+      .leftJoin(todos, eq(timeEntries.todoId, todos.id))
+      .where(and(
+        eq(timeEntries.userId, userId),
+        eq(timeEntries.isRunning, true)
+      ))
+      .orderBy(desc(timeEntries.startTime));
+    
+    return results.map(r => ({ 
+      ...r.timeEntry, 
+      todo: r.todo.id ? { title: r.todo.title } : null 
+    }));
   }
 
   async getActiveTimersForTodo(todoId: string): Promise<(TimeEntry & { user: User })[]> {

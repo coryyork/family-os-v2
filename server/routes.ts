@@ -614,6 +614,39 @@ export function registerRoutes(app: Express): Server {
     }
   });
   
+  // Get user's active timers
+  app.get("/api/users/:userId/active-timers", requireAuth, async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      // Check if user has access (same company or is the user themselves)
+      if (user.companyId !== req.user!.companyId && user.id !== req.user!.id) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const activeTimers = await storage.getActiveTimers(userId);
+      
+      // Format the response to match the component's expected structure
+      const formattedTimers = activeTimers.map(timer => ({
+        id: timer.id,
+        todoId: timer.todoId,
+        todoTitle: timer.todo?.title || 'Unknown Todo',
+        startTime: timer.startTime,
+        description: timer.description,
+        isRunning: timer.isRunning,
+      }));
+      
+      res.json(formattedTimers);
+    } catch (error) {
+      next(error);
+    }
+  });
+  
   // Get user's time tracking entries
   app.get("/api/users/:userId/time-entries", requireAuth, async (req, res, next) => {
     try {

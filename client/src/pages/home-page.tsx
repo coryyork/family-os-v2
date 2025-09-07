@@ -6,6 +6,7 @@ import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import StatsCards from "@/components/dashboard/stats-cards";
 import WorldClocks from "@/components/dashboard/world-clocks";
+import ActiveTimers from "@/components/dashboard/active-timers";
 import RecentGoals from "@/components/dashboard/recent-goals";
 import TeamActivity from "@/components/dashboard/team-activity";
 import UrgentTodos from "@/components/dashboard/urgent-todos";
@@ -96,6 +97,8 @@ export default function HomePage() {
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
           <WorldClocks />
+          
+          <ActiveTimers />
           
           <TeamMemberTodos teamId={selectedTeamId} />
           
