@@ -61,6 +61,7 @@ export const goals = pgTable("goals", {
   title: text("title").notNull(),
   description: text("description"),
   progress: integer("progress").default(0),
+  startDate: timestamp("start_date"),
   dueDate: timestamp("due_date"),
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   assigneeId: varchar("assignee_id").references(() => users.id),

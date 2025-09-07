@@ -60,10 +60,12 @@ export default function GoalDetailsPage() {
   
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [editedDescription, setEditedDescription] = useState("");
+  const [isEditingStartDate, setIsEditingStartDate] = useState(false);
   const [isEditingDueDate, setIsEditingDueDate] = useState(false);
   const [isEditingTeam, setIsEditingTeam] = useState(false);
   const [isEditingOwner, setIsEditingOwner] = useState(false);
   const [editedDueDate, setEditedDueDate] = useState("");
+  const [selectedStartDate, setSelectedStartDate] = useState<Date>();
   const [selectedDate, setSelectedDate] = useState<Date>();
   const [newComment, setNewComment] = useState("");
   const [newMilestone, setNewMilestone] = useState({ title: "", description: "", dueDate: "" });
@@ -234,6 +236,21 @@ export default function GoalDetailsPage() {
     },
   });
 
+  // Update start date mutation
+  const updateStartDateMutation = useMutation({
+    mutationFn: async (startDate: string | null) => {
+      return apiRequest('PATCH', `/api/goals/${goalId}`, { startDate });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      setIsEditingStartDate(false);
+      toast({ title: "Start date updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update start date", variant: "destructive" });
+    },
+  });
+
   // Update due date mutation
   const updateDueDateMutation = useMutation({
     mutationFn: async (dueDate: string | null) => {
@@ -338,6 +355,21 @@ export default function GoalDetailsPage() {
   const handleCancelEditDescription = () => {
     setIsEditingDescription(false);
     setEditedDescription("");
+  };
+
+  const handleStartEditStartDate = () => {
+    setSelectedStartDate(goal?.startDate ? new Date(goal.startDate) : undefined);
+    setIsEditingStartDate(true);
+  };
+
+  const handleSaveStartDate = () => {
+    const dateToSave = selectedStartDate ? selectedStartDate.toISOString() : null;
+    updateStartDateMutation.mutate(dateToSave);
+  };
+
+  const handleCancelEditStartDate = () => {
+    setIsEditingStartDate(false);
+    setSelectedStartDate(undefined);
   };
 
   const handleStartEditDueDate = () => {
@@ -682,6 +714,66 @@ export default function GoalDetailsPage() {
                     <span className="text-sm font-semibold text-gray-900 dark:text-gray-100 min-w-[3rem]">
                       {goal.progress}%
                     </span>
+                  </div>
+                </div>
+
+                {/* Start Date */}
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Start:</span>
+                  <div className="flex items-center gap-1">
+                    <Calendar className="h-4 w-4 text-gray-400" />
+                    {isEditingStartDate ? (
+                      <div className="flex items-center gap-2">
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 text-sm font-medium"
+                              data-testid="button-open-start-calendar"
+                            >
+                              <Calendar className="mr-2 h-3 w-3" />
+                              {selectedStartDate ? format(selectedStartDate, 'MMM d, yyyy') : 'Pick a date'}
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0" align="start">
+                            <CalendarComponent
+                              mode="single"
+                              selected={selectedStartDate}
+                              onSelect={setSelectedStartDate}
+                              initialFocus
+                            />
+                          </PopoverContent>
+                        </Popover>
+                        <Button 
+                          size="sm" 
+                          variant="ghost"
+                          onClick={handleSaveStartDate}
+                          disabled={updateStartDateMutation.isPending}
+                          className="h-6 w-6 p-0"
+                          data-testid="button-save-start-date"
+                        >
+                          <Save className="h-3 w-3" />
+                        </Button>
+                        <Button 
+                          size="sm" 
+                          variant="ghost"
+                          onClick={handleCancelEditStartDate}
+                          className="h-6 w-6 p-0"
+                          data-testid="button-cancel-edit-start-date"
+                        >
+                          <X className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    ) : (
+                      <span 
+                        className="text-sm font-medium text-gray-900 dark:text-gray-100 cursor-pointer hover:text-cyan-500 transition-colors"
+                        onClick={handleStartEditStartDate}
+                        data-testid="text-goal-start-date"
+                      >
+                        {goal.startDate ? format(new Date(goal.startDate), 'MMM d, yyyy') : 'Set start date'}
+                      </span>
+                    )}
                   </div>
                 </div>
 
