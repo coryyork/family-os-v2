@@ -1,11 +1,13 @@
 import { useParams, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2, Save, X } from "lucide-react";
 import { format } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import type { Todo, Team, User as UserType } from "@shared/schema";
@@ -23,6 +25,10 @@ export default function TodoDetailsPage() {
   
   // Manual extraction since useParams() might not be working consistently
   const todoId = params.id || location.split('/').pop() || '';
+  
+  // Description editing state
+  const [isEditingDescription, setIsEditingDescription] = useState(false);
+  const [editedDescription, setEditedDescription] = useState("");
 
 
   // Early return if no todoId
@@ -91,6 +97,18 @@ export default function TodoDetailsPage() {
     },
   });
 
+  // Update description mutation
+  const updateDescriptionMutation = useMutation({
+    mutationFn: async (description: string) => {
+      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, { description });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/todos`, todoId] });
+      setIsEditingDescription(false);
+    },
+  });
+
   // Delete todo mutation
   const deleteTodoMutation = useMutation({
     mutationFn: async () => {
@@ -120,6 +138,20 @@ export default function TodoDetailsPage() {
     if (!assigneeId) return "Unassigned";
     const assignee = allUsers.find(user => user.id === assigneeId);
     return assignee ? assignee.name : "Unknown User";
+  };
+
+  const handleStartEditDescription = () => {
+    setEditedDescription(todo?.description || "");
+    setIsEditingDescription(true);
+  };
+
+  const handleSaveDescription = () => {
+    updateDescriptionMutation.mutate(editedDescription);
+  };
+
+  const handleCancelEditDescription = () => {
+    setIsEditingDescription(false);
+    setEditedDescription("");
   };
 
   const getPriorityDisplay = (priority: string) => {
@@ -254,14 +286,57 @@ export default function TodoDetailsPage() {
                 <div className="lg:col-span-2 space-y-6">
                   {/* Description */}
                   <Card data-testid="card-todo-description">
-                    <CardHeader>
+                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                       <CardTitle>Description</CardTitle>
+                      {!isEditingDescription && (
+                        <Button variant="ghost" size="sm" onClick={handleStartEditDescription}>
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                      )}
                     </CardHeader>
                     <CardContent>
-                      {todo.description ? (
-                        <p className="text-muted-foreground whitespace-pre-wrap">{todo.description}</p>
+                      {isEditingDescription ? (
+                        <div className="space-y-3">
+                          <Textarea
+                            value={editedDescription}
+                            onChange={(e) => setEditedDescription(e.target.value)}
+                            placeholder="Add a description..."
+                            className="min-h-[100px]"
+                            data-testid="textarea-edit-description"
+                          />
+                          <div className="flex justify-end space-x-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={handleCancelEditDescription}
+                              disabled={updateDescriptionMutation.isPending}
+                            >
+                              <X className="h-4 w-4 mr-1" />
+                              Cancel
+                            </Button>
+                            <Button
+                              size="sm"
+                              onClick={handleSaveDescription}
+                              disabled={updateDescriptionMutation.isPending}
+                              data-testid="button-save-description"
+                            >
+                              <Save className="h-4 w-4 mr-1" />
+                              Save
+                            </Button>
+                          </div>
+                        </div>
                       ) : (
-                        <p className="text-muted-foreground italic">No description provided</p>
+                        <div
+                          onClick={handleStartEditDescription}
+                          className="cursor-pointer hover:bg-muted/50 p-2 rounded-md min-h-[60px] flex items-start"
+                          data-testid="description-click-to-edit"
+                        >
+                          {todo.description ? (
+                            <p className="text-muted-foreground whitespace-pre-wrap">{todo.description}</p>
+                          ) : (
+                            <p className="text-muted-foreground italic">Click to add a description...</p>
+                          )}
+                        </div>
                       )}
                     </CardContent>
                   </Card>
