@@ -281,16 +281,27 @@ export default function TodoDetailsPage() {
                     </CardHeader>
                     <CardContent className="space-y-4">
                       {/* Status */}
-                      <div className="flex items-center justify-between">
+                      <div className="space-y-2">
                         <span className="text-sm font-medium">Status</span>
-                        <Badge 
-                          variant={todo.completed ? "default" : "secondary"}
-                          className="cursor-pointer hover:opacity-80 transition-opacity"
-                          onClick={() => toggleTodoMutation.mutate({ completed: !todo.completed })}
-                          data-testid="badge-status"
+                        <Select
+                          value={todo.completed ? "completed" : "in_progress"}
+                          onValueChange={(value) => {
+                            const completed = value === "completed";
+                            toggleTodoMutation.mutate({ completed });
+                          }}
+                          disabled={toggleTodoMutation.isPending}
                         >
-                          {todo.completed ? "Completed" : "In Progress"}
-                        </Badge>
+                          <SelectTrigger className="w-full" data-testid="select-status">
+                            <SelectValue placeholder="Select status" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="not_started">Not Started</SelectItem>
+                            <SelectItem value="in_progress">In Progress</SelectItem>
+                            <SelectItem value="completed">Completed</SelectItem>
+                            <SelectItem value="on_hold">On Hold</SelectItem>
+                            <SelectItem value="blocked">Blocked</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
 
                       <Separator />
