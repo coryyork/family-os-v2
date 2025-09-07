@@ -396,7 +396,7 @@ export default function WorldClocks() {
               onFocus={handleInputFocus}
               onBlur={handleInputBlur}
               placeholder="Search for any city worldwide..."
-              className="pl-10 mb-2 border-gray-500/30 focus:border-gray-400 bg-black/50 backdrop-blur-sm"
+              className="pl-10 mb-2 border-gray-500/30 focus:border-gray-400 bg-black/50 backdrop-blur-sm text-white placeholder:text-gray-300"
               data-testid="input-city-search"
               disabled={isLoading}
             />
