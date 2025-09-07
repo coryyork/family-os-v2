@@ -375,11 +375,30 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getGoalsByTeam(teamId: string): Promise<Goal[]> {
-    return await db
+    // Get goals with milestone data
+    const goalsData = await db
       .select()
       .from(goals)
       .where(eq(goals.teamId, teamId))
       .orderBy(desc(goals.createdAt));
+
+    // For each goal, get its milestones
+    const goalsWithMilestones = await Promise.all(
+      goalsData.map(async (goal) => {
+        const milestones = await db
+          .select()
+          .from(goalMilestones)
+          .where(eq(goalMilestones.goalId, goal.id))
+          .orderBy(goalMilestones.createdAt);
+        
+        return {
+          ...goal,
+          milestones,
+        };
+      })
+    );
+
+    return goalsWithMilestones;
   }
 
   async getGoalsByUser(userId: string): Promise<Goal[]> {

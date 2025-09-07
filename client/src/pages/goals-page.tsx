@@ -9,7 +9,12 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Goal, User, Team } from "../../../shared/schema";
+import { Goal, User, Team, GoalMilestone } from "../../../shared/schema";
+
+// Extended goal interface to include milestones
+interface GoalWithMilestones extends Goal {
+  milestones?: GoalMilestone[];
+}
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye } from "lucide-react";
@@ -74,7 +79,7 @@ export default function GoalsPage() {
   });
 
   // Get goals for current team
-  const { data: goals, isLoading } = useQuery<Goal[]>({
+  const { data: goals, isLoading } = useQuery<GoalWithMilestones[]>({
     queryKey: ["/api/teams", selectedTeamId, "goals"],
     enabled: !!selectedTeamId
   });
@@ -703,6 +708,85 @@ export default function GoalsPage() {
                           </span>
                         )}
                       </div>
+
+                      {/* Milestone Progress */}
+                      {goal.milestones && goal.milestones.length > 0 && (
+                        <div className="border-t pt-4 mt-4">
+                          <div className="flex items-center justify-between mb-3">
+                            <div className="flex items-center gap-2">
+                              <Target className="h-4 w-4 text-purple-500" />
+                              <span className="text-sm font-medium text-purple-700 dark:text-purple-300">
+                                {goal.milestones.filter(m => m.completed).length} of {goal.milestones.length} Complete
+                              </span>
+                              <span className="text-xs text-muted-foreground">
+                                ({Math.round((goal.milestones.filter(m => m.completed).length / goal.milestones.length) * 100)}% progress)
+                              </span>
+                            </div>
+                            <span className="text-xs text-muted-foreground">
+                              {goal.milestones.length - goal.milestones.filter(m => m.completed).length} remaining
+                            </span>
+                          </div>
+
+                          {/* Horizontal Milestone Timeline */}
+                          <div className="relative overflow-x-auto">
+                            <div className="flex items-center gap-3 min-w-max pb-2" style={{ minWidth: `${Math.max(300, goal.milestones.length * 120)}px` }}>
+                              {goal.milestones.map((milestone, index) => (
+                                <div key={milestone.id} className="flex items-center">
+                                  {/* Milestone Node */}
+                                  <div className="flex flex-col items-center relative">
+                                    <div className={`
+                                      w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all duration-300
+                                      ${milestone.completed 
+                                        ? 'bg-green-500 border-green-500 text-white shadow-md' 
+                                        : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600 text-gray-400'
+                                      }
+                                    `}>
+                                      {milestone.completed ? (
+                                        <CheckCircle2 className="h-4 w-4" />
+                                      ) : (
+                                        <Circle className="h-3 w-3" />
+                                      )}
+                                    </div>
+
+                                    {/* Milestone Info */}
+                                    <div className="mt-2 text-center max-w-[100px]">
+                                      <div className={`text-xs font-medium truncate ${
+                                        milestone.completed 
+                                          ? 'text-green-700 dark:text-green-300' 
+                                          : 'text-gray-900 dark:text-gray-100'
+                                      }`} title={milestone.title}>
+                                        {milestone.title}
+                                      </div>
+                                      {milestone.dueDate && (
+                                        <div className="text-xs text-muted-foreground mt-0.5">
+                                          {format(new Date(milestone.dueDate), 'MMM d')}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {/* Connection Line */}
+                                  {index < goal.milestones.length - 1 && (
+                                    <div className="w-16 h-0.5 mx-2 relative">
+                                      <div className="absolute inset-0 bg-gray-200 dark:bg-gray-700 rounded-full"></div>
+                                      <div 
+                                        className={`absolute inset-0 rounded-full transition-all duration-500 ${
+                                          milestone.completed 
+                                            ? 'bg-gradient-to-r from-green-400 to-purple-400' 
+                                            : 'bg-gray-200 dark:bg-gray-700'
+                                        }`}
+                                        style={{ 
+                                          width: milestone.completed ? '100%' : '0%'
+                                        }}
+                                      ></div>
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
