@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -151,6 +151,9 @@ export default function WorldClocks() {
     queryKey: ["/api/world-clocks"],
   });
 
+  // Create stable reference for dbClocks to prevent infinite loops
+  const dbClocksStr = useMemo(() => JSON.stringify(dbClocks), [dbClocks]);
+
   // Convert database clocks to display format and add real-time data
   useEffect(() => {
     if (dbClocks.length === 0) {
@@ -191,7 +194,7 @@ export default function WorldClocks() {
     };
 
     updateClocksWithTimeAndWeather();
-  }, [dbClocks]);
+  }, [dbClocksStr]); // Use stable string reference instead of array
 
   // Create world clock mutation
   const createClockMutation = useMutation({
