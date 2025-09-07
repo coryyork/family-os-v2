@@ -9,6 +9,7 @@ import { format, isToday, isYesterday, formatDistanceToNow } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import type { Todo, User as UserType, TeamMember, DashboardPreferences } from "@shared/schema";
 import { useLocation } from "wouter";
+import { useAuth } from "@/hooks/use-auth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
@@ -121,6 +122,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
+  const { user } = useAuth();
 
   // Get dashboard preferences
   const { data: preferences } = useQuery<DashboardPreferences>({
@@ -139,6 +141,11 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
 
   // Get todos for selected team members
   const selectedMemberIds = preferences?.selectedTeamMemberIds || [];
+  
+  // Check if current user is in selected members
+  const isCurrentUserSelected = user ? selectedMemberIds.includes(user.id) : false;
+  const isCurrentUserInTeammates = user ? teamMembers?.some(member => member.id === user.id) : false;
+  
   const { data: todos, isLoading: todosLoading } = useQuery<Todo[]>({
     queryKey: ["/api/dashboard/team-todos", selectedMemberIds],
     queryFn: async () => {
@@ -196,6 +203,18 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
       : currentSelected.filter(id => id !== memberId);
     
     updatePreferencesMutation.mutate({ selectedTeamMemberIds: newSelected });
+  };
+
+  const handleAddSelfToTeam = () => {
+    if (user && !isCurrentUserSelected) {
+      const currentSelected = preferences?.selectedTeamMemberIds || [];
+      const newSelected = [...currentSelected, user.id];
+      updatePreferencesMutation.mutate({ selectedTeamMemberIds: newSelected });
+      toast({
+        title: "Added yourself to team view",
+        description: "You can now see your todos and goals in the team members area.",
+      });
+    }
   };
 
   const handleQuickTodo = (memberId: string) => {
@@ -365,12 +384,25 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
           <User className="h-5 w-5" />
           Team Members
         </CardTitle>
-        <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
-          <DialogTrigger asChild>
-            <Button variant="outline" size="sm" data-testid="button-settings">
-              <Settings className="h-4 w-4" />
+        <div className="flex items-center gap-2">
+          {user && !isCurrentUserSelected && isCurrentUserInTeammates && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleAddSelfToTeam}
+              className="bg-gradient-to-r from-blue-50 to-cyan-50 hover:from-blue-100 hover:to-cyan-100 border-blue-200 text-blue-700 dark:from-blue-900/20 dark:to-cyan-900/20 dark:hover:from-blue-900/30 dark:hover:to-cyan-900/30 dark:border-blue-700 dark:text-blue-300"
+              data-testid="button-add-self-header"
+            >
+              <User className="h-3 w-3 mr-1" />
+              Add Me
             </Button>
-          </DialogTrigger>
+          )}
+          <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline" size="sm" data-testid="button-settings">
+                <Settings className="h-4 w-4" />
+              </Button>
+            </DialogTrigger>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Select Team Members</DialogTitle>
@@ -407,6 +439,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
             )}
           </DialogContent>
         </Dialog>
+        </div>
       </CardHeader>
       <CardContent>
         {selectedMembers.length === 0 ? (
@@ -418,6 +451,34 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
         ) : todosLoading ? (
           <div className="flex items-center justify-center py-8">
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+          </div>
+        ) : selectedMembers.length === 0 ? (
+          <div className="text-center py-12">
+            <Users className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+            <h3 className="text-lg font-semibold mb-2">No team members selected</h3>
+            <p className="text-muted-foreground mb-4">
+              Add team members to see their goals and todos here.
+            </p>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+              {user && !isCurrentUserSelected && isCurrentUserInTeammates && (
+                <Button
+                  onClick={handleAddSelfToTeam}
+                  className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
+                  data-testid="button-add-self-to-team"
+                >
+                  <User className="h-4 w-4 mr-2" />
+                  Add Myself
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                onClick={() => setIsSettingsOpen(true)}
+                data-testid="button-open-team-settings"
+              >
+                <Settings className="h-4 w-4 mr-2" />
+                Select Team Members
+              </Button>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" data-testid="list-member-todos">
