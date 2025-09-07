@@ -97,7 +97,7 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
       type: 'comment' as const,
       timestamp: comment.createdAt,
     })),
-  ].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  ].sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
 
   // Handle mention selection
   const handleMentionSelect = (userId: string, username: string) => {
@@ -272,8 +272,8 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
                           </div>
                         )}
                       </div>
-                      <span className="text-xs text-muted-foreground" title={format(new Date(item.timestamp), 'PPpp')}>
-                        {formatDistanceToNow(new Date(item.timestamp), { addSuffix: true })}
+                      <span className="text-xs text-muted-foreground" title={item.timestamp ? format(new Date(item.timestamp), 'PPpp') : ''}>
+                        {item.timestamp ? formatDistanceToNow(new Date(item.timestamp), { addSuffix: true }) : ''}
                       </span>
                     </div>
                   </div>
