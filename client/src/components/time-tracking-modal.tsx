@@ -95,6 +95,7 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
       queryClient.invalidateQueries({ queryKey: ['/api/timer/active'] });
       queryClient.invalidateQueries({ queryKey: [`/api/todos/${todoId}/time-entries`] });
       queryClient.invalidateQueries({ queryKey: [`/api/todos/${todoId}/total-time`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/todos/${todoId}/active-timers`] });
     },
   });
 
@@ -108,6 +109,7 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
       queryClient.invalidateQueries({ queryKey: ['/api/timer/active'] });
       queryClient.invalidateQueries({ queryKey: [`/api/todos/${todoId}/time-entries`] });
       queryClient.invalidateQueries({ queryKey: [`/api/todos/${todoId}/total-time`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/todos/${todoId}/active-timers`] });
     },
   });
 
