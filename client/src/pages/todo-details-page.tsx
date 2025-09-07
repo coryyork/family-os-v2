@@ -283,7 +283,12 @@ export default function TodoDetailsPage() {
                       {/* Status */}
                       <div className="flex items-center justify-between">
                         <span className="text-sm font-medium">Status</span>
-                        <Badge variant={todo.completed ? "default" : "secondary"}>
+                        <Badge 
+                          variant={todo.completed ? "default" : "secondary"}
+                          className="cursor-pointer hover:opacity-80 transition-opacity"
+                          onClick={() => toggleTodoMutation.mutate({ completed: !todo.completed })}
+                          data-testid="badge-status"
+                        >
                           {todo.completed ? "Completed" : "In Progress"}
                         </Badge>
                       </div>
