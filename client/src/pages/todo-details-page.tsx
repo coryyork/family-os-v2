@@ -7,8 +7,7 @@ import { Separator } from "@/components/ui/separator";
 import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
-import type { Todo, User } from "@shared/schema";
-import { useState } from "react";
+import type { Todo } from "@shared/schema";
 
 export default function TodoDetailsPage() {
   const params = useParams();
@@ -23,7 +22,7 @@ export default function TodoDetailsPage() {
   });
 
   // Fetch team members for assignee name
-  const { data: teamMembers = [] } = useQuery<User[]>({
+  const { data: teamMembers = [] } = useQuery<any[]>({
     queryKey: ["/api/teams", todo?.teamId, "members"],
     enabled: !!todo?.teamId,
   });
