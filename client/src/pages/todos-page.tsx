@@ -40,6 +40,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar as CalendarComponent } from "@/components/ui/calendar";
+import { cn } from "@/lib/utils";
 
 import type { Todo, Team, User, Goal } from "@shared/schema";
 
@@ -63,6 +66,9 @@ export default function TodosPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [showArchived, setShowArchived] = useState<boolean>(false);
+  
+  // Inline editing state
+  const [editingField, setEditingField] = useState<{ todoId: string; field: string } | null>(null);
   
   // Fetch user's teams for sidebar
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -112,12 +118,17 @@ export default function TodosPage() {
   });
 
   const updateTodoMutation = useMutation({
-    mutationFn: async ({ todoId, status }: { todoId: string; status: string }) => {
-      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, { status });
+    mutationFn: async ({ todoId, updates }: { todoId: string; updates: any }) => {
+      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, updates);
       return await res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
+      setEditingField(null);
+      toast({
+        title: "Success",
+        description: "Todo updated successfully",
+      });
     },
   });
 
@@ -164,6 +175,25 @@ export default function TodosPage() {
     if (!assigneeId) return "Unassigned";
     const assignee = teamMembers?.find(member => member.id === assigneeId);
     return assignee?.name || "Unknown";
+  };
+
+  // Helper functions for inline editing
+  const startEditing = (todoId: string, field: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingField({ todoId, field });
+  };
+
+  const cancelEditing = () => {
+    setEditingField(null);
+  };
+
+  const handleInlineUpdate = (todoId: string, field: string, value: any) => {
+    const updates = { [field]: value };
+    updateTodoMutation.mutate({ todoId, updates });
+  };
+
+  const isEditing = (todoId: string, field: string) => {
+    return editingField?.todoId === todoId && editingField?.field === field;
   };
 
   return (
@@ -251,7 +281,7 @@ export default function TodosPage() {
                             e.stopPropagation();
                             updateTodoMutation.mutate({ 
                               todoId: todo.id, 
-                              status: todo.status === "completed" ? "in_progress" : "completed"
+                              updates: { status: todo.status === "completed" ? "in_progress" : "completed" }
                             });
                           }}
                         >
