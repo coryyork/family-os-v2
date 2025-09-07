@@ -119,6 +119,27 @@ export const dashboardPreferences = pgTable("dashboard_preferences", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Todo Activities table for tracking changes
+export const todoActivities = pgTable("todo_activities", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  todoId: varchar("todo_id").references(() => todos.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  action: text("action").notNull(), // 'created', 'updated', 'completed', 'reopened', 'assigned', 'priority_changed', etc.
+  changes: text("changes"), // JSON string of what changed (e.g., {"assignee": {"from": "user1", "to": "user2"}})
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Todo Comments table
+export const todoComments = pgTable("todo_comments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  todoId: varchar("todo_id").references(() => todos.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  content: text("content").notNull(),
+  mentionedUserIds: text("mentioned_user_ids").array().default([]), // Array of user IDs mentioned in the comment
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // User World Clocks table
 export const userWorldClocks = pgTable("user_world_clocks", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -437,6 +458,8 @@ export const insertNotificationSchema = createInsertSchema(notifications).omit({
 });
 
 // New table insert schemas
+export const insertTodoActivitySchema = createInsertSchema(todoActivities).omit({ id: true, createdAt: true });
+export const insertTodoCommentSchema = createInsertSchema(todoComments).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertGoalCommentSchema = createInsertSchema(goalComments).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertGoalTodoSchema = createInsertSchema(goalTodos).omit({ id: true, createdAt: true });
 export const insertGoalIssueSchema = createInsertSchema(goalIssues).omit({ id: true, createdAt: true });
@@ -478,3 +501,9 @@ export const insertTeamActivitySchema = createInsertSchema(teamActivities).omit(
 
 export type TeamActivity = typeof teamActivities.$inferSelect;
 export type InsertTeamActivity = z.infer<typeof insertTeamActivitySchema>;
+
+export type TodoActivity = typeof todoActivities.$inferSelect;
+export type InsertTodoActivity = z.infer<typeof insertTodoActivitySchema>;
+
+export type TodoComment = typeof todoComments.$inferSelect;
+export type InsertTodoComment = z.infer<typeof insertTodoCommentSchema>;
