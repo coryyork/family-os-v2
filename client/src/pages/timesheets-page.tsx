@@ -32,7 +32,6 @@ interface TimeEntry {
   isRunning: boolean;
   user?: {
     name: string;
-    email: string;
   };
   todo?: {
     title: string;
@@ -358,7 +357,6 @@ export default function TimesheetsPage() {
                         <tr key={entry.id} className="hover:bg-muted/25">
                           <td className="px-4 py-3">
                             <div className="font-medium">{entry.user?.name || 'Unknown'}</div>
-                            <div className="text-sm text-muted-foreground">{entry.user?.email}</div>
                           </td>
                           <td className="px-4 py-3">
                             <div className="text-sm">

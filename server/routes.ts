@@ -614,6 +614,16 @@ export function registerRoutes(app: Express): Server {
     }
   });
   
+  // Get company users for dropdown
+  app.get("/api/companies/users", requireAuth, async (req, res, next) => {
+    try {
+      const users = await storage.getCompanyUsers(req.user!.companyId);
+      res.json(users);
+    } catch (error) {
+      next(error);
+    }
+  });
+  
   // Get all timesheets for company (with filtering and sorting)
   app.get("/api/timesheets", requireAuth, async (req, res, next) => {
     try {

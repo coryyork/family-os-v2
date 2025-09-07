@@ -1172,14 +1172,13 @@ export class DatabaseStorage implements IStorage {
     }));
   }
 
-  async getAllTimeEntries(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}, sortBy: string = 'startTime', sortOrder: 'asc' | 'desc' = 'desc'): Promise<(TimeEntry & { user: { name: string; email: string; } | null; todo: { title: string; } | null; })[]> {
+  async getAllTimeEntries(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}, sortBy: string = 'startTime', sortOrder: 'asc' | 'desc' = 'desc'): Promise<(TimeEntry & { user: { name: string; } | null; todo: { title: string; } | null; })[]> {
     let query = db
       .select({
         timeEntry: timeEntries,
         user: {
           id: users.id,
           name: users.name,
-          email: users.email,
         },
         todo: {
           id: todos.id,
@@ -1225,8 +1224,8 @@ export class DatabaseStorage implements IStorage {
     
     return results.map(r => ({ 
       ...r.timeEntry, 
-      user: r.user.id ? { name: r.user.name, email: r.user.email } : null,
-      todo: r.todo.id ? { title: r.todo.title } : null 
+      user: r.user?.id ? { name: r.user.name } : null,
+      todo: r.todo?.id ? { title: r.todo.title } : null 
     }));
   }
 
