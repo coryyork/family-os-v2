@@ -19,22 +19,23 @@ import { useAuth } from "@/hooks/use-auth";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { 
+  AlertCircle,
   ArrowLeft, 
-  Edit, 
-  Save, 
-  X, 
-  MessageCircle, 
-  Target, 
   Calendar,
   CheckCircle2,
   Circle,
-  Plus,
-  Folder,
-  Users,
-  User as UserIcon,
-  MoreVertical,
+  Edit, 
   Eye,
-  Pencil
+  Folder,
+  MessageCircle, 
+  MoreVertical,
+  Pencil,
+  Plus,
+  Save, 
+  Target, 
+  User as UserIcon,
+  Users,
+  X
 } from "lucide-react";
 import { format } from "date-fns";
 import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, Todo, Issue, User, Team } from "@shared/schema";
@@ -941,16 +942,16 @@ export default function GoalDetailsPage() {
                   </CardContent>
                 </Card>
 
-                {/* Related Todos & Issues */}
+                {/* Related Todos */}
                 <Card>
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
-                      <Target className="h-5 w-5 text-blue-400" />
-                      Related Todos & Issues
+                      <Target className="h-5 w-5 text-cyan-400" />
+                      Related Todos ({goal.goalTodos?.length || 0})
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <div className="space-y-6">
+                    <div className="space-y-4">
                       {/* Quick Todo Creation */}
                       <div className="border-b pb-4">
                         <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
@@ -1000,6 +1001,121 @@ export default function GoalDetailsPage() {
                         </div>
                       </div>
 
+                      {/* Related Todos List */}
+                      {goal.goalTodos && goal.goalTodos.length > 0 ? (
+                        <div className="space-y-2">
+                          {goal.goalTodos.map((gt) => (
+                            <div 
+                              key={gt.id} 
+                              className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors group"
+                              data-testid={`related-todo-${gt.todo.id}`}
+                            >
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className={cn(
+                                  "h-5 w-5 p-0 shrink-0",
+                                  gt.todo.status === 'completed' 
+                                    ? "text-green-600 hover:text-green-700" 
+                                    : "text-gray-400 hover:text-green-600"
+                                )}
+                                onClick={() => handleToggleTodoStatus(gt.todo.id, gt.todo.status === 'completed')}
+                                data-testid={`button-toggle-todo-${gt.todo.id}`}
+                              >
+                                {gt.todo.status === 'completed' ? (
+                                  <CheckCircle2 className="h-4 w-4" />
+                                ) : (
+                                  <Circle className="h-4 w-4" />
+                                )}
+                              </Button>
+                              
+                              <div 
+                                className="flex-1 cursor-pointer"
+                                onClick={() => setLocation(`/todos?highlight=${gt.todo.id}`)}
+                              >
+                                <h5 className={cn(
+                                  "font-medium text-sm",
+                                  gt.todo.status === 'completed' 
+                                    ? "line-through text-gray-500 dark:text-gray-400" 
+                                    : "text-gray-900 dark:text-gray-100"
+                                )}>
+                                  {gt.todo.title}
+                                </h5>
+                                {gt.todo.description && (
+                                  <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
+                                    {gt.todo.description}
+                                  </p>
+                                )}
+                                <div className="flex items-center gap-4 mt-2 text-xs text-gray-500 dark:text-gray-400">
+                                  {gt.todo.dueDate && (
+                                    <span className="flex items-center gap-1">
+                                      <Calendar className="h-3 w-3" />
+                                      {format(new Date(gt.todo.dueDate), 'MMM d')}
+                                    </span>
+                                  )}
+                                  {gt.todo.assigneeId && (
+                                    <span className="flex items-center gap-1">
+                                      <UserIcon className="h-3 w-3" />
+                                      {teamMembers?.find(m => m.id === gt.todo.assigneeId)?.name || 'Unknown'}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-6 w-6 p-0"
+                                      data-testid={`button-todo-menu-${gt.todo.id}`}
+                                    >
+                                      <MoreVertical className="h-3 w-3" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    <DropdownMenuItem 
+                                      onClick={() => setLocation(`/todos?highlight=${gt.todo.id}`)}
+                                      data-testid={`menu-view-todo-${gt.todo.id}`}
+                                    >
+                                      <Eye className="mr-2 h-4 w-4" />
+                                      View Details
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem 
+                                      onClick={() => handleQuickEditTodo(gt.todo)}
+                                      data-testid={`menu-edit-todo-${gt.todo.id}`}
+                                    >
+                                      <Pencil className="mr-2 h-4 w-4" />
+                                      Quick Edit
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-center text-gray-500 dark:text-gray-400 py-8" data-testid="text-no-todos">
+                          <Target className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                          <p className="text-sm">No todos linked to this goal yet.</p>
+                          <p className="text-xs mt-1">Use the quick add above to create your first todo!</p>
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Related Issues */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <AlertCircle className="h-5 w-5 text-red-400" />
+                      Related Issues ({goal.goalIssues?.length || 0})
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-4">
                       {/* Quick Issue Creation */}
                       <div className="border-b pb-4">
                         <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
@@ -1061,106 +1177,95 @@ export default function GoalDetailsPage() {
                         </div>
                       </div>
 
-                      {/* Related Todos */}
-                      {goal.goalTodos && goal.goalTodos.length > 0 && (
-                        <div>
-                          <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-2">Todos</h4>
-                          <div className="space-y-2">
-                            {goal.goalTodos.map((gt) => (
-                              <div 
-                                key={gt.id} 
-                                className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors group"
-                                data-testid={`related-todo-${gt.todo.id}`}
-                              >
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className={cn(
-                                    "h-5 w-5 p-0 shrink-0",
-                                    gt.todo.status === 'completed' 
-                                      ? "text-green-600 hover:text-green-700" 
-                                      : "text-gray-400 hover:text-green-600"
-                                  )}
-                                  onClick={() => handleToggleTodoStatus(gt.todo.id, gt.todo.status === 'completed')}
-                                  data-testid={`button-toggle-todo-${gt.todo.id}`}
-                                >
-                                  {gt.todo.status === 'completed' ? (
-                                    <CheckCircle2 className="h-4 w-4" />
-                                  ) : (
-                                    <Circle className="h-4 w-4" />
-                                  )}
-                                </Button>
+                      {/* Related Issues List */}
+                      {goal.goalIssues && goal.goalIssues.length > 0 ? (
+                        <div className="space-y-2">
+                          {goal.goalIssues.map((gi) => (
+                            <div 
+                              key={gi.id} 
+                              className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors group"
+                              data-testid={`related-issue-${gi.issue.id}`}
+                            >
+                              <div className="flex items-center gap-3 flex-1">
+                                <AlertCircle className={cn(
+                                  "h-4 w-4 shrink-0",
+                                  gi.issue.status === 'resolved' ? "text-green-500" :
+                                  gi.issue.status === 'cancelled' ? "text-gray-400" :
+                                  gi.issue.priority === '1' ? "text-red-500" :
+                                  gi.issue.priority === '2' ? "text-orange-500" :
+                                  "text-yellow-500"
+                                )} />
                                 
                                 <div 
                                   className="flex-1 cursor-pointer"
-                                  onClick={() => setLocation(`/todos?highlight=${gt.todo.id}`)}
+                                  onClick={() => setLocation(`/issues?highlight=${gi.issue.id}`)}
                                 >
                                   <h5 className={cn(
                                     "font-medium text-sm",
-                                    gt.todo.status === 'completed' 
+                                    gi.issue.status === 'resolved' || gi.issue.status === 'cancelled'
                                       ? "line-through text-gray-500 dark:text-gray-400" 
                                       : "text-gray-900 dark:text-gray-100"
                                   )}>
-                                    {gt.todo.title}
+                                    {gi.issue.title}
                                   </h5>
-                                  {gt.todo.description && (
+                                  {gi.issue.description && (
                                     <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
-                                      {gt.todo.description}
+                                      {gi.issue.description}
                                     </p>
                                   )}
                                   <div className="flex items-center gap-4 mt-2 text-xs text-gray-500 dark:text-gray-400">
-                                    {gt.todo.dueDate && (
-                                      <span className="flex items-center gap-1">
-                                        <Calendar className="h-3 w-3" />
-                                        {format(new Date(gt.todo.dueDate), 'MMM d')}
-                                      </span>
-                                    )}
-                                    {gt.todo.assigneeId && (
+                                    <span className={cn(
+                                      "capitalize px-2 py-0.5 rounded-full text-xs",
+                                      gi.issue.status === 'open' ? "bg-red-100 text-red-700 dark:bg-red-900/20 dark:text-red-300" :
+                                      gi.issue.status === 'in_progress' ? "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-300" :
+                                      gi.issue.status === 'resolved' ? "bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-300" :
+                                      "bg-gray-100 text-gray-700 dark:bg-gray-900/20 dark:text-gray-300"
+                                    )}>
+                                      {gi.issue.status.replace('_', ' ')}
+                                    </span>
+                                    {gi.issue.assigneeId && (
                                       <span className="flex items-center gap-1">
                                         <UserIcon className="h-3 w-3" />
-                                        {teamMembers?.find(m => m.id === gt.todo.assigneeId)?.name || 'Unknown'}
+                                        {teamMembers?.find(m => m.id === gi.issue.assigneeId)?.name || 'Unknown'}
                                       </span>
                                     )}
                                   </div>
                                 </div>
-
-                                <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                  <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                      <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-6 w-6 p-0"
-                                        data-testid={`button-todo-menu-${gt.todo.id}`}
-                                      >
-                                        <MoreVertical className="h-3 w-3" />
-                                      </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end">
-                                      <DropdownMenuItem 
-                                        onClick={() => setLocation(`/todos?highlight=${gt.todo.id}`)}
-                                        data-testid={`menu-view-todo-${gt.todo.id}`}
-                                      >
-                                        <Eye className="mr-2 h-4 w-4" />
-                                        View Details
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem 
-                                        onClick={() => handleQuickEditTodo(gt.todo)}
-                                        data-testid={`menu-edit-todo-${gt.todo.id}`}
-                                      >
-                                        <Pencil className="mr-2 h-4 w-4" />
-                                        Quick Edit
-                                      </DropdownMenuItem>
-                                    </DropdownMenuContent>
-                                  </DropdownMenu>
-                                </div>
                               </div>
-                            ))}
-                          </div>
+
+                              <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-6 w-6 p-0"
+                                      data-testid={`button-issue-menu-${gi.issue.id}`}
+                                    >
+                                      <MoreVertical className="h-3 w-3" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    <DropdownMenuItem 
+                                      onClick={() => setLocation(`/issues?highlight=${gi.issue.id}`)}
+                                      data-testid={`menu-view-issue-${gi.issue.id}`}
+                                    >
+                                      <Eye className="mr-2 h-4 w-4" />
+                                      View Details
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-center text-gray-500 dark:text-gray-400 py-8" data-testid="text-no-issues">
+                          <AlertCircle className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                          <p className="text-sm">No issues linked to this goal yet.</p>
+                          <p className="text-xs mt-1">Use the quick add above to create your first issue!</p>
                         </div>
                       )}
-                      
-                      {/* Related Issues - you'll need to add this part if needed */}
                     </div>
                   </CardContent>
                 </Card>
