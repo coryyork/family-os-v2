@@ -714,7 +714,19 @@ export function registerRoutes(app: Express): Server {
       });
       const todo = await storage.createTodo(validatedData);
       
-      // Create activity entry for todo creation
+      // Create todo activity for creation
+      try {
+        await storage.createTodoActivity({
+          todoId: todo.id,
+          userId: req.user!.id,
+          action: 'created',
+          changes: JSON.stringify({ created: true })
+        });
+      } catch (activityError) {
+        console.error('Failed to create todo activity:', activityError);
+      }
+      
+      // Create team activity entry for todo creation
       try {
         await storage.createTeamActivity({
           teamId: todo.teamId,
