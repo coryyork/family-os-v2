@@ -122,6 +122,12 @@ export default function TodoDetailsPage() {
     enabled: !!todoId,
   });
 
+  // Get total time for this todo
+  const { data: totalTimeData } = useQuery<{ totalTime: number }>({
+    queryKey: [`/api/todos/${todoId}/total-time`],
+    enabled: !!todoId,
+  });
+
   // Update todo mutation (including status changes)  
   const updateTodoMutation = useMutation({
     mutationFn: async (data: { status?: string, [key: string]: any }) => {
@@ -553,7 +559,14 @@ export default function TodoDetailsPage() {
                       <div className="flex items-center gap-3">
                         <span className="text-sm">⏱️</span>
                         <div className="flex-1">
-                          <div className="text-sm font-medium text-muted-foreground mb-1">Track Time</div>
+                          <div className="text-sm font-medium text-muted-foreground mb-1">
+                            Track Time
+                            {totalTimeData && totalTimeData.totalTime > 0 && (
+                              <span className="ml-2 text-xs text-muted-foreground/70">
+                                ({Math.floor(totalTimeData.totalTime / 3600)}h {Math.floor((totalTimeData.totalTime % 3600) / 60)}m total)
+                              </span>
+                            )}
+                          </div>
                           <div className="flex items-center gap-2 flex-wrap">
                             <TimeTrackingModal todoId={todoId} todoTitle={todo.title}>
                               <Button variant="ghost" size="sm" className="h-8 p-0 text-sm font-normal hover:bg-muted justify-start text-muted-foreground">
