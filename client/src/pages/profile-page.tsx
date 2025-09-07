@@ -95,6 +95,12 @@ export default function ProfilePage() {
     enabled: !!userId,
   });
 
+  // Get user's time tracking entries
+  const { data: timeEntries = [] } = useQuery<any[]>({
+    queryKey: [`/api/users/${userId}/time-entries`],
+    enabled: !!userId,
+  });
+
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
   };
@@ -295,10 +301,11 @@ export default function ProfilePage() {
 
               {/* Content Tabs */}
               <Tabs defaultValue="overview" className="space-y-6">
-                <TabsList className="grid w-full grid-cols-4">
+                <TabsList className="grid w-full grid-cols-5">
                   <TabsTrigger value="overview">Overview</TabsTrigger>
                   <TabsTrigger value="activity">Activity</TabsTrigger>
                   <TabsTrigger value="work">Assigned Work</TabsTrigger>
+                  <TabsTrigger value="timesheet">Timesheet</TabsTrigger>
                   <TabsTrigger value="teams">Teams</TabsTrigger>
                 </TabsList>
 
@@ -439,6 +446,93 @@ export default function ProfilePage() {
                         </div>
                       ) : (
                         <p className="text-muted-foreground text-center py-8">No assigned todos</p>
+                      )}
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+
+                {/* Timesheet Tab */}
+                <TabsContent value="timesheet">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2">
+                        <Clock className="h-5 w-5" />
+                        Time Tracking Records
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      {timeEntries.length > 0 ? (
+                        <div className="space-y-4">
+                          {/* Total Time Summary */}
+                          <div className="bg-muted/50 rounded-lg p-4 mb-6">
+                            <div className="flex items-center justify-between">
+                              <span className="text-sm font-medium">Total Time Tracked</span>
+                              <span className="text-lg font-bold text-primary">
+                                {formatTime(timeEntries.reduce((total, entry) => {
+                                  return total + (entry.duration || 0);
+                                }, 0))}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Time Entries Table */}
+                          <div className="rounded-lg border">
+                            <div className="overflow-x-auto">
+                              <table className="w-full">
+                                <thead className="border-b bg-muted/50">
+                                  <tr>
+                                    <th className="px-4 py-3 text-left text-sm font-medium">Todo</th>
+                                    <th className="px-4 py-3 text-left text-sm font-medium">Description</th>
+                                    <th className="px-4 py-3 text-left text-sm font-medium">Start Time</th>
+                                    <th className="px-4 py-3 text-left text-sm font-medium">Duration</th>
+                                    <th className="px-4 py-3 text-left text-sm font-medium">Status</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y">
+                                  {timeEntries.map((entry) => (
+                                    <tr key={entry.id} className="hover:bg-muted/25">
+                                      <td className="px-4 py-3">
+                                        <div>
+                                          <div className="font-medium text-sm">
+                                            {entry.todo?.title || 'Unknown Todo'}
+                                          </div>
+                                        </div>
+                                      </td>
+                                      <td className="px-4 py-3">
+                                        <span className="text-sm text-muted-foreground">
+                                          {entry.description || 'No description'}
+                                        </span>
+                                      </td>
+                                      <td className="px-4 py-3">
+                                        <div className="text-sm">
+                                          <div>{format(new Date(entry.startTime), 'MMM dd, yyyy')}</div>
+                                          <div className="text-muted-foreground">
+                                            {format(new Date(entry.startTime), 'h:mm a')}
+                                          </div>
+                                        </div>
+                                      </td>
+                                      <td className="px-4 py-3">
+                                        <span className="font-mono text-sm">
+                                          {entry.duration ? formatTime(entry.duration) : '-'}
+                                        </span>
+                                      </td>
+                                      <td className="px-4 py-3">
+                                        <Badge variant={entry.isRunning ? 'default' : 'secondary'}>
+                                          {entry.isRunning ? 'Running' : 'Completed'}
+                                        </Badge>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-center py-12">
+                          <Clock className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                          <p className="text-muted-foreground">No time tracking entries found</p>
+                        </div>
                       )}
                     </CardContent>
                   </Card>
