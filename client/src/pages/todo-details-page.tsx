@@ -328,7 +328,7 @@ export default function TodoDetailsPage() {
                       ) : (
                         <div
                           onClick={handleStartEditDescription}
-                          className="cursor-pointer hover:bg-muted/50 p-2 rounded-md min-h-[60px] flex items-start"
+                          className="cursor-pointer hover:bg-muted/50 p-3 rounded-md min-h-[80px] flex items-start border-2 border-transparent hover:border-border transition-all"
                           data-testid="description-click-to-edit"
                         >
                           {todo.description ? (
