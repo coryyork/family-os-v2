@@ -87,7 +87,7 @@ export default function IssuesPage() {
       const issueData = {
         title,
         description: "",
-        priority: quickIssuePriority as "1" | "2" | "3" | "4" | "5",
+        priority: quickIssueLevel as "1" | "2" | "3" | "4" | "5",
         teamId: selectedTeamId,
         reporterId: user?.id,
         assigneeId: quickIssueAssignee === "unassigned" ? undefined : quickIssueAssignee,
@@ -100,7 +100,7 @@ export default function IssuesPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
       setQuickIssueTitle("");
       setQuickIssueAssignee("unassigned");
-      setQuickIssuePriority("personal");
+      setQuickIssueLevel("personal");
       toast({
         title: "Success",
         description: "Issue created successfully",
@@ -115,7 +115,7 @@ export default function IssuesPage() {
     },
   });
 
-  const updateIssuePriorityMutation = useMutation({
+  const updateIssueLevelMutation = useMutation({
     mutationFn: async ({ issueId, priority }: { issueId: string; priority: string }) => {
       const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { priority });
       return await res.json();
@@ -232,20 +232,20 @@ export default function IssuesPage() {
     const matchesSearch = issue.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          (issue.description || '').toLowerCase().includes(searchQuery.toLowerCase());
     const matchesStatus = statusFilter === "all" || issue.status === statusFilter;
-    const matchesPriority = priorityFilter === "all" || issue.priority === priorityFilter;
+    const matchesLevel = priorityFilter === "all" || issue.priority === priorityFilter;
     
     // Filter based on archive view mode
     const matchesArchiveView = showArchived 
       ? ((issue as any).archived === true) // Show only archived issues
       : ((issue as any).archived !== true); // Show only non-archived issues
     
-    return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView;
+    return matchesSearch && matchesStatus && matchesLevel && matchesArchiveView;
   }) || [];
 
   // Count resolved and cancelled issues that are not archived
   const completedIssuesCount = issues?.filter(issue => (issue.status === 'resolved' || issue.status === 'cancelled') && !(issue as any).archived).length || 0;
 
-  const getPriorityBadgeVariant = (priority: string) => {
+  const getLevelBadgeVariant = (priority: string) => {
     switch (priority) {
       case "5":
         return "destructive" as const; // Highest priority
@@ -262,20 +262,20 @@ export default function IssuesPage() {
     }
   };
 
-  const getPriorityLabel = (priority: string) => {
+  const getLevelLabel = (priority: string) => {
     switch (priority) {
       case "5":
-        return "Priority 5 (Highest)";
+        return "Level 5 (Highest)";
       case "4":
-        return "Priority 4";
+        return "Level 4";
       case "3":
-        return "Priority 3";
+        return "Level 3";
       case "2":
-        return "Priority 2";
+        return "Level 2";
       case "1":
-        return "Priority 1 (Lowest)";
+        return "Level 1 (Lowest)";
       default:
-        return "Priority 3";
+        return "Level 3";
     }
   };
 
@@ -410,17 +410,17 @@ export default function IssuesPage() {
                     <SelectItem value="cancelled">Cancelled</SelectItem>
                   </SelectContent>
                 </Select>
-                <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+                <Select value={priorityFilter} onValueChange={setLevelFilter}>
                   <SelectTrigger className="w-32" data-testid="select-priority-filter">
-                    <SelectValue placeholder="Priority" />
+                    <SelectValue placeholder="Level" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Priority</SelectItem>
-                    <SelectItem value="5">Priority 5 (Highest)</SelectItem>
-                    <SelectItem value="4">Priority 4</SelectItem>
-                    <SelectItem value="3">Priority 3</SelectItem>
-                    <SelectItem value="2">Priority 2</SelectItem>
-                    <SelectItem value="1">Priority 1 (Lowest)</SelectItem>
+                    <SelectItem value="all">All Level</SelectItem>
+                    <SelectItem value="5">Level 5 (Highest)</SelectItem>
+                    <SelectItem value="4">Level 4</SelectItem>
+                    <SelectItem value="3">Level 3</SelectItem>
+                    <SelectItem value="2">Level 2</SelectItem>
+                    <SelectItem value="1">Level 1 (Lowest)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -464,18 +464,18 @@ export default function IssuesPage() {
                     </Select>
                   </div>
 
-                  {/* Priority Selection */}
+                  {/* Level Selection */}
                   <div className="w-full sm:w-48">
-                    <Select value={quickIssuePriority} onValueChange={setQuickIssuePriority}>
+                    <Select value={quickIssueLevel} onValueChange={setQuickIssueLevel}>
                       <SelectTrigger data-testid="select-quick-issue-priority">
-                        <SelectValue placeholder="Priority" />
+                        <SelectValue placeholder="Level" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="3">Priority 3</SelectItem>
-                        <SelectItem value="2">Priority 2</SelectItem>
-                        <SelectItem value="1">Priority 1 (Lowest)</SelectItem>
-                        <SelectItem value="4">Priority 4</SelectItem>
-                        <SelectItem value="5">Priority 5 (Highest)</SelectItem>
+                        <SelectItem value="3">Level 3</SelectItem>
+                        <SelectItem value="2">Level 2</SelectItem>
+                        <SelectItem value="1">Level 1 (Lowest)</SelectItem>
+                        <SelectItem value="4">Level 4</SelectItem>
+                        <SelectItem value="5">Level 5 (Highest)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -517,23 +517,23 @@ export default function IssuesPage() {
                               <Select 
                                 value={issue.priority || "3"} 
                                 onValueChange={(priority) => 
-                                  updateIssuePriorityMutation.mutate({ issueId: issue.id, priority })
+                                  updateIssueLevelMutation.mutate({ issueId: issue.id, priority })
                                 }
                               >
                                 <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
                                   <Badge 
-                                    variant={getPriorityBadgeVariant(issue.priority || "3")}
+                                    variant={getLevelBadgeVariant(issue.priority || "3")}
                                     className="cursor-pointer hover:bg-opacity-80 transition-colors"
                                   >
-                                    {getPriorityLabel(issue.priority || "3")}
+                                    {getLevelLabel(issue.priority || "3")}
                                   </Badge>
                                 </SelectTrigger>
                                 <SelectContent>
-                                  <SelectItem value="1">Priority 1 (Lowest)</SelectItem>
-                                  <SelectItem value="2">Priority 2</SelectItem>
-                                  <SelectItem value="3">Priority 3</SelectItem>
-                                  <SelectItem value="4">Priority 4</SelectItem>
-                                  <SelectItem value="5">Priority 5 (Highest)</SelectItem>
+                                  <SelectItem value="1">Level 1 (Lowest)</SelectItem>
+                                  <SelectItem value="2">Level 2</SelectItem>
+                                  <SelectItem value="3">Level 3</SelectItem>
+                                  <SelectItem value="4">Level 4</SelectItem>
+                                  <SelectItem value="5">Level 5 (Highest)</SelectItem>
                                 </SelectContent>
                               </Select>
                               {issue.createdAt && (
