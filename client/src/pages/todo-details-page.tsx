@@ -140,6 +140,11 @@ export default function TodoDetailsPage() {
     return assignee ? assignee.name : "Unknown User";
   };
 
+  const getCreatorName = (createdBy: string) => {
+    const creator = allUsers.find(user => user.id === createdBy);
+    return creator ? creator.name : "Unknown User";
+  };
+
   const handleStartEditDescription = () => {
     setEditedDescription(todo?.description || "");
     setIsEditingDescription(true);
@@ -431,6 +436,19 @@ export default function TodoDetailsPage() {
                             ))}
                           </SelectContent>
                         </Select>
+                      </div>
+
+                      <Separator />
+
+                      {/* Created by */}
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-medium flex items-center gap-2">
+                          <User className="h-4 w-4" />
+                          Created by
+                        </span>
+                        <span className="text-sm text-muted-foreground" data-testid="text-created-by">
+                          {getCreatorName(todo.createdBy)}
+                        </span>
                       </div>
 
                       {/* Due Date */}
