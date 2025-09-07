@@ -241,3 +241,78 @@ DayZero.TEAM`;
     html,
   });
 }
+
+export async function sendMentionEmail(
+  mentionedUserEmail: string,
+  mentionedUserName: string,
+  commenterName: string,
+  todoTitle: string,
+  commentContent: string,
+  todoId: string
+): Promise<boolean> {
+  // Construct the direct link to the todo
+  const baseUrl = process.env.REPLIT_DEV_DOMAIN 
+    ? `https://${process.env.REPLIT_DEV_DOMAIN}` 
+    : process.env.NODE_ENV === 'production' 
+      ? 'https://your-production-domain.com' 
+      : 'http://localhost:5000';
+  
+  const todoUrl = `${baseUrl}/todos/${todoId}`;
+  
+  const subject = `You were mentioned by ${commenterName}`;
+  const text = `Hi ${mentionedUserName},
+
+${commenterName} mentioned you in a comment on the task: "${todoTitle}"
+
+Comment: "${commentContent}"
+
+Click here to view the task and respond:
+${todoUrl}
+
+Best regards,
+DayZero.TEAM`;
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: white; border-radius: 12px; overflow: hidden;">
+      <div style="background: linear-gradient(90deg, #8b5cf6 0%, #06b6d4 100%); padding: 20px; text-align: center;">
+        <h1 style="margin: 0; font-size: 24px; color: white;">DayZero.TEAM</h1>
+        <p style="margin: 10px 0 0 0; color: #e2e8f0;">You Were Mentioned</p>
+      </div>
+      
+      <div style="padding: 30px;">
+        <h2 style="color: #8b5cf6; margin-top: 0;">New Mention Notification</h2>
+        
+        <p style="color: #e2e8f0; font-size: 16px;">Hi ${mentionedUserName},</p>
+        <p style="color: #e2e8f0;">${commenterName} mentioned you in a comment on the following task:</p>
+        
+        <div style="background: rgba(139, 92, 246, 0.1); border-left: 4px solid #8b5cf6; padding: 16px; margin: 20px 0; border-radius: 4px;">
+          <h3 style="margin: 0 0 10px 0; color: #a78bfa;">"${todoTitle}"</h3>
+        </div>
+        
+        <div style="background: rgba(6, 182, 212, 0.1); border-left: 4px solid #06b6d4; padding: 16px; margin: 20px 0; border-radius: 4px;">
+          <p style="margin: 0; color: #67e8f9; font-style: italic;">"${commentContent}"</p>
+          <p style="margin: 10px 0 0 0; color: #94a3b8; font-size: 14px;">- ${commenterName}</p>
+        </div>
+        
+        <div style="text-align: center; margin: 30px 0;">
+          <a href="${todoUrl}" style="display: inline-block; background: linear-gradient(90deg, #8b5cf6 0%, #06b6d4 100%); color: white; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: bold; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+            View Task & Respond
+          </a>
+        </div>
+        
+        <div style="border-top: 1px solid #374151; margin-top: 30px; padding-top: 20px; text-align: center; color: #94a3b8; font-size: 12px;">
+          <p style="margin: 0;">This notification was sent because you were mentioned in a task comment.</p>
+          <p style="margin: 5px 0 0 0;">Reply directly on the task page to join the conversation.</p>
+        </div>
+      </div>
+    </div>
+  `;
+
+  return sendEmail({
+    to: mentionedUserEmail,
+    from: 'cory@webware.io',
+    subject,
+    text,
+    html,
+  });
+}
