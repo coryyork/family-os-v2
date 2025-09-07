@@ -5,6 +5,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { format } from "date-fns";
 import { useLocation } from "wouter";
+// @ts-ignore - canvas-confetti types not installed
+import confetti from "canvas-confetti";
 import { 
   Calendar, 
   Plus, 
@@ -116,8 +118,17 @@ export default function TodosPage() {
       const res = await apiRequest("PATCH", `/api/todos/${todoId}`, { completed });
       return await res.json();
     },
-    onSuccess: () => {
+    onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
+      
+      // Trigger celebration effect when completing a todo (not uncompleting)
+      if (variables.completed) {
+        triggerCelebration();
+        toast({
+          title: "🎉 Great job!",
+          description: "Todo completed successfully!",
+        });
+      }
     },
   });
 
@@ -213,6 +224,16 @@ export default function TodosPage() {
 
   const getPriorityBadgeVariant = (priority: string) => {
     return getPriorityConfig(priority).badgeVariant;
+  };
+
+  // Celebration effect for completed todos
+  const triggerCelebration = () => {
+    confetti({
+      particleCount: 100,
+      spread: 70,
+      origin: { y: 0.6 },
+      colors: ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6']
+    });
   };
 
   const getAssigneeName = (assigneeId: string | null) => {
