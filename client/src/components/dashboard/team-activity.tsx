@@ -113,110 +113,92 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
   };
   
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Feed Header */}
-      <div className="bg-card rounded-lg border border-border p-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
-              <Activity className="h-4 w-4 text-white" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-card-foreground">Team Activity Feed</h2>
-              <p className="text-xs text-muted-foreground">Stay connected with your team's progress</p>
-            </div>
-          </div>
-          <Badge variant="secondary" className="px-2 py-1 text-xs">
-            {activities?.length || 0} updates
-          </Badge>
+      <div className="flex items-center justify-between pb-3 border-b border-border">
+        <div className="flex items-center space-x-2">
+          <Activity className="h-5 w-5 text-blue-600" />
+          <h2 className="text-lg font-semibold text-foreground">Team Activity</h2>
         </div>
+        <span className="text-xs text-muted-foreground">
+          {activities?.length || 0} updates
+        </span>
       </div>
 
       {/* Activity Feed */}
       <div className="space-y-3">
         {isLoading ? (
-          <Card className="p-8">
+          <div className="p-6 bg-card border border-border rounded-lg">
             <div className="text-center">
-              <Activity className="w-12 h-12 text-muted-foreground mx-auto mb-4 animate-pulse" />
-              <p className="text-muted-foreground">Loading team activity...</p>
+              <Activity className="w-8 h-8 text-muted-foreground mx-auto mb-3 animate-pulse" />
+              <p className="text-sm text-muted-foreground">Loading team activity...</p>
             </div>
-          </Card>
+          </div>
         ) : error ? (
-          <Card className="p-8">
+          <div className="p-6 bg-card border border-border rounded-lg">
             <div className="text-center">
-              <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
-              <p className="text-muted-foreground">Failed to load activity feed</p>
+              <AlertCircle className="w-8 h-8 text-red-500 mx-auto mb-3" />
+              <p className="text-sm text-muted-foreground">Failed to load activity feed</p>
             </div>
-          </Card>
+          </div>
         ) : !activities || activities.length === 0 ? (
-          <Card className="p-8">
+          <div className="p-6 bg-card border border-border rounded-lg">
             <div className="text-center">
-              <Activity className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-              <h3 className="text-base font-semibold text-card-foreground mb-2">No activity yet</h3>
-              <p className="text-sm text-muted-foreground">When your team starts working, their activity will show up here.</p>
+              <Activity className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
+              <h3 className="text-sm font-semibold text-foreground mb-2">No activity yet</h3>
+              <p className="text-xs text-muted-foreground">When your team starts working, their activity will show up here.</p>
             </div>
-          </Card>
+          </div>
         ) : (
-          <div className="space-y-3 max-h-[600px] overflow-y-auto">
+          <div className="space-y-2 max-h-[600px] overflow-y-auto">
             {activities.map((activity) => {
               const IconComponent = getActivityIcon(activity.action);
               return (
-                <Card key={activity.id} className="p-4 hover:shadow-md transition-all duration-200 border-l-4 border-l-transparent hover:border-l-blue-500">
-                  <div className="flex items-start space-x-4">
-                    <Avatar className="h-12 w-12 flex-shrink-0 ring-2 ring-background">
-                      <AvatarFallback className="text-sm font-semibold bg-gradient-to-br from-blue-500 to-purple-600 text-white">
+                <div key={activity.id} className="p-3 bg-card border border-border rounded-lg hover:bg-muted/30 transition-colors">
+                  <div className="flex items-start space-x-3">
+                    <Avatar className="h-8 w-8 flex-shrink-0">
+                      <AvatarFallback className="text-xs font-medium bg-muted text-muted-foreground">
                         {getUserInitials(activity.user.name)}
                       </AvatarFallback>
                     </Avatar>
                     
                     <div className="flex-1 min-w-0">
                       {/* User and Action */}
-                      <div className="flex items-center space-x-2 mb-2">
-                        <span className="font-semibold text-card-foreground">
+                      <div className="flex items-center space-x-2 mb-1">
+                        <span className="font-medium text-foreground text-sm">
                           {activity.user.name}
                         </span>
-                        <IconComponent className={`h-4 w-4 ${getActivityColor(activity.action)}`} />
-                        <span className="text-muted-foreground">
+                        <IconComponent className={`h-3 w-3 ${getActivityColor(activity.action)}`} />
+                        <span className="text-muted-foreground text-sm">
                           {getActivityMessage(activity)}
                         </span>
                       </div>
                       
                       {/* Entity Details */}
                       {activity.details && (
-                        <div className="bg-muted/30 rounded-lg p-3 mb-3">
-                          <p className="text-sm text-card-foreground">
+                        <div className="bg-muted/20 rounded-md p-2 mb-2">
+                          <p className="text-xs text-foreground">
                             {activity.details}
                           </p>
                         </div>
                       )}
                       
-                      {/* Footer with timestamp and interaction */}
+                      {/* Footer with timestamp */}
                       <div className="flex items-center justify-between">
-                        <div className="flex items-center space-x-2 text-xs text-muted-foreground">
-                          <Calendar className="h-3 w-3" />
-                          <span>
-                            {activity.createdAt ? formatTimeAgo(activity.createdAt.toString()) : 'Unknown time'}
-                          </span>
-                        </div>
+                        <span className="text-xs text-muted-foreground">
+                          {activity.createdAt ? formatTimeAgo(activity.createdAt.toString()) : 'Unknown time'}
+                        </span>
                         
-                        <div className="flex items-center space-x-1">
-                          <Badge 
-                            variant="outline" 
-                            className={`text-xs ${
-                              activity.action.includes('completed') || activity.action.includes('resolved') 
-                                ? 'border-green-200 text-green-700 bg-green-50' 
-                                : activity.action.includes('created') 
-                                ? 'border-blue-200 text-blue-700 bg-blue-50'
-                                : 'border-purple-200 text-purple-700 bg-purple-50'
-                            }`}
-                          >
-                            {activity.action.replace('_', ' ')}
-                          </Badge>
-                        </div>
+                        <Badge 
+                          variant="secondary" 
+                          className="text-xs px-2 py-0.5"
+                        >
+                          {activity.action.replace('_', ' ')}
+                        </Badge>
                       </div>
                     </div>
                   </div>
-                </Card>
+                </div>
               );
             })}
           </div>
