@@ -501,7 +501,12 @@ export default function TodoDetailsPage() {
                     {/* Priority */}
                     <div className="flex items-center justify-between py-3 border-b">
                       <div className="flex items-center gap-2">
-                        <span className="text-xl">{priorityDisplay.emoji}</span>
+                        <span className="text-xl">
+                          {todo.priority === "1" ? "🔥" : 
+                           todo.priority === "2" ? "⚠️" : 
+                           todo.priority === "3" ? "📋" : 
+                           todo.priority === "4" ? "📝" : "⬇️"}
+                        </span>
                         <span className="text-sm font-medium">Priority</span>
                       </div>
                       <Select

@@ -825,11 +825,6 @@ export function registerRoutes(app: Express): Server {
         }
       }
 
-      console.log('Final updates being sent to database:', {
-        keys: Object.keys(updates),
-        startDate: updates.startDate ? updates.startDate.constructor.name : 'not present',
-        dueDate: updates.dueDate ? updates.dueDate.constructor.name : 'not present'
-      });
       
       // Get original todo to track changes
       const originalTodo = await storage.getTodo(id);
