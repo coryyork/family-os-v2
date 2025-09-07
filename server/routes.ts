@@ -1075,7 +1075,7 @@ export function registerRoutes(app: Express): Server {
       await storage.createTodoActivity({
         todoId,
         userId: req.user!.id,
-        type: "time_tracked",
+        action: "time_tracked",
         description: `logged ${durationDisplay} of work`,
         metadata: {
           duration: duration,
