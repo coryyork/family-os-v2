@@ -42,6 +42,7 @@ import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 
 import type { Todo, Team, User, Goal } from "@shared/schema";
@@ -177,6 +178,20 @@ export default function TodosPage() {
     return assignee?.name || "Unknown";
   };
 
+  const getAssignee = (assigneeId: string | null) => {
+    if (!assigneeId) return null;
+    return teamMembers?.find(member => member.id === assigneeId) || null;
+  };
+
+  const getUserInitials = (name: string) => {
+    return name
+      .split(' ')
+      .map(word => word.charAt(0))
+      .join('')
+      .toUpperCase()
+      .slice(0, 2);
+  };
+
   // Helper functions for inline editing
   const startEditing = (todoId: string, field: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -302,36 +317,52 @@ export default function TodosPage() {
                               
                               {/* Compact metadata - Inline Editable */}
                               <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
-                                {/* Assignee - Click to edit */}
+                                {/* Assignee with Avatar - Click to edit */}
                                 <div className="flex items-center gap-1">
-                                  <UserIcon className="h-3 w-3" />
                                   {isEditing(todo.id, "assigneeId") ? (
-                                    <Select
-                                      value={todo.assigneeId || "unassigned"}
-                                      onValueChange={(value) => {
-                                        const assigneeId = value === "unassigned" ? null : value;
-                                        handleInlineUpdate(todo.id, "assigneeId", assigneeId);
-                                      }}
-                                      onOpenChange={(open) => !open && cancelEditing()}
-                                    >
-                                      <SelectTrigger className="h-6 w-24 text-xs border-0 bg-transparent p-0">
-                                        <SelectValue />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        <SelectItem value="unassigned">Unassigned</SelectItem>
-                                        {teamMembers?.map((member) => (
-                                          <SelectItem key={member.id} value={member.id}>
-                                            {member.name}
-                                          </SelectItem>
-                                        ))}
-                                      </SelectContent>
-                                    </Select>
+                                    <div className="flex items-center gap-1">
+                                      <UserIcon className="h-3 w-3" />
+                                      <Select
+                                        value={todo.assigneeId || "unassigned"}
+                                        onValueChange={(value) => {
+                                          const assigneeId = value === "unassigned" ? null : value;
+                                          handleInlineUpdate(todo.id, "assigneeId", assigneeId);
+                                        }}
+                                        onOpenChange={(open) => !open && cancelEditing()}
+                                      >
+                                        <SelectTrigger className="h-6 w-24 text-xs border-0 bg-transparent p-0">
+                                          <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          <SelectItem value="unassigned">Unassigned</SelectItem>
+                                          {teamMembers?.map((member) => (
+                                            <SelectItem key={member.id} value={member.id}>
+                                              {member.name}
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                    </div>
                                   ) : (
                                     <button
                                       onClick={(e) => startEditing(todo.id, "assigneeId", e)}
-                                      className="hover:text-foreground hover:underline transition-colors"
+                                      className="flex items-center gap-1 hover:text-foreground hover:underline transition-colors"
+                                      data-testid={`assignee-${todo.id}`}
                                     >
-                                      {getAssigneeName(todo.assigneeId)}
+                                      {todo.assigneeId && getAssignee(todo.assigneeId) ? (
+                                        <Avatar className="h-4 w-4 flex-shrink-0">
+                                          <AvatarImage 
+                                            src={`/api/avatar/${todo.assigneeId}`} 
+                                            alt={getAssigneeName(todo.assigneeId)} 
+                                          />
+                                          <AvatarFallback className="text-[8px] font-medium bg-muted">
+                                            {getUserInitials(getAssigneeName(todo.assigneeId))}
+                                          </AvatarFallback>
+                                        </Avatar>
+                                      ) : (
+                                        <UserIcon className="h-3 w-3" />
+                                      )}
+                                      <span>{getAssigneeName(todo.assigneeId)}</span>
                                     </button>
                                   )}
                                 </div>
