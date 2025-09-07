@@ -824,9 +824,15 @@ export function registerRoutes(app: Express): Server {
       const changes: any = {};
       let action = 'updated';
       
-      if (originalTodo.completed !== todo.completed) {
-        action = todo.completed ? 'completed' : 'reopened';
-        changes.completed = { from: originalTodo.completed, to: todo.completed };
+      if (originalTodo.status !== todo.status) {
+        if (todo.status === 'completed') {
+          action = 'completed';
+        } else if (originalTodo.status === 'completed' && todo.status !== 'completed') {
+          action = 'reopened';
+        } else {
+          action = 'status_changed';
+        }
+        changes.status = { from: originalTodo.status, to: todo.status };
       }
       
       if (originalTodo.assigneeId !== todo.assigneeId) {

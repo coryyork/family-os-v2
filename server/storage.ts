@@ -580,7 +580,7 @@ export class DatabaseStorage implements IStorage {
           parentTodoId: parentTodoId,
           isRecurringInstance: true,
           recurrenceType: 'none', // Instances don't recur themselves
-          completed: false,
+          status: "not_started",
           archived: false
         })
         .returning();
@@ -751,7 +751,7 @@ export class DatabaseStorage implements IStorage {
     const [openTodosResult] = await db
       .select({ count: count() })
       .from(todos)
-      .where(and(eq(todos.teamId, teamId), eq(todos.completed, false)));
+      .where(and(eq(todos.teamId, teamId), ne(todos.status, "completed")));
 
     const [openIssuesResult] = await db
       .select({ count: count() })
@@ -813,7 +813,7 @@ export class DatabaseStorage implements IStorage {
       .from(todos)
       .where(and(
         inArray(todos.assigneeId, userIds),
-        eq(todos.completed, false)
+        ne(todos.status, "completed")
       ))
       .orderBy(desc(todos.dueDate));
   }

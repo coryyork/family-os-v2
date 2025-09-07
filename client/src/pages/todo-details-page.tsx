@@ -79,10 +79,10 @@ export default function TodoDetailsPage() {
     enabled: !!user?.companyId,
   });
 
-  // Toggle todo completion mutation
-  const toggleTodoMutation = useMutation({
-    mutationFn: async ({ completed }: { completed: boolean }) => {
-      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, { completed });
+  // Update todo mutation (including status changes)  
+  const updateTodoMutation = useMutation({
+    mutationFn: async (data: { status?: string, [key: string]: any }) => {
+      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, data);
       return await res.json();
     },
     onSuccess: () => {
@@ -233,17 +233,17 @@ export default function TodoDetailsPage() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => toggleTodoMutation.mutate({ completed: !todo.completed })}
-                    disabled={toggleTodoMutation.isPending}
+                    onClick={() => updateTodoMutation.mutate({ status: todo.status === "completed" ? "in_progress" : "completed" })}
+                    disabled={updateTodoMutation.isPending}
                     data-testid="button-toggle-completion"
                   >
-                    {todo.completed ? (
+                    {todo.status === "completed" ? (
                       <CheckCircle className="h-5 w-5 text-green-600" />
                     ) : (
                       <Circle className="h-5 w-5 text-muted-foreground" />
                     )}
                   </Button>
-                  <h1 className={`text-2xl font-bold ${todo.completed ? 'line-through text-muted-foreground' : ''}`}>
+                  <h1 className={`text-2xl font-bold ${todo.status === "completed" ? 'line-through text-muted-foreground' : ''}`}>
                     {todo.title}
                   </h1>
                 </div>
@@ -284,12 +284,11 @@ export default function TodoDetailsPage() {
                       <div className="space-y-2">
                         <span className="text-sm font-medium">Status</span>
                         <Select
-                          value={todo.completed ? "completed" : "in_progress"}
+                          value={todo.status || "not_started"}
                           onValueChange={(value) => {
-                            const completed = value === "completed";
-                            toggleTodoMutation.mutate({ completed });
+                            updateTodoMutation.mutate({ status: value as any });
                           }}
-                          disabled={toggleTodoMutation.isPending}
+                          disabled={updateTodoMutation.isPending}
                         >
                           <SelectTrigger className="w-full" data-testid="select-status">
                             <SelectValue placeholder="Select status" />
