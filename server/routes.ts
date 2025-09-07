@@ -797,34 +797,19 @@ export function registerRoutes(app: Express): Server {
       const { id } = req.params;
       const updates = { ...req.body };
       
-      // Transform dueDate from string to Date if present, or set to null if explicitly null
+      // Handle date fields - just ensure null/empty strings are properly handled
       if ('dueDate' in updates) {
-        if (updates.dueDate === null) {
-          // Keep null as null
+        if (updates.dueDate === null || updates.dueDate === '') {
           updates.dueDate = null;
-        } else if (typeof updates.dueDate === 'string') {
-          if (updates.dueDate.trim() === '') {
-            // Remove empty string dueDate
-            updates.dueDate = null;
-          } else {
-            updates.dueDate = new Date(updates.dueDate);
-          }
         }
+        // Leave valid ISO strings as-is for Drizzle to handle
       }
 
-      // Transform startDate from string to Date if present, or set to null if explicitly null
       if ('startDate' in updates) {
-        if (updates.startDate === null) {
-          // Keep null as null
+        if (updates.startDate === null || updates.startDate === '') {
           updates.startDate = null;
-        } else if (typeof updates.startDate === 'string') {
-          if (updates.startDate.trim() === '') {
-            // Remove empty string startDate
-            updates.startDate = null;
-          } else {
-            updates.startDate = new Date(updates.startDate);
-          }
         }
+        // Leave valid ISO strings as-is for Drizzle to handle
       }
       
       // Get original todo to track changes
