@@ -744,6 +744,50 @@ export default function GoalDetailsPage() {
                     )}
                   </div>
                 </div>
+
+                {/* Team */}
+                {currentTeam && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Team:</span>
+                    <div className="flex items-center gap-2">
+                      <div className="w-6 h-6 bg-purple-500 rounded-full flex items-center justify-center text-white text-xs font-medium">
+                        {currentTeam.name.charAt(0).toUpperCase()}
+                      </div>
+                      <span className="text-sm font-medium text-gray-900 dark:text-gray-100">{currentTeam.name}</span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setIsEditingTeam(true)}
+                        className="h-6 w-6 p-0 ml-1"
+                        data-testid="button-edit-team-header"
+                      >
+                        <Edit className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Goal Owner */}
+                {goal.assignee && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Owner:</span>
+                    <div className="flex items-center gap-2">
+                      <div className="w-6 h-6 bg-cyan-500 rounded-full flex items-center justify-center text-white text-xs font-medium">
+                        {goal.assignee.name.charAt(0).toUpperCase()}
+                      </div>
+                      <span className="text-sm font-medium text-gray-900 dark:text-gray-100">{goal.assignee.name}</span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setIsEditingOwner(true)}
+                        className="h-6 w-6 p-0 ml-1"
+                        data-testid="button-edit-owner-header"
+                      >
+                        <Edit className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -802,6 +846,230 @@ export default function GoalDetailsPage() {
                         </p>
                       </div>
                     )}
+                  </CardContent>
+                </Card>
+
+                {/* Related Todos & Issues */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <Target className="h-5 w-5 text-blue-400" />
+                      Related Todos & Issues
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-6">
+                      {/* Quick Todo Creation */}
+                      <div className="border-b pb-4">
+                        <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
+                          <Plus className="h-4 w-4" />
+                          Quick Add Todo
+                        </h4>
+                        <div className="space-y-3">
+                          <div className="flex gap-2">
+                            <Input
+                              placeholder="Enter todo title and press Enter..."
+                              value={quickTodoTitle}
+                              onChange={(e) => setQuickTodoTitle(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && quickTodoTitle.trim()) {
+                                  quickCreateTodoMutation.mutate(quickTodoTitle.trim());
+                                }
+                              }}
+                              disabled={quickCreateTodoMutation.isPending}
+                              className="flex-1"
+                              data-testid="input-quick-todo-goal"
+                            />
+                            <Button
+                              onClick={() => quickCreateTodoMutation.mutate(quickTodoTitle.trim())}
+                              disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
+                              size="sm"
+                              className="bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600"
+                              data-testid="button-save-quick-todo-goal"
+                            >
+                              {quickCreateTodoMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
+                            </Button>
+                          </div>
+                          <div className="flex gap-2">
+                            <Select value={quickTodoAssignee} onValueChange={setQuickTodoAssignee}>
+                              <SelectTrigger className="w-40" data-testid="select-quick-todo-assignee-goal">
+                                <SelectValue placeholder="Assignee" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="unassigned">Unassigned</SelectItem>
+                                {teamMembers?.map((member) => (
+                                  <SelectItem key={member.id} value={member.id}>
+                                    {member.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Quick Issue Creation */}
+                      <div className="border-b pb-4">
+                        <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
+                          <Plus className="h-4 w-4" />
+                          Quick Add Issue
+                        </h4>
+                        <div className="space-y-3">
+                          <div className="flex gap-2">
+                            <Input
+                              placeholder="Enter issue title and press Enter..."
+                              value={quickIssueTitle}
+                              onChange={(e) => setQuickIssueTitle(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && quickIssueTitle.trim()) {
+                                  quickCreateIssueMutation.mutate(quickIssueTitle.trim());
+                                }
+                              }}
+                              disabled={quickCreateIssueMutation.isPending}
+                              className="flex-1"
+                              data-testid="input-quick-issue-goal"
+                            />
+                            <Button
+                              onClick={() => quickCreateIssueMutation.mutate(quickIssueTitle.trim())}
+                              disabled={!quickIssueTitle.trim() || quickCreateIssueMutation.isPending}
+                              size="sm"
+                              className="bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600"
+                              data-testid="button-save-quick-issue-goal"
+                            >
+                              {quickCreateIssueMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
+                            </Button>
+                          </div>
+                          <div className="flex gap-2">
+                            <Select value={quickIssueAssignee} onValueChange={setQuickIssueAssignee}>
+                              <SelectTrigger className="w-40" data-testid="select-quick-issue-assignee-goal">
+                                <SelectValue placeholder="Assignee" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="unassigned">Unassigned</SelectItem>
+                                {teamMembers?.map((member) => (
+                                  <SelectItem key={member.id} value={member.id}>
+                                    {member.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <Select value={quickIssuePriority} onValueChange={setQuickIssuePriority}>
+                              <SelectTrigger className="w-40" data-testid="select-quick-issue-priority-goal">
+                                <SelectValue placeholder="Priority" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="1">Priority 1 (Lowest)</SelectItem>
+                                <SelectItem value="2">Priority 2</SelectItem>
+                                <SelectItem value="3">Priority 3</SelectItem>
+                                <SelectItem value="4">Priority 4</SelectItem>
+                                <SelectItem value="5">Priority 5 (Highest)</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Related Todos */}
+                      {goal.goalTodos && goal.goalTodos.length > 0 && (
+                        <div>
+                          <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-2">Todos</h4>
+                          <div className="space-y-2">
+                            {goal.goalTodos.map((gt) => (
+                              <div 
+                                key={gt.id} 
+                                className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors group"
+                                data-testid={`related-todo-${gt.todo.id}`}
+                              >
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className={cn(
+                                    "h-5 w-5 p-0 shrink-0",
+                                    gt.todo.status === 'completed' 
+                                      ? "text-green-600 hover:text-green-700" 
+                                      : "text-gray-400 hover:text-green-600"
+                                  )}
+                                  onClick={() => handleToggleTodoStatus(gt.todo.id, gt.todo.status === 'completed')}
+                                  data-testid={`button-toggle-todo-${gt.todo.id}`}
+                                >
+                                  {gt.todo.status === 'completed' ? (
+                                    <CheckCircle2 className="h-4 w-4" />
+                                  ) : (
+                                    <Circle className="h-4 w-4" />
+                                  )}
+                                </Button>
+                                
+                                <div 
+                                  className="flex-1 cursor-pointer"
+                                  onClick={() => setLocation(`/todos?highlight=${gt.todo.id}`)}
+                                >
+                                  <h5 className={cn(
+                                    "font-medium text-sm",
+                                    gt.todo.status === 'completed' 
+                                      ? "line-through text-gray-500 dark:text-gray-400" 
+                                      : "text-gray-900 dark:text-gray-100"
+                                  )}>
+                                    {gt.todo.title}
+                                  </h5>
+                                  {gt.todo.description && (
+                                    <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
+                                      {gt.todo.description}
+                                    </p>
+                                  )}
+                                  <div className="flex items-center gap-4 mt-2 text-xs text-gray-500 dark:text-gray-400">
+                                    {gt.todo.dueDate && (
+                                      <span className="flex items-center gap-1">
+                                        <Calendar className="h-3 w-3" />
+                                        {format(new Date(gt.todo.dueDate), 'MMM d')}
+                                      </span>
+                                    )}
+                                    {gt.todo.assigneeId && (
+                                      <span className="flex items-center gap-1">
+                                        <UserIcon className="h-3 w-3" />
+                                        {teamMembers?.find(m => m.id === gt.todo.assigneeId)?.name || 'Unknown'}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-6 w-6 p-0"
+                                        data-testid={`button-todo-menu-${gt.todo.id}`}
+                                      >
+                                        <MoreVertical className="h-3 w-3" />
+                                      </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                      <DropdownMenuItem 
+                                        onClick={() => setLocation(`/todos?highlight=${gt.todo.id}`)}
+                                        data-testid={`menu-view-todo-${gt.todo.id}`}
+                                      >
+                                        <Eye className="mr-2 h-4 w-4" />
+                                        View Details
+                                      </DropdownMenuItem>
+                                      <DropdownMenuItem 
+                                        onClick={() => handleQuickEditTodo(gt.todo)}
+                                        data-testid={`menu-edit-todo-${gt.todo.id}`}
+                                      >
+                                        <Pencil className="mr-2 h-4 w-4" />
+                                        Quick Edit
+                                      </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      
+                      {/* Related Issues - you'll need to add this part if needed */}
+                    </div>
                   </CardContent>
                 </Card>
 
@@ -899,143 +1167,85 @@ export default function GoalDetailsPage() {
 
               {/* Sidebar */}
               <div className="space-y-6">
-                {/* Goal Info */}
+                {/* Team Edit Dialog */}
+                {isEditingTeam && (
+                  <Card className="border-purple-200 dark:border-purple-800 bg-purple-50/50 dark:bg-purple-950/20">
+                    <CardHeader>
+                      <CardTitle className="text-lg text-purple-700 dark:text-purple-300">Edit Team Assignment</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <Select 
+                        value={goal?.teamId || ""} 
+                        onValueChange={(teamId) => updateTeamMutation.mutate(teamId)}
+                      >
+                        <SelectTrigger data-testid="select-goal-team">
+                          <SelectValue placeholder="Select team" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {teams?.map((team) => (
+                            <SelectItem key={team.id} value={team.id} data-testid={`team-option-${team.id}`}>
+                              {team.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setIsEditingTeam(false)}
+                          data-testid="button-cancel-team-edit"
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Owner Edit Dialog */}
+                {isEditingOwner && (
+                  <Card className="border-cyan-200 dark:border-cyan-800 bg-cyan-50/50 dark:bg-cyan-950/20">
+                    <CardHeader>
+                      <CardTitle className="text-lg text-cyan-700 dark:text-cyan-300">Edit Goal Owner</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <Select 
+                        value={goal?.assigneeId || ""} 
+                        onValueChange={(assigneeId) => updateOwnerMutation.mutate(assigneeId)}
+                      >
+                        <SelectTrigger data-testid="select-goal-owner">
+                          <SelectValue placeholder="Select owner" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="">Unassigned</SelectItem>
+                          {teamMembers?.map((member) => (
+                            <SelectItem key={member.id} value={member.id} data-testid={`owner-option-${member.id}`}>
+                              {member.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setIsEditingOwner(false)}
+                          data-testid="button-cancel-owner-edit"
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Status Information */}
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-lg">Goal Information</CardTitle>
+                    <CardTitle className="text-lg">Status Information</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {/* Team */}
-                    {currentTeam && (
-                      <div>
-                        <div className="flex items-center justify-between">
-                          <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Team</label>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setIsEditingTeam(true)}
-                            className="h-6 w-6 p-0"
-                            data-testid="button-edit-team"
-                          >
-                            <Edit className="h-3 w-3" />
-                          </Button>
-                        </div>
-                        
-                        {isEditingTeam ? (
-                          <div className="mt-2 space-y-2">
-                            <Select 
-                              value={goal?.teamId || ""} 
-                              onValueChange={(teamId) => updateTeamMutation.mutate(teamId)}
-                            >
-                              <SelectTrigger data-testid="select-goal-team">
-                                <SelectValue placeholder="Select team" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {teams?.map((team) => (
-                                  <SelectItem key={team.id} value={team.id} data-testid={`team-option-${team.id}`}>
-                                    {team.name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <div className="flex gap-2">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setIsEditingTeam(false)}
-                                data-testid="button-cancel-team-edit"
-                              >
-                                Cancel
-                              </Button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-3 mt-2 p-3 bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-950/30 dark:to-indigo-950/30 border border-purple-200 dark:border-purple-800 rounded-lg cursor-pointer hover:bg-gradient-to-r hover:from-purple-100 hover:to-indigo-100 dark:hover:from-purple-900/40 dark:hover:to-indigo-900/40 transition-colors"
-                            onClick={() => setIsEditingTeam(true)}
-                          >
-                            <div className="w-10 h-10 bg-purple-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
-                              {currentTeam.name.charAt(0).toUpperCase()}
-                            </div>
-                            <div className="flex-1">
-                              <div className="font-semibold text-gray-900 dark:text-gray-100" data-testid="text-goal-team">
-                                {currentTeam.name}
-                              </div>
-                              <div className="text-xs text-gray-600 dark:text-gray-400">
-                                Team working on this goal
-                              </div>
-                            </div>
-                            <Edit className="h-4 w-4 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Goal Owner */}
-                    {goal.assignee && (
-                      <div>
-                        <div className="flex items-center justify-between">
-                          <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Goal Owner</label>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setIsEditingOwner(true)}
-                            className="h-6 w-6 p-0"
-                            data-testid="button-edit-owner"
-                          >
-                            <Edit className="h-3 w-3" />
-                          </Button>
-                        </div>
-                        
-                        {isEditingOwner ? (
-                          <div className="mt-2 space-y-2">
-                            <Select 
-                              value={goal?.assigneeId || ""} 
-                              onValueChange={(assigneeId) => updateOwnerMutation.mutate(assigneeId)}
-                            >
-                              <SelectTrigger data-testid="select-goal-owner">
-                                <SelectValue placeholder="Select owner" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="">Unassigned</SelectItem>
-                                {teamMembers?.map((member) => (
-                                  <SelectItem key={member.id} value={member.id} data-testid={`owner-option-${member.id}`}>
-                                    {member.name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <div className="flex gap-2">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setIsEditingOwner(false)}
-                                data-testid="button-cancel-owner-edit"
-                              >
-                                Cancel
-                              </Button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-3 mt-2 p-3 bg-gradient-to-r from-cyan-50 to-blue-50 dark:from-cyan-950/30 dark:to-blue-950/30 border border-cyan-200 dark:border-cyan-800 rounded-lg cursor-pointer hover:bg-gradient-to-r hover:from-cyan-100 hover:to-blue-100 dark:hover:from-cyan-900/40 dark:hover:to-blue-900/40 transition-colors"
-                            onClick={() => setIsEditingOwner(true)}
-                          >
-                            <div className="w-10 h-10 bg-cyan-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
-                              {goal.assignee.name.charAt(0).toUpperCase()}
-                            </div>
-                            <div className="flex-1">
-                              <div className="font-semibold text-gray-900 dark:text-gray-100" data-testid="text-goal-owner">
-                                {goal.assignee.name}
-                              </div>
-                              <div className="text-xs text-gray-600 dark:text-gray-400">
-                                Responsible for this goal
-                              </div>
-                            </div>
-                            <Edit className="h-4 w-4 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    
                     <div>
                       <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Progress</label>
                       <div className="flex items-center gap-2 mt-1">
@@ -1312,14 +1522,14 @@ export default function GoalDetailsPage() {
                                   size="sm"
                                   className={cn(
                                     "h-5 w-5 p-0 shrink-0",
-                                    gt.todo.completed 
+                                    gt.todo.status === 'completed' 
                                       ? "text-green-600 hover:text-green-700" 
                                       : "text-gray-400 hover:text-green-600"
                                   )}
-                                  onClick={() => handleToggleTodoStatus(gt.todo.id, gt.todo.completed || false)}
+                                  onClick={() => handleToggleTodoStatus(gt.todo.id, gt.todo.status === 'completed')}
                                   data-testid={`button-toggle-todo-${gt.todo.id}`}
                                 >
-                                  {gt.todo.completed ? (
+                                  {gt.todo.status === 'completed' ? (
                                     <CheckCircle2 className="h-4 w-4" />
                                   ) : (
                                     <Circle className="h-4 w-4" />
@@ -1332,7 +1542,7 @@ export default function GoalDetailsPage() {
                                 >
                                   <h5 className={cn(
                                     "font-medium text-sm",
-                                    gt.todo.completed 
+                                    gt.todo.status === 'completed' 
                                       ? "line-through text-gray-500 dark:text-gray-400" 
                                       : "text-gray-900 dark:text-gray-100"
                                   )}>

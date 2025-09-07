@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -89,30 +89,45 @@ export default function TodosPage() {
   });
 
   // Get unique assignee IDs that aren't in team members
-  const missingAssigneeIds = todos?.reduce((acc: string[], todo) => {
-    if (todo.assigneeId && !teamMembers?.find(m => m.id === todo.assigneeId)) {
-      if (!acc.includes(todo.assigneeId)) {
-        acc.push(todo.assigneeId);
+  const missingAssigneeIds = React.useMemo(() => {
+    if (!todos || !teamMembers) return [];
+    return todos.reduce((acc: string[], todo) => {
+      if (todo.assigneeId && !teamMembers.find(m => m.id === todo.assigneeId)) {
+        if (!acc.includes(todo.assigneeId)) {
+          acc.push(todo.assigneeId);
+        }
       }
-    }
-    return acc;
-  }, []) || [];
+      return acc;
+    }, []);
+  }, [todos, teamMembers]);
 
-  // Fetch missing assignees
-  const missingAssigneeQueries = missingAssigneeIds.map(id => 
-    useQuery<User>({
-      queryKey: [`/api/users/${id}`],
-      enabled: !!id,
-      retry: 1,
-      staleTime: 5 * 60 * 1000, // Cache for 5 minutes
-    })
-  );
+  // Fetch all missing users in a single query
+  const { data: missingUsers = [] } = useQuery<User[]>({
+    queryKey: ["/api/users/batch", missingAssigneeIds],
+    queryFn: async () => {
+      if (!missingAssigneeIds.length) return [];
+      
+      const promises = missingAssigneeIds.map(async (id) => {
+        try {
+          const res = await apiRequest("GET", `/api/users/${id}`);
+          return await res.json();
+        } catch {
+          return null;
+        }
+      });
+      
+      const results = await Promise.all(promises);
+      return results.filter(Boolean) as User[];
+    },
+    enabled: missingAssigneeIds.length > 0,
+    staleTime: 5 * 60 * 1000,
+  });
 
   // Combine team members with fetched users
-  const allUsers = [
+  const allUsers = React.useMemo(() => [
     ...(teamMembers || []),
-    ...missingAssigneeQueries.map(q => q.data).filter(Boolean) as User[]
-  ];
+    ...missingUsers
+  ], [teamMembers, missingUsers]);
 
   // Quick todo creation mutation
   const quickCreateTodoMutation = useMutation({
@@ -209,8 +224,7 @@ export default function TodosPage() {
     if (!teamMembers || teamMembers.length === 0) return "Loading...";
     
     // If we're still fetching missing users, show loading
-    const isFetchingMissing = missingAssigneeQueries.some(q => q.isLoading && q.enabled);
-    if (isFetchingMissing) return "Loading...";
+    if (missingAssigneeIds.length > 0 && !missingUsers.length) return "Loading...";
     
     return "Unknown User";
   };
