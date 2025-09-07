@@ -18,7 +18,47 @@ export default function TodoDetailsPage() {
   const [, navigate] = useLocation();
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const todoId = params.id!;
+  const todoId = params.id;
+
+  // Debug logging
+  console.log('Todo Details Page - params:', params);
+  console.log('Todo Details Page - todoId:', todoId);
+
+  // Early return if no todoId
+  if (!todoId) {
+    return (
+      <div className="min-h-screen bg-background">
+        <div className="flex">
+          <Sidebar 
+            user={user!}
+            teams={[]}
+            selectedTeamId=""
+            onTeamChange={() => {}}
+          />
+          <div className="flex-1 flex flex-col">
+            <Header 
+              onNewItem={() => {}}
+              teams={[]}
+              selectedTeamId=""
+              onTeamChange={() => {}}
+            />
+            <main className="flex-1 p-6">
+              <div className="container mx-auto max-w-4xl">
+                <div className="text-center py-12">
+                  <h2 className="text-2xl font-bold text-muted-foreground mb-2">Invalid Todo URL</h2>
+                  <p className="text-muted-foreground mb-4">No todo ID provided in the URL.</p>
+                  <Button onClick={() => navigate("/todos")} variant="outline">
+                    <ArrowLeft className="mr-2 h-4 w-4" />
+                    Back to Todos
+                  </Button>
+                </div>
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Fetch user's teams for sidebar
   const { data: teams = [] } = useQuery<Team[]>({
@@ -29,6 +69,7 @@ export default function TodoDetailsPage() {
   const { data: todo, isLoading, error } = useQuery<Todo>({
     queryKey: ["/api/todos", todoId],
     queryFn: () => fetch(`/api/todos/${todoId}`).then(res => res.json()),
+    enabled: !!todoId,
   });
 
   // Fetch all users in the company for assignee selection
@@ -63,6 +104,8 @@ export default function TodoDetailsPage() {
   // Update assignee mutation
   const updateAssigneeMutation = useMutation({
     mutationFn: async (assigneeId: string | null) => {
+      if (!todoId) throw new Error("No todo ID available");
+      console.log('Updating assignee for todo:', todoId, 'to:', assigneeId);
       const res = await apiRequest("PATCH", `/api/todos/${todoId}`, { assigneeId });
       return await res.json();
     },
