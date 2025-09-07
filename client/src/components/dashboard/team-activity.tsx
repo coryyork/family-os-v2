@@ -113,69 +113,115 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
   };
   
   return (
-    <Card>
-      <CardHeader className="border-b border-border">
-        <CardTitle className="text-lg font-semibold text-card-foreground">Team Activity</CardTitle>
-      </CardHeader>
-      <CardContent className="p-6">
+    <div className="space-y-4">
+      {/* Feed Header */}
+      <div className="bg-card rounded-lg border border-border p-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-3">
+            <div className="h-10 w-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+              <Activity className="h-5 w-5 text-white" />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-card-foreground">Team Activity Feed</h2>
+              <p className="text-sm text-muted-foreground">Stay connected with your team's progress</p>
+            </div>
+          </div>
+          <Badge variant="secondary" className="px-3 py-1">
+            {activities?.length || 0} updates
+          </Badge>
+        </div>
+      </div>
+
+      {/* Activity Feed */}
+      <div className="space-y-3">
         {isLoading ? (
-          <div className="text-center py-8">
-            <Activity className="w-8 h-8 text-muted-foreground mx-auto mb-4 animate-pulse" />
-            <p className="text-muted-foreground">Loading activity...</p>
-          </div>
+          <Card className="p-8">
+            <div className="text-center">
+              <Activity className="w-12 h-12 text-muted-foreground mx-auto mb-4 animate-pulse" />
+              <p className="text-muted-foreground">Loading team activity...</p>
+            </div>
+          </Card>
         ) : error ? (
-          <div className="text-center py-8">
-            <AlertCircle className="w-8 h-8 text-red-500 mx-auto mb-4" />
-            <p className="text-muted-foreground">Failed to load activity</p>
-          </div>
+          <Card className="p-8">
+            <div className="text-center">
+              <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
+              <p className="text-muted-foreground">Failed to load activity feed</p>
+            </div>
+          </Card>
         ) : !activities || activities.length === 0 ? (
-          <div className="text-center py-8">
-            <Activity className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-            <p className="text-muted-foreground">No recent activity</p>
-            <p className="text-sm text-muted-foreground mt-1">Team activity will appear here</p>
-          </div>
+          <Card className="p-12">
+            <div className="text-center">
+              <Activity className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+              <h3 className="text-lg font-semibold text-card-foreground mb-2">No activity yet</h3>
+              <p className="text-muted-foreground">When your team starts working, their activity will show up here.</p>
+            </div>
+          </Card>
         ) : (
-          <div className="space-y-4 max-h-80 overflow-y-auto">
+          <div className="space-y-3 max-h-[600px] overflow-y-auto">
             {activities.map((activity) => {
               const IconComponent = getActivityIcon(activity.action);
               return (
-                <div key={activity.id} className="flex items-start space-x-3 p-3 rounded-lg hover:bg-muted/50 transition-colors">
-                  <Avatar className="h-8 w-8 flex-shrink-0">
-                    <AvatarFallback className="text-xs font-medium">
-                      {getUserInitials(activity.user.name)}
-                    </AvatarFallback>
-                  </Avatar>
-                  
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center space-x-2">
-                      <IconComponent className={`h-4 w-4 ${getActivityColor(activity.action)}`} />
-                      <span className="font-medium text-sm text-foreground">
-                        {activity.user.name}
-                      </span>
-                      <span className="text-sm text-muted-foreground">
-                        {getActivityMessage(activity)}
-                      </span>
-                    </div>
+                <Card key={activity.id} className="p-4 hover:shadow-md transition-all duration-200 border-l-4 border-l-transparent hover:border-l-blue-500">
+                  <div className="flex items-start space-x-4">
+                    <Avatar className="h-12 w-12 flex-shrink-0 ring-2 ring-background">
+                      <AvatarFallback className="text-sm font-semibold bg-gradient-to-br from-blue-500 to-purple-600 text-white">
+                        {getUserInitials(activity.user.name)}
+                      </AvatarFallback>
+                    </Avatar>
                     
-                    {activity.details && (
-                      <p className="text-xs text-muted-foreground mt-1 truncate">
-                        {activity.details}
-                      </p>
-                    )}
-                    
-                    <div className="flex items-center space-x-2 mt-1">
-                      <Calendar className="h-3 w-3 text-muted-foreground" />
-                      <span className="text-xs text-muted-foreground">
-                        {activity.createdAt ? formatTimeAgo(activity.createdAt) : 'Unknown time'}
-                      </span>
+                    <div className="flex-1 min-w-0">
+                      {/* User and Action */}
+                      <div className="flex items-center space-x-2 mb-2">
+                        <span className="font-semibold text-card-foreground">
+                          {activity.user.name}
+                        </span>
+                        <IconComponent className={`h-4 w-4 ${getActivityColor(activity.action)}`} />
+                        <span className="text-muted-foreground">
+                          {getActivityMessage(activity)}
+                        </span>
+                      </div>
+                      
+                      {/* Entity Details */}
+                      {activity.details && (
+                        <div className="bg-muted/30 rounded-lg p-3 mb-3">
+                          <p className="text-sm text-card-foreground">
+                            {activity.details}
+                          </p>
+                        </div>
+                      )}
+                      
+                      {/* Footer with timestamp and interaction */}
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center space-x-2 text-xs text-muted-foreground">
+                          <Calendar className="h-3 w-3" />
+                          <span>
+                            {activity.createdAt ? formatTimeAgo(activity.createdAt) : 'Unknown time'}
+                          </span>
+                        </div>
+                        
+                        <div className="flex items-center space-x-1">
+                          <Badge 
+                            variant="outline" 
+                            className={`text-xs ${
+                              activity.action.includes('completed') || activity.action.includes('resolved') 
+                                ? 'border-green-200 text-green-700 bg-green-50' 
+                                : activity.action.includes('created') 
+                                ? 'border-blue-200 text-blue-700 bg-blue-50'
+                                : 'border-purple-200 text-purple-700 bg-purple-50'
+                            }`}
+                          >
+                            {activity.action.replace('_', ' ')}
+                          </Badge>
+                        </div>
+                      </div>
                     </div>
                   </div>
-                </div>
+                </Card>
               );
             })}
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

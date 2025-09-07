@@ -93,21 +93,29 @@ export default function HomePage() {
           onTeamChange={handleTeamChange}
         />
         
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
-          <WorldClocks />
-          
-          <TeamMemberTodos teamId={selectedTeamId} />
-          
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2">
-              <RecentGoals teamId={selectedTeamId} />
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="max-w-6xl mx-auto space-y-6">
+            <WorldClocks />
+            
+            {/* Main Grid Layout - Team Activity as Central Feed */}
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+              {/* Left Sidebar - Quick Stats and Actions */}
+              <div className="lg:col-span-1 space-y-4">
+                <TeamMemberTodos teamId={selectedTeamId} />
+                <UrgentTodos teamId={selectedTeamId} />
+              </div>
+              
+              {/* Center Feed - Team Activity (Social Feed Style) */}
+              <div className="lg:col-span-2">
+                <TeamActivity teamId={selectedTeamId} />
+              </div>
+              
+              {/* Right Sidebar - Goals and Issues */}
+              <div className="lg:col-span-1 space-y-4">
+                <RecentGoals teamId={selectedTeamId} />
+                <CriticalIssues teamId={selectedTeamId} />
+              </div>
             </div>
-            <TeamActivity teamId={selectedTeamId} />
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <UrgentTodos teamId={selectedTeamId} />
-            <CriticalIssues teamId={selectedTeamId} />
           </div>
         </main>
       </div>
