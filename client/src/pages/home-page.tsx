@@ -93,14 +93,29 @@ export default function HomePage() {
           onTeamChange={handleTeamChange}
         />
         
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
-          <div className="max-w-6xl mx-auto space-y-6">
-            <WorldClocks />
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+          <div className="max-w-7xl mx-auto">
+            {/* Welcome Section */}
+            <div className="mb-8">
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h1 className="text-2xl lg:text-3xl font-bold text-foreground mb-2">
+                    Welcome back{currentUser?.name ? `, ${currentUser.name.split(' ')[0]}` : ''}!
+                  </h1>
+                  <p className="text-muted-foreground">
+                    Here's what's happening with your team today
+                  </p>
+                </div>
+                <div className="hidden sm:block">
+                  <WorldClocks />
+                </div>
+              </div>
+            </div>
             
             {/* Main Grid Layout - Team Activity as Central Feed */}
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 lg:gap-8">
               {/* Left Sidebar - Quick Stats and Actions */}
-              <div className="lg:col-span-1 space-y-4">
+              <div className="lg:col-span-1 space-y-6">
                 <TeamMemberTodos teamId={selectedTeamId} />
                 <UrgentTodos teamId={selectedTeamId} />
               </div>
@@ -111,10 +126,15 @@ export default function HomePage() {
               </div>
               
               {/* Right Sidebar - Goals and Issues */}
-              <div className="lg:col-span-1 space-y-4">
+              <div className="lg:col-span-1 space-y-6">
                 <RecentGoals teamId={selectedTeamId} />
                 <CriticalIssues teamId={selectedTeamId} />
               </div>
+            </div>
+            
+            {/* Mobile World Clocks - Show on smaller screens */}
+            <div className="sm:hidden mt-8">
+              <WorldClocks />
             </div>
           </div>
         </main>
