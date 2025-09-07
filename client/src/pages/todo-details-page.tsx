@@ -112,6 +112,12 @@ export default function TodoDetailsPage() {
     enabled: !!todoId,
   });
 
+  // Get time entries for this todo
+  const { data: timeEntriesData = [] } = useQuery<any[]>({
+    queryKey: [`/api/todos/${todoId}/time-entries`],
+    enabled: !!todoId,
+  });
+
   // Update todo mutation (including status changes)  
   const updateTodoMutation = useMutation({
     mutationFn: async (data: { status?: string, [key: string]: any }) => {
@@ -568,6 +574,46 @@ export default function TodoDetailsPage() {
                             Empty
                           </Button>
                         </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Time Tracking Sessions */}
+                  <div className="space-y-4 mt-8">
+                    <div>
+                      <h3 className="text-lg font-semibold mb-4">Time Tracking</h3>
+                      <div className="space-y-2">
+                        {timeEntriesData && timeEntriesData.length > 0 ? (
+                          timeEntriesData.map((entry: any) => (
+                            <div key={entry.id} className="flex items-center justify-between p-3 bg-muted/30 rounded-md">
+                              <div className="flex-1">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-medium">{allUsers.find(u => u.id === entry.userId)?.name || "Unknown"}</span>
+                                  {entry.description && (
+                                    <span className="text-muted-foreground">- {entry.description}</span>
+                                  )}
+                                </div>
+                                <div className="text-sm text-muted-foreground">
+                                  {new Date(entry.startTime).toLocaleDateString()} {new Date(entry.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                  {entry.endTime && (
+                                    <span> - {new Date(entry.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="text-right">
+                                <div className="font-medium">
+                                  {entry.isRunning ? (
+                                    <Badge variant="secondary" className="animate-pulse">Running</Badge>
+                                  ) : (
+                                    <span>{Math.floor((entry.duration || 0) / 3600)}h {Math.floor(((entry.duration || 0) % 3600) / 60)}m</span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          ))
+                        ) : (
+                          <p className="text-muted-foreground text-center py-4">No time entries yet</p>
+                        )}
                       </div>
                     </div>
                   </div>

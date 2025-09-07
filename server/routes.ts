@@ -1061,6 +1061,28 @@ export function registerRoutes(app: Express): Server {
       const { todoId } = req.params;
       
       const timeEntry = await storage.stopTimer(req.user!.id, todoId);
+      
+      // Create activity feed entry for stopping timer
+      const duration = timeEntry.endTime && timeEntry.startTime 
+        ? Math.round((new Date(timeEntry.endTime).getTime() - new Date(timeEntry.startTime).getTime()) / 1000)
+        : 0;
+      const durationHours = Math.floor(duration / 3600);
+      const durationMinutes = Math.floor((duration % 3600) / 60);
+      const durationDisplay = durationHours > 0 
+        ? `${durationHours}h ${durationMinutes}m`
+        : `${durationMinutes}m`;
+      
+      await storage.createTodoActivity({
+        todoId,
+        userId: req.user!.id,
+        type: "time_tracked",
+        description: `logged ${durationDisplay} of work`,
+        metadata: {
+          duration: duration,
+          timeEntryId: timeEntry.id
+        }
+      });
+      
       res.json(timeEntry);
     } catch (error) {
       next(error);
