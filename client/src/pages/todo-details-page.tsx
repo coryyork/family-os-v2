@@ -402,7 +402,7 @@ export default function TodoDetailsPage() {
                               <SelectValue placeholder="Select status" />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="not_started">TO DO</SelectItem>
+                              <SelectItem value="not_started">WAITING</SelectItem>
                               <SelectItem value="in_progress">IN PROGRESS</SelectItem>
                               <SelectItem value="completed">COMPLETED</SelectItem>
                               <SelectItem value="on_hold">ON HOLD</SelectItem>
