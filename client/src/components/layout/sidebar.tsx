@@ -15,7 +15,8 @@ import {
   MoreVertical,
   Menu,
   X,
-  LogOut
+  LogOut,
+  Clock
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 
 const management = [
   { name: "Teams", icon: Users, href: "/teams" },
   { name: "Directory", icon: Users, href: "/directory" },
+  { name: "Timesheets", icon: Clock, href: "/timesheets" },
   { name: "Reports", icon: BarChart3, href: "#" },
   { name: "Settings", icon: Settings, href: "/settings" },
 ];

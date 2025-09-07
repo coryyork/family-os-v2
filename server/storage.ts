@@ -18,7 +18,7 @@ import {
   type TimeEntry, type InsertTimeEntry
 } from "@shared/schema";
 import { db, pool } from "./db";
-import { eq, and, desc, count, isNull, inArray, ne, sql, lt } from "drizzle-orm";
+import { eq, and, desc, count, isNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
 
@@ -42,6 +42,8 @@ export interface IStorage {
   getUserActivity(userId: string): Promise<any[]>;
   getUserTodos(userId: string): Promise<any[]>;
   getActiveTimers(userId: string): Promise<any[]>;
+  getAllTimeEntries(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }, sortBy?: string, sortOrder?: 'asc' | 'desc'): Promise<any[]>;
+  getTimesheetAnalytics(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }): Promise<any>;
   
   // Company methods
   getCompany(id: string): Promise<Company | undefined>;
@@ -1168,6 +1170,149 @@ export class DatabaseStorage implements IStorage {
       ...r.timeEntry, 
       todo: r.todo.id ? { title: r.todo.title } : null 
     }));
+  }
+
+  async getAllTimeEntries(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}, sortBy: string = 'startTime', sortOrder: 'asc' | 'desc' = 'desc'): Promise<(TimeEntry & { user: { name: string; email: string; } | null; todo: { title: string; } | null; })[]> {
+    let query = db
+      .select({
+        timeEntry: timeEntries,
+        user: {
+          id: users.id,
+          name: users.name,
+          email: users.email,
+        },
+        todo: {
+          id: todos.id,
+          title: todos.title,
+        }
+      })
+      .from(timeEntries)
+      .leftJoin(users, eq(timeEntries.userId, users.id))
+      .leftJoin(todos, eq(timeEntries.todoId, todos.id))
+      .where(eq(users.companyId, companyId));
+
+    const conditions: any[] = [eq(users.companyId, companyId)];
+    
+    if (filters.userId) {
+      conditions.push(eq(timeEntries.userId, filters.userId));
+    }
+    
+    if (filters.startDate) {
+      conditions.push(gte(timeEntries.startTime, new Date(filters.startDate)));
+    }
+    
+    if (filters.endDate) {
+      conditions.push(lte(timeEntries.startTime, new Date(filters.endDate)));
+    }
+    
+    if (conditions.length > 1) {
+      query = query.where(and(...conditions));
+    }
+    
+    // Apply sorting
+    const orderFunction = sortOrder === 'asc' ? asc : desc;
+    if (sortBy === 'duration') {
+      query = query.orderBy(orderFunction(timeEntries.duration));
+    } else if (sortBy === 'startTime') {
+      query = query.orderBy(orderFunction(timeEntries.startTime));
+    } else if (sortBy === 'userName') {
+      query = query.orderBy(orderFunction(users.name));
+    } else {
+      query = query.orderBy(orderFunction(timeEntries.startTime));
+    }
+    
+    const results = await query;
+    
+    return results.map(r => ({ 
+      ...r.timeEntry, 
+      user: r.user.id ? { name: r.user.name, email: r.user.email } : null,
+      todo: r.todo.id ? { title: r.todo.title } : null 
+    }));
+  }
+
+  async getTimesheetAnalytics(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}): Promise<{
+    totalEntries: number;
+    totalDuration: number;
+    averageDuration: number;
+    activeTimers: number;
+    topUsers: Array<{ name: string; duration: number; entryCount: number; }>;
+    dailyBreakdown: Array<{ date: string; duration: number; entryCount: number; }>;
+  }> {
+    let conditions: any[] = [eq(users.companyId, companyId)];
+    
+    if (filters.userId) {
+      conditions.push(eq(timeEntries.userId, filters.userId));
+    }
+    
+    if (filters.startDate) {
+      conditions.push(gte(timeEntries.startTime, new Date(filters.startDate)));
+    }
+    
+    if (filters.endDate) {
+      conditions.push(lte(timeEntries.startTime, new Date(filters.endDate)));
+    }
+    
+    const whereCondition = conditions.length > 1 ? and(...conditions) : conditions[0];
+    
+    // Get basic stats
+    const entries = await db
+      .select({
+        duration: timeEntries.duration,
+        isRunning: timeEntries.isRunning,
+        startTime: timeEntries.startTime,
+        user: {
+          name: users.name,
+        }
+      })
+      .from(timeEntries)
+      .leftJoin(users, eq(timeEntries.userId, users.id))
+      .where(whereCondition);
+
+    const totalEntries = entries.length;
+    const totalDuration = entries.reduce((sum, entry) => sum + (entry.duration || 0), 0);
+    const averageDuration = totalEntries > 0 ? Math.floor(totalDuration / totalEntries) : 0;
+    const activeTimers = entries.filter(entry => entry.isRunning).length;
+
+    // Top users by duration
+    const userStats = entries.reduce((acc, entry) => {
+      const userName = entry.user?.name || 'Unknown';
+      if (!acc[userName]) {
+        acc[userName] = { duration: 0, entryCount: 0 };
+      }
+      acc[userName].duration += entry.duration || 0;
+      acc[userName].entryCount += 1;
+      return acc;
+    }, {} as Record<string, { duration: number; entryCount: number; }>);
+
+    const topUsers = Object.entries(userStats)
+      .map(([name, stats]) => ({ name, ...stats }))
+      .sort((a, b) => b.duration - a.duration)
+      .slice(0, 5);
+
+    // Daily breakdown
+    const dailyStats = entries.reduce((acc, entry) => {
+      const date = entry.startTime.toISOString().split('T')[0];
+      if (!acc[date]) {
+        acc[date] = { duration: 0, entryCount: 0 };
+      }
+      acc[date].duration += entry.duration || 0;
+      acc[date].entryCount += 1;
+      return acc;
+    }, {} as Record<string, { duration: number; entryCount: number; }>);
+
+    const dailyBreakdown = Object.entries(dailyStats)
+      .map(([date, stats]) => ({ date, ...stats }))
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-30); // Last 30 days
+
+    return {
+      totalEntries,
+      totalDuration,
+      averageDuration,
+      activeTimers,
+      topUsers,
+      dailyBreakdown,
+    };
   }
 
   async getActiveTimersForTodo(todoId: string): Promise<(TimeEntry & { user: User })[]> {

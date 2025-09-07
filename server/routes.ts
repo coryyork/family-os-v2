@@ -614,6 +614,45 @@ export function registerRoutes(app: Express): Server {
     }
   });
   
+  // Get all timesheets for company (with filtering and sorting)
+  app.get("/api/timesheets", requireAuth, async (req, res, next) => {
+    try {
+      const { userId, startDate, endDate, sortBy, sortOrder } = req.query;
+      
+      const filters: { userId?: string; startDate?: string; endDate?: string; } = {};
+      if (userId && typeof userId === 'string') filters.userId = userId;
+      if (startDate && typeof startDate === 'string') filters.startDate = startDate;
+      if (endDate && typeof endDate === 'string') filters.endDate = endDate;
+      
+      const sort = sortBy && typeof sortBy === 'string' ? sortBy : 'startTime';
+      const order = sortOrder === 'asc' ? 'asc' : 'desc';
+      
+      const timeEntries = await storage.getAllTimeEntries(req.user!.companyId, filters, sort, order as 'asc' | 'desc');
+      
+      res.json(timeEntries);
+    } catch (error) {
+      next(error);
+    }
+  });
+  
+  // Get timesheets analytics
+  app.get("/api/timesheets/analytics", requireAuth, async (req, res, next) => {
+    try {
+      const { userId, startDate, endDate } = req.query;
+      
+      const filters: { userId?: string; startDate?: string; endDate?: string; } = {};
+      if (userId && typeof userId === 'string') filters.userId = userId;
+      if (startDate && typeof startDate === 'string') filters.startDate = startDate;
+      if (endDate && typeof endDate === 'string') filters.endDate = endDate;
+      
+      const analytics = await storage.getTimesheetAnalytics(req.user!.companyId, filters);
+      
+      res.json(analytics);
+    } catch (error) {
+      next(error);
+    }
+  });
+  
   // Get user's active timers
   app.get("/api/users/:userId/active-timers", requireAuth, async (req, res, next) => {
     try {
