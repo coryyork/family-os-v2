@@ -11,7 +11,8 @@ import {
   Calendar,
   Edit,
   AtSign,
-  Send
+  Send,
+  RotateCcw
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -179,6 +180,8 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
         return <CheckCircle className="h-4 w-4 text-green-500" />;
       case 'reopened':
         return <Circle className="h-4 w-4" />;
+      case 'status_changed':
+        return <RotateCcw className="h-4 w-4" />;
       case 'reassigned':
         return <UserPlus className="h-4 w-4" />;
       case 'priority_changed':
@@ -207,6 +210,10 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
         return 'marked this todo as completed';
       case 'reopened':
         return 'reopened this todo';
+      case 'status_changed':
+        const fromStatus = changes.status?.from || 'unknown';
+        const toStatus = changes.status?.to || 'unknown';
+        return `changed status from ${fromStatus.replace('_', ' ')} to ${toStatus.replace('_', ' ')}`;
       case 'reassigned':
         return `reassigned this todo`;
       case 'priority_changed':
@@ -215,7 +222,7 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
         return 'added a comment';
       default:
         const changesList = Object.keys(changes)
-          .filter(key => key !== 'completed')
+          .filter(key => key !== 'status')
           .map(key => key.replace('_', ' '));
         return changesList.length > 0 
           ? `updated ${changesList.join(', ')}`

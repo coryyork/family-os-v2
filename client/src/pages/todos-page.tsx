@@ -111,9 +111,9 @@ export default function TodosPage() {
     },
   });
 
-  const toggleTodoMutation = useMutation({
-    mutationFn: async ({ todoId, completed }: { todoId: string; completed: boolean }) => {
-      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, { completed });
+  const updateTodoMutation = useMutation({
+    mutationFn: async ({ todoId, status }: { todoId: string; status: string }) => {
+      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, { status });
       return await res.json();
     },
     onSuccess: () => {
@@ -138,8 +138,8 @@ export default function TodosPage() {
   const filteredTodos = todos?.filter(todo => {
     const matchesSearch = todo.title.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesStatus = statusFilter === "all" || 
-                         (statusFilter === "completed" && todo.completed) ||
-                         (statusFilter === "pending" && !todo.completed);
+                         (statusFilter === "completed" && todo.status === "completed") ||
+                         (statusFilter === "pending" && todo.status !== "completed");
     const matchesPriority = priorityFilter === "all" || todo.priority === priorityFilter;
     const matchesArchiveView = showArchived 
       ? ((todo as any).archived === true)
@@ -248,13 +248,13 @@ export default function TodosPage() {
                           className="p-1 h-auto min-w-[24px] hover:bg-muted/80"
                           onClick={(e) => {
                             e.stopPropagation();
-                            toggleTodoMutation.mutate({ 
+                            updateTodoMutation.mutate({ 
                               todoId: todo.id, 
-                              completed: !todo.completed 
+                              status: todo.status === "completed" ? "in_progress" : "completed"
                             });
                           }}
                         >
-                          {todo.completed ? (
+                          {todo.status === "completed" ? (
                             <CheckCircle className="h-4 w-4 text-green-600" />
                           ) : (
                             <Circle className="h-4 w-4 text-muted-foreground" />
@@ -265,7 +265,7 @@ export default function TodosPage() {
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between">
                             <div className="flex-1 min-w-0">
-                              <h3 className={`font-medium text-sm leading-tight truncate ${todo.completed ? 'line-through text-muted-foreground' : 'text-card-foreground'}`}>
+                              <h3 className={`font-medium text-sm leading-tight truncate ${todo.status === 'completed' ? 'line-through text-muted-foreground' : 'text-card-foreground'}`}>
                                 {todo.title}
                               </h3>
                               
