@@ -1033,12 +1033,24 @@ export class DatabaseStorage implements IStorage {
     return results.map(r => ({ ...r.timeEntry, user: r.user }));
   }
 
-  async getTimeEntriesByUser(userId: string): Promise<TimeEntry[]> {
-    return await db
-      .select()
+  async getTimeEntriesByUser(userId: string): Promise<(TimeEntry & { todo: { id: string; title: string } | null })[]> {
+    const results = await db
+      .select({
+        timeEntry: timeEntries,
+        todo: {
+          id: todos.id,
+          title: todos.title,
+        }
+      })
       .from(timeEntries)
+      .leftJoin(todos, eq(timeEntries.todoId, todos.id))
       .where(eq(timeEntries.userId, userId))
       .orderBy(desc(timeEntries.startTime));
+    
+    return results.map(r => ({ 
+      ...r.timeEntry, 
+      todo: r.todo.id ? { id: r.todo.id, title: r.todo.title } : null 
+    }));
   }
 
   async createTimeEntry(timeEntry: InsertTimeEntry): Promise<TimeEntry> {
