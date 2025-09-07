@@ -1,9 +1,9 @@
 import { useParams, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,6 +38,17 @@ export default function TodoDetailsPage() {
   const [isEditingDates, setIsEditingDates] = useState(false);
   const [selectedStartDate, setSelectedStartDate] = useState<Date | undefined>();
   const [selectedDueDate, setSelectedDueDate] = useState<Date | undefined>();
+
+  // Timer state for live updates
+  const [currentTime, setCurrentTime] = useState(new Date());
+
+  // Update timer every second for live display
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
 
 
   // Early return if no todoId
@@ -94,6 +105,12 @@ export default function TodoDetailsPage() {
     enabled: !!user?.companyId,
   });
 
+  // Get active timer for live display
+  const { data: activeTimer } = useQuery<any>({
+    queryKey: ['/api/timer/active'],
+    refetchInterval: 30000, // Refetch every 30 seconds to stay in sync
+  });
+
   // Update todo mutation (including status changes)  
   const updateTodoMutation = useMutation({
     mutationFn: async (data: { status?: string, [key: string]: any }) => {
@@ -148,6 +165,19 @@ export default function TodoDetailsPage() {
     const assignee = allUsers.find(user => user.id === assigneeId);
     return assignee ? assignee.name : "Unknown User";
   };
+
+  // Format running timer duration
+  const formatRunningTimer = (startTime: string): string => {
+    const start = new Date(startTime);
+    const elapsed = Math.floor((currentTime.getTime() - start.getTime()) / 1000);
+    const hours = Math.floor(elapsed / 3600);
+    const minutes = Math.floor((elapsed % 3600) / 60);
+    const seconds = elapsed % 60;
+    return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+  };
+
+  // Check if there's an active timer for this specific todo
+  const isActiveTimerForThisTodo = activeTimer?.todoId === todoId && activeTimer?.isRunning;
 
   const getCreatorName = (createdBy: string) => {
     const creator = allUsers.find(user => user.id === createdBy);
@@ -513,11 +543,18 @@ export default function TodoDetailsPage() {
                         <span className="text-sm">⏱️</span>
                         <div className="flex-1">
                           <div className="text-sm font-medium text-muted-foreground mb-1">Track Time</div>
-                          <TimeTrackingModal todoId={todoId} todoTitle={todo.title}>
-                            <Button variant="ghost" size="sm" className="h-8 p-0 text-sm font-normal hover:bg-muted justify-start text-muted-foreground">
-                              Add time
-                            </Button>
-                          </TimeTrackingModal>
+                          <div className="flex items-center gap-2">
+                            <TimeTrackingModal todoId={todoId} todoTitle={todo.title}>
+                              <Button variant="ghost" size="sm" className="h-8 p-0 text-sm font-normal hover:bg-muted justify-start text-muted-foreground">
+                                Add time
+                              </Button>
+                            </TimeTrackingModal>
+                            {isActiveTimerForThisTodo && (
+                              <Badge variant="destructive" className="animate-pulse">
+                                ⏱️ {formatRunningTimer(activeTimer.startTime)}
+                              </Badge>
+                            )}
+                          </div>
                         </div>
                       </div>
 
