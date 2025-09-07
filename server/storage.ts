@@ -1332,7 +1332,7 @@ export class DatabaseStorage implements IStorage {
         dueDate: todos.dueDate,
         createdAt: todos.createdAt,
         updatedAt: todos.updatedAt,
-        goalTitle: goals.title,
+        goalTitle: sql<string | null>`${goals.title}`,
       })
       .from(todos)
       .leftJoin(goals, eq(todos.goalId, goals.id))
