@@ -1,7 +1,7 @@
 import { 
   companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
   goalComments, goalTodos, goalIssues, goalMilestones, teamActivities, userWorldClocks,
-  todoActivities, todoComments,
+  todoActivities, todoComments, timeEntries,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -14,7 +14,8 @@ import {
   type TeamActivity, type InsertTeamActivity,
   type UserWorldClock, type InsertUserWorldClock,
   type TodoActivity, type InsertTodoActivity,
-  type TodoComment, type InsertTodoComment
+  type TodoComment, type InsertTodoComment,
+  type TimeEntry, type InsertTimeEntry
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, count, isNull, inArray, ne, sql, lt } from "drizzle-orm";
@@ -129,6 +130,17 @@ export interface IStorage {
   createUserWorldClock(userId: string, worldClock: InsertUserWorldClock): Promise<UserWorldClock>;
   deleteUserWorldClock(worldClockId: string): Promise<void>;
   updateUserWorldClocksOrder(userId: string, clockIds: string[]): Promise<void>;
+
+  // Time Entry methods
+  getTimeEntriesByTodo(todoId: string): Promise<(TimeEntry & { user: User })[]>;
+  getTimeEntriesByUser(userId: string): Promise<TimeEntry[]>;
+  createTimeEntry(timeEntry: InsertTimeEntry): Promise<TimeEntry>;
+  updateTimeEntry(id: string, updates: Partial<TimeEntry>): Promise<TimeEntry>;
+  deleteTimeEntry(id: string): Promise<void>;
+  startTimer(userId: string, todoId: string, description?: string): Promise<TimeEntry>;
+  stopTimer(userId: string, todoId: string): Promise<TimeEntry>;
+  getActiveTimer(userId: string): Promise<TimeEntry | undefined>;
+  getTotalTimeForTodo(todoId: string): Promise<number>; // Total duration in seconds
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1054,6 +1066,138 @@ export class DatabaseStorage implements IStorage {
           eq(userWorldClocks.userId, userId)
         ));
     }
+  }
+
+  // Time Entry methods
+  async getTimeEntriesByTodo(todoId: string): Promise<(TimeEntry & { user: User })[]> {
+    const results = await db
+      .select({
+        timeEntry: timeEntries,
+        user: users
+      })
+      .from(timeEntries)
+      .innerJoin(users, eq(timeEntries.userId, users.id))
+      .where(eq(timeEntries.todoId, todoId))
+      .orderBy(desc(timeEntries.startTime));
+    
+    return results.map(r => ({ ...r.timeEntry, user: r.user }));
+  }
+
+  async getTimeEntriesByUser(userId: string): Promise<TimeEntry[]> {
+    return await db
+      .select()
+      .from(timeEntries)
+      .where(eq(timeEntries.userId, userId))
+      .orderBy(desc(timeEntries.startTime));
+  }
+
+  async createTimeEntry(timeEntry: InsertTimeEntry): Promise<TimeEntry> {
+    const [result] = await db
+      .insert(timeEntries)
+      .values(timeEntry)
+      .returning();
+    return result;
+  }
+
+  async updateTimeEntry(id: string, updates: Partial<TimeEntry>): Promise<TimeEntry> {
+    const [result] = await db
+      .update(timeEntries)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(timeEntries.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteTimeEntry(id: string): Promise<void> {
+    await db.delete(timeEntries).where(eq(timeEntries.id, id));
+  }
+
+  async startTimer(userId: string, todoId: string, description?: string): Promise<TimeEntry> {
+    // Stop any existing timer for this user
+    await db
+      .update(timeEntries)
+      .set({ isRunning: false })
+      .where(and(
+        eq(timeEntries.userId, userId),
+        eq(timeEntries.isRunning, true)
+      ));
+
+    // Start new timer
+    const [result] = await db
+      .insert(timeEntries)
+      .values({
+        todoId,
+        userId,
+        startTime: new Date(),
+        description: description || null,
+        isRunning: true
+      })
+      .returning();
+    
+    return result;
+  }
+
+  async stopTimer(userId: string, todoId: string): Promise<TimeEntry> {
+    const [entry] = await db
+      .select()
+      .from(timeEntries)
+      .where(and(
+        eq(timeEntries.userId, userId),
+        eq(timeEntries.todoId, todoId),
+        eq(timeEntries.isRunning, true)
+      ))
+      .orderBy(desc(timeEntries.startTime))
+      .limit(1);
+
+    if (!entry) {
+      throw new Error('No active timer found for this todo');
+    }
+
+    const endTime = new Date();
+    const duration = Math.floor((endTime.getTime() - entry.startTime.getTime()) / 1000);
+
+    const [result] = await db
+      .update(timeEntries)
+      .set({
+        endTime,
+        duration,
+        isRunning: false,
+        updatedAt: new Date()
+      })
+      .where(eq(timeEntries.id, entry.id))
+      .returning();
+
+    return result;
+  }
+
+  async getActiveTimer(userId: string): Promise<TimeEntry | undefined> {
+    const [result] = await db
+      .select()
+      .from(timeEntries)
+      .where(and(
+        eq(timeEntries.userId, userId),
+        eq(timeEntries.isRunning, true)
+      ))
+      .orderBy(desc(timeEntries.startTime))
+      .limit(1);
+    
+    return result || undefined;
+  }
+
+  async getTotalTimeForTodo(todoId: string): Promise<number> {
+    const results = await db
+      .select({
+        totalDuration: sql<number>`COALESCE(SUM(CASE 
+          WHEN ${timeEntries.isRunning} = true THEN 
+            EXTRACT(EPOCH FROM (NOW() - ${timeEntries.startTime}))
+          ELSE 
+            ${timeEntries.duration}
+        END), 0)`.mapWith(Number)
+      })
+      .from(timeEntries)
+      .where(eq(timeEntries.todoId, todoId));
+    
+    return Math.floor(results[0]?.totalDuration || 0);
   }
 }
 

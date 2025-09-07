@@ -222,6 +222,21 @@ export const teamActivities = pgTable("team_activities", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Time Entries table
+export const timeEntries = pgTable("time_entries", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  todoId: varchar("todo_id").references(() => todos.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  startTime: timestamp("start_time").notNull(),
+  endTime: timestamp("end_time"),
+  duration: integer("duration"), // Duration in seconds
+  description: text("description"),
+  tags: text("tags").array().default([]),
+  isRunning: boolean("is_running").default(false), // For active timers
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Relations
 export const companiesRelations = relations(companies, ({ many }) => ({
   users: many(users),
@@ -315,6 +330,7 @@ export const todosRelations = relations(todos, ({ one, many }) => ({
   recurringInstances: many(todos, {
     relationName: "recurringInstances",
   }),
+  timeEntries: many(timeEntries),
 }));
 
 export const issuesRelations = relations(issues, ({ one }) => ({
@@ -369,6 +385,17 @@ export const dashboardPreferencesRelations = relations(dashboardPreferences, ({ 
 export const userWorldClocksRelations = relations(userWorldClocks, ({ one }) => ({
   user: one(users, {
     fields: [userWorldClocks.userId],
+    references: [users.id],
+  }),
+}));
+
+export const timeEntriesRelations = relations(timeEntries, ({ one }) => ({
+  todo: one(todos, {
+    fields: [timeEntries.todoId],
+    references: [todos.id],
+  }),
+  user: one(users, {
+    fields: [timeEntries.userId],
     references: [users.id],
   }),
 }));
@@ -511,3 +538,21 @@ export type InsertTodoActivity = z.infer<typeof insertTodoActivitySchema>;
 
 export type TodoComment = typeof todoComments.$inferSelect;
 export type InsertTodoComment = z.infer<typeof insertTodoCommentSchema>;
+
+// Time Entry schema and types
+export const insertTimeEntrySchema = createInsertSchema(timeEntries).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  startTime: z.union([z.string(), z.date()]).transform(val => {
+    return typeof val === 'string' ? new Date(val) : val;
+  }),
+  endTime: z.union([z.string(), z.date()]).optional().nullable().transform(val => {
+    if (!val) return null;
+    return typeof val === 'string' ? new Date(val) : val;
+  }),
+});
+
+export type TimeEntry = typeof timeEntries.$inferSelect;
+export type InsertTimeEntry = z.infer<typeof insertTimeEntrySchema>;

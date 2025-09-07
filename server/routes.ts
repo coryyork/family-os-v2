@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
@@ -999,6 +999,121 @@ export function registerRoutes(app: Express): Server {
       await storage.deleteTodo(id);
       
       res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Time Tracking Routes
+  // Get time entries for a specific todo
+  app.get("/api/todos/:todoId/time-entries", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId } = req.params;
+      const timeEntries = await storage.getTimeEntriesByTodo(todoId);
+      res.json(timeEntries);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get total time tracked for a todo
+  app.get("/api/todos/:todoId/total-time", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId } = req.params;
+      const totalTime = await storage.getTotalTimeForTodo(todoId);
+      res.json({ totalTime });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Create a new time entry (manual entry)
+  app.post("/api/time-entries", requireAuth, async (req, res, next) => {
+    try {
+      const validatedData = insertTimeEntrySchema.parse({
+        ...req.body,
+        userId: req.user!.id,
+      });
+      
+      const timeEntry = await storage.createTimeEntry(validatedData);
+      res.status(201).json(timeEntry);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Start a timer
+  app.post("/api/todos/:todoId/timer/start", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId } = req.params;
+      const { description } = req.body;
+      
+      const timeEntry = await storage.startTimer(req.user!.id, todoId, description);
+      res.status(201).json(timeEntry);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Stop a timer
+  app.post("/api/todos/:todoId/timer/stop", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId } = req.params;
+      
+      const timeEntry = await storage.stopTimer(req.user!.id, todoId);
+      res.json(timeEntry);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get active timer for current user
+  app.get("/api/timer/active", requireAuth, async (req, res, next) => {
+    try {
+      const activeTimer = await storage.getActiveTimer(req.user!.id);
+      res.json(activeTimer);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update a time entry
+  app.patch("/api/time-entries/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const updates = { ...req.body };
+      
+      // Handle date fields
+      if (updates.startTime && typeof updates.startTime === 'string') {
+        updates.startTime = new Date(updates.startTime);
+      }
+      if (updates.endTime && typeof updates.endTime === 'string') {
+        updates.endTime = new Date(updates.endTime);
+      }
+      
+      const timeEntry = await storage.updateTimeEntry(id, updates);
+      res.json(timeEntry);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete a time entry
+  app.delete("/api/time-entries/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      await storage.deleteTimeEntry(id);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get time entries for current user
+  app.get("/api/time-entries", requireAuth, async (req, res, next) => {
+    try {
+      const timeEntries = await storage.getTimeEntriesByUser(req.user!.id);
+      res.json(timeEntries);
     } catch (error) {
       next(error);
     }

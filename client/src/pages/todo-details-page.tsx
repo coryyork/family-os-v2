@@ -18,6 +18,7 @@ import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { useAuth } from "@/hooks/use-auth";
 import TodoActivityFeed from "@/components/todo-activity-feed";
+import { TimeTrackingModal } from "@/components/time-tracking-modal";
 
 export default function TodoDetailsPage() {
   const params = useParams();
@@ -512,9 +513,11 @@ export default function TodoDetailsPage() {
                         <span className="text-sm">⏱️</span>
                         <div className="flex-1">
                           <div className="text-sm font-medium text-muted-foreground mb-1">Track Time</div>
-                          <Button variant="ghost" size="sm" className="h-8 p-0 text-sm font-normal hover:bg-muted justify-start text-muted-foreground">
-                            Add time
-                          </Button>
+                          <TimeTrackingModal todoId={todoId} todoTitle={todo.title}>
+                            <Button variant="ghost" size="sm" className="h-8 p-0 text-sm font-normal hover:bg-muted justify-start text-muted-foreground">
+                              Add time
+                            </Button>
+                          </TimeTrackingModal>
                         </div>
                       </div>
 
