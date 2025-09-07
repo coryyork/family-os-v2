@@ -105,14 +105,9 @@ export default function HomePage() {
             {/* World Clocks - Horizontal */}
             <WorldClocks />
             
-            {/* Main Grid Layout - Team Activity as Central Feed */}
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-              {/* Left Sidebar - Quick Actions */}
-              <div className="lg:col-span-1 space-y-4">
-                {/* Could add other quick action components here */}
-              </div>
-              
-              {/* Center Feed - Team Activity (Social Feed Style) */}
+            {/* Main Grid Layout - Team Activity Feed on Left */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Left - Team Activity Feed */}
               <div className="lg:col-span-2">
                 <TeamActivity teamId={selectedTeamId} />
               </div>
