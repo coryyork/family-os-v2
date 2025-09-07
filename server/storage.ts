@@ -1,6 +1,7 @@
 import { 
   companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
   goalComments, goalTodos, goalIssues, goalMilestones, teamActivities, userWorldClocks,
+  todoActivities, todoComments,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -11,7 +12,9 @@ import {
   type DashboardPreferences, type InsertDashboardPreferences,
   type Notification, type InsertNotification,
   type TeamActivity, type InsertTeamActivity,
-  type UserWorldClock, type InsertUserWorldClock
+  type UserWorldClock, type InsertUserWorldClock,
+  type TodoActivity, type InsertTodoActivity,
+  type TodoComment, type InsertTodoComment
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, count, isNull, inArray, ne, sql } from "drizzle-orm";
@@ -74,6 +77,15 @@ export interface IStorage {
   updateTodo(id: string, updates: Partial<Todo>): Promise<Todo>;
   generateRecurringTodos(parentTodoId: string): Promise<Todo[]>;
   getRecurringTodoInstances(parentTodoId: string): Promise<Todo[]>;
+  deleteTodo(id: string): Promise<void>;
+  
+  // Todo activity methods
+  createTodoActivity(activity: InsertTodoActivity): Promise<TodoActivity>;
+  getTodoActivities(todoId: string): Promise<(TodoActivity & { user: User })[]>;
+  
+  // Todo comment methods
+  createTodoComment(comment: InsertTodoComment): Promise<TodoComment>;
+  getTodoComments(todoId: string): Promise<(TodoComment & { user: User })[]>;
   
   // Issue methods
   getIssuesByTeam(teamId: string): Promise<Issue[]>;
@@ -629,6 +641,60 @@ export class DatabaseStorage implements IStorage {
       .where(eq(todos.id, id))
       .returning();
     return todo;
+  }
+
+  async deleteTodo(id: string): Promise<void> {
+    await db.delete(todos).where(eq(todos.id, id));
+  }
+
+  async createTodoActivity(activity: InsertTodoActivity): Promise<TodoActivity> {
+    const [todoActivity] = await db
+      .insert(todoActivities)
+      .values(activity)
+      .returning();
+    return todoActivity;
+  }
+
+  async getTodoActivities(todoId: string): Promise<(TodoActivity & { user: User })[]> {
+    const results = await db
+      .select({
+        activity: todoActivities,
+        user: users
+      })
+      .from(todoActivities)
+      .innerJoin(users, eq(todoActivities.userId, users.id))
+      .where(eq(todoActivities.todoId, todoId))
+      .orderBy(desc(todoActivities.createdAt));
+    
+    return results.map(r => ({
+      ...r.activity,
+      user: r.user
+    }));
+  }
+
+  async createTodoComment(comment: InsertTodoComment): Promise<TodoComment> {
+    const [todoComment] = await db
+      .insert(todoComments)
+      .values(comment)
+      .returning();
+    return todoComment;
+  }
+
+  async getTodoComments(todoId: string): Promise<(TodoComment & { user: User })[]> {
+    const results = await db
+      .select({
+        comment: todoComments,
+        user: users
+      })
+      .from(todoComments)
+      .innerJoin(users, eq(todoComments.userId, users.id))
+      .where(eq(todoComments.todoId, todoId))
+      .orderBy(desc(todoComments.createdAt));
+    
+    return results.map(r => ({
+      ...r.comment,
+      user: r.user
+    }));
   }
 
   async getIssuesByTeam(teamId: string): Promise<Issue[]> {
