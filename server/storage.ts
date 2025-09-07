@@ -1239,7 +1239,7 @@ export class DatabaseStorage implements IStorage {
     const [openIssuesResult] = await db
       .select({ count: count() })
       .from(issues)
-      .where(and(eq(issues.assigneeId, userId), ne(issues.status, 'closed')));
+      .where(and(eq(issues.assigneeId, userId), ne(issues.status, 'resolved')));
     
     // Get total time tracked
     const [totalTimeResult] = await db

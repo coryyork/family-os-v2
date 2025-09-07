@@ -56,10 +56,14 @@ interface UserActivity {
 }
 
 export default function ProfilePage() {
-  const { userId } = useParams<{ userId: string }>();
+  const params = useParams();
+  const [location] = useLocation();
   const [, setLocation] = useLocation();
   const { user } = useAuth();
   const { teams, selectedTeamId, setSelectedTeamId } = useTeam();
+  
+  // Manual extraction since useParams() might not be working consistently
+  const userId = params.userId || location.split('/').pop();
 
   // Get profile user data
   const { data: profileUser, isLoading: userLoading } = useQuery<ProfileUser>({
