@@ -15,13 +15,17 @@ import { useAuth } from "@/hooks/use-auth";
 
 export default function TodoDetailsPage() {
   const params = useParams();
+  const [location] = useLocation();
   const [, navigate] = useLocation();
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const todoId = params.id;
+  
+  // Manual extraction since useParams() might not be working consistently
+  const todoId = params.id || location.split('/').pop();
 
   // Debug logging
   console.log('Todo Details Page - params:', params);
+  console.log('Todo Details Page - location:', location);
   console.log('Todo Details Page - todoId:', todoId);
 
   // Early return if no todoId
