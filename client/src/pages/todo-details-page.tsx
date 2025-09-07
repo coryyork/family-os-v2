@@ -1,0 +1,249 @@
+import { useParams, useLocation } from "wouter";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2 } from "lucide-react";
+import { format } from "date-fns";
+import { apiRequest } from "@/lib/queryClient";
+import type { Todo, User } from "@shared/schema";
+import { useState } from "react";
+
+export default function TodoDetailsPage() {
+  const params = useParams();
+  const [, navigate] = useLocation();
+  const queryClient = useQueryClient();
+  const todoId = params.id!;
+
+  // Fetch todo details
+  const { data: todo, isLoading, error } = useQuery<Todo>({
+    queryKey: ["/api/todos", todoId],
+    queryFn: () => fetch(`/api/todos/${todoId}`).then(res => res.json()),
+  });
+
+  // Fetch team members for assignee name
+  const { data: teamMembers = [] } = useQuery<User[]>({
+    queryKey: ["/api/teams", todo?.teamId, "members"],
+    enabled: !!todo?.teamId,
+  });
+
+  // Toggle todo completion mutation
+  const toggleTodoMutation = useMutation({
+    mutationFn: async ({ completed }: { completed: boolean }) => {
+      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, { completed });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todos", todoId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
+    },
+  });
+
+  // Delete todo mutation
+  const deleteTodoMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("DELETE", `/api/todos/${todoId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
+      navigate("/todos");
+    },
+  });
+
+  const getAssigneeName = (assigneeId: string | null) => {
+    if (!assigneeId) return "Unassigned";
+    const assignee = teamMembers.find(member => member.id === assigneeId);
+    return assignee ? assignee.name : "Unknown User";
+  };
+
+  const getPriorityDisplay = (priority: string) => {
+    switch (priority) {
+      case "1": return { text: "Urgent", variant: "destructive" as const };
+      case "2": return { text: "High", variant: "secondary" as const };
+      case "3": return { text: "Medium", variant: "outline" as const };
+      case "4": return { text: "Low", variant: "outline" as const };
+      default: return { text: "Medium", variant: "outline" as const };
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="container mx-auto p-6">
+        <div className="animate-pulse space-y-4">
+          <div className="h-8 bg-muted rounded w-1/4"></div>
+          <div className="h-64 bg-muted rounded"></div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !todo) {
+    return (
+      <div className="container mx-auto p-6">
+        <div className="text-center py-12">
+          <h2 className="text-2xl font-bold text-muted-foreground mb-2">Todo Not Found</h2>
+          <p className="text-muted-foreground mb-4">The todo you're looking for doesn't exist or has been deleted.</p>
+          <Button onClick={() => navigate("/todos")} variant="outline">
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back to Todos
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const priorityDisplay = getPriorityDisplay(todo.priority || "3");
+
+  return (
+    <div className="container mx-auto p-6 max-w-4xl">
+      {/* Header */}
+      <div className="flex items-center gap-4 mb-6">
+        <Button 
+          variant="outline" 
+          size="sm" 
+          onClick={() => navigate("/todos")}
+          data-testid="button-back-to-todos"
+        >
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Back to Todos
+        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => toggleTodoMutation.mutate({ completed: !todo.completed })}
+            disabled={toggleTodoMutation.isPending}
+            data-testid="button-toggle-completion"
+          >
+            {todo.completed ? (
+              <CheckCircle className="h-5 w-5 text-green-600" />
+            ) : (
+              <Circle className="h-5 w-5 text-muted-foreground" />
+            )}
+          </Button>
+          <h1 className={`text-2xl font-bold ${todo.completed ? 'line-through text-muted-foreground' : ''}`}>
+            {todo.title}
+          </h1>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Main Content */}
+        <div className="lg:col-span-2 space-y-6">
+          {/* Description */}
+          <Card data-testid="card-todo-description">
+            <CardHeader>
+              <CardTitle>Description</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {todo.description ? (
+                <p className="text-muted-foreground whitespace-pre-wrap">{todo.description}</p>
+              ) : (
+                <p className="text-muted-foreground italic">No description provided</p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Sidebar */}
+        <div className="space-y-6">
+          {/* Details */}
+          <Card data-testid="card-todo-details">
+            <CardHeader>
+              <CardTitle>Details</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {/* Status */}
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">Status</span>
+                <Badge variant={todo.completed ? "default" : "secondary"}>
+                  {todo.completed ? "Completed" : "In Progress"}
+                </Badge>
+              </div>
+
+              <Separator />
+
+              {/* Priority */}
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">Priority</span>
+                <Badge variant={priorityDisplay.variant} data-testid="badge-priority">
+                  {priorityDisplay.text}
+                </Badge>
+              </div>
+
+              <Separator />
+
+              {/* Assignee */}
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium flex items-center gap-2">
+                  <User className="h-4 w-4" />
+                  Assignee
+                </span>
+                <span className="text-sm text-muted-foreground" data-testid="text-assignee">
+                  {getAssigneeName(todo.assigneeId)}
+                </span>
+              </div>
+
+              {/* Due Date */}
+              {todo.dueDate && (
+                <>
+                  <Separator />
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium flex items-center gap-2">
+                      <Calendar className="h-4 w-4" />
+                      Due Date
+                    </span>
+                    <span className="text-sm text-muted-foreground" data-testid="text-due-date">
+                      {format(new Date(todo.dueDate), "PPP")}
+                    </span>
+                  </div>
+                </>
+              )}
+
+              {/* Goal */}
+              {todo.goalId && (
+                <>
+                  <Separator />
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium flex items-center gap-2">
+                      <Target className="h-4 w-4" />
+                      Goal
+                    </span>
+                    <Button variant="link" size="sm" className="p-0 h-auto">
+                      View Goal
+                    </Button>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Actions */}
+          <Card data-testid="card-todo-actions">
+            <CardHeader>
+              <CardTitle>Actions</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Button variant="outline" className="w-full" size="sm">
+                <Edit className="mr-2 h-4 w-4" />
+                Edit Todo
+              </Button>
+              <Button 
+                variant="destructive" 
+                className="w-full" 
+                size="sm"
+                onClick={() => deleteTodoMutation.mutate()}
+                disabled={deleteTodoMutation.isPending}
+                data-testid="button-delete-todo"
+              >
+                <Trash2 className="mr-2 h-4 w-4" />
+                Delete Todo
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

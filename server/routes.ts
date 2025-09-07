@@ -670,6 +670,21 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  app.get("/api/todos/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const todo = await storage.getTodo(id);
+      
+      if (!todo) {
+        return res.status(404).json({ error: "Todo not found" });
+      }
+      
+      res.json(todo);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post("/api/todos", requireAuth, async (req, res, next) => {
     try {
       // Transform dueDate from string to Date if present, or remove if empty
