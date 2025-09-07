@@ -43,6 +43,7 @@ export default function IssuesPage() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
+  const [sortBy, setSortBy] = useState<string>("level-high-to-low");
   const [showArchived, setShowArchived] = useState<boolean>(false);
 
 
@@ -227,7 +228,7 @@ export default function IssuesPage() {
     },
   });
 
-  // Filter issues based on search and filters
+  // Filter and sort issues based on search, filters, and sort option
   const filteredIssues = issues?.filter(issue => {
     const matchesSearch = issue.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          (issue.description || '').toLowerCase().includes(searchQuery.toLowerCase());
@@ -240,6 +241,24 @@ export default function IssuesPage() {
       : ((issue as any).archived !== true); // Show only non-archived issues
     
     return matchesSearch && matchesStatus && matchesLevel && matchesArchiveView;
+  }).sort((a, b) => {
+    switch (sortBy) {
+      case "level-high-to-low":
+        return parseInt(b.priority || "3") - parseInt(a.priority || "3");
+      case "level-low-to-high":
+        return parseInt(a.priority || "3") - parseInt(b.priority || "3");
+      case "date-newest":
+        return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+      case "date-oldest":
+        return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
+      case "status":
+        const statusOrder = { "open": 0, "in_progress": 1, "resolved": 2, "cancelled": 3 };
+        return (statusOrder[a.status as keyof typeof statusOrder] || 0) - (statusOrder[b.status as keyof typeof statusOrder] || 0);
+      case "title":
+        return a.title.localeCompare(b.title);
+      default:
+        return parseInt(b.priority || "3") - parseInt(a.priority || "3");
+    }
   }) || [];
 
   // Count resolved and cancelled issues that are not archived
@@ -421,6 +440,19 @@ export default function IssuesPage() {
                     <SelectItem value="3">Level 3</SelectItem>
                     <SelectItem value="2">Level 2</SelectItem>
                     <SelectItem value="1">Level 1 (Lowest)</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={sortBy} onValueChange={setSortBy}>
+                  <SelectTrigger className="w-32" data-testid="select-sort-by">
+                    <SelectValue placeholder="Sort by" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="level-high-to-low">Level (High to Low)</SelectItem>
+                    <SelectItem value="level-low-to-high">Level (Low to High)</SelectItem>
+                    <SelectItem value="date-newest">Date (Newest)</SelectItem>
+                    <SelectItem value="date-oldest">Date (Oldest)</SelectItem>
+                    <SelectItem value="status">Status</SelectItem>
+                    <SelectItem value="title">Title (A-Z)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
