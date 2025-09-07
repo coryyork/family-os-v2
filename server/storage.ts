@@ -1,6 +1,6 @@
 import { 
   companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
-  goalComments, goalTodos, goalIssues, goalMilestones, teamActivities,
+  goalComments, goalTodos, goalIssues, goalMilestones, teamActivities, userWorldClocks,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -10,7 +10,8 @@ import {
   type User, type InsertUser,
   type DashboardPreferences, type InsertDashboardPreferences,
   type Notification, type InsertNotification,
-  type TeamActivity, type InsertTeamActivity
+  type TeamActivity, type InsertTeamActivity,
+  type UserWorldClock, type InsertUserWorldClock
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, count, isNull, inArray, ne, sql } from "drizzle-orm";
@@ -110,6 +111,12 @@ export interface IStorage {
   getTeamActivities(teamId: string, limit?: number): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'> })[]>;
   createTeamActivity(activity: InsertTeamActivity): Promise<TeamActivity>;
   getUserTeamActivities(userId: string, limit?: number): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'> })[]>;
+
+  // World Clocks methods
+  getUserWorldClocks(userId: string): Promise<UserWorldClock[]>;
+  createUserWorldClock(userId: string, worldClock: InsertUserWorldClock): Promise<UserWorldClock>;
+  deleteUserWorldClock(worldClockId: string): Promise<void>;
+  updateUserWorldClocksOrder(userId: string, clockIds: string[]): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -932,6 +939,45 @@ export class DatabaseStorage implements IStorage {
       ...result.activity,
       user: result.user,
     }));
+  }
+
+  // World Clocks methods
+  async getUserWorldClocks(userId: string): Promise<UserWorldClock[]> {
+    return await db
+      .select()
+      .from(userWorldClocks)
+      .where(eq(userWorldClocks.userId, userId))
+      .orderBy(userWorldClocks.sortOrder, userWorldClocks.createdAt);
+  }
+
+  async createUserWorldClock(userId: string, worldClock: InsertUserWorldClock): Promise<UserWorldClock> {
+    const [result] = await db
+      .insert(userWorldClocks)
+      .values({
+        ...worldClock,
+        userId,
+      })
+      .returning();
+    return result;
+  }
+
+  async deleteUserWorldClock(worldClockId: string): Promise<void> {
+    await db
+      .delete(userWorldClocks)
+      .where(eq(userWorldClocks.id, worldClockId));
+  }
+
+  async updateUserWorldClocksOrder(userId: string, clockIds: string[]): Promise<void> {
+    // Update sort order based on the provided order
+    for (let i = 0; i < clockIds.length; i++) {
+      await db
+        .update(userWorldClocks)
+        .set({ sortOrder: i })
+        .where(and(
+          eq(userWorldClocks.id, clockIds[i]),
+          eq(userWorldClocks.userId, userId)
+        ));
+    }
   }
 }
 

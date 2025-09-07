@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
@@ -962,6 +962,54 @@ export function registerRoutes(app: Express): Server {
       const validatedData = insertDashboardPreferencesSchema.parse(req.body);
       const preferences = await storage.updateDashboardPreferences(userId, validatedData);
       res.json(preferences);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // World Clocks routes
+  app.get("/api/world-clocks", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const worldClocks = await storage.getUserWorldClocks(userId);
+      res.json(worldClocks);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/world-clocks", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const validatedData = insertUserWorldClockSchema.parse(req.body);
+      const worldClock = await storage.createUserWorldClock(userId, validatedData);
+      res.status(201).json(worldClock);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/world-clocks/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      await storage.deleteUserWorldClock(id);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put("/api/world-clocks/order", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { clockIds } = req.body;
+      
+      if (!Array.isArray(clockIds)) {
+        return res.status(400).json({ message: "clockIds must be an array" });
+      }
+      
+      await storage.updateUserWorldClocksOrder(userId, clockIds);
+      res.status(200).json({ success: true });
     } catch (error) {
       next(error);
     }

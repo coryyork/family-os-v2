@@ -119,6 +119,18 @@ export const dashboardPreferences = pgTable("dashboard_preferences", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// User World Clocks table
+export const userWorldClocks = pgTable("user_world_clocks", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  city: text("city").notNull(),
+  timezone: text("timezone").notNull(),
+  latitude: text("latitude").notNull(), // Store as text to preserve precision
+  longitude: text("longitude").notNull(), // Store as text to preserve precision
+  sortOrder: integer("sort_order").default(0), // For user-defined ordering
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Notifications table
 export const notifications = pgTable("notifications", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -207,6 +219,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   notifications: many(notifications),
   goalComments: many(goalComments),
   activities: many(teamActivities),
+  worldClocks: many(userWorldClocks),
 }));
 
 export const teamsRelations = relations(teams, ({ one, many }) => ({
@@ -328,6 +341,13 @@ export const dashboardPreferencesRelations = relations(dashboardPreferences, ({ 
   }),
 }));
 
+export const userWorldClocksRelations = relations(userWorldClocks, ({ one }) => ({
+  user: one(users, {
+    fields: [userWorldClocks.userId],
+    references: [users.id],
+  }),
+}));
+
 // Insert schemas
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
@@ -376,6 +396,12 @@ export const insertDashboardPreferencesSchema = createInsertSchema(dashboardPref
   userId: true, // We'll set this server-side
 });
 
+export const insertUserWorldClockSchema = createInsertSchema(userWorldClocks).omit({
+  id: true,
+  createdAt: true,
+  userId: true, // We'll set this server-side
+});
+
 // Types
 export type Company = typeof companies.$inferSelect;
 export type InsertCompany = z.infer<typeof insertCompanySchema>;
@@ -393,6 +419,8 @@ export type Issue = typeof issues.$inferSelect;
 export type InsertIssue = z.infer<typeof insertIssueSchema>;
 export type DashboardPreferences = typeof dashboardPreferences.$inferSelect;
 export type InsertDashboardPreferences = z.infer<typeof insertDashboardPreferencesSchema>;
+export type UserWorldClock = typeof userWorldClocks.$inferSelect;
+export type InsertUserWorldClock = z.infer<typeof insertUserWorldClockSchema>;
 
 // Notifications relations
 export const notificationsRelations = relations(notifications, ({ one }) => ({

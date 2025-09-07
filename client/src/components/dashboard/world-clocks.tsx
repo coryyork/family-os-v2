@@ -4,6 +4,9 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Clock, Plus, X, Globe, Search, Sun, Cloud, CloudRain, CloudSnow, Zap, Wind, MapPin, Building2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import type { UserWorldClock, InsertUserWorldClock } from "@shared/schema";
 
 interface WorldClock {
   id: string;
@@ -136,41 +139,80 @@ const getWeatherStyling = (condition: string) => {
 };
 
 export default function WorldClocks() {
-  const [clocks, setClocks] = useState<WorldClock[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isAddingClock, setIsAddingClock] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const [clocksWithTimeAndWeather, setClocksWithTimeAndWeather] = useState<WorldClock[]>([]);
+  
+  const queryClient = useQueryClient();
 
-  // Load clocks from localStorage on component mount
-  useEffect(() => {
-    const savedClocks = localStorage.getItem('worldClocks');
-    if (savedClocks) {
-      try {
-        const parsedClocks = JSON.parse(savedClocks);
-        // Clean up any invalid weather data that might cause rendering issues
-        const cleanClocks = parsedClocks.map((clock: WorldClock) => ({
-          ...clock,
-          weather: clock.weather ? {
-            ...clock.weather,
-            icon: undefined // Remove potentially problematic icon objects
-          } : undefined
-        }));
-        setClocks(cleanClocks);
-      } catch (error) {
-        console.warn('Failed to load saved clocks:', error);
-      }
-    }
-  }, []);
+  // Fetch world clocks from database
+  const { data: dbClocks = [], isLoading } = useQuery<UserWorldClock[]>({
+    queryKey: ["/api/world-clocks"],
+  });
 
-  // Save clocks to localStorage whenever clocks change (debounced)
+  // Convert database clocks to display format and add real-time data
   useEffect(() => {
-    if (clocks.length === 0) {
-      localStorage.removeItem('worldClocks');
-    } else {
-      localStorage.setItem('worldClocks', JSON.stringify(clocks));
+    if (dbClocks.length === 0) {
+      setClocksWithTimeAndWeather([]);
+      return;
     }
-  }, [clocks]);
+
+    const updateClocksWithTimeAndWeather = async () => {
+      const clocksWithData = await Promise.all(
+        dbClocks.map(async (dbClock) => {
+          const weather = await fetchWeatherData(parseFloat(dbClock.latitude), parseFloat(dbClock.longitude));
+          
+          return {
+            id: dbClock.id,
+            city: dbClock.city,
+            timezone: dbClock.timezone,
+            latitude: parseFloat(dbClock.latitude),
+            longitude: parseFloat(dbClock.longitude),
+            time: new Intl.DateTimeFormat('en-US', {
+              timeZone: dbClock.timezone,
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: true,
+            }).format(new Date()),
+            date: new Intl.DateTimeFormat('en-US', {
+              timeZone: dbClock.timezone,
+              weekday: 'short',
+              month: 'short',
+              day: 'numeric',
+            }).format(new Date()),
+            weather: weather || undefined,
+            isBusinessHours: isBusinessHours(dbClock.timezone),
+          } as WorldClock;
+        })
+      );
+      
+      setClocksWithTimeAndWeather(clocksWithData);
+    };
+
+    updateClocksWithTimeAndWeather();
+  }, [dbClocks]);
+
+  // Create world clock mutation
+  const createClockMutation = useMutation({
+    mutationFn: async (clockData: InsertUserWorldClock) => {
+      const res = await apiRequest("POST", "/api/world-clocks", clockData);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/world-clocks"] });
+    },
+  });
+
+  // Delete world clock mutation
+  const deleteClockMutation = useMutation({
+    mutationFn: async (clockId: string) => {
+      await apiRequest("DELETE", `/api/world-clocks/${clockId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/world-clocks"] });
+    },
+  });
 
   // Filter cities based on search term
   const filteredCities = worldCities.filter(city => {
@@ -237,14 +279,14 @@ export default function WorldClocks() {
 
   // Update times only - separate from clocks state changes to avoid conflicts
   useEffect(() => {
-    if (clocks.length === 0) return;
+    if (clocksWithTimeAndWeather.length === 0) return;
 
     const updateTimes = () => {
-      setClocks(prevClocks => {
+      setClocksWithTimeAndWeather((prevClocks: WorldClock[]) => {
         // Prevent unnecessary updates if no clocks exist
         if (prevClocks.length === 0) return prevClocks;
         
-        return prevClocks.map(clock => ({
+        return prevClocks.map((clock: WorldClock) => ({
           ...clock,
           time: new Intl.DateTimeFormat('en-US', {
             timeZone: clock.timezone,
@@ -270,56 +312,40 @@ export default function WorldClocks() {
     const interval = setInterval(updateTimes, 60000);
 
     return () => clearInterval(interval);
-  }, [clocks.length]); // Only depend on the number of clocks, not their content
+  }, [clocksWithTimeAndWeather.length]); // Only depend on the number of clocks, not their content
 
   const addClock = async (city: CityOption) => {
-    if (clocks.some(clock => clock.timezone === city.timezone && clock.city === city.name)) {
+    if (clocksWithTimeAndWeather.some((clock: WorldClock) => clock.timezone === city.timezone && clock.city === city.name)) {
       setSearchTerm("");
       setShowSuggestions(false);
       setIsAddingClock(false);
       return;
     }
 
-    setIsLoading(true);
+    setIsAddingClock(true);
     
     try {
-      const weather = await fetchWeatherData(city.latitude, city.longitude);
-      
-      const newClock: WorldClock = {
-        id: Date.now().toString(),
+      const newClockData: InsertUserWorldClock = {
         city: city.name,
         timezone: city.timezone,
-        latitude: city.latitude,
-        longitude: city.longitude,
-        time: new Intl.DateTimeFormat('en-US', {
-          timeZone: city.timezone,
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: true,
-        }).format(new Date()),
-        date: new Intl.DateTimeFormat('en-US', {
-          timeZone: city.timezone,
-          weekday: 'short',
-          month: 'short',
-          day: 'numeric',
-        }).format(new Date()),
-        weather: weather || undefined,
-        isBusinessHours: isBusinessHours(city.timezone),
+        latitude: city.latitude.toString(),
+        longitude: city.longitude.toString(),
+        sortOrder: clocksWithTimeAndWeather.length,
       };
 
-      setClocks(prev => [...prev, newClock]);
-    } catch (error) {
-      console.error('Failed to add clock:', error);
-    } finally {
-      setIsLoading(false);
+      await createClockMutation.mutateAsync(newClockData);
+
       setSearchTerm("");
       setShowSuggestions(false);
+      setIsAddingClock(false);
+    } catch (error) {
+      console.error('Failed to add clock:', error);
       setIsAddingClock(false);
     }
   };
 
-  const removeClock = (id: string) => {
-    setClocks(prev => prev.filter(clock => clock.id !== id));
+  const removeClock = (clockId: string) => {
+    deleteClockMutation.mutate(clockId);
   };
 
   const handleInputFocus = () => {
@@ -377,7 +403,7 @@ export default function WorldClocks() {
             <div className="absolute top-full left-0 right-0 bg-black/95 backdrop-blur-sm border border-gray-500/30 rounded-md shadow-2xl z-10 max-h-64 overflow-y-auto">
               {filteredCities.length > 0 ? (
                 filteredCities.map((city) => {
-                  const isAlreadyAdded = clocks.some(clock => clock.timezone === city.timezone && clock.city === city.name);
+                  const isAlreadyAdded = clocksWithTimeAndWeather.some((clock: WorldClock) => clock.timezone === city.timezone && clock.city === city.name);
                   return (
                     <button
                       key={city.uniqueKey}
@@ -424,7 +450,7 @@ export default function WorldClocks() {
 
       {/* Horizontal World clocks scroll */}
       <div className="flex gap-4 overflow-x-auto pb-4 scrollbar-hide">
-        {clocks.map((clock) => (
+        {clocksWithTimeAndWeather.map((clock) => (
           <Card 
             key={clock.id} 
             className="flex-shrink-0 w-64 bg-white dark:bg-black border border-gray-300 dark:border-gray-700/50 rounded-lg transition-all duration-200 hover:bg-gray-50 dark:hover:bg-black group shadow-sm"
@@ -496,7 +522,7 @@ export default function WorldClocks() {
         ))}
 
         {/* Empty state */}
-        {clocks.length === 0 && !isAddingClock && (
+        {clocksWithTimeAndWeather.length === 0 && !isAddingClock && (
           <Card className="flex-shrink-0 w-64 bg-white dark:bg-black border border-gray-300 dark:border-gray-700/50 rounded-lg shadow-sm" data-testid="card-empty-world-clocks">
             <CardContent className="p-6 text-center">
               <div className="space-y-3">
