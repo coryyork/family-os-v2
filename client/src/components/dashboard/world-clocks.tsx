@@ -473,6 +473,7 @@ export default function WorldClocks() {
                     </div>
                   </div>
                 )}
+              </div>
             </CardContent>
           </Card>
         ))}
