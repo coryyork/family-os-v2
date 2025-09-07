@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Issue, Team, User, Project } from "@shared/schema";
+import { Issue, Team, User } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation, useParams } from "wouter";
@@ -59,11 +59,6 @@ export default function IssueDetailsPage() {
     enabled: !!issue?.teamId,
   });
 
-  // Fetch team projects for project info
-  const { data: teamProjects } = useQuery<Project[]>({
-    queryKey: ["/api/teams", issue?.teamId, "projects"],
-    enabled: !!issue?.teamId,
-  });
 
   // Update issue status mutation
   const updateIssueStatusMutation = useMutation({
@@ -219,11 +214,6 @@ export default function IssueDetailsPage() {
     return assignee?.name || "Unknown";
   };
 
-  const getProjectName = (projectId: string | null) => {
-    if (!projectId) return "No Project";
-    const project = teamProjects?.find(proj => proj.id === projectId);
-    return project?.name || "Unknown Project";
-  };
 
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
@@ -326,9 +316,9 @@ export default function IssueDetailsPage() {
                 Back to Issues
               </Button>
               <div className="flex items-center gap-2">
-                {getStatusIcon(issue.status || "open")}
+                {getStatusIcon(issue?.status || "open")}
                 <h1 className="text-2xl sm:text-3xl font-bold text-foreground">
-                  {issue.title}
+                  {issue?.title}
                 </h1>
               </div>
             </div>
@@ -387,7 +377,7 @@ export default function IssueDetailsPage() {
                         onClick={handleStartEditDescription}
                         data-testid="text-issue-description"
                       >
-                        {issue.description || (
+                        {issue?.description || (
                           <span className="text-gray-400 italic">Click to add description...</span>
                         )}
                       </div>
@@ -452,7 +442,7 @@ export default function IssueDetailsPage() {
                     <div>
                       <h3 className="font-medium text-foreground mb-2">Level</h3>
                       <Select 
-                        value={issue.priority || "3"} 
+                        value={issue?.priority || "3"} 
                         onValueChange={(priority) => 
                           updateIssuePriorityMutation.mutate({ priority })
                         }
@@ -474,7 +464,7 @@ export default function IssueDetailsPage() {
                     <div>
                       <h3 className="font-medium text-foreground mb-2">Status</h3>
                       <Select 
-                        value={issue.status || "open"}
+                        value={issue?.status || "open"}
                         onValueChange={(value) => updateIssueStatusMutation.mutate({ status: value })}
                       >
                         <SelectTrigger data-testid="select-issue-status">
@@ -493,7 +483,7 @@ export default function IssueDetailsPage() {
                     <div>
                       <h3 className="font-medium text-foreground mb-2">Assignee</h3>
                       <Select 
-                        value={issue.assigneeId || "unassigned"}
+                        value={issue?.assigneeId || "unassigned"}
                         onValueChange={(value) => updateIssueAssigneeMutation.mutate({ 
                           assigneeId: value === "unassigned" ? null : value 
                         })}
@@ -519,21 +509,13 @@ export default function IssueDetailsPage() {
                       </Select>
                     </div>
 
-                    {/* Project */}
-                    <div>
-                      <h3 className="font-medium text-foreground mb-2">Project</h3>
-                      <p className="text-muted-foreground">
-                        {getProjectName(issue.projectId || null)}
-                      </p>
-                    </div>
-
                     <Separator />
 
                     {/* Created date */}
                     <div>
                       <h3 className="font-medium text-foreground mb-2">Created</h3>
                       <p className="text-muted-foreground text-sm">
-                        {issue.createdAt ? new Date(issue.createdAt).toLocaleDateString('en-US', {
+                        {issue?.createdAt ? new Date(issue.createdAt).toLocaleDateString('en-US', {
                           year: 'numeric',
                           month: 'long', 
                           day: 'numeric',
