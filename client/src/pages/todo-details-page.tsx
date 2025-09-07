@@ -105,10 +105,11 @@ export default function TodoDetailsPage() {
     enabled: !!user?.companyId,
   });
 
-  // Get active timer for live display
-  const { data: activeTimer } = useQuery<any>({
-    queryKey: ['/api/timer/active'],
+  // Get active timers for this todo (all users)
+  const { data: activeTimers = [] } = useQuery<any[]>({
+    queryKey: [`/api/todos/${todoId}/active-timers`],
     refetchInterval: 30000, // Refetch every 30 seconds to stay in sync
+    enabled: !!todoId,
   });
 
   // Update todo mutation (including status changes)  
@@ -176,8 +177,8 @@ export default function TodoDetailsPage() {
     return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
   };
 
-  // Check if there's an active timer for this specific todo
-  const isActiveTimerForThisTodo = activeTimer?.todoId === todoId && activeTimer?.isRunning;
+  // Check if there are any active timers for this todo
+  const hasActiveTimers = activeTimers && activeTimers.length > 0;
 
   const getCreatorName = (createdBy: string) => {
     const creator = allUsers.find(user => user.id === createdBy);
@@ -543,17 +544,17 @@ export default function TodoDetailsPage() {
                         <span className="text-sm">⏱️</span>
                         <div className="flex-1">
                           <div className="text-sm font-medium text-muted-foreground mb-1">Track Time</div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <TimeTrackingModal todoId={todoId} todoTitle={todo.title}>
                               <Button variant="ghost" size="sm" className="h-8 p-0 text-sm font-normal hover:bg-muted justify-start text-muted-foreground">
                                 Add time
                               </Button>
                             </TimeTrackingModal>
-                            {isActiveTimerForThisTodo && (
-                              <Badge variant="destructive" className="animate-pulse">
-                                ⏱️ {formatRunningTimer(activeTimer.startTime)}
+                            {hasActiveTimers && activeTimers.map((timer) => (
+                              <Badge key={timer.id} variant="destructive" className="animate-pulse">
+                                ⏱️ {timer.user.name}: {formatRunningTimer(timer.startTime)}
                               </Badge>
-                            )}
+                            ))}
                           </div>
                         </div>
                       </div>

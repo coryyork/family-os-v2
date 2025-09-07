@@ -1077,6 +1077,17 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get all active timers for a specific todo
+  app.get("/api/todos/:todoId/active-timers", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId } = req.params;
+      const activeTimers = await storage.getActiveTimersForTodo(todoId);
+      res.json(activeTimers);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Update a time entry
   app.patch("/api/time-entries/:id", requireAuth, async (req, res, next) => {
     try {

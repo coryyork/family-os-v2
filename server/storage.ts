@@ -140,6 +140,7 @@ export interface IStorage {
   startTimer(userId: string, todoId: string, description?: string): Promise<TimeEntry>;
   stopTimer(userId: string, todoId: string): Promise<TimeEntry>;
   getActiveTimer(userId: string): Promise<TimeEntry | undefined>;
+  getActiveTimersForTodo(todoId: string): Promise<(TimeEntry & { user: User })[]>;
   getTotalTimeForTodo(todoId: string): Promise<number>; // Total duration in seconds
 }
 
@@ -1182,6 +1183,23 @@ export class DatabaseStorage implements IStorage {
       .limit(1);
     
     return result || undefined;
+  }
+
+  async getActiveTimersForTodo(todoId: string): Promise<(TimeEntry & { user: User })[]> {
+    const results = await db
+      .select({
+        timeEntry: timeEntries,
+        user: users
+      })
+      .from(timeEntries)
+      .innerJoin(users, eq(timeEntries.userId, users.id))
+      .where(and(
+        eq(timeEntries.todoId, todoId),
+        eq(timeEntries.isRunning, true)
+      ))
+      .orderBy(desc(timeEntries.startTime));
+    
+    return results.map(r => ({ ...r.timeEntry, user: r.user }));
   }
 
   async getTotalTimeForTodo(todoId: string): Promise<number> {
