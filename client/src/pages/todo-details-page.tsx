@@ -183,6 +183,12 @@ export default function TodoDetailsPage() {
     return assignee ? assignee.name : "Unknown User";
   };
 
+  const getTeamName = (teamId: string | null) => {
+    if (!teamId) return "No Team";
+    const team = teams.find(team => team.id === teamId);
+    return team ? team.name : "Unknown Team";
+  };
+
   // Format running timer duration
   const formatRunningTimer = (startTime: string): string => {
     const start = new Date(startTime);
@@ -426,6 +432,34 @@ export default function TodoDetailsPage() {
                               {allUsers.map((user) => (
                                 <SelectItem key={user.id} value={user.id}>
                                   {user.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+
+                      {/* Team */}
+                      <div className="flex items-center gap-3">
+                        <Target className="h-4 w-4 text-muted-foreground" />
+                        <div className="flex-1">
+                          <div className="text-sm font-medium text-muted-foreground mb-1">Team</div>
+                          <Select
+                            value={todo.teamId || "no_team"}
+                            onValueChange={(value) => {
+                              const teamId = value === "no_team" ? null : value;
+                              updateTodoMutation.mutate({ teamId });
+                            }}
+                            disabled={updateTodoMutation.isPending}
+                          >
+                            <SelectTrigger className="h-8 text-sm border-0 bg-transparent hover:bg-muted p-0" data-testid="select-team">
+                              <SelectValue placeholder="No Team" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="no_team">No Team</SelectItem>
+                              {teams.map((team) => (
+                                <SelectItem key={team.id} value={team.id}>
+                                  {team.name}
                                 </SelectItem>
                               ))}
                             </SelectContent>
