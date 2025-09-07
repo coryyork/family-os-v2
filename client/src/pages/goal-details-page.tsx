@@ -996,138 +996,151 @@ export default function GoalDetailsPage() {
 
                         {/* Horizontal Progress Timeline */}
                         <div className="relative overflow-x-auto pb-4">
-                          <div className="flex items-center min-w-max px-4" style={{ minWidth: `${Math.max(600, (goal.milestones?.length || 0) * 180)}px` }}>
-                            {goal.milestones?.map((milestone, index) => (
-                              <div key={milestone.id} className="flex items-center" style={{ width: index === (goal.milestones?.length || 0) - 1 ? 'auto' : '180px' }}>
-                                {/* Milestone Node */}
-                                <div className="flex flex-col items-center relative">
-                                  <button
-                                    onClick={() => toggleMilestoneMutation.mutate({ 
-                                      milestoneId: milestone.id, 
-                                      completed: !milestone.completed 
-                                    })}
-                                    className="group relative z-10"
-                                    data-testid={`button-toggle-milestone-${milestone.id}`}
-                                  >
-                                    <div className={`
-                                      w-12 h-12 rounded-full border-4 flex items-center justify-center transition-all duration-300
-                                      ${milestone.completed 
-                                        ? 'bg-green-500 border-green-500 text-white shadow-lg scale-110' 
-                                        : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600 text-gray-400 hover:border-purple-400 hover:scale-105'
-                                      }
-                                    `}>
-                                      {milestone.completed ? (
-                                        <CheckCircle2 className="h-6 w-6" />
-                                      ) : (
-                                        <Circle className="h-5 w-5" />
-                                      )}
-                                    </div>
-                                  </button>
+                          {(() => {
+                            // Sort milestones by due date (earliest to latest)
+                            const sortedMilestones = goal.milestones?.slice().sort((a, b) => {
+                              // Sort by due date, putting milestones without due dates last
+                              if (!a.dueDate && !b.dueDate) return 0;
+                              if (!a.dueDate) return 1;
+                              if (!b.dueDate) return -1;
+                              return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+                            }) || [];
 
-                                  {/* Milestone Info */}
-                                  <div className="mt-3 text-center max-w-[160px]">
-                                    <h4 className={`font-medium text-sm leading-tight ${
-                                      milestone.completed 
-                                        ? 'text-green-700 dark:text-green-300' 
-                                        : 'text-gray-900 dark:text-gray-100'
-                                    }`}>
-                                      {milestone.title}
-                                    </h4>
-                                    {milestone.description && (
-                                      <p className="text-xs text-gray-600 dark:text-gray-400 mt-1 leading-tight">
-                                        {milestone.description}
-                                      </p>
-                                    )}
-                                    {milestone.dueDate || editingMilestoneDueDate === milestone.id ? (
-                                      <div className="text-xs text-gray-500 mt-1">
-                                        {editingMilestoneDueDate === milestone.id ? (
-                                          <div className="flex items-center gap-1">
-                                            <Popover>
-                                              <PopoverTrigger asChild>
-                                                <Button
-                                                  variant="outline"
-                                                  size="sm"
-                                                  className="h-6 text-xs font-medium px-2"
-                                                  data-testid={`button-milestone-date-${milestone.id}`}
+                            return (
+                              <div className="flex items-center min-w-max px-4" style={{ minWidth: `${Math.max(600, sortedMilestones.length * 180)}px` }}>
+                                {sortedMilestones.map((milestone, index) => (
+                                  <div key={milestone.id} className="flex items-center" style={{ width: index === sortedMilestones.length - 1 ? 'auto' : '180px' }}>
+                                    {/* Milestone Node */}
+                                    <div className="flex flex-col items-center relative">
+                                      <button
+                                        onClick={() => toggleMilestoneMutation.mutate({ 
+                                          milestoneId: milestone.id, 
+                                          completed: !milestone.completed 
+                                        })}
+                                        className="group relative z-10"
+                                        data-testid={`button-toggle-milestone-${milestone.id}`}
+                                      >
+                                        <div className={`
+                                          w-12 h-12 rounded-full border-4 flex items-center justify-center transition-all duration-300
+                                          ${milestone.completed 
+                                            ? 'bg-green-500 border-green-500 text-white shadow-lg scale-110' 
+                                            : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600 text-gray-400 hover:border-purple-400 hover:scale-105'
+                                          }
+                                        `}>
+                                          {milestone.completed ? (
+                                            <CheckCircle2 className="h-6 w-6" />
+                                          ) : (
+                                            <Circle className="h-5 w-5" />
+                                          )}
+                                        </div>
+                                      </button>
+
+                                      {/* Milestone Info */}
+                                      <div className="mt-3 text-center max-w-[160px]">
+                                        <h4 className={`font-medium text-sm leading-tight ${
+                                          milestone.completed 
+                                            ? 'text-green-700 dark:text-green-300' 
+                                            : 'text-gray-900 dark:text-gray-100'
+                                        }`}>
+                                          {milestone.title}
+                                        </h4>
+                                        {milestone.description && (
+                                          <p className="text-xs text-gray-600 dark:text-gray-400 mt-1 leading-tight">
+                                            {milestone.description}
+                                          </p>
+                                        )}
+                                        {milestone.dueDate || editingMilestoneDueDate === milestone.id ? (
+                                          <div className="text-xs text-gray-500 mt-1">
+                                            {editingMilestoneDueDate === milestone.id ? (
+                                              <div className="flex items-center gap-1">
+                                                <Popover>
+                                                  <PopoverTrigger asChild>
+                                                    <Button
+                                                      variant="outline"
+                                                      size="sm"
+                                                      className="h-6 text-xs font-medium px-2"
+                                                      data-testid={`button-milestone-date-${milestone.id}`}
+                                                    >
+                                                      <Calendar className="mr-1 h-3 w-3" />
+                                                      {selectedMilestoneDate ? format(selectedMilestoneDate, 'MMM d') : 'Set date'}
+                                                    </Button>
+                                                  </PopoverTrigger>
+                                                  <PopoverContent className="w-auto p-0" align="start">
+                                                    <CalendarComponent
+                                                      mode="single"
+                                                      selected={selectedMilestoneDate}
+                                                      onSelect={setSelectedMilestoneDate}
+                                                      initialFocus
+                                                    />
+                                                  </PopoverContent>
+                                                </Popover>
+                                                <Button 
+                                                  size="sm" 
+                                                  variant="ghost"
+                                                  onClick={() => handleSaveMilestoneDueDate(milestone.id)}
+                                                  disabled={updateMilestoneDueDateMutation.isPending}
+                                                  className="h-5 w-5 p-0"
+                                                  data-testid={`button-save-milestone-date-${milestone.id}`}
                                                 >
-                                                  <Calendar className="mr-1 h-3 w-3" />
-                                                  {selectedMilestoneDate ? format(selectedMilestoneDate, 'MMM d') : 'Set date'}
+                                                  <Save className="h-3 w-3" />
                                                 </Button>
-                                              </PopoverTrigger>
-                                              <PopoverContent className="w-auto p-0" align="start">
-                                                <CalendarComponent
-                                                  mode="single"
-                                                  selected={selectedMilestoneDate}
-                                                  onSelect={setSelectedMilestoneDate}
-                                                  initialFocus
-                                                />
-                                              </PopoverContent>
-                                            </Popover>
-                                            <Button 
-                                              size="sm" 
-                                              variant="ghost"
-                                              onClick={() => handleSaveMilestoneDueDate(milestone.id)}
-                                              disabled={updateMilestoneDueDateMutation.isPending}
-                                              className="h-5 w-5 p-0"
-                                              data-testid={`button-save-milestone-date-${milestone.id}`}
-                                            >
-                                              <Save className="h-3 w-3" />
-                                            </Button>
-                                            <Button 
-                                              size="sm" 
-                                              variant="ghost"
-                                              onClick={handleCancelEditMilestoneDueDate}
-                                              className="h-5 w-5 p-0"
-                                              data-testid={`button-cancel-milestone-date-${milestone.id}`}
-                                            >
-                                              <X className="h-3 w-3" />
-                                            </Button>
+                                                <Button 
+                                                  size="sm" 
+                                                  variant="ghost"
+                                                  onClick={handleCancelEditMilestoneDueDate}
+                                                  className="h-5 w-5 p-0"
+                                                  data-testid={`button-cancel-milestone-date-${milestone.id}`}
+                                                >
+                                                  <X className="h-3 w-3" />
+                                                </Button>
+                                              </div>
+                                            ) : (
+                                              <span 
+                                                className="cursor-pointer hover:text-purple-500 transition-colors inline-flex items-center gap-1"
+                                                onClick={() => handleStartEditMilestoneDueDate(milestone.id, milestone.dueDate)}
+                                                data-testid={`text-milestone-due-date-${milestone.id}`}
+                                              >
+                                                <Calendar className="h-3 w-3" />
+                                                Due: {milestone.dueDate ? format(new Date(milestone.dueDate), 'MMM d') : 'Set date'}
+                                              </span>
+                                            )}
                                           </div>
                                         ) : (
-                                          <span 
-                                            className="cursor-pointer hover:text-purple-500 transition-colors inline-flex items-center gap-1"
-                                            onClick={() => handleStartEditMilestoneDueDate(milestone.id, milestone.dueDate)}
-                                            data-testid={`text-milestone-due-date-${milestone.id}`}
-                                          >
-                                            <Calendar className="h-3 w-3" />
-                                            Due: {milestone.dueDate ? format(new Date(milestone.dueDate), 'MMM d') : 'Set date'}
-                                          </span>
+                                          <div className="text-xs text-gray-500 mt-1">
+                                            <span 
+                                              className="cursor-pointer hover:text-purple-500 transition-colors inline-flex items-center gap-1"
+                                              onClick={() => handleStartEditMilestoneDueDate(milestone.id, null)}
+                                              data-testid={`text-milestone-add-date-${milestone.id}`}
+                                            >
+                                              <Calendar className="h-3 w-3" />
+                                              Add due date
+                                            </span>
+                                          </div>
                                         )}
                                       </div>
-                                    ) : (
-                                      <div className="text-xs text-gray-500 mt-1">
-                                        <span 
-                                          className="cursor-pointer hover:text-purple-500 transition-colors inline-flex items-center gap-1"
-                                          onClick={() => handleStartEditMilestoneDueDate(milestone.id, null)}
-                                          data-testid={`text-milestone-add-date-${milestone.id}`}
-                                        >
-                                          <Calendar className="h-3 w-3" />
-                                          Add due date
-                                        </span>
+                                    </div>
+
+                                    {/* Connection Line */}
+                                    {index < sortedMilestones.length - 1 && (
+                                      <div className="flex-1 h-1 mx-4 relative">
+                                        <div className="absolute inset-0 bg-gray-200 dark:bg-gray-700 rounded-full"></div>
+                                        <div 
+                                          className={`absolute inset-0 rounded-full transition-all duration-500 ${
+                                            milestone.completed 
+                                              ? 'bg-gradient-to-r from-green-400 to-purple-400' 
+                                              : 'bg-gray-200 dark:bg-gray-700'
+                                          }`}
+                                          style={{ 
+                                            width: milestone.completed ? '100%' : '0%'
+                                          }}
+                                        ></div>
                                       </div>
                                     )}
                                   </div>
-                                </div>
-
-                                {/* Connection Line */}
-                                {index < (goal.milestones?.length || 0) - 1 && (
-                                  <div className="flex-1 h-1 mx-4 relative">
-                                    <div className="absolute inset-0 bg-gray-200 dark:bg-gray-700 rounded-full"></div>
-                                    <div 
-                                      className={`absolute inset-0 rounded-full transition-all duration-500 ${
-                                        milestone.completed 
-                                          ? 'bg-gradient-to-r from-green-400 to-purple-400' 
-                                          : 'bg-gray-200 dark:bg-gray-700'
-                                      }`}
-                                      style={{ 
-                                        width: milestone.completed ? '100%' : '0%'
-                                      }}
-                                    ></div>
-                                  </div>
-                                )}
+                                ))}
                               </div>
-                            ))}
-                          </div>
+                            );
+                          })()}
                         </div>
                       </>
                     ) : (
