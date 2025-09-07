@@ -53,7 +53,7 @@ type QuickTodoFormData = z.infer<typeof quickTodoSchema>;
 export default function TodosPage() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [, navigate] = useLocation();
+  const [, setLocation] = useLocation();
   const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
     return localStorage.getItem('selectedTeamId') || "";
   });
@@ -238,7 +238,7 @@ export default function TodosPage() {
                       <div 
                         key={todo.id}
                         className="flex items-center gap-3 p-2 rounded border bg-card hover:bg-muted/20 transition-colors cursor-pointer"
-                        onClick={() => navigate(`/todos/${todo.id}`)}
+                        onClick={() => setLocation(`/todos/${todo.id}`)}
                         data-testid={`todo-item-${todo.id}`}
                       >
                         {/* Completion Toggle */}

@@ -16,17 +16,18 @@ import { useAuth } from "@/hooks/use-auth";
 export default function TodoDetailsPage() {
   const params = useParams();
   const [location] = useLocation();
-  const [, navigate] = useLocation();
+  const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const { user } = useAuth();
   
   // Manual extraction since useParams() might not be working consistently
-  const todoId = params.id || location.split('/').pop();
+  const todoId = params.id || location.split('/').pop() || '';
 
   // Debug logging
   console.log('Todo Details Page - params:', params);
   console.log('Todo Details Page - location:', location);
-  console.log('Todo Details Page - todoId:', todoId);
+  console.log('Todo Details Page - extracted from location:', location.split('/').pop());
+  console.log('Todo Details Page - final todoId:', todoId);
 
   // Early return if no todoId
   if (!todoId) {
@@ -51,7 +52,7 @@ export default function TodoDetailsPage() {
                 <div className="text-center py-12">
                   <h2 className="text-2xl font-bold text-muted-foreground mb-2">Invalid Todo URL</h2>
                   <p className="text-muted-foreground mb-4">No todo ID provided in the URL.</p>
-                  <Button onClick={() => navigate("/todos")} variant="outline">
+                  <Button onClick={() => setLocation("/todos")} variant="outline">
                     <ArrowLeft className="mr-2 h-4 w-4" />
                     Back to Todos
                   </Button>
@@ -101,7 +102,7 @@ export default function TodoDetailsPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
-      navigate("/todos");
+      setLocation("/todos");
     },
   });
 
@@ -188,7 +189,7 @@ export default function TodoDetailsPage() {
                 <div className="text-center py-12">
                   <h2 className="text-2xl font-bold text-muted-foreground mb-2">Todo Not Found</h2>
                   <p className="text-muted-foreground mb-4">The todo you're looking for doesn't exist or has been deleted.</p>
-                  <Button onClick={() => navigate("/todos")} variant="outline">
+                  <Button onClick={() => setLocation("/todos")} variant="outline">
                     <ArrowLeft className="mr-2 h-4 w-4" />
                     Back to Todos
                   </Button>
@@ -226,7 +227,7 @@ export default function TodoDetailsPage() {
                 <Button 
                   variant="outline" 
                   size="sm" 
-                  onClick={() => navigate("/todos")}
+                  onClick={() => setLocation("/todos")}
                   data-testid="button-back-to-todos"
                 >
                   <ArrowLeft className="mr-2 h-4 w-4" />
