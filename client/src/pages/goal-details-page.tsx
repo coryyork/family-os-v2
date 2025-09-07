@@ -241,7 +241,7 @@ export default function GoalDetailsPage() {
     mutationFn: async ({ milestoneId, completed }: { milestoneId: string; completed: boolean }) => {
       return apiRequest('PATCH', `/api/milestones/${milestoneId}`, { 
         completed, 
-        completedAt: completed ? new Date().toISOString() : null 
+        completedAt: completed ? new Date() : null 
       });
     },
     onSuccess: () => {
