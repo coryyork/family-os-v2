@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -41,6 +42,9 @@ export default function TodoDetailsPage() {
 
   // Timer state for live updates
   const [currentTime, setCurrentTime] = useState(new Date());
+  
+  // Time tracking section state
+  const [isTimeTrackingExpanded, setIsTimeTrackingExpanded] = useState(false);
 
   // Update timer every second for live display
   useEffect(() => {
@@ -581,10 +585,32 @@ export default function TodoDetailsPage() {
                   {/* Time Tracking Sessions */}
                   <div className="space-y-4 mt-8">
                     <div>
-                      <h3 className="text-lg font-semibold mb-4">Time Tracking</h3>
+                      <div className="flex items-center justify-between mb-4">
+                        <h3 className="text-lg font-semibold">Time Tracking</h3>
+                        {timeEntriesData && timeEntriesData.length > 1 && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setIsTimeTrackingExpanded(!isTimeTrackingExpanded)}
+                            className="text-muted-foreground hover:text-foreground"
+                          >
+                            {isTimeTrackingExpanded ? (
+                              <>
+                                <ChevronUp className="h-4 w-4 mr-1" />
+                                Show less
+                              </>
+                            ) : (
+                              <>
+                                <ChevronDown className="h-4 w-4 mr-1" />
+                                Show all ({timeEntriesData.length})
+                              </>
+                            )}
+                          </Button>
+                        )}
+                      </div>
                       <div className="space-y-2">
                         {timeEntriesData && timeEntriesData.length > 0 ? (
-                          timeEntriesData.map((entry: any) => (
+                          (isTimeTrackingExpanded ? timeEntriesData : timeEntriesData.slice(0, 1)).map((entry: any) => (
                             <div key={entry.id} className="flex items-center justify-between p-3 bg-muted/30 rounded-md">
                               <div className="flex-1">
                                 <div className="flex items-center gap-2">
