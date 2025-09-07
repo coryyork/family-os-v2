@@ -31,10 +31,10 @@ export default function TodoDetailsPage() {
     queryFn: () => fetch(`/api/todos/${todoId}`).then(res => res.json()),
   });
 
-  // Fetch team members for assignee name
-  const { data: teamMembers = [] } = useQuery<UserType[]>({
-    queryKey: ["/api/teams", todo?.teamId, "members"],
-    enabled: !!todo?.teamId,
+  // Fetch all users in the company for assignee selection
+  const { data: allUsers = [] } = useQuery<UserType[]>({
+    queryKey: ["/api/companies", user?.companyId, "users"],
+    enabled: !!user?.companyId,
   });
 
   // Toggle todo completion mutation
@@ -74,7 +74,7 @@ export default function TodoDetailsPage() {
 
   const getAssigneeName = (assigneeId: string | null) => {
     if (!assigneeId) return "Unassigned";
-    const assignee = teamMembers.find(member => member.id === assigneeId);
+    const assignee = allUsers.find(user => user.id === assigneeId);
     return assignee ? assignee.name : "Unknown User";
   };
 
@@ -270,9 +270,9 @@ export default function TodoDetailsPage() {
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="unassigned">Unassigned</SelectItem>
-                            {teamMembers.map((member) => (
-                              <SelectItem key={member.id} value={member.id}>
-                                {member.name}
+                            {allUsers.map((user) => (
+                              <SelectItem key={user.id} value={user.id}>
+                                {user.name}
                               </SelectItem>
                             ))}
                           </SelectContent>
