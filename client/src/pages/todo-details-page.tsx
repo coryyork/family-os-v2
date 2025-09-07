@@ -177,13 +177,9 @@ export default function TodoDetailsPage() {
   const handleSaveDates = () => {
     const dateUpdates: any = {};
     
-    // Only include fields that have actually changed
-    if (selectedStartDate !== undefined) {
-      dateUpdates.startDate = selectedStartDate ? selectedStartDate.toISOString() : null;
-    }
-    if (selectedDueDate !== undefined) {
-      dateUpdates.dueDate = selectedDueDate ? selectedDueDate.toISOString() : null;
-    }
+    // Always send both fields to ensure clearing works properly
+    dateUpdates.startDate = selectedStartDate ? selectedStartDate.toISOString() : null;
+    dateUpdates.dueDate = selectedDueDate ? selectedDueDate.toISOString() : null;
     
     console.log('Date updates being sent:', dateUpdates);
     updateTodoMutation.mutate(dateUpdates);
