@@ -7,8 +7,11 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2, Save, X } from "lucide-react";
 import { format } from "date-fns";
+import { cn } from "@/lib/utils";
 import { apiRequest } from "@/lib/queryClient";
 import type { Todo, Team, User as UserType } from "@shared/schema";
 import Sidebar from "@/components/layout/sidebar";
@@ -29,6 +32,11 @@ export default function TodoDetailsPage() {
   // Description editing state
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [editedDescription, setEditedDescription] = useState("");
+  
+  // Date editing state
+  const [isEditingDates, setIsEditingDates] = useState(false);
+  const [selectedStartDate, setSelectedStartDate] = useState<Date | undefined>();
+  const [selectedDueDate, setSelectedDueDate] = useState<Date | undefined>();
 
 
   // Early return if no todoId
@@ -157,6 +165,31 @@ export default function TodoDetailsPage() {
   const handleCancelEditDescription = () => {
     setIsEditingDescription(false);
     setEditedDescription("");
+  };
+
+  // Date editing handlers
+  const handleStartEditDates = () => {
+    setSelectedStartDate(todo?.startDate ? new Date(todo.startDate) : undefined);
+    setSelectedDueDate(todo?.dueDate ? new Date(todo.dueDate) : undefined);
+    setIsEditingDates(true);
+  };
+
+  const handleSaveDates = () => {
+    const dateUpdates: any = {};
+    if (selectedStartDate !== undefined) {
+      dateUpdates.startDate = selectedStartDate?.toISOString() || null;
+    }
+    if (selectedDueDate !== undefined) {
+      dateUpdates.dueDate = selectedDueDate?.toISOString() || null;
+    }
+    updateTodoMutation.mutate(dateUpdates);
+    setIsEditingDates(false);
+  };
+
+  const handleCancelEditDates = () => {
+    setIsEditingDates(false);
+    setSelectedStartDate(undefined);
+    setSelectedDueDate(undefined);
   };
 
   const getPriorityDisplay = (priority: string) => {
@@ -451,21 +484,117 @@ export default function TodoDetailsPage() {
                         </span>
                       </div>
 
-                      {/* Due Date */}
-                      {todo.dueDate && (
-                        <>
-                          <Separator />
-                          <div className="flex items-center justify-between">
-                            <span className="text-sm font-medium flex items-center gap-2">
-                              <Calendar className="h-4 w-4" />
-                              Due Date
-                            </span>
-                            <span className="text-sm text-muted-foreground" data-testid="text-due-date">
-                              {format(new Date(todo.dueDate), "PPP")}
-                            </span>
+                      {/* Dates */}
+                      <Separator />
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-medium flex items-center gap-2">
+                            <Calendar className="h-4 w-4" />
+                            Dates
+                          </span>
+                          {!isEditingDates && (
+                            <Button variant="ghost" size="sm" onClick={handleStartEditDates}>
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                          )}
+                        </div>
+                        
+                        {isEditingDates ? (
+                          <div className="space-y-3">
+                            <div className="grid grid-cols-2 gap-2">
+                              <div className="space-y-2">
+                                <label className="text-xs text-muted-foreground">Start</label>
+                                <Popover>
+                                  <PopoverTrigger asChild>
+                                    <Button
+                                      variant="outline"
+                                      className={cn(
+                                        "justify-start text-left font-normal",
+                                        !selectedStartDate && "text-muted-foreground"
+                                      )}
+                                    >
+                                      <Calendar className="mr-2 h-4 w-4" />
+                                      {selectedStartDate ? format(selectedStartDate, "MMM dd") : "Start"}
+                                    </Button>
+                                  </PopoverTrigger>
+                                  <PopoverContent className="w-auto p-0" align="start">
+                                    <CalendarComponent
+                                      mode="single"
+                                      selected={selectedStartDate}
+                                      onSelect={setSelectedStartDate}
+                                      initialFocus
+                                    />
+                                  </PopoverContent>
+                                </Popover>
+                              </div>
+                              
+                              <div className="space-y-2">
+                                <label className="text-xs text-muted-foreground">Due</label>
+                                <Popover>
+                                  <PopoverTrigger asChild>
+                                    <Button
+                                      variant="outline"
+                                      className={cn(
+                                        "justify-start text-left font-normal",
+                                        !selectedDueDate && "text-muted-foreground"
+                                      )}
+                                    >
+                                      <Calendar className="mr-2 h-4 w-4" />
+                                      {selectedDueDate ? format(selectedDueDate, "MMM dd") : "Due"}
+                                    </Button>
+                                  </PopoverTrigger>
+                                  <PopoverContent className="w-auto p-0" align="start">
+                                    <CalendarComponent
+                                      mode="single"
+                                      selected={selectedDueDate}
+                                      onSelect={setSelectedDueDate}
+                                      initialFocus
+                                    />
+                                  </PopoverContent>
+                                </Popover>
+                              </div>
+                            </div>
+                            
+                            <div className="flex justify-end space-x-2">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={handleCancelEditDates}
+                                disabled={updateTodoMutation.isPending}
+                              >
+                                <X className="h-4 w-4 mr-1" />
+                                Cancel
+                              </Button>
+                              <Button
+                                size="sm"
+                                onClick={handleSaveDates}
+                                disabled={updateTodoMutation.isPending}
+                                data-testid="button-save-dates"
+                              >
+                                <Save className="h-4 w-4 mr-1" />
+                                Save
+                              </Button>
+                            </div>
                           </div>
-                        </>
-                      )}
+                        ) : (
+                          <div className="space-y-1 cursor-pointer" onClick={handleStartEditDates}>
+                            {todo.startDate && (
+                              <div className="text-xs text-muted-foreground">
+                                Start: {format(new Date(todo.startDate), "PPP")}
+                              </div>
+                            )}
+                            {todo.dueDate ? (
+                              <div className="text-xs text-muted-foreground">
+                                Due: {format(new Date(todo.dueDate), "PPP")}
+                              </div>
+                            ) : (
+                              <div className="text-xs text-muted-foreground italic">
+                                Click to set dates...
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
 
                       {/* Goal */}
                       {todo.goalId && (

@@ -81,6 +81,7 @@ export const todos = pgTable("todos", {
   description: text("description"),
   status: todoStatusEnum("status").default("not_started"),
   archived: boolean("archived").default(false),
+  startDate: timestamp("start_date"),
   dueDate: timestamp("due_date"),
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   assigneeId: varchar("assignee_id").references(() => users.id),
