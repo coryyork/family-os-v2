@@ -1178,6 +1178,7 @@ export function registerRoutes(app: Express): Server {
         for (const mentionedUserId of mentionedUserIds) {
           if (mentionedUserId !== req.user!.id) { // Don't notify self
             try {
+              // Create in-app notification
               await storage.createNotification({
                 userId: mentionedUserId,
                 type: 'todo_mention',
@@ -1186,6 +1187,21 @@ export function registerRoutes(app: Express): Server {
                 relatedEntityId: todoId,
                 relatedEntityType: 'todo'
               });
+
+              // Send email notification
+              const mentionedUser = await storage.getUser(mentionedUserId);
+              if (mentionedUser && todo) {
+                const { sendMentionEmail } = await import('./email');
+                const emailSent = await sendMentionEmail(
+                  mentionedUser.username, // email
+                  mentionedUser.name,
+                  commenter.name,
+                  todo.title,
+                  content,
+                  todoId
+                );
+                console.log(`📧 Mention email notification result: ${emailSent ? 'SUCCESS' : 'FAILED'} to ${mentionedUser.username}`);
+              }
             } catch (notifError) {
               console.error('Failed to create mention notification:', notifError);
             }
