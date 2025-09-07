@@ -1,0 +1,350 @@
+import { useState, useRef, useEffect } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { format, formatDistanceToNow } from "date-fns";
+import { 
+  MessageSquare, 
+  History, 
+  CheckCircle, 
+  Circle, 
+  UserPlus, 
+  Flag,
+  Calendar,
+  Edit,
+  AtSign,
+  Send
+} from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Separator } from "@/components/ui/separator";
+import { Badge } from "@/components/ui/badge";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useAuth } from "@/hooks/use-auth";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
+import type { TodoActivity, TodoComment, User } from "@shared/schema";
+
+interface TodoActivityFeedProps {
+  todoId: string;
+}
+
+export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [comment, setComment] = useState("");
+  const [mentionSearch, setMentionSearch] = useState("");
+  const [showMentions, setShowMentions] = useState(false);
+  const [cursorPosition, setCursorPosition] = useState(0);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Fetch activities
+  const { data: activities = [], isLoading: activitiesLoading } = useQuery<(TodoActivity & { user: User })[]>({
+    queryKey: [`/api/todos/${todoId}/activities`],
+    enabled: !!todoId,
+  });
+
+  // Fetch comments
+  const { data: comments = [], isLoading: commentsLoading } = useQuery<(TodoComment & { user: User })[]>({
+    queryKey: [`/api/todos/${todoId}/comments`],
+    enabled: !!todoId,
+  });
+
+  // Fetch company users for mentions
+  const { data: companyUsers = [] } = useQuery<User[]>({
+    queryKey: [`/api/companies/${user?.companyId}/users`],
+    enabled: !!user?.companyId,
+  });
+
+  // Create comment mutation
+  const createCommentMutation = useMutation({
+    mutationFn: async (data: { content: string; mentionedUserIds: string[] }) => {
+      return apiRequest("POST", `/api/todos/${todoId}/comments`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/todos/${todoId}/comments`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/todos/${todoId}/activities`] });
+      setComment("");
+      toast({
+        title: "Comment added",
+        description: "Your comment has been posted successfully.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to add comment. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Combine activities and comments into a single timeline
+  const timeline = [
+    ...activities.map((activity) => ({
+      ...activity,
+      type: 'activity' as const,
+      timestamp: activity.createdAt,
+    })),
+    ...comments.map((comment) => ({
+      ...comment,
+      type: 'comment' as const,
+      timestamp: comment.createdAt,
+    })),
+  ].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+
+  // Handle mention selection
+  const handleMentionSelect = (userId: string, username: string) => {
+    const beforeMention = comment.slice(0, cursorPosition - mentionSearch.length - 1);
+    const afterMention = comment.slice(cursorPosition);
+    const newComment = `${beforeMention}@${username} ${afterMention}`;
+    setComment(newComment);
+    setShowMentions(false);
+    setMentionSearch("");
+    
+    // Focus back on textarea
+    if (textareaRef.current) {
+      textareaRef.current.focus();
+      const newPosition = beforeMention.length + username.length + 2;
+      textareaRef.current.setSelectionRange(newPosition, newPosition);
+    }
+  };
+
+  // Handle comment input change
+  const handleCommentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const value = e.target.value;
+    const position = e.target.selectionStart || 0;
+    setComment(value);
+    setCursorPosition(position);
+
+    // Check for @ mentions
+    const textBeforeCursor = value.slice(0, position);
+    const lastAtIndex = textBeforeCursor.lastIndexOf('@');
+    
+    if (lastAtIndex !== -1 && lastAtIndex === textBeforeCursor.length - 1) {
+      // Just typed @
+      setShowMentions(true);
+      setMentionSearch("");
+    } else if (lastAtIndex !== -1) {
+      const searchText = textBeforeCursor.slice(lastAtIndex + 1);
+      // Check if we're still in a mention (no space after @)
+      if (!searchText.includes(' ')) {
+        setShowMentions(true);
+        setMentionSearch(searchText);
+      } else {
+        setShowMentions(false);
+        setMentionSearch("");
+      }
+    } else {
+      setShowMentions(false);
+      setMentionSearch("");
+    }
+  };
+
+  // Submit comment
+  const handleSubmitComment = () => {
+    if (!comment.trim()) return;
+
+    // Extract mentioned user IDs from comment
+    const mentionedUserIds: string[] = [];
+    const mentionRegex = /@(\w+)/g;
+    let match;
+    
+    while ((match = mentionRegex.exec(comment)) !== null) {
+      const username = match[1];
+      const mentionedUser = companyUsers.find((u: any) => u.username === username);
+      if (mentionedUser && !mentionedUserIds.includes(mentionedUser.id)) {
+        mentionedUserIds.push(mentionedUser.id);
+      }
+    }
+
+    createCommentMutation.mutate({
+      content: comment,
+      mentionedUserIds,
+    });
+  };
+
+  // Get activity icon
+  const getActivityIcon = (action: string) => {
+    switch (action) {
+      case 'created':
+        return <Edit className="h-4 w-4" />;
+      case 'completed':
+        return <CheckCircle className="h-4 w-4 text-green-500" />;
+      case 'reopened':
+        return <Circle className="h-4 w-4" />;
+      case 'reassigned':
+        return <UserPlus className="h-4 w-4" />;
+      case 'priority_changed':
+        return <Flag className="h-4 w-4" />;
+      case 'updated':
+        return <History className="h-4 w-4" />;
+      case 'commented':
+        return <MessageSquare className="h-4 w-4" />;
+      default:
+        return <History className="h-4 w-4" />;
+    }
+  };
+
+  // Format activity description
+  const formatActivityDescription = (item: any) => {
+    if (item.type === 'comment') {
+      return item.content;
+    }
+
+    const changes = item.changes ? JSON.parse(item.changes) : {};
+    
+    switch (item.action) {
+      case 'created':
+        return 'created this todo';
+      case 'completed':
+        return 'marked this todo as completed';
+      case 'reopened':
+        return 'reopened this todo';
+      case 'reassigned':
+        return `reassigned this todo`;
+      case 'priority_changed':
+        return `changed priority from ${changes.priority?.from || 'none'} to ${changes.priority?.to || 'none'}`;
+      case 'commented':
+        return 'added a comment';
+      default:
+        const changesList = Object.keys(changes)
+          .filter(key => key !== 'completed')
+          .map(key => key.replace('_', ' '));
+        return changesList.length > 0 
+          ? `updated ${changesList.join(', ')}`
+          : 'made changes';
+    }
+  };
+
+  // Filter users for mention suggestions
+  const filteredUsers = companyUsers.filter((u: any) => 
+    u.id !== user?.id && 
+    (u.name.toLowerCase().includes(mentionSearch.toLowerCase()) ||
+     u.username.toLowerCase().includes(mentionSearch.toLowerCase()))
+  );
+
+  return (
+    <Card className="h-full flex flex-col">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <History className="h-5 w-5" />
+          Activity Feed
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex-1 flex flex-col p-0">
+        <ScrollArea className="flex-1 px-6">
+          {timeline.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              No activity yet
+            </div>
+          ) : (
+            <div className="space-y-4 pb-4">
+              {timeline.map((item: any, index: number) => (
+                <div key={`${item.type}-${item.id}`} className="flex gap-3">
+                  <Avatar className="h-8 w-8">
+                    <AvatarImage src={item.user?.profilePhotoURL} />
+                    <AvatarFallback>
+                      {item.user?.name?.charAt(0) || 'U'}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex-1">
+                    <div className="flex items-start justify-between">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          {getActivityIcon(item.action || 'comment')}
+                          <span className="font-medium text-sm">
+                            {item.user?.name || 'Unknown User'}
+                          </span>
+                          <span className="text-sm text-muted-foreground">
+                            {formatActivityDescription(item)}
+                          </span>
+                        </div>
+                        {item.type === 'comment' && (
+                          <div className="mt-2 p-3 bg-muted rounded-lg">
+                            <p className="text-sm whitespace-pre-wrap">{item.content}</p>
+                          </div>
+                        )}
+                      </div>
+                      <span className="text-xs text-muted-foreground" title={format(new Date(item.timestamp), 'PPpp')}>
+                        {formatDistanceToNow(new Date(item.timestamp), { addSuffix: true })}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </ScrollArea>
+        
+        <Separator />
+        
+        <div className="p-4 space-y-3">
+          <div className="relative">
+            <Textarea
+              ref={textareaRef}
+              placeholder="Add a comment... Use @ to mention someone"
+              value={comment}
+              onChange={handleCommentChange}
+              className="min-h-[80px] pr-12"
+              data-testid="input-comment"
+            />
+            <Button
+              size="icon"
+              variant="ghost"
+              className="absolute bottom-2 right-2"
+              onClick={handleSubmitComment}
+              disabled={!comment.trim() || createCommentMutation.isPending}
+              data-testid="button-send-comment"
+            >
+              <Send className="h-4 w-4" />
+            </Button>
+            
+            {/* Mention suggestions popover */}
+            {showMentions && filteredUsers.length > 0 && (
+              <div className="absolute bottom-full mb-2 w-full max-h-48 overflow-auto bg-background border rounded-md shadow-lg z-50">
+                <Command>
+                  <CommandInput 
+                    placeholder="Search users..." 
+                    value={mentionSearch}
+                    onValueChange={setMentionSearch}
+                  />
+                  <CommandEmpty>No users found.</CommandEmpty>
+                  <CommandGroup>
+                    {filteredUsers.map((u: any) => (
+                      <CommandItem
+                        key={u.id}
+                        onSelect={() => handleMentionSelect(u.id, u.username)}
+                        className="cursor-pointer"
+                      >
+                        <Avatar className="h-6 w-6 mr-2">
+                          <AvatarImage src={u.profilePhotoURL} />
+                          <AvatarFallback>{u.name?.charAt(0) || 'U'}</AvatarFallback>
+                        </Avatar>
+                        <div className="flex flex-col">
+                          <span className="text-sm font-medium">{u.name}</span>
+                          <span className="text-xs text-muted-foreground">@{u.username}</span>
+                        </div>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                </Command>
+              </div>
+            )}
+          </div>
+          
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <AtSign className="h-3 w-3" />
+            <span>Type @ to mention someone</span>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

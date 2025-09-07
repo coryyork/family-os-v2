@@ -952,6 +952,26 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Delete todo
+  app.delete("/api/todos/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      
+      // Get todo to create activity
+      const todo = await storage.getTodo(id);
+      if (!todo) {
+        return res.status(404).json({ error: "Todo not found" });
+      }
+      
+      // Delete the todo
+      await storage.deleteTodo(id);
+      
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Issues
   app.get("/api/teams/:teamId/issues", requireAuth, async (req, res, next) => {
     try {

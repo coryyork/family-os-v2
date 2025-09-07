@@ -12,6 +12,7 @@ import type { Todo, Team, User as UserType } from "@shared/schema";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { useAuth } from "@/hooks/use-auth";
+import TodoActivityFeed from "@/components/todo-activity-feed";
 
 export default function TodoDetailsPage() {
   const params = useParams();
@@ -23,11 +24,6 @@ export default function TodoDetailsPage() {
   // Manual extraction since useParams() might not be working consistently
   const todoId = params.id || location.split('/').pop() || '';
 
-  // Debug logging
-  console.log('Todo Details Page - params:', params);
-  console.log('Todo Details Page - location:', location);
-  console.log('Todo Details Page - extracted from location:', location.split('/').pop());
-  console.log('Todo Details Page - final todoId:', todoId);
 
   // Early return if no todoId
   if (!todoId) {
@@ -269,6 +265,11 @@ export default function TodoDetailsPage() {
                       )}
                     </CardContent>
                   </Card>
+                  
+                  {/* Activity Feed */}
+                  <div className="h-[600px]">
+                    <TodoActivityFeed todoId={todoId} />
+                  </div>
                 </div>
 
                 {/* Sidebar */}
