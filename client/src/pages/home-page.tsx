@@ -107,10 +107,9 @@ export default function HomePage() {
             
             {/* Main Grid Layout - Team Activity as Central Feed */}
             <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-              {/* Left Sidebar - Quick Stats and Actions */}
+              {/* Left Sidebar - Quick Actions */}
               <div className="lg:col-span-1 space-y-4">
-                <TeamMemberTodos teamId={selectedTeamId} />
-                <UrgentTodos teamId={selectedTeamId} />
+                {/* Could add other quick action components here */}
               </div>
               
               {/* Center Feed - Team Activity (Social Feed Style) */}
@@ -118,9 +117,11 @@ export default function HomePage() {
                 <TeamActivity teamId={selectedTeamId} />
               </div>
               
-              {/* Right Sidebar - Goals and Issues */}
+              {/* Right Sidebar - Team Members, Goals and Issues */}
               <div className="lg:col-span-1 space-y-4">
+                <TeamMemberTodos teamId={selectedTeamId} />
                 <RecentGoals teamId={selectedTeamId} />
+                <UrgentTodos teamId={selectedTeamId} />
                 <CriticalIssues teamId={selectedTeamId} />
               </div>
             </div>
