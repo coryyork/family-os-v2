@@ -147,16 +147,15 @@ export default function TodosPage() {
     return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView;
   }) || [];
 
-  const getPriorityBadgeVariant = (priority: string) => {
+  // Map numeric priority to display text and badge variant
+  const getPriorityDisplay = (priority: string) => {
     switch (priority) {
-      case "critical":
-        return "destructive" as const;
-      case "high":
-        return "default" as const;
-      case "medium":
-        return "secondary" as const;
-      default:
-        return "outline" as const;
+      case "1": return { text: "Critical", variant: "destructive" as const };
+      case "2": return { text: "High", variant: "default" as const };
+      case "3": return { text: "Medium", variant: "secondary" as const };
+      case "4": return { text: "Low", variant: "outline" as const };
+      case "5": return { text: "Lowest", variant: "outline" as const };
+      default: return { text: "Medium", variant: "secondary" as const };
     }
   };
 
@@ -283,10 +282,10 @@ export default function TodosPage() {
                             {/* Priority and Actions */}
                             <div className="flex items-center gap-2">
                               <Badge 
-                                variant={getPriorityBadgeVariant(todo.priority || "medium")}
+                                variant={getPriorityDisplay(todo.priority || "3").variant}
                                 className="text-xs px-1 py-0"
                               >
-                                {(todo.priority || "medium").charAt(0).toUpperCase()}
+                                {getPriorityDisplay(todo.priority || "3").text.charAt(0)}
                               </Badge>
                               
                               <DropdownMenu>
