@@ -88,6 +88,32 @@ export default function TodosPage() {
     enabled: !!selectedTeamId,
   });
 
+  // Get unique assignee IDs that aren't in team members
+  const missingAssigneeIds = todos?.reduce((acc: string[], todo) => {
+    if (todo.assigneeId && !teamMembers?.find(m => m.id === todo.assigneeId)) {
+      if (!acc.includes(todo.assigneeId)) {
+        acc.push(todo.assigneeId);
+      }
+    }
+    return acc;
+  }, []) || [];
+
+  // Fetch missing assignees
+  const missingAssigneeQueries = missingAssigneeIds.map(id => 
+    useQuery<User>({
+      queryKey: [`/api/users/${id}`],
+      enabled: !!id,
+      retry: 1,
+      staleTime: 5 * 60 * 1000, // Cache for 5 minutes
+    })
+  );
+
+  // Combine team members with fetched users
+  const allUsers = [
+    ...(teamMembers || []),
+    ...missingAssigneeQueries.map(q => q.data).filter(Boolean) as User[]
+  ];
+
   // Quick todo creation mutation
   const quickCreateTodoMutation = useMutation({
     mutationFn: async (title: string) => {
@@ -174,14 +200,24 @@ export default function TodosPage() {
 
   const getAssigneeName = (assigneeId: string | null) => {
     if (!assigneeId) return "Unassigned";
+    
+    // Try to find in all available users (team + fetched)
+    const assignee = allUsers?.find(user => user.id === assigneeId);
+    if (assignee) return assignee.name;
+    
+    // If not found and still loading team members, show loading
     if (!teamMembers || teamMembers.length === 0) return "Loading...";
-    const assignee = teamMembers?.find(member => member.id === assigneeId);
-    return assignee?.name || "Former Member";
+    
+    // If we're still fetching missing users, show loading
+    const isFetchingMissing = missingAssigneeQueries.some(q => q.isLoading && q.enabled);
+    if (isFetchingMissing) return "Loading...";
+    
+    return "Unknown User";
   };
 
   const getAssignee = (assigneeId: string | null) => {
     if (!assigneeId) return null;
-    return teamMembers?.find(member => member.id === assigneeId) || null;
+    return allUsers?.find(user => user.id === assigneeId) || null;
   };
 
   const getUserInitials = (name: string) => {
@@ -357,7 +393,7 @@ export default function TodosPage() {
                                             alt={getAssigneeName(todo.assigneeId)} 
                                           />
                                           <AvatarFallback className="text-[8px] font-medium bg-muted">
-                                            {getAssigneeName(todo.assigneeId) === "Former Member" ? "?" : 
+                                            {getAssigneeName(todo.assigneeId) === "Unknown User" ? "?" : 
                                              getAssigneeName(todo.assigneeId) === "Loading..." ? "..." :
                                              getUserInitials(getAssigneeName(todo.assigneeId))}
                                           </AvatarFallback>
