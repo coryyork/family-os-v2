@@ -508,54 +508,80 @@ export default function TodoDetailsPage() {
                             <div className="grid grid-cols-2 gap-2">
                               <div className="space-y-2">
                                 <label className="text-xs text-muted-foreground">Start</label>
-                                <Popover>
-                                  <PopoverTrigger asChild>
+                                <div className="flex gap-1">
+                                  <Popover>
+                                    <PopoverTrigger asChild>
+                                      <Button
+                                        variant="outline"
+                                        className={cn(
+                                          "flex-1 justify-start text-left font-normal",
+                                          !selectedStartDate && "text-muted-foreground"
+                                        )}
+                                      >
+                                        <Calendar className="mr-2 h-4 w-4" />
+                                        {selectedStartDate ? format(selectedStartDate, "MMM dd") : "Start"}
+                                      </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-auto p-0" align="start">
+                                      <CalendarComponent
+                                        mode="single"
+                                        selected={selectedStartDate}
+                                        onSelect={setSelectedStartDate}
+                                        initialFocus
+                                      />
+                                    </PopoverContent>
+                                  </Popover>
+                                  {selectedStartDate && (
                                     <Button
                                       variant="outline"
-                                      className={cn(
-                                        "justify-start text-left font-normal",
-                                        !selectedStartDate && "text-muted-foreground"
-                                      )}
+                                      size="sm"
+                                      className="px-2"
+                                      onClick={() => setSelectedStartDate(undefined)}
+                                      data-testid="button-clear-start-date"
                                     >
-                                      <Calendar className="mr-2 h-4 w-4" />
-                                      {selectedStartDate ? format(selectedStartDate, "MMM dd") : "Start"}
+                                      <X className="h-4 w-4" />
                                     </Button>
-                                  </PopoverTrigger>
-                                  <PopoverContent className="w-auto p-0" align="start">
-                                    <CalendarComponent
-                                      mode="single"
-                                      selected={selectedStartDate}
-                                      onSelect={setSelectedStartDate}
-                                      initialFocus
-                                    />
-                                  </PopoverContent>
-                                </Popover>
+                                  )}
+                                </div>
                               </div>
                               
                               <div className="space-y-2">
                                 <label className="text-xs text-muted-foreground">Due</label>
-                                <Popover>
-                                  <PopoverTrigger asChild>
+                                <div className="flex gap-1">
+                                  <Popover>
+                                    <PopoverTrigger asChild>
+                                      <Button
+                                        variant="outline"
+                                        className={cn(
+                                          "flex-1 justify-start text-left font-normal",
+                                          !selectedDueDate && "text-muted-foreground"
+                                        )}
+                                      >
+                                        <Calendar className="mr-2 h-4 w-4" />
+                                        {selectedDueDate ? format(selectedDueDate, "MMM dd") : "Due"}
+                                      </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-auto p-0" align="start">
+                                      <CalendarComponent
+                                        mode="single"
+                                        selected={selectedDueDate}
+                                        onSelect={setSelectedDueDate}
+                                        initialFocus
+                                      />
+                                    </PopoverContent>
+                                  </Popover>
+                                  {selectedDueDate && (
                                     <Button
                                       variant="outline"
-                                      className={cn(
-                                        "justify-start text-left font-normal",
-                                        !selectedDueDate && "text-muted-foreground"
-                                      )}
+                                      size="sm"
+                                      className="px-2"
+                                      onClick={() => setSelectedDueDate(undefined)}
+                                      data-testid="button-clear-due-date"
                                     >
-                                      <Calendar className="mr-2 h-4 w-4" />
-                                      {selectedDueDate ? format(selectedDueDate, "MMM dd") : "Due"}
+                                      <X className="h-4 w-4" />
                                     </Button>
-                                  </PopoverTrigger>
-                                  <PopoverContent className="w-auto p-0" align="start">
-                                    <CalendarComponent
-                                      mode="single"
-                                      selected={selectedDueDate}
-                                      onSelect={setSelectedDueDate}
-                                      initialFocus
-                                    />
-                                  </PopoverContent>
-                                </Popover>
+                                  )}
+                                </div>
                               </div>
                             </div>
                             
