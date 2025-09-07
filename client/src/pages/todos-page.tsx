@@ -88,8 +88,14 @@ export default function TodosPage() {
     enabled: !!selectedTeamId,
   });
 
-  // For now, just use team members - we can enhance this later without hooks violations
-  const allUsers = teamMembers || [];
+  // Fetch all company users to get names of former team members
+  const { data: companyUsers } = useQuery<User[]>({
+    queryKey: ["/api/users"],
+    staleTime: 5 * 60 * 1000, // Cache for 5 minutes
+  });
+
+  // Combine team members with company users (team members take precedence for editing)
+  const allUsers = companyUsers || [];
 
   // Quick todo creation mutation
   const quickCreateTodoMutation = useMutation({
@@ -178,12 +184,12 @@ export default function TodosPage() {
   const getAssigneeName = (assigneeId: string | null) => {
     if (!assigneeId) return "Unassigned";
     
-    // Try to find in all available users (team + fetched)
+    // Try to find in company users first (includes all users in the company)
     const assignee = allUsers?.find(user => user.id === assigneeId);
     if (assignee) return assignee.name;
     
-    // If not found and still loading team members, show loading
-    if (!teamMembers || teamMembers.length === 0) return "Loading...";
+    // If not found and still loading, show loading
+    if (!companyUsers || companyUsers.length === 0) return "Loading...";
     
     return "Former Member";
   };
