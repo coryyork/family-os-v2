@@ -174,8 +174,9 @@ export default function TodosPage() {
 
   const getAssigneeName = (assigneeId: string | null) => {
     if (!assigneeId) return "Unassigned";
+    if (!teamMembers || teamMembers.length === 0) return "Loading...";
     const assignee = teamMembers?.find(member => member.id === assigneeId);
-    return assignee?.name || "Unknown";
+    return assignee?.name || "Former Member";
   };
 
   const getAssignee = (assigneeId: string | null) => {
@@ -356,7 +357,9 @@ export default function TodosPage() {
                                             alt={getAssigneeName(todo.assigneeId)} 
                                           />
                                           <AvatarFallback className="text-[8px] font-medium bg-muted">
-                                            {getUserInitials(getAssigneeName(todo.assigneeId))}
+                                            {getAssigneeName(todo.assigneeId) === "Former Member" ? "?" : 
+                                             getAssigneeName(todo.assigneeId) === "Loading..." ? "..." :
+                                             getUserInitials(getAssigneeName(todo.assigneeId))}
                                           </AvatarFallback>
                                         </Avatar>
                                       ) : (
