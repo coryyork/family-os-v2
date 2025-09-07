@@ -88,31 +88,8 @@ export default function TodosPage() {
     enabled: !!selectedTeamId,
   });
 
-  // Get unique assignee IDs that aren't in team members
-  const missingAssigneeIds = todos?.reduce((acc: string[], todo) => {
-    if (todo.assigneeId && !teamMembers?.find(m => m.id === todo.assigneeId)) {
-      if (!acc.includes(todo.assigneeId)) {
-        acc.push(todo.assigneeId);
-      }
-    }
-    return acc;
-  }, []) || [];
-
-  // Fetch missing assignees
-  const missingAssigneeQueries = missingAssigneeIds.map(id => 
-    useQuery<User>({
-      queryKey: [`/api/users/${id}`],
-      enabled: !!id,
-      retry: 1,
-      staleTime: 5 * 60 * 1000, // Cache for 5 minutes
-    })
-  );
-
-  // Combine team members with fetched users
-  const allUsers = [
-    ...(teamMembers || []),
-    ...missingAssigneeQueries.map(q => q.data).filter(Boolean) as User[]
-  ];
+  // For now, just use team members - we can enhance this later without hooks violations
+  const allUsers = teamMembers || [];
 
   // Quick todo creation mutation
   const quickCreateTodoMutation = useMutation({
@@ -208,11 +185,7 @@ export default function TodosPage() {
     // If not found and still loading team members, show loading
     if (!teamMembers || teamMembers.length === 0) return "Loading...";
     
-    // If we're still fetching missing users, show loading
-    const isFetchingMissing = missingAssigneeQueries.some(q => q.isLoading && q.enabled);
-    if (isFetchingMissing) return "Loading...";
-    
-    return "Unknown User";
+    return "Former Member";
   };
 
   const getAssignee = (assigneeId: string | null) => {
@@ -393,7 +366,7 @@ export default function TodosPage() {
                                             alt={getAssigneeName(todo.assigneeId)} 
                                           />
                                           <AvatarFallback className="text-[8px] font-medium bg-muted">
-                                            {getAssigneeName(todo.assigneeId) === "Unknown User" ? "?" : 
+                                            {getAssigneeName(todo.assigneeId) === "Former Member" ? "?" : 
                                              getAssigneeName(todo.assigneeId) === "Loading..." ? "..." :
                                              getUserInitials(getAssigneeName(todo.assigneeId))}
                                           </AvatarFallback>
@@ -453,7 +426,7 @@ export default function TodosPage() {
                                         <SelectValue />
                                       </SelectTrigger>
                                       <SelectContent>
-                                        <SelectItem value="not_started">To Do</SelectItem>
+                                        <SelectItem value="not_started">Waiting</SelectItem>
                                         <SelectItem value="in_progress">In Progress</SelectItem>
                                         <SelectItem value="completed">Completed</SelectItem>
                                         <SelectItem value="on_hold">On Hold</SelectItem>
@@ -465,11 +438,11 @@ export default function TodosPage() {
                                       onClick={(e) => startEditing(todo.id, "status", e)}
                                       className="hover:text-foreground hover:underline transition-colors text-xs"
                                     >
-                                      {todo.status === "not_started" ? "To Do" : 
+                                      {todo.status === "not_started" ? "Waiting" : 
                                        todo.status === "in_progress" ? "In Progress" :
                                        todo.status === "completed" ? "Completed" :
                                        todo.status === "on_hold" ? "On Hold" :
-                                       todo.status === "blocked" ? "Blocked" : "To Do"}
+                                       todo.status === "blocked" ? "Blocked" : "Waiting"}
                                     </button>
                                   )}
                                 </div>
