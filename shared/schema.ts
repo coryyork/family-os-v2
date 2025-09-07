@@ -71,12 +71,15 @@ export const goals = pgTable("goals", {
 });
 
 
+// Todo status enum
+export const todoStatusEnum = pgEnum("todo_status", ["not_started", "in_progress", "completed", "on_hold", "blocked"]);
+
 // Todos table
 export const todos = pgTable("todos", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   title: text("title").notNull(),
   description: text("description"),
-  completed: boolean("completed").default(false),
+  status: todoStatusEnum("status").default("not_started"),
   archived: boolean("archived").default(false),
   dueDate: timestamp("due_date"),
   teamId: varchar("team_id").references(() => teams.id).notNull(),
