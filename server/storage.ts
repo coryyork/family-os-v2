@@ -44,6 +44,7 @@ export interface IStorage {
   getActiveTimers(userId: string): Promise<any[]>;
   getAllTimeEntries(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }, sortBy?: string, sortOrder?: 'asc' | 'desc'): Promise<any[]>;
   getTimesheetAnalytics(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }): Promise<any>;
+  getCompanyUsers(companyId: string): Promise<Array<{ id: string; name: string; email: string; }>>;
   
   // Company methods
   getCompany(id: string): Promise<Company | undefined>;
@@ -1312,6 +1313,20 @@ export class DatabaseStorage implements IStorage {
       topUsers,
       dailyBreakdown,
     };
+  }
+
+  async getCompanyUsers(companyId: string): Promise<Array<{ id: string; name: string; email: string; }>> {
+    const results = await db
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+      })
+      .from(users)
+      .where(eq(users.companyId, companyId))
+      .orderBy(users.name);
+    
+    return results;
   }
 
   async getActiveTimersForTodo(todoId: string): Promise<(TimeEntry & { user: User })[]> {
