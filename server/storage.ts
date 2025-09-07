@@ -17,7 +17,7 @@ import {
   type TodoComment, type InsertTodoComment
 } from "@shared/schema";
 import { db, pool } from "./db";
-import { eq, and, desc, count, isNull, inArray, ne, sql } from "drizzle-orm";
+import { eq, and, desc, count, isNull, inArray, ne, sql, lt } from "drizzle-orm";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
 
@@ -753,6 +753,15 @@ export class DatabaseStorage implements IStorage {
       .from(todos)
       .where(and(eq(todos.teamId, teamId), ne(todos.status, "completed")));
 
+    const [overdueTodosResult] = await db
+      .select({ count: count() })
+      .from(todos)
+      .where(and(
+        eq(todos.teamId, teamId), 
+        ne(todos.status, "completed"),
+        lt(todos.dueDate, new Date())
+      ));
+
     const [openIssuesResult] = await db
       .select({ count: count() })
       .from(issues)
@@ -770,6 +779,7 @@ export class DatabaseStorage implements IStorage {
     return {
       activeGoals: activeGoalsResult.count,
       openTodos: openTodosResult.count,
+      overdueTodos: overdueTodosResult.count,
       openIssues: openIssuesResult.count,
       criticalIssues: criticalIssuesResult.count,
     };
@@ -862,12 +872,12 @@ export class DatabaseStorage implements IStorage {
     const [pendingTodosResult] = await db
       .select({ count: count() })
       .from(todos)
-      .where(and(eq(todos.assigneeId, userId), eq(todos.completed, false)));
+      .where(and(eq(todos.assigneeId, userId), ne(todos.status, "completed")));
 
     const [completedTodosResult] = await db
       .select({ count: count() })
       .from(todos)
-      .where(and(eq(todos.assigneeId, userId), eq(todos.completed, true)));
+      .where(and(eq(todos.assigneeId, userId), eq(todos.status, "completed")));
 
     const [openIssuesResult] = await db
       .select({ count: count() })

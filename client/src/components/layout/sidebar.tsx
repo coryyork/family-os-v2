@@ -2,6 +2,7 @@ import { useState } from "react";
 import { User, Team } from "@shared/schema";
 import { cn } from "@/lib/utils";
 import { Link, useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 import { 
   Gauge, 
   Target, 
@@ -29,11 +30,11 @@ interface SidebarProps {
   onTeamChange: (teamId: string) => void;
 }
 
-const navigation = [
+const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 0) => [
   { name: "My Day Zero", icon: Gauge, href: "/", count: null },
   { name: "Goals", icon: Target, href: "/goals", count: null },
-  { name: "Todos", icon: CheckSquare, href: "/todos", count: 23 },
-  { name: "Issues", icon: Bug, href: "/issues", count: 7, variant: "destructive" as const },
+  { name: "Todos", icon: CheckSquare, href: "/todos", count: overdueTodosCount > 0 ? overdueTodosCount : null, variant: overdueTodosCount > 0 ? "destructive" as const : "secondary" as const },
+  { name: "Issues", icon: Bug, href: "/issues", count: openIssuesCount > 0 ? openIssuesCount : null, variant: "destructive" as const },
 ];
 
 const management = [
@@ -48,6 +49,17 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const selectedTeam = teams.find(team => team.id === selectedTeamId);
   const { logoutMutation } = useAuth();
+
+  // Fetch dashboard stats to get overdue todos count
+  const { data: dashboardStats } = useQuery({
+    queryKey: ["/api/dashboard/stats", selectedTeamId],
+    enabled: !!selectedTeamId,
+  });
+
+  const navigation = getNavigation(
+    dashboardStats?.overdueTodos || 0,
+    dashboardStats?.openIssues || 0
+  );
 
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
