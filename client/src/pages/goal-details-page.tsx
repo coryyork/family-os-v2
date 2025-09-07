@@ -872,6 +872,187 @@ export default function GoalDetailsPage() {
                   </CardContent>
                 </Card>
 
+                {/* Milestones Progress */}
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between">
+                    <CardTitle className="flex items-center gap-2">
+                      <Target className="h-5 w-5 text-purple-400" />
+                      Milestones Progress
+                    </CardTitle>
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      onClick={() => setShowAddMilestone(!showAddMilestone)}
+                      data-testid="button-add-milestone"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Add Milestone
+                    </Button>
+                  </CardHeader>
+                  <CardContent className="space-y-6">
+                    {showAddMilestone && (
+                      <div className="space-y-3 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-600">
+                        <Input
+                          value={newMilestone.title}
+                          onChange={(e) => setNewMilestone(prev => ({ ...prev, title: e.target.value }))}
+                          placeholder="Milestone title"
+                          data-testid="input-milestone-title"
+                        />
+                        <Textarea
+                          value={newMilestone.description}
+                          onChange={(e) => setNewMilestone(prev => ({ ...prev, description: e.target.value }))}
+                          placeholder="Description (optional)"
+                          rows={2}
+                          data-testid="textarea-milestone-description"
+                        />
+                        <Input
+                          type="date"
+                          value={newMilestone.dueDate}
+                          onChange={(e) => setNewMilestone(prev => ({ ...prev, dueDate: e.target.value }))}
+                          data-testid="input-milestone-due-date"
+                        />
+                        <div className="flex gap-2">
+                          <Button 
+                            onClick={handleAddMilestone}
+                            disabled={!newMilestone.title.trim() || addMilestoneMutation.isPending}
+                            size="sm"
+                            data-testid="button-save-milestone"
+                          >
+                            Save
+                          </Button>
+                          <Button 
+                            variant="outline" 
+                            onClick={() => setShowAddMilestone(false)}
+                            size="sm"
+                            data-testid="button-cancel-milestone"
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+
+                    {goal.milestones && goal.milestones.length > 0 ? (
+                      <>
+                        {/* Progress Summary */}
+                        <div className="flex items-center justify-between p-4 bg-gradient-to-r from-purple-50 to-cyan-50 dark:from-purple-950/20 dark:to-cyan-950/20 rounded-lg border">
+                          <div className="flex items-center gap-3">
+                            <div className="text-lg font-semibold text-purple-700 dark:text-purple-300">
+                              {goal.milestones.filter(m => m.completed).length} of {goal.milestones.length} Complete
+                            </div>
+                            <div className="text-sm text-gray-600 dark:text-gray-400">
+                              ({Math.round((goal.milestones.filter(m => m.completed).length / goal.milestones.length) * 100)}% progress)
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {goal.milestones.filter(m => m.completed).length === goal.milestones.length ? (
+                              <div className="flex items-center gap-2 text-green-600 dark:text-green-400">
+                                <CheckCircle2 className="h-5 w-5" />
+                                <span className="font-medium">All Complete!</span>
+                              </div>
+                            ) : (
+                              <div className="text-sm text-gray-600 dark:text-gray-400">
+                                {goal.milestones.length - goal.milestones.filter(m => m.completed).length} remaining
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Horizontal Progress Timeline */}
+                        <div className="relative overflow-x-auto pb-4">
+                          <div className="flex items-center min-w-max px-4" style={{ minWidth: `${Math.max(600, goal.milestones.length * 180)}px` }}>
+                            {goal.milestones.map((milestone, index) => (
+                              <div key={milestone.id} className="flex items-center" style={{ width: index === goal.milestones.length - 1 ? 'auto' : '180px' }}>
+                                {/* Milestone Node */}
+                                <div className="flex flex-col items-center relative">
+                                  <button
+                                    onClick={() => toggleMilestoneMutation.mutate({ 
+                                      milestoneId: milestone.id, 
+                                      completed: !milestone.completed 
+                                    })}
+                                    className="group relative z-10"
+                                    data-testid={`button-toggle-milestone-${milestone.id}`}
+                                  >
+                                    <div className={`
+                                      w-12 h-12 rounded-full border-4 flex items-center justify-center transition-all duration-300
+                                      ${milestone.completed 
+                                        ? 'bg-green-500 border-green-500 text-white shadow-lg scale-110' 
+                                        : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600 text-gray-400 hover:border-purple-400 hover:scale-105'
+                                      }
+                                    `}>
+                                      {milestone.completed ? (
+                                        <CheckCircle2 className="h-6 w-6" />
+                                      ) : (
+                                        <Circle className="h-5 w-5" />
+                                      )}
+                                    </div>
+                                  </button>
+
+                                  {/* Milestone Info */}
+                                  <div className="mt-3 text-center max-w-[160px]">
+                                    <h4 className={`font-medium text-sm leading-tight ${
+                                      milestone.completed 
+                                        ? 'text-green-700 dark:text-green-300' 
+                                        : 'text-gray-900 dark:text-gray-100'
+                                    }`}>
+                                      {milestone.title}
+                                    </h4>
+                                    {milestone.description && (
+                                      <p className="text-xs text-gray-600 dark:text-gray-400 mt-1 leading-tight">
+                                        {milestone.description}
+                                      </p>
+                                    )}
+                                    {milestone.dueDate && (
+                                      <p className="text-xs text-gray-500 mt-1">
+                                        Due: {format(new Date(milestone.dueDate), 'MMM d')}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* Connection Line */}
+                                {index < goal.milestones.length - 1 && (
+                                  <div className="flex-1 h-1 mx-4 relative">
+                                    <div className="absolute inset-0 bg-gray-200 dark:bg-gray-700 rounded-full"></div>
+                                    <div 
+                                      className={`absolute inset-0 rounded-full transition-all duration-500 ${
+                                        milestone.completed 
+                                          ? 'bg-gradient-to-r from-green-400 to-purple-400' 
+                                          : 'bg-gray-200 dark:bg-gray-700'
+                                      }`}
+                                      style={{ 
+                                        width: milestone.completed ? '100%' : '0%'
+                                      }}
+                                    ></div>
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-center py-12 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg">
+                        <Target className="h-12 w-12 mx-auto mb-4 text-gray-400" />
+                        <h3 className="text-lg font-medium text-gray-700 dark:text-gray-300 mb-2">
+                          No milestones yet
+                        </h3>
+                        <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
+                          Break down your goal into smaller, achievable milestones to track progress
+                        </p>
+                        <Button 
+                          onClick={() => setShowAddMilestone(true)}
+                          className="bg-gradient-to-r from-purple-500 to-cyan-500 hover:from-purple-600 hover:to-cyan-600"
+                          data-testid="button-add-first-milestone"
+                        >
+                          <Plus className="h-4 w-4 mr-2" />
+                          Add Your First Milestone
+                        </Button>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
                 {/* Related Todos */}
                 <Card>
                   <CardHeader>
@@ -1297,108 +1478,6 @@ export default function GoalDetailsPage() {
                   </Card>
                 )}
 
-                {/* Milestones */}
-                <Card>
-                  <CardHeader className="flex flex-row items-center justify-between">
-                    <CardTitle className="text-lg">Milestones</CardTitle>
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      onClick={() => setShowAddMilestone(true)}
-                      data-testid="button-add-milestone"
-                    >
-                      <Plus className="h-4 w-4" />
-                    </Button>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    {showAddMilestone && (
-                      <div className="space-y-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
-                        <Input
-                          value={newMilestone.title}
-                          onChange={(e) => setNewMilestone(prev => ({ ...prev, title: e.target.value }))}
-                          placeholder="Milestone title"
-                          data-testid="input-milestone-title"
-                        />
-                        <Textarea
-                          value={newMilestone.description}
-                          onChange={(e) => setNewMilestone(prev => ({ ...prev, description: e.target.value }))}
-                          placeholder="Description (optional)"
-                          rows={2}
-                          data-testid="textarea-milestone-description"
-                        />
-                        <Input
-                          type="date"
-                          value={newMilestone.dueDate}
-                          onChange={(e) => setNewMilestone(prev => ({ ...prev, dueDate: e.target.value }))}
-                          data-testid="input-milestone-due-date"
-                        />
-                        <div className="flex gap-2">
-                          <Button 
-                            onClick={handleAddMilestone}
-                            disabled={!newMilestone.title.trim() || addMilestoneMutation.isPending}
-                            size="sm"
-                            data-testid="button-save-milestone"
-                          >
-                            Save
-                          </Button>
-                          <Button 
-                            variant="outline" 
-                            onClick={() => setShowAddMilestone(false)}
-                            size="sm"
-                            data-testid="button-cancel-milestone"
-                          >
-                            Cancel
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-                    
-                    <div className="space-y-2">
-                      {goal.milestones?.map((milestone) => (
-                        <div 
-                          key={milestone.id} 
-                          className="flex items-start gap-3 p-2 hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded-lg transition-colors"
-                          data-testid={`milestone-${milestone.id}`}
-                        >
-                          <button
-                            onClick={() => toggleMilestoneMutation.mutate({ 
-                              milestoneId: milestone.id, 
-                              completed: !milestone.completed 
-                            })}
-                            className="mt-0.5"
-                            data-testid={`button-toggle-milestone-${milestone.id}`}
-                          >
-                            {milestone.completed ? (
-                              <CheckCircle2 className="h-5 w-5 text-green-500" />
-                            ) : (
-                              <Circle className="h-5 w-5 text-gray-400" />
-                            )}
-                          </button>
-                          <div className="flex-1">
-                            <h4 className={`font-medium text-sm ${milestone.completed ? 'line-through text-gray-500' : 'text-gray-900 dark:text-gray-100'}`}>
-                              {milestone.title}
-                            </h4>
-                            {milestone.description && (
-                              <p className={`text-xs mt-1 ${milestone.completed ? 'line-through text-gray-400' : 'text-gray-600 dark:text-gray-400'}`}>
-                                {milestone.description}
-                              </p>
-                            )}
-                            {milestone.dueDate && (
-                              <p className="text-xs text-gray-500 mt-1">
-                                Due: {milestone.dueDate ? format(new Date(milestone.dueDate), 'MMM d, yyyy') : ''}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                      {(!goal.milestones || goal.milestones.length === 0) && !showAddMilestone && (
-                        <p className="text-center text-gray-500 dark:text-gray-400 py-4 text-sm" data-testid="text-no-milestones">
-                          No milestones yet.
-                        </p>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
 
               </div>
             </div>
