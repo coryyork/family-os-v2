@@ -340,7 +340,6 @@ export default function WorldClocks() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h3 className="text-2xl font-bold bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent">
-          World Clocks
         </h3>
         {!isAddingClock && (
           <Button
