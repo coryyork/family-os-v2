@@ -290,7 +290,7 @@ export default function IssueDetailsPage() {
       <Sidebar 
         user={user} 
         teams={teams || []} 
-        selectedTeamId={issue.teamId} 
+        selectedTeamId={issue?.teamId} 
         onTeamChange={() => {}}
       />
       
@@ -298,7 +298,7 @@ export default function IssueDetailsPage() {
         <Header 
           onNewItem={() => {}} 
           teams={teams || []}
-          selectedTeamId={issue.teamId}
+          selectedTeamId={issue?.teamId}
           onTeamChange={() => {}}
         />
         
