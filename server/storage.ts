@@ -38,6 +38,9 @@ export interface IStorage {
   deleteUserWithReassignment(userId: string, reassignToUserId: string): Promise<void>;
   updateUserPresence(userId: string, isOnline: boolean): Promise<User>;
   updateUserLastLogin(userId: string): Promise<User>;
+  getUserStats(userId: string): Promise<{ totalTodos: number; completedTodos: number; openIssues: number; totalTimeTracked: number; teamsCount: number; }>;
+  getUserActivity(userId: string): Promise<any[]>;
+  getUserTodos(userId: string): Promise<any[]>;
   
   // Company methods
   getCompany(id: string): Promise<Company | undefined>;
@@ -1216,6 +1219,127 @@ export class DatabaseStorage implements IStorage {
       .where(eq(timeEntries.todoId, todoId));
     
     return Math.floor(results[0]?.totalDuration || 0);
+  }
+
+  // Profile-related methods
+  async getUserStats(userId: string): Promise<{ totalTodos: number; completedTodos: number; openIssues: number; totalTimeTracked: number; teamsCount: number; }> {
+    // Get total todos count
+    const [totalTodosResult] = await db
+      .select({ count: count() })
+      .from(todos)
+      .where(eq(todos.assigneeId, userId));
+    
+    // Get completed todos count
+    const [completedTodosResult] = await db
+      .select({ count: count() })
+      .from(todos)
+      .where(and(eq(todos.assigneeId, userId), eq(todos.status, 'completed')));
+    
+    // Get open issues count
+    const [openIssuesResult] = await db
+      .select({ count: count() })
+      .from(issues)
+      .where(and(eq(issues.assigneeId, userId), ne(issues.status, 'closed')));
+    
+    // Get total time tracked
+    const [totalTimeResult] = await db
+      .select({
+        totalTime: sql<number>`COALESCE(SUM(CASE 
+          WHEN ${timeEntries.isRunning} = false AND ${timeEntries.endTime} IS NOT NULL THEN 
+            ${timeEntries.duration}
+          WHEN ${timeEntries.isRunning} = true THEN 
+            EXTRACT(EPOCH FROM (NOW() - ${timeEntries.startTime}))
+          ELSE 0
+        END), 0)`.mapWith(Number)
+      })
+      .from(timeEntries)
+      .where(eq(timeEntries.userId, userId));
+    
+    // Get teams count
+    const [teamsCountResult] = await db
+      .select({ count: count() })
+      .from(teamMembers)
+      .where(eq(teamMembers.userId, userId));
+    
+    return {
+      totalTodos: totalTodosResult?.count || 0,
+      completedTodos: completedTodosResult?.count || 0,
+      openIssues: openIssuesResult?.count || 0,
+      totalTimeTracked: Math.floor(totalTimeResult?.totalTime || 0),
+      teamsCount: teamsCountResult?.count || 0
+    };
+  }
+
+  async getUserActivity(userId: string): Promise<any[]> {
+    const teamActivitiesResults = await db
+      .select({
+        id: teamActivities.id,
+        action: teamActivities.action,
+        entityType: teamActivities.entityType,
+        entityId: teamActivities.entityId,
+        entityTitle: teamActivities.entityTitle,
+        details: teamActivities.details,
+        createdAt: teamActivities.createdAt,
+      })
+      .from(teamActivities)
+      .where(eq(teamActivities.userId, userId))
+      .orderBy(desc(teamActivities.createdAt))
+      .limit(50);
+    
+    const todoActivitiesResults = await db
+      .select({
+        id: todoActivities.id,
+        action: todoActivities.action,
+        todoTitle: todos.title,
+        createdAt: todoActivities.createdAt,
+      })
+      .from(todoActivities)
+      .innerJoin(todos, eq(todoActivities.todoId, todos.id))
+      .where(eq(todoActivities.userId, userId))
+      .orderBy(desc(todoActivities.createdAt))
+      .limit(50);
+    
+    // Combine and sort activities
+    const allActivities = [
+      ...teamActivitiesResults.map(activity => ({
+        id: activity.id,
+        type: activity.action,
+        description: `${activity.action.replace(/_/g, ' ')} ${activity.entityType}: ${activity.entityTitle}`,
+        timestamp: activity.createdAt,
+        todoTitle: activity.entityType === 'todo' ? activity.entityTitle : undefined,
+        issueTitle: activity.entityType === 'issue' ? activity.entityTitle : undefined,
+      })),
+      ...todoActivitiesResults.map(activity => ({
+        id: activity.id,
+        type: activity.action,
+        description: `${activity.action.replace(/_/g, ' ')} todo`,
+        timestamp: activity.createdAt,
+        todoTitle: activity.todoTitle,
+      }))
+    ].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    
+    return allActivities;
+  }
+
+  async getUserTodos(userId: string): Promise<any[]> {
+    const userTodos = await db
+      .select({
+        id: todos.id,
+        title: todos.title,
+        description: todos.description,
+        status: todos.status,
+        priority: todos.priority,
+        dueDate: todos.dueDate,
+        createdAt: todos.createdAt,
+        updatedAt: todos.updatedAt,
+        goalTitle: goals.title,
+      })
+      .from(todos)
+      .leftJoin(goals, eq(todos.goalId, goals.id))
+      .where(eq(todos.assigneeId, userId))
+      .orderBy(desc(todos.createdAt));
+    
+    return userTodos;
   }
 }
 

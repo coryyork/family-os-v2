@@ -503,6 +503,117 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Profile routes
+  
+  // Get user profile details
+  app.get("/api/users/:userId", requireAuth, async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      // Check if user has access (same company or is the user themselves)
+      if (user.companyId !== req.user!.companyId && user.id !== req.user!.id) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      res.json(user);
+    } catch (error) {
+      next(error);
+    }
+  });
+  
+  // Get user statistics
+  app.get("/api/users/:userId/stats", requireAuth, async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      // Check if user has access (same company)
+      if (user.companyId !== req.user!.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const stats = await storage.getUserStats(userId);
+      res.json(stats);
+    } catch (error) {
+      next(error);
+    }
+  });
+  
+  // Get user activity
+  app.get("/api/users/:userId/activity", requireAuth, async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      // Check if user has access (same company)
+      if (user.companyId !== req.user!.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const activities = await storage.getUserActivity(userId);
+      res.json(activities);
+    } catch (error) {
+      next(error);
+    }
+  });
+  
+  // Get user's assigned todos
+  app.get("/api/users/:userId/todos", requireAuth, async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      // Check if user has access (same company)
+      if (user.companyId !== req.user!.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const todos = await storage.getUserTodos(userId);
+      res.json(todos);
+    } catch (error) {
+      next(error);
+    }
+  });
+  
+  // Get user's team memberships
+  app.get("/api/users/:userId/teams", requireAuth, async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      // Check if user has access (same company)
+      if (user.companyId !== req.user!.companyId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      const teams = await storage.getUserTeams(userId);
+      res.json(teams);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post("/api/goals", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertGoalSchema.parse(req.body);
