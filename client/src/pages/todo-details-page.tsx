@@ -177,10 +177,10 @@ export default function TodoDetailsPage() {
   const handleSaveDates = () => {
     const dateUpdates: any = {};
     if (selectedStartDate !== undefined) {
-      dateUpdates.startDate = selectedStartDate?.toISOString() || null;
+      dateUpdates.startDate = selectedStartDate ? selectedStartDate.toISOString() : null;
     }
     if (selectedDueDate !== undefined) {
-      dateUpdates.dueDate = selectedDueDate?.toISOString() || null;
+      dateUpdates.dueDate = selectedDueDate ? selectedDueDate.toISOString() : null;
     }
     updateTodoMutation.mutate(dateUpdates);
     setIsEditingDates(false);
