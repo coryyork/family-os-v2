@@ -1,3 +1,4 @@
+import React, { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Issue, Team, User, Project } from "@shared/schema";
@@ -11,7 +12,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, Bug, AlertCircle, CheckCircle, Clock, CheckCheck, User as UserIcon } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { Separator } from "@/components/ui/separator";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { ArrowLeft, Bug, AlertCircle, CheckCircle, Clock, CheckCheck, User as UserIcon, Edit, Save, X, MessageCircle, Plus } from "lucide-react";
 
 export default function IssueDetailsPage() {
   const { user } = useAuth();
@@ -22,6 +26,11 @@ export default function IssueDetailsPage() {
   
   // Manual extraction since useParams() might not be working consistently
   const issueId = params.issueId || location.split('/').pop();
+  
+  // Edit states
+  const [isEditingDescription, setIsEditingDescription] = useState(false);
+  const [editedDescription, setEditedDescription] = useState("");
+  const [newComment, setNewComment] = useState("");
 
   // Fetch user's teams for sidebar
   const { data: teams } = useQuery<Team[]>({
@@ -125,6 +134,30 @@ export default function IssueDetailsPage() {
     },
   });
 
+  // Update issue description mutation
+  const updateIssueDescriptionMutation = useMutation({
+    mutationFn: async ({ description }: { description: string }) => {
+      const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { description });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/issues/${issueId}`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "issues"] });
+      setIsEditingDescription(false);
+      toast({
+        title: "Success",
+        description: "Issue description updated successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update issue description",
+        variant: "destructive",
+      });
+    },
+  });
+
   const getLevelBadgeVariant = (priority: string) => {
     switch (priority) {
       case "5":
@@ -194,6 +227,25 @@ export default function IssueDetailsPage() {
 
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  };
+
+  // Description edit handlers
+  const handleStartEditDescription = () => {
+    setEditedDescription(issue?.description || "");
+    setIsEditingDescription(true);
+  };
+
+  const handleSaveDescription = () => {
+    if (editedDescription.trim() !== (issue?.description || "")) {
+      updateIssueDescriptionMutation.mutate({ description: editedDescription.trim() });
+    } else {
+      setIsEditingDescription(false);
+    }
+  };
+
+  const handleCancelEditDescription = () => {
+    setEditedDescription("");
+    setIsEditingDescription(false);
   };
 
   if (issueLoading) {
@@ -281,122 +333,219 @@ export default function IssueDetailsPage() {
               </div>
             </div>
 
-            {/* Issue Details Card */}
-            <Card>
-              <CardHeader>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <CardTitle className="flex items-center gap-2">
-                    Issue Details
-                  </CardTitle>
-                  <div className="flex items-center gap-2">
-                    <Select 
-                      value={issue.priority || "3"} 
-                      onValueChange={(priority) => 
-                        updateIssuePriorityMutation.mutate({ priority })
-                      }
-                    >
-                      <SelectTrigger className="w-auto h-auto p-0 border-0 bg-transparent hover:bg-muted/50 focus:ring-0">
-                        <Badge 
-                          variant={getLevelBadgeVariant(issue.priority || "3")}
-                          className="cursor-pointer hover:bg-opacity-80 transition-colors"
-                        >
-                          {getLevelLabel(issue.priority || "3")}
-                        </Badge>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="1">Level 1 (Lowest)</SelectItem>
-                        <SelectItem value="2">Level 2</SelectItem>
-                        <SelectItem value="3">Level 3</SelectItem>
-                        <SelectItem value="4">Level 4</SelectItem>
-                        <SelectItem value="5">Level 5 (Highest)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Main Content */}
+              <div className="lg:col-span-2 space-y-6">
                 {/* Description */}
-                {issue.description && (
-                  <div>
-                    <h3 className="font-medium text-foreground mb-2">Description</h3>
-                    <p className="text-muted-foreground leading-relaxed">
-                      {issue.description}
-                    </p>
-                  </div>
-                )}
-
-                {/* Status, Assignee, Project Info */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-                  <div>
-                    <h3 className="font-medium text-foreground mb-2">Status</h3>
-                    <Select 
-                      value={issue.status || "open"}
-                      onValueChange={(value) => updateIssueStatusMutation.mutate({ status: value })}
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between">
+                    <CardTitle className="flex items-center gap-2">
+                      <Bug className="h-5 w-5 text-red-400" />
+                      Description
+                    </CardTitle>
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      onClick={handleStartEditDescription}
+                      data-testid="button-edit-description"
                     >
-                      <SelectTrigger data-testid="select-issue-status">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="open">Open</SelectItem>
-                        <SelectItem value="in_progress">In Progress</SelectItem>
-                        <SelectItem value="resolved">Resolved</SelectItem>
-                        <SelectItem value="cancelled">Cancelled</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
+                      <Edit className="h-4 w-4" />
+                    </Button>
+                  </CardHeader>
+                  <CardContent>
+                    {isEditingDescription ? (
+                      <div className="space-y-4">
+                        <Textarea
+                          value={editedDescription}
+                          onChange={(e) => setEditedDescription(e.target.value)}
+                          placeholder="Enter issue description..."
+                          className="min-h-32"
+                          data-testid="textarea-edit-description"
+                        />
+                        <div className="flex gap-2">
+                          <Button 
+                            onClick={handleSaveDescription} 
+                            disabled={updateIssueDescriptionMutation.isPending}
+                            data-testid="button-save-description"
+                          >
+                            <Save className="h-4 w-4 mr-2" />
+                            Save
+                          </Button>
+                          <Button 
+                            variant="outline" 
+                            onClick={handleCancelEditDescription}
+                            data-testid="button-cancel-edit-description"
+                          >
+                            <X className="h-4 w-4 mr-2" />
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div 
+                        className="text-gray-700 dark:text-gray-300 leading-relaxed cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 p-2 rounded transition-colors min-h-20 flex items-center"
+                        onClick={handleStartEditDescription}
+                        data-testid="text-issue-description"
+                      >
+                        {issue.description || (
+                          <span className="text-gray-400 italic">Click to add description...</span>
+                        )}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
 
-                  <div>
-                    <h3 className="font-medium text-foreground mb-2">Assignee</h3>
-                    <Select 
-                      value={issue.assigneeId || "unassigned"}
-                      onValueChange={(value) => updateIssueAssigneeMutation.mutate({ 
-                        assigneeId: value === "unassigned" ? null : value 
-                      })}
-                    >
-                      <SelectTrigger data-testid="select-issue-assignee">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="unassigned">Unassigned</SelectItem>
-                        {teamMembers?.map(member => (
-                          <SelectItem key={member.id} value={member.id}>
-                            <div className="flex items-center gap-2">
-                              <Avatar className="h-5 w-5">
-                                <AvatarFallback className="text-xs">
-                                  {getUserInitials(member.name)}
-                                </AvatarFallback>
-                              </Avatar>
-                              {member.name}
-                            </div>
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                {/* Comments Section */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <MessageCircle className="h-5 w-5 text-blue-400" />
+                      Comments
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {/* Add Comment */}
+                    <div className="space-y-2">
+                      <Textarea
+                        value={newComment}
+                        onChange={(e) => setNewComment(e.target.value)}
+                        placeholder="Add a comment..."
+                        className="min-h-20"
+                        data-testid="textarea-new-comment"
+                      />
+                      <div className="flex justify-end">
+                        <Button
+                          onClick={() => {
+                            if (newComment.trim()) {
+                              // TODO: Add comment mutation
+                              setNewComment("");
+                              toast({ title: "Comment functionality coming soon" });
+                            }
+                          }}
+                          disabled={!newComment.trim()}
+                          size="sm"
+                          data-testid="button-add-comment"
+                        >
+                          <Plus className="h-4 w-4 mr-2" />
+                          Add Comment
+                        </Button>
+                      </div>
+                    </div>
+                    
+                    {/* Comments placeholder */}
+                    <div className="text-center py-8 text-muted-foreground">
+                      No comments yet. Be the first to comment!
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
 
-                  <div>
-                    <h3 className="font-medium text-foreground mb-2">Project</h3>
-                    <p className="text-muted-foreground">
-                      {getProjectName(issue.projectId || null)}
-                    </p>
-                  </div>
-                </div>
+              {/* Sidebar */}
+              <div className="space-y-6">
+                {/* Issue Properties */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg">Issue Properties</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {/* Priority */}
+                    <div>
+                      <h3 className="font-medium text-foreground mb-2">Level</h3>
+                      <Select 
+                        value={issue.priority || "3"} 
+                        onValueChange={(priority) => 
+                          updateIssuePriorityMutation.mutate({ priority })
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="1">Level 1 (Lowest)</SelectItem>
+                          <SelectItem value="2">Level 2</SelectItem>
+                          <SelectItem value="3">Level 3</SelectItem>
+                          <SelectItem value="4">Level 4</SelectItem>
+                          <SelectItem value="5">Level 5 (Highest)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
 
-                {/* Created date */}
-                <div>
-                  <h3 className="font-medium text-foreground mb-2">Created</h3>
-                  <p className="text-muted-foreground">
-                    {issue.createdAt ? new Date(issue.createdAt).toLocaleDateString('en-US', {
-                      year: 'numeric',
-                      month: 'long', 
-                      day: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit'
-                    }) : 'Unknown'}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
+                    {/* Status */}
+                    <div>
+                      <h3 className="font-medium text-foreground mb-2">Status</h3>
+                      <Select 
+                        value={issue.status || "open"}
+                        onValueChange={(value) => updateIssueStatusMutation.mutate({ status: value })}
+                      >
+                        <SelectTrigger data-testid="select-issue-status">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="open">Open</SelectItem>
+                          <SelectItem value="in_progress">In Progress</SelectItem>
+                          <SelectItem value="resolved">Resolved</SelectItem>
+                          <SelectItem value="cancelled">Cancelled</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Assignee */}
+                    <div>
+                      <h3 className="font-medium text-foreground mb-2">Assignee</h3>
+                      <Select 
+                        value={issue.assigneeId || "unassigned"}
+                        onValueChange={(value) => updateIssueAssigneeMutation.mutate({ 
+                          assigneeId: value === "unassigned" ? null : value 
+                        })}
+                      >
+                        <SelectTrigger data-testid="select-issue-assignee">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="unassigned">Unassigned</SelectItem>
+                          {teamMembers?.map(member => (
+                            <SelectItem key={member.id} value={member.id}>
+                              <div className="flex items-center gap-2">
+                                <Avatar className="h-5 w-5">
+                                  <AvatarFallback className="text-xs">
+                                    {getUserInitials(member.name)}
+                                  </AvatarFallback>
+                                </Avatar>
+                                {member.name}
+                              </div>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Project */}
+                    <div>
+                      <h3 className="font-medium text-foreground mb-2">Project</h3>
+                      <p className="text-muted-foreground">
+                        {getProjectName(issue.projectId || null)}
+                      </p>
+                    </div>
+
+                    <Separator />
+
+                    {/* Created date */}
+                    <div>
+                      <h3 className="font-medium text-foreground mb-2">Created</h3>
+                      <p className="text-muted-foreground text-sm">
+                        {issue.createdAt ? new Date(issue.createdAt).toLocaleDateString('en-US', {
+                          year: 'numeric',
+                          month: 'long', 
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        }) : 'Unknown'}
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
           </div>
         </main>
       </div>
