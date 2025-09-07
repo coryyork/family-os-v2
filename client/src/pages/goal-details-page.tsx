@@ -1240,49 +1240,6 @@ export default function GoalDetailsPage() {
                   </Card>
                 )}
 
-                {/* Status Information */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-lg">Status Information</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div>
-                      <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Progress</label>
-                      <div className="flex items-center gap-2 mt-1">
-                        <div className="flex-1 bg-gray-200 dark:bg-gray-700 rounded-full h-2">
-                          <div 
-                            className="bg-cyan-500 h-2 rounded-full transition-all"
-                            style={{ width: `${goal.progress}%` }}
-                          />
-                        </div>
-                        <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                          {goal.progress}%
-                        </span>
-                      </div>
-                    </div>
-                    
-                    <div>
-                      <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Due Date</label>
-                      <div className="flex items-center gap-2 mt-1">
-                        <Calendar className="h-4 w-4 text-gray-400" />
-                        <span className="text-sm text-gray-900 dark:text-gray-100">
-                          {goal.dueDate ? format(new Date(goal.dueDate), 'MMM d, yyyy') : 'No due date set'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Created</label>
-                      <div className="flex items-center gap-2 mt-1">
-                        <Calendar className="h-4 w-4 text-gray-400" />
-                        <span className="text-sm text-gray-900 dark:text-gray-100">
-                          {goal.createdAt ? format(new Date(goal.createdAt), 'MMM d, yyyy') : 'Unknown'}
-                        </span>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-
                 {/* Milestones */}
                 <Card>
                   <CardHeader className="flex flex-row items-center justify-between">
