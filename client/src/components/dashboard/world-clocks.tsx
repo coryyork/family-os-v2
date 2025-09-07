@@ -368,7 +368,7 @@ export default function WorldClocks() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h3 className="text-2xl font-bold text-white">
+        <h3 className="text-2xl font-bold text-black dark:text-white">
           World Clocks
         </h3>
         {!isAddingClock && (
