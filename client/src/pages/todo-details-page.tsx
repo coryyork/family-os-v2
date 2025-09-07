@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, Edit } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -557,7 +557,11 @@ export default function TodoDetailsPage() {
                           <div className="flex items-center gap-2 flex-wrap">
                             <TimeTrackingModal todoId={todoId} todoTitle={todo.title}>
                               <Button variant="ghost" size="sm" className="h-8 p-0 text-sm font-normal hover:bg-muted justify-start text-muted-foreground">
-                                Add time
+                                {hasActiveTimers ? (
+                                  <Edit className="h-4 w-4" />
+                                ) : (
+                                  "Add time"
+                                )}
                               </Button>
                             </TimeTrackingModal>
                             {hasActiveTimers && activeTimers.map((timer) => (
