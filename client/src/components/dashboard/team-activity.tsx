@@ -115,18 +115,18 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
   return (
     <div className="space-y-4">
       {/* Feed Header */}
-      <div className="bg-card rounded-lg border border-border p-6">
+      <div className="bg-card rounded-lg border border-border p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-3">
-            <div className="h-10 w-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
-              <Activity className="h-5 w-5 text-white" />
+            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+              <Activity className="h-4 w-4 text-white" />
             </div>
             <div>
-              <h2 className="text-xl font-bold text-card-foreground">Team Activity Feed</h2>
-              <p className="text-sm text-muted-foreground">Stay connected with your team's progress</p>
+              <h2 className="text-lg font-bold text-card-foreground">Team Activity Feed</h2>
+              <p className="text-xs text-muted-foreground">Stay connected with your team's progress</p>
             </div>
           </div>
-          <Badge variant="secondary" className="px-3 py-1">
+          <Badge variant="secondary" className="px-2 py-1 text-xs">
             {activities?.length || 0} updates
           </Badge>
         </div>
@@ -149,11 +149,11 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
             </div>
           </Card>
         ) : !activities || activities.length === 0 ? (
-          <Card className="p-12">
+          <Card className="p-8">
             <div className="text-center">
-              <Activity className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
-              <h3 className="text-lg font-semibold text-card-foreground mb-2">No activity yet</h3>
-              <p className="text-muted-foreground">When your team starts working, their activity will show up here.</p>
+              <Activity className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+              <h3 className="text-base font-semibold text-card-foreground mb-2">No activity yet</h3>
+              <p className="text-sm text-muted-foreground">When your team starts working, their activity will show up here.</p>
             </div>
           </Card>
         ) : (
