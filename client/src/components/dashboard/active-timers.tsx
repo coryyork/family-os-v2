@@ -42,9 +42,7 @@ export default function ActiveTimers() {
   // Stop timer mutation
   const stopTimerMutation = useMutation({
     mutationFn: async ({ todoId }: { todoId: string }) => {
-      return await apiRequest(`/api/todos/${todoId}/timer/stop`, {
-        method: "POST",
-      });
+      return await apiRequest("POST", `/api/todos/${todoId}/timer/stop`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/active-timers`] });
