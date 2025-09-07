@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { User, Team } from "@shared/schema";
@@ -32,6 +33,7 @@ const inviteUserSchema = z.object({
 type InviteUserFormData = z.infer<typeof inviteUserSchema>;
 
 export default function DirectoryPage() {
+  const [, setLocation] = useLocation();
   const { user } = useAuth();
   const { toast } = useToast();
   const { onlineUsers } = usePresence();
@@ -611,7 +613,12 @@ export default function DirectoryPage() {
                   const isCurrentUser = companyUser.id === user?.id;
                   
                   return (
-                    <Card key={companyUser.id} data-testid={`card-user-${index}`}>
+                    <Card 
+                      key={companyUser.id} 
+                      data-testid={`card-user-${index}`}
+                      className="cursor-pointer hover:shadow-md transition-shadow"
+                      onClick={() => setLocation(`/profile/${companyUser.id}`)}
+                    >
                       <CardHeader className="pb-3">
                         <div className="flex items-center space-x-3">
                           <Avatar className="h-12 w-12">

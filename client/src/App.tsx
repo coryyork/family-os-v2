@@ -21,6 +21,7 @@ import GoalsPage from "@/pages/goals-page";
 import GoalDetailsPage from "@/pages/goal-details-page";
 import TeamInvitePage from "@/pages/team-invite-page";
 import SettingsPage from "@/pages/settings-page";
+import ProfilePage from "@/pages/profile-page";
 
 function Router() {
   return (
@@ -35,6 +36,7 @@ function Router() {
       <ProtectedRoute path="/goals" component={GoalsPage} />
       <ProtectedRoute path="/goals/:goalId" component={GoalDetailsPage} />
       <ProtectedRoute path="/settings" component={SettingsPage} />
+      <ProtectedRoute path="/profile/:userId" component={ProfilePage} />
       <Route path="/team-invite/:teamId" component={TeamInvitePage} />
       <Route path="/auth" component={AuthPage} />
       <Route component={NotFound} />
