@@ -25,14 +25,10 @@ Preferred communication style: Simple, everyday language.
 - **Request Logging**: Custom middleware for API request/response logging
 
 ## Data Storage Architecture
-- **Database**: PostgreSQL using Neon serverless database with environment-aware configuration
-- **Development Database**: Uses `DATABASE_URL` environment variable (automatically configured in Replit workspace)
-- **Production Database**: Uses `PRODUCTION_DATABASE_URL` when available, falls back to `DATABASE_URL`
+- **Database**: PostgreSQL using Neon serverless database
 - **ORM**: Drizzle ORM for type-safe database operations and migrations
-- **Schema Management**: Use `npm run db:push` for development, `npm run db:push --force` if conflicts arise
 - **Schema Design**: Multi-tenant architecture with companies, teams, users, goals, projects, todos, and issues
 - **Data Relationships**: Hierarchical structure with companies containing teams, teams containing members and projects
-- **Environment Detection**: Automatically detects development vs production environments and uses appropriate database
 
 ## Authentication & Authorization
 - **Strategy**: Session-based authentication with encrypted password storage using Node.js crypto
