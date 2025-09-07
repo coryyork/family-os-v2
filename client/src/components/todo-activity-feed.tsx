@@ -154,7 +154,8 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
 
     // Extract mentioned user IDs from comment
     const mentionedUserIds: string[] = [];
-    const mentionRegex = /@(\w+)/g;
+    // Updated regex to handle usernames and email addresses
+    const mentionRegex = /@([a-zA-Z0-9._@-]+)/g;
     let match;
     
     while ((match = mentionRegex.exec(comment)) !== null) {
