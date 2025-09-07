@@ -21,6 +21,7 @@ import {
   Circle,
   User
 } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
 import { format, formatDistanceToNow } from "date-fns";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
@@ -98,6 +99,12 @@ export default function ProfilePage() {
   // Get user's time tracking entries
   const { data: timeEntries = [] } = useQuery<any[]>({
     queryKey: [`/api/users/${userId}/time-entries`],
+    enabled: !!userId,
+  });
+
+  // Get user's goals
+  const { data: userGoals = [] } = useQuery<any[]>({
+    queryKey: [`/api/users/${userId}/goals`],
     enabled: !!userId,
   });
 
@@ -421,34 +428,127 @@ export default function ProfilePage() {
 
                 {/* Assigned Work Tab */}
                 <TabsContent value="work">
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Assigned Todos</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      {assignedTodos.length > 0 ? (
-                        <div className="space-y-3">
-                          {assignedTodos.map((todo) => (
-                            <div key={todo.id} className="flex items-center justify-between p-3 border rounded-lg">
-                              <div className="flex items-center gap-3">
-                                <Circle className={`h-4 w-4 ${
-                                  todo.status === 'completed' ? 'text-green-600' : 'text-muted-foreground'
-                                }`} />
-                                <span className={todo.status === 'completed' ? 'line-through text-muted-foreground' : ''}>
-                                  {todo.title}
-                                </span>
+                  <div className="space-y-6">
+                    {/* Goals Section */}
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                          <Target className="h-5 w-5" />
+                          Goals
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        {userGoals.length > 0 ? (
+                          <div className="space-y-4">
+                            {userGoals.map((goal) => (
+                              <div key={goal.id} className="p-4 border rounded-lg">
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-4">
+                                    <div className="w-12 h-12 bg-blue-500 bg-opacity-10 rounded-lg flex items-center justify-center">
+                                      <Target className="h-6 w-6 text-blue-500" />
+                                    </div>
+                                    <div className="flex-1">
+                                      <h4 className="font-medium text-foreground">{goal.title}</h4>
+                                      {goal.description && (
+                                        <p className="text-muted-foreground text-sm mt-1">{goal.description}</p>
+                                      )}
+                                      <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground">
+                                        {goal.dueDate && (
+                                          <span className="flex items-center gap-1">
+                                            <Calendar className="h-3 w-3" />
+                                            Due: {format(new Date(goal.dueDate), 'MMM dd, yyyy')}
+                                          </span>
+                                        )}
+                                        <Badge variant="outline" className="text-xs">
+                                          {goal.status === 'on_track' ? 'On Track' : 
+                                           goal.status === 'at_risk' ? 'At Risk' : 
+                                           goal.status === 'off_track' ? 'Off Track' : 
+                                           goal.status === 'completed' ? 'Completed' : 'Unknown'}
+                                        </Badge>
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-3">
+                                    <Progress value={goal.progress || 0} className="w-24" />
+                                    <span className="text-sm font-medium min-w-[40px]">
+                                      {goal.progress || 0}%
+                                    </span>
+                                  </div>
+                                </div>
                               </div>
-                              <Badge variant={todo.status === 'completed' ? 'default' : 'secondary'}>
-                                {todo.status === 'completed' ? 'Completed' : 'Active'}
-                              </Badge>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="text-muted-foreground text-center py-8">No assigned todos</p>
-                      )}
-                    </CardContent>
-                  </Card>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="text-center py-8">
+                            <Target className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                            <p className="text-muted-foreground">No goals assigned</p>
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+
+                    {/* Todos Section */}
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                          <CheckSquare className="h-5 w-5" />
+                          Assigned Todos
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        {assignedTodos.length > 0 ? (
+                          <div className="space-y-3">
+                            {assignedTodos.map((todo) => (
+                              <div key={todo.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50 transition-colors">
+                                <div className="flex items-center gap-3">
+                                  <Circle className={`h-4 w-4 ${
+                                    todo.status === 'completed' ? 'text-green-600' : 'text-muted-foreground'
+                                  }`} />
+                                  <div className="flex-1">
+                                    <span className={todo.status === 'completed' ? 'line-through text-muted-foreground' : ''}>
+                                      {todo.title}
+                                    </span>
+                                    {todo.dueDate && (
+                                      <div className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
+                                        <Calendar className="h-3 w-3" />
+                                        Due: {format(new Date(todo.dueDate), 'MMM dd, yyyy')}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  {todo.priority && (
+                                    <Badge 
+                                      variant={
+                                        todo.priority === '1' ? 'destructive' : 
+                                        todo.priority === '2' ? 'default' : 
+                                        'secondary'
+                                      }
+                                      className="text-xs"
+                                    >
+                                      {todo.priority === '1' ? 'High' : 
+                                       todo.priority === '2' ? 'Med' : 'Low'}
+                                    </Badge>
+                                  )}
+                                  <Badge variant={todo.status === 'completed' ? 'default' : 'secondary'}>
+                                    {todo.status === 'completed' ? 'Completed' : 
+                                     todo.status === 'in_progress' ? 'In Progress' :
+                                     todo.status === 'blocked' ? 'Blocked' :
+                                     todo.status === 'on_hold' ? 'On Hold' : 'Active'}
+                                  </Badge>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="text-center py-8">
+                            <CheckSquare className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                            <p className="text-muted-foreground">No assigned todos</p>
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                  </div>
                 </TabsContent>
 
                 {/* Timesheet Tab */}
