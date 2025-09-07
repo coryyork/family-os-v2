@@ -69,7 +69,6 @@ export default function GoalDetailsPage() {
   const [editedDueDate, setEditedDueDate] = useState("");
   const [selectedStartDate, setSelectedStartDate] = useState<Date>();
   const [selectedDate, setSelectedDate] = useState<Date>();
-  const [newComment, setNewComment] = useState("");
   const [newMilestone, setNewMilestone] = useState({ title: "", description: "", dueDate: "" });
   const [showAddMilestone, setShowAddMilestone] = useState(false);
   const [quickTodoTitle, setQuickTodoTitle] = useState("");
@@ -78,10 +77,6 @@ export default function GoalDetailsPage() {
   const [quickIssueAssignee, setQuickIssueAssignee] = useState("unassigned");
   const [quickIssuePriority, setQuickIssuePriority] = useState("3");
   
-  // @mention functionality
-  const [showMentionSuggestions, setShowMentionSuggestions] = useState(false);
-  const [mentionQuery, setMentionQuery] = useState("");
-  const [cursorPosition, setCursorPosition] = useState(0);
 
 
   // Fetch goal details
@@ -174,53 +169,6 @@ export default function GoalDetailsPage() {
     },
   });
 
-  // Handle @mention input
-  const handleCommentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const value = e.target.value;
-    const cursorPos = e.target.selectionStart;
-    
-    setNewComment(value);
-    setCursorPosition(cursorPos);
-    
-    // Check if user is typing @mention
-    const textBeforeCursor = value.slice(0, cursorPos);
-    const lastAtIndex = textBeforeCursor.lastIndexOf('@');
-    
-    if (lastAtIndex !== -1) {
-      const textAfterAt = textBeforeCursor.slice(lastAtIndex + 1);
-      
-      // Check if there's no space after @ (valid mention)
-      if (textAfterAt.indexOf(' ') === -1 && textAfterAt.length >= 0) {
-        setMentionQuery(textAfterAt.toLowerCase());
-        setShowMentionSuggestions(true);
-      } else {
-        setShowMentionSuggestions(false);
-      }
-    } else {
-      setShowMentionSuggestions(false);
-    }
-  };
-
-  // Insert mention into text
-  const insertMention = (user: User) => {
-    const textBeforeCursor = newComment.slice(0, cursorPosition);
-    const textAfterCursor = newComment.slice(cursorPosition);
-    const lastAtIndex = textBeforeCursor.lastIndexOf('@');
-    
-    const beforeAt = newComment.slice(0, lastAtIndex);
-    const mention = `@${user.name} `;
-    const newText = beforeAt + mention + textAfterCursor;
-    
-    setNewComment(newText);
-    setShowMentionSuggestions(false);
-    setMentionQuery("");
-  };
-
-  // Filter team members for mention suggestions
-  const mentionSuggestions = teamMembers?.filter(member => 
-    member.name.toLowerCase().includes(mentionQuery) ||
-    member.username.toLowerCase().includes(mentionQuery)
-  ) || [];
 
 
   // Update description mutation
@@ -268,20 +216,6 @@ export default function GoalDetailsPage() {
     },
   });
 
-  // Add comment mutation
-  const addCommentMutation = useMutation({
-    mutationFn: async (content: string) => {
-      return apiRequest('POST', `/api/goals/${goalId}/comments`, { content });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-      setNewComment("");
-      toast({ title: "Comment added successfully" });
-    },
-    onError: () => {
-      toast({ title: "Failed to add comment", variant: "destructive" });
-    },
-  });
 
   // Add milestone mutation
   const addMilestoneMutation = useMutation({
@@ -391,11 +325,6 @@ export default function GoalDetailsPage() {
     setSelectedDate(undefined);
   };
 
-  const handleAddComment = () => {
-    if (newComment.trim()) {
-      addCommentMutation.mutate(newComment);
-    }
-  };
 
   const handleAddMilestone = () => {
     if (newMilestone.title.trim()) {
