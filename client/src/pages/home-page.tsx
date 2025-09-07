@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTeam } from "@/contexts/team-context";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
@@ -21,6 +21,7 @@ export default function HomePage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
   const [showPhonePrompt, setShowPhonePrompt] = useState(false);
+  const queryClient = useQueryClient();
 
   const { data: currentUser } = useQuery<User>({
     queryKey: ["/api/user"],
@@ -54,6 +55,16 @@ export default function HomePage() {
       handleTeamChange(teams[0].id);
     }
   }, [selectedTeamId, teams, handleTeamChange]);
+
+  // Refresh active timers when visiting My Day Zero page
+  useEffect(() => {
+    if (user?.id) {
+      // Invalidate active timers to ensure fresh data when visiting the page
+      queryClient.invalidateQueries({ 
+        queryKey: [`/api/users/${user.id}/active-timers`] 
+      });
+    }
+  }, [user?.id, queryClient]);
 
   // ALL HOOKS MUST BE CALLED BEFORE ANY CONDITIONAL RETURNS
   
