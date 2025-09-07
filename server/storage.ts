@@ -1262,7 +1262,11 @@ export class DatabaseStorage implements IStorage {
         timestamp: activity.createdAt,
         todoTitle: activity.todoTitle,
       }))
-    ].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    ].sort((a, b) => {
+      const timeA = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+      const timeB = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+      return timeB - timeA;
+    });
     
     return allActivities;
   }
