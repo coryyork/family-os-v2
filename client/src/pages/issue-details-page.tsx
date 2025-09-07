@@ -254,6 +254,7 @@ export default function IssueDetailsPage() {
       
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
+          onNewItem={() => {}} 
           teams={teams || []}
           selectedTeamId={issue.teamId}
           onTeamChange={() => {}}

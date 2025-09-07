@@ -351,6 +351,7 @@ export default function GoalsPage() {
       
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
+          onNewItem={() => {}} 
           teams={teams || []}
           selectedTeamId={selectedTeamId}
           onTeamChange={handleTeamChange}

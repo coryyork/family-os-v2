@@ -12,11 +12,10 @@ interface UrgentTodosProps {
 
 const getPriorityColor = (priority: string) => {
   switch (priority) {
-    case "1": return "bg-red-500";
-    case "2": return "bg-orange-500";
-    case "3": return "bg-yellow-500";
-    case "4": return "bg-green-500";
-    case "5": return "bg-blue-500";
+    case "critical": return "bg-red-500";
+    case "high": return "bg-orange-500";
+    case "medium": return "bg-yellow-500";
+    case "low": return "bg-green-500";
     default: return "bg-gray-500";
   }
 };
@@ -49,7 +48,7 @@ export default function UrgentTodos({ teamId }: UrgentTodosProps) {
 
   const urgentTodos = todos?.filter(todo => 
     !todo.completed && 
-    (todo.priority === "1" || todo.priority === "2" || 
+    (todo.priority === "high" || todo.priority === "critical" || 
      (todo.dueDate && new Date(todo.dueDate) <= new Date(Date.now() + 24 * 60 * 60 * 1000)))
   ).slice(0, 5) || [];
 

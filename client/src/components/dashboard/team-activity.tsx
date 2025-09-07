@@ -113,89 +113,61 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
   };
   
   return (
-    <div className="space-y-3">
-      {/* Feed Header */}
-      <div className="flex items-center justify-between pb-3 border-b border-border">
-        <div className="flex items-center space-x-2">
-          <Activity className="h-5 w-5 text-blue-600" />
-          <h2 className="text-lg font-semibold text-foreground">Team Activity</h2>
-        </div>
-        <span className="text-xs text-muted-foreground">
-          {activities?.length || 0} updates
-        </span>
-      </div>
-
-      {/* Activity Feed */}
-      <div className="space-y-3">
+    <Card>
+      <CardHeader className="border-b border-border">
+        <CardTitle className="text-lg font-semibold text-card-foreground">Team Activity</CardTitle>
+      </CardHeader>
+      <CardContent className="p-6">
         {isLoading ? (
-          <div className="p-6 bg-card border border-border rounded-lg">
-            <div className="text-center">
-              <Activity className="w-8 h-8 text-muted-foreground mx-auto mb-3 animate-pulse" />
-              <p className="text-sm text-muted-foreground">Loading team activity...</p>
-            </div>
+          <div className="text-center py-8">
+            <Activity className="w-8 h-8 text-muted-foreground mx-auto mb-4 animate-pulse" />
+            <p className="text-muted-foreground">Loading activity...</p>
           </div>
         ) : error ? (
-          <div className="p-6 bg-card border border-border rounded-lg">
-            <div className="text-center">
-              <AlertCircle className="w-8 h-8 text-red-500 mx-auto mb-3" />
-              <p className="text-sm text-muted-foreground">Failed to load activity feed</p>
-            </div>
+          <div className="text-center py-8">
+            <AlertCircle className="w-8 h-8 text-red-500 mx-auto mb-4" />
+            <p className="text-muted-foreground">Failed to load activity</p>
           </div>
         ) : !activities || activities.length === 0 ? (
-          <div className="p-6 bg-card border border-border rounded-lg">
-            <div className="text-center">
-              <Activity className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
-              <h3 className="text-sm font-semibold text-foreground mb-2">No activity yet</h3>
-              <p className="text-xs text-muted-foreground">When your team starts working, their activity will show up here.</p>
-            </div>
+          <div className="text-center py-8">
+            <Activity className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+            <p className="text-muted-foreground">No recent activity</p>
+            <p className="text-sm text-muted-foreground mt-1">Team activity will appear here</p>
           </div>
         ) : (
-          <div className="space-y-2 max-h-[600px] overflow-y-auto">
+          <div className="space-y-4 max-h-80 overflow-y-auto">
             {activities.map((activity) => {
               const IconComponent = getActivityIcon(activity.action);
               return (
-                <div key={activity.id} className="p-3 bg-card border border-border rounded-lg hover:bg-muted/30 transition-colors">
-                  <div className="flex items-start space-x-3">
-                    <Avatar className="h-8 w-8 flex-shrink-0">
-                      <AvatarFallback className="text-xs font-medium bg-muted text-muted-foreground">
-                        {getUserInitials(activity.user.name)}
-                      </AvatarFallback>
-                    </Avatar>
+                <div key={activity.id} className="flex items-start space-x-3 p-3 rounded-lg hover:bg-muted/50 transition-colors">
+                  <Avatar className="h-8 w-8 flex-shrink-0">
+                    <AvatarFallback className="text-xs font-medium">
+                      {getUserInitials(activity.user.name)}
+                    </AvatarFallback>
+                  </Avatar>
+                  
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center space-x-2">
+                      <IconComponent className={`h-4 w-4 ${getActivityColor(activity.action)}`} />
+                      <span className="font-medium text-sm text-foreground">
+                        {activity.user.name}
+                      </span>
+                      <span className="text-sm text-muted-foreground">
+                        {getActivityMessage(activity)}
+                      </span>
+                    </div>
                     
-                    <div className="flex-1 min-w-0">
-                      {/* User and Action */}
-                      <div className="flex items-center space-x-2 mb-1">
-                        <span className="font-medium text-foreground text-sm">
-                          {activity.user.name}
-                        </span>
-                        <IconComponent className={`h-3 w-3 ${getActivityColor(activity.action)}`} />
-                        <span className="text-muted-foreground text-sm">
-                          {getActivityMessage(activity)}
-                        </span>
-                      </div>
-                      
-                      {/* Entity Details */}
-                      {activity.details && (
-                        <div className="bg-muted/20 rounded-md p-2 mb-2">
-                          <p className="text-xs text-foreground">
-                            {activity.details}
-                          </p>
-                        </div>
-                      )}
-                      
-                      {/* Footer with timestamp */}
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs text-muted-foreground">
-                          {activity.createdAt ? formatTimeAgo(activity.createdAt.toString()) : 'Unknown time'}
-                        </span>
-                        
-                        <Badge 
-                          variant="secondary" 
-                          className="text-xs px-2 py-0.5"
-                        >
-                          {activity.action.replace('_', ' ')}
-                        </Badge>
-                      </div>
+                    {activity.details && (
+                      <p className="text-xs text-muted-foreground mt-1 truncate">
+                        {activity.details}
+                      </p>
+                    )}
+                    
+                    <div className="flex items-center space-x-2 mt-1">
+                      <Calendar className="h-3 w-3 text-muted-foreground" />
+                      <span className="text-xs text-muted-foreground">
+                        {activity.createdAt ? formatTimeAgo(activity.createdAt) : 'Unknown time'}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -203,7 +175,7 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
             })}
           </div>
         )}
-      </div>
-    </div>
+      </CardContent>
+    </Card>
   );
 }

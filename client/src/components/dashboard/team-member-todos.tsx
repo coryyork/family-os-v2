@@ -420,7 +420,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
           </div>
         ) : (
-          <div className="space-y-3" data-testid="list-member-todos">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" data-testid="list-member-todos">
             {selectedMembers.map((member) => {
               const memberTodos = todosByMember[member.id] || [];
               
@@ -444,25 +444,25 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
               const completionRate = totalTasks > 0 ? (completedTodos / totalTasks) * 100 : 0;
               
               return (
-                <Card key={member.id} className="p-3 hover:shadow-lg transition-shadow" data-testid={`player-card-${member.id}`}>
+                <Card key={member.id} className="p-4 hover:shadow-lg transition-shadow" data-testid={`player-card-${member.id}`}>
                   {/* Profile Header */}
-                  <div className="flex items-center gap-3 mb-3">
-                    <Avatar className="h-8 w-8">
+                  <div className="flex items-center gap-3 mb-4">
+                    <Avatar className="h-10 w-10">
                       <AvatarImage src={`/api/avatar/${member.id}`} alt={member.name} />
                       <AvatarFallback className="bg-primary/10 text-primary font-medium">
                         {member.name.charAt(0).toUpperCase()}
                       </AvatarFallback>
                     </Avatar>
                     <div className="flex-1 min-w-0">
-                      <h3 className="font-semibold text-sm truncate" data-testid={`text-member-name-${member.id}`}>
+                      <h3 className="font-semibold text-base truncate" data-testid={`text-member-name-${member.id}`}>
                         {member.name}
                       </h3>
                     </div>
                   </div>
 
                   {/* Goals Section */}
-                  <div className="mb-3">
-                    <div className="flex items-center gap-2 mb-2">
+                  <div className="mb-6">
+                    <div className="flex items-center gap-2 mb-3">
                       <Target className="h-4 w-4 text-purple-500" />
                       <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Goals</h4>
                       <span className="text-xs text-muted-foreground">({((member.stats?.goalsOnTrack || 0) + (member.stats?.goalsOffTrack || 0))} active)</span>
@@ -472,7 +472,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
 
                   {/* Todos Section */}
                   <div>
-                    <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center justify-between mb-3">
                       <div className="flex items-center gap-2">
                         <CheckCircle2 className="h-4 w-4 text-blue-500" />
                         <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Todos</h4>
