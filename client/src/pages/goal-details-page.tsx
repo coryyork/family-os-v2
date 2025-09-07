@@ -76,6 +76,8 @@ export default function GoalDetailsPage() {
   const [quickIssueTitle, setQuickIssueTitle] = useState("");
   const [quickIssueAssignee, setQuickIssueAssignee] = useState("unassigned");
   const [quickIssuePriority, setQuickIssuePriority] = useState("3");
+  const [editingMilestoneDueDate, setEditingMilestoneDueDate] = useState<string | null>(null);
+  const [selectedMilestoneDate, setSelectedMilestoneDate] = useState<Date>();
   
 
 
@@ -249,6 +251,24 @@ export default function GoalDetailsPage() {
     },
   });
 
+  // Update milestone due date mutation
+  const updateMilestoneDueDateMutation = useMutation({
+    mutationFn: async ({ milestoneId, dueDate }: { milestoneId: string; dueDate: string | null }) => {
+      return apiRequest('PATCH', `/api/milestones/${milestoneId}`, { 
+        dueDate: dueDate ? new Date(dueDate).toISOString() : null
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      setEditingMilestoneDueDate(null);
+      setSelectedMilestoneDate(undefined);
+      toast({ title: "Milestone due date updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update milestone due date", variant: "destructive" });
+    },
+  });
+
   // Update goal status mutation
   const updateStatusMutation = useMutation({
     mutationFn: async (status: string) => {
@@ -330,6 +350,22 @@ export default function GoalDetailsPage() {
     if (newMilestone.title.trim()) {
       addMilestoneMutation.mutate(newMilestone);
     }
+  };
+
+  // Handle milestone due date editing
+  const handleStartEditMilestoneDueDate = (milestoneId: string, currentDueDate?: Date | string | null) => {
+    setEditingMilestoneDueDate(milestoneId);
+    setSelectedMilestoneDate(currentDueDate ? new Date(currentDueDate) : undefined);
+  };
+
+  const handleSaveMilestoneDueDate = (milestoneId: string) => {
+    const dateToSave = selectedMilestoneDate ? selectedMilestoneDate.toISOString() : null;
+    updateMilestoneDueDateMutation.mutate({ milestoneId, dueDate: dateToSave });
+  };
+
+  const handleCancelEditMilestoneDueDate = () => {
+    setEditingMilestoneDueDate(null);
+    setSelectedMilestoneDate(undefined);
   };
 
   const handleStatusUpdate = (status: string) => {
@@ -960,9 +996,9 @@ export default function GoalDetailsPage() {
 
                         {/* Horizontal Progress Timeline */}
                         <div className="relative overflow-x-auto pb-4">
-                          <div className="flex items-center min-w-max px-4" style={{ minWidth: `${Math.max(600, goal.milestones.length * 180)}px` }}>
-                            {goal.milestones.map((milestone, index) => (
-                              <div key={milestone.id} className="flex items-center" style={{ width: index === goal.milestones.length - 1 ? 'auto' : '180px' }}>
+                          <div className="flex items-center min-w-max px-4" style={{ minWidth: `${Math.max(600, (goal.milestones?.length || 0) * 180)}px` }}>
+                            {goal.milestones?.map((milestone, index) => (
+                              <div key={milestone.id} className="flex items-center" style={{ width: index === (goal.milestones?.length || 0) - 1 ? 'auto' : '180px' }}>
                                 {/* Milestone Node */}
                                 <div className="flex flex-col items-center relative">
                                   <button
@@ -1002,16 +1038,79 @@ export default function GoalDetailsPage() {
                                         {milestone.description}
                                       </p>
                                     )}
-                                    {milestone.dueDate && (
-                                      <p className="text-xs text-gray-500 mt-1">
-                                        Due: {format(new Date(milestone.dueDate), 'MMM d')}
-                                      </p>
+                                    {milestone.dueDate || editingMilestoneDueDate === milestone.id ? (
+                                      <div className="text-xs text-gray-500 mt-1">
+                                        {editingMilestoneDueDate === milestone.id ? (
+                                          <div className="flex items-center gap-1">
+                                            <Popover>
+                                              <PopoverTrigger asChild>
+                                                <Button
+                                                  variant="outline"
+                                                  size="sm"
+                                                  className="h-6 text-xs font-medium px-2"
+                                                  data-testid={`button-milestone-date-${milestone.id}`}
+                                                >
+                                                  <Calendar className="mr-1 h-3 w-3" />
+                                                  {selectedMilestoneDate ? format(selectedMilestoneDate, 'MMM d') : 'Set date'}
+                                                </Button>
+                                              </PopoverTrigger>
+                                              <PopoverContent className="w-auto p-0" align="start">
+                                                <CalendarComponent
+                                                  mode="single"
+                                                  selected={selectedMilestoneDate}
+                                                  onSelect={setSelectedMilestoneDate}
+                                                  initialFocus
+                                                />
+                                              </PopoverContent>
+                                            </Popover>
+                                            <Button 
+                                              size="sm" 
+                                              variant="ghost"
+                                              onClick={() => handleSaveMilestoneDueDate(milestone.id)}
+                                              disabled={updateMilestoneDueDateMutation.isPending}
+                                              className="h-5 w-5 p-0"
+                                              data-testid={`button-save-milestone-date-${milestone.id}`}
+                                            >
+                                              <Save className="h-3 w-3" />
+                                            </Button>
+                                            <Button 
+                                              size="sm" 
+                                              variant="ghost"
+                                              onClick={handleCancelEditMilestoneDueDate}
+                                              className="h-5 w-5 p-0"
+                                              data-testid={`button-cancel-milestone-date-${milestone.id}`}
+                                            >
+                                              <X className="h-3 w-3" />
+                                            </Button>
+                                          </div>
+                                        ) : (
+                                          <span 
+                                            className="cursor-pointer hover:text-purple-500 transition-colors inline-flex items-center gap-1"
+                                            onClick={() => handleStartEditMilestoneDueDate(milestone.id, milestone.dueDate)}
+                                            data-testid={`text-milestone-due-date-${milestone.id}`}
+                                          >
+                                            <Calendar className="h-3 w-3" />
+                                            Due: {milestone.dueDate ? format(new Date(milestone.dueDate), 'MMM d') : 'Set date'}
+                                          </span>
+                                        )}
+                                      </div>
+                                    ) : (
+                                      <div className="text-xs text-gray-500 mt-1">
+                                        <span 
+                                          className="cursor-pointer hover:text-purple-500 transition-colors inline-flex items-center gap-1"
+                                          onClick={() => handleStartEditMilestoneDueDate(milestone.id, null)}
+                                          data-testid={`text-milestone-add-date-${milestone.id}`}
+                                        >
+                                          <Calendar className="h-3 w-3" />
+                                          Add due date
+                                        </span>
+                                      </div>
                                     )}
                                   </div>
                                 </div>
 
                                 {/* Connection Line */}
-                                {index < goal.milestones.length - 1 && (
+                                {index < (goal.milestones?.length || 0) - 1 && (
                                   <div className="flex-1 h-1 mx-4 relative">
                                     <div className="absolute inset-0 bg-gray-200 dark:bg-gray-700 rounded-full"></div>
                                     <div 
