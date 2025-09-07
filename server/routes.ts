@@ -811,6 +811,21 @@ export function registerRoutes(app: Express): Server {
           }
         }
       }
+
+      // Transform startDate from string to Date if present, or set to null if explicitly null
+      if ('startDate' in updates) {
+        if (updates.startDate === null) {
+          // Keep null as null
+          updates.startDate = null;
+        } else if (typeof updates.startDate === 'string') {
+          if (updates.startDate.trim() === '') {
+            // Remove empty string startDate
+            updates.startDate = null;
+          } else {
+            updates.startDate = new Date(updates.startDate);
+          }
+        }
+      }
       
       // Get original todo to track changes
       const originalTodo = await storage.getTodo(id);
