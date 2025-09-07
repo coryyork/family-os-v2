@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Clock, Square, PlayCircle } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
+import { Link } from "wouter";
 
 interface ActiveTimer {
   id: string;
@@ -128,7 +129,11 @@ export default function ActiveTimers() {
               <div className="flex-1">
                 <div className="flex items-center gap-2 mb-1">
                   <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                  <h4 className="font-medium text-sm">{timer.todoTitle}</h4>
+                  <Link href={`/todos/${timer.todoId}`}>
+                    <h4 className="font-medium text-sm hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer transition-colors underline-offset-4 hover:underline">
+                      {timer.todoTitle}
+                    </h4>
+                  </Link>
                 </div>
                 
                 {timer.description && (
