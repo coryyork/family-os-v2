@@ -196,21 +196,33 @@ export default function ScorecardsPage() {
   
   const createLineItemMutation = useMutation({
     mutationFn: async (data: any) => {
+      console.log("Creating measurable with data:", data);
       return await apiRequest("POST", "/api/scorecard-line-items", data);
     },
     onSuccess: async (newLineItem: any) => {
+      console.log("Measurable created:", newLineItem);
+      console.log("Selected scorecard:", selectedScorecard);
+      
       queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
       
       // If we have a selected scorecard, add the new line item to it
       if (selectedScorecard && newLineItem?.id) {
+        console.log("Attempting to assign measurable to scorecard:", selectedScorecard.id);
         try {
-          await addLineItemsToScorecardMutation.mutateAsync({
-            scorecardId: selectedScorecard.id,
-            lineItemIds: [newLineItem.id],
+          const result = await apiRequest("POST", `/api/scorecards/${selectedScorecard.id}/assignments`, { 
+            lineItemIds: [newLineItem.id] 
           });
+          console.log("Assignment result:", result);
           
-          // Force refresh assignments after successful addition
+          // Invalidate queries to refresh the UI
+          queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${selectedScorecard.id}/assignments`] });
+          queryClient.invalidateQueries({ queryKey: [`/api/scorecard-assignments`] });
           await refetchAssignments();
+          
+          toast({
+            title: "Success",
+            description: "Measurable created and added to scorecard",
+          });
         } catch (error) {
           console.error("Failed to assign measurable to scorecard:", error);
           toast({
@@ -220,6 +232,7 @@ export default function ScorecardsPage() {
           });
         }
       } else {
+        console.log("No scorecard selected or no line item ID");
         toast({
           title: "Success",
           description: "Measurable created successfully",
