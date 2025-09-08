@@ -11,13 +11,14 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ArrowLeft, Plus, Trash2, Target, TrendingUp, Calendar, Hash, Percent, DollarSign, Clock, CheckCircle, ListPlus, Library } from "lucide-react";
-import { Scorecard, ScorecardLineItem, ScorecardLineItemAssignment } from "@shared/schema";
+import { Scorecard, ScorecardLineItem, ScorecardLineItemAssignment, ScorecardEntry } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { useTeam } from "@/contexts/team-context";
+import { format, subDays, startOfDay, endOfDay } from "date-fns";
 
 export default function ScorecardEditPage() {
   const { id: scorecardId } = useParams();
@@ -32,6 +33,9 @@ export default function ScorecardEditPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState("existing");
   
+  // Daily data state
+  const [dailyData, setDailyData] = useState<{[key: string]: string}>({});
+  
   // New line item form state
   const [newLineItem, setNewLineItem] = useState({
     name: "",
@@ -42,6 +46,16 @@ export default function ScorecardEditPage() {
     showInReports: true,
     isActive: true,
   });
+  
+  // Generate last 10 days
+  const last10Days = Array.from({ length: 10 }, (_, i) => {
+    const date = subDays(new Date(), i);
+    return {
+      date,
+      dateKey: format(date, 'yyyy-MM-dd'),
+      displayDate: format(date, 'MMM d')
+    };
+  }).reverse();
 
   // Fetch scorecard details
   const { data: scorecard, isLoading: scorecardLoading } = useQuery<Scorecard>({
@@ -59,6 +73,19 @@ export default function ScorecardEditPage() {
   const { data: assignments, isLoading: assignmentsLoading } = useQuery<(ScorecardLineItemAssignment & { lineItem: ScorecardLineItem })[]>({
     queryKey: [`/api/scorecards/${scorecardId}/assignments`],
     enabled: !!scorecardId,
+  });
+  
+  // Fetch scorecard entries for the last 10 days
+  const { data: entries = [] } = useQuery<ScorecardEntry[]>({
+    queryKey: [`/api/scorecards/${scorecardId}/entries`, last10Days[0]?.dateKey, last10Days[last10Days.length - 1]?.dateKey],
+    queryFn: () => {
+      if (!scorecardId || !last10Days.length) return [];
+      const startDate = last10Days[0].dateKey;
+      const endDate = last10Days[last10Days.length - 1].dateKey;
+      return fetch(`/api/scorecards/${scorecardId}/entries?startDate=${startDate}&endDate=${endDate}`)
+        .then(res => res.json());
+    },
+    enabled: !!scorecardId && last10Days.length > 0,
   });
 
   // Create new line item and add to scorecard
@@ -116,6 +143,40 @@ export default function ScorecardEditPage() {
     },
     onError: () => {
       toast({ title: "Failed to remove measurable", variant: "destructive" });
+    },
+  });
+  
+  // Save daily entry mutation
+  const saveEntryMutation = useMutation({
+    mutationFn: (data: { lineItemId: string; dateKey: string; value: string }) => {
+      // Find existing entry or create new one
+      const existingEntry = entries.find(e => 
+        e.lineItemId === data.lineItemId && 
+        format(new Date(e.periodStart), 'yyyy-MM-dd') === data.dateKey
+      );
+      
+      const periodStart = startOfDay(new Date(data.dateKey));
+      const periodEnd = endOfDay(new Date(data.dateKey));
+      
+      if (existingEntry) {
+        return apiRequest("PATCH", `/api/scorecard-entries/${existingEntry.id}`, {
+          value: data.value
+        });
+      } else {
+        return apiRequest("POST", "/api/scorecard-entries", {
+          scorecardId,
+          lineItemId: data.lineItemId,
+          periodStart,
+          periodEnd,
+          value: data.value
+        });
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${scorecardId}/entries`] });
+    },
+    onError: () => {
+      toast({ title: "Failed to save entry", variant: "destructive" });
     },
   });
 
@@ -293,6 +354,96 @@ export default function ScorecardEditPage() {
                 )}
               </CardContent>
             </Card>
+
+            {/* Daily Data Entry Grid */}
+            {assignments && assignments.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Calendar className="h-5 w-5" />
+                    Daily Data Entry (Last 10 Days)
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse">
+                      <thead>
+                        <tr className="border-b">
+                          <th className="text-left p-3 font-medium min-w-[200px]">
+                            Measurable
+                          </th>
+                          {last10Days.map((day) => (
+                            <th key={day.dateKey} className="text-center p-2 font-medium min-w-[80px]">
+                              <div className="text-xs text-muted-foreground">
+                                {day.displayDate}
+                              </div>
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {assignments.sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0)).map((assignment) => (
+                          <tr key={assignment.id} className="border-b hover:bg-muted/50">
+                            <td className="p-3">
+                              <div className="flex items-center gap-2">
+                                {getUnitIcon(assignment.lineItem.unit)}
+                                <div>
+                                  <div className="font-medium text-sm">
+                                    {assignment.lineItem.name}
+                                  </div>
+                                  {assignment.lineItem.goal && (
+                                    <div className="text-xs text-muted-foreground">
+                                      Goal: {assignment.lineItem.goal}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                            {last10Days.map((day) => {
+                              const entryKey = `${assignment.lineItem.id}-${day.dateKey}`;
+                              const existingEntry = entries.find(e => 
+                                e.lineItemId === assignment.lineItem.id && 
+                                format(new Date(e.periodStart), 'yyyy-MM-dd') === day.dateKey
+                              );
+                              const currentValue = existingEntry?.value || dailyData[entryKey] || '';
+                              
+                              return (
+                                <td key={day.dateKey} className="p-1">
+                                  <Input
+                                    type="text"
+                                    value={currentValue}
+                                    onChange={(e) => {
+                                      const newData = { ...dailyData };
+                                      newData[entryKey] = e.target.value;
+                                      setDailyData(newData);
+                                    }}
+                                    onBlur={() => {
+                                      const value = dailyData[entryKey];
+                                      if (value !== undefined && value !== (existingEntry?.value || '')) {
+                                        saveEntryMutation.mutate({
+                                          lineItemId: assignment.lineItem.id,
+                                          dateKey: day.dateKey,
+                                          value: value
+                                        });
+                                      }
+                                    }}
+                                    className="h-8 text-center text-sm border-0 bg-transparent hover:bg-muted focus:bg-background focus:border"
+                                    placeholder="0"
+                                  />
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="mt-4 text-xs text-muted-foreground">
+                    Enter daily values and they will save automatically when you move to the next field.
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             {/* Add Line Items Panel */}
             {showAddLineItems && (
