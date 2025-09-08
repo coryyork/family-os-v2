@@ -151,24 +151,15 @@ export default function ScorecardsPage() {
       return await apiRequest("POST", "/api/scorecard-line-items", data);
     },
     onSuccess: async (newLineItem: any) => {
-      console.log("Line item created:", newLineItem);
-      console.log("Selected scorecard:", selectedScorecard);
-      
       queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
       
       // If we have a selected scorecard, add the new line item to it
       if (selectedScorecard && newLineItem?.id) {
-        console.log("Attempting to assign line item to scorecard:", {
-          scorecardId: selectedScorecard.id,
-          lineItemId: newLineItem.id
-        });
-        
         try {
-          const result = await addLineItemsToScorecardMutation.mutateAsync({
+          await addLineItemsToScorecardMutation.mutateAsync({
             scorecardId: selectedScorecard.id,
             lineItemIds: [newLineItem.id],
           });
-          console.log("Assignment successful:", result);
           
           // Force refresh assignments after successful addition
           await refetchAssignments();
@@ -181,7 +172,6 @@ export default function ScorecardsPage() {
           });
         }
       } else {
-        console.log("No selectedScorecard or missing lineItem.id");
         toast({
           title: "Success",
           description: "Measurable created successfully",
@@ -255,7 +245,6 @@ export default function ScorecardsPage() {
   };
   
   const handleEditClick = (scorecard: Scorecard) => {
-    console.log("Setting selected scorecard:", scorecard);
     setSelectedScorecard(scorecard);
     setShowMeasurableOptions(true);
   };
