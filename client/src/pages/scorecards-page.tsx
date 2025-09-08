@@ -759,7 +759,7 @@ export default function ScorecardsPage() {
                 <SelectContent>
                   {teamMembers.map((member) => (
                     <SelectItem key={member.userId} value={member.userId}>
-                      {member.user.username}
+                      {member.user?.username || member.username || 'Unknown User'}
                     </SelectItem>
                   ))}
                 </SelectContent>
