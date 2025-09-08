@@ -7,12 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle } from "lucide-react";
+import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, MoreHorizontal } from "lucide-react";
 import { Scorecard, ScorecardLineItem, ScorecardEntry } from "@shared/schema";
 import { format, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfDay, endOfDay, startOfQuarter, endOfQuarter, startOfYear, endOfYear } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
@@ -114,6 +115,9 @@ export default function ScorecardsPage() {
   // Debounced save for scorecard entries
   const [saveTimeout, setSaveTimeout] = useState<NodeJS.Timeout | null>(null);
   
+  // State for dropdown menus
+  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  
   const saveEntryMutation = useMutation({
     mutationFn: async (entryData: any) => {
       const existingEntry = entries.find((e: any) => 
@@ -203,6 +207,39 @@ export default function ScorecardsPage() {
     }, 1000); // Save after 1 second of no typing
     
     setSaveTimeout(timeout);
+  };
+  
+  // Remove assignment mutation
+  const removeAssignmentMutation = useMutation({
+    mutationFn: async (assignmentId: string) => {
+      await apiRequest("DELETE", `/api/scorecard-assignments/${assignmentId}`);
+    },
+    onSuccess: () => {
+      // Invalidate queries to refresh the data
+      if (selectedScorecard) {
+        queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${selectedScorecard.id}/assignments`] });
+        queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${selectedScorecard.id}/entries`] });
+      }
+      toast({
+        title: "Success",
+        description: "Measurable removed from scorecard",
+      });
+    },
+    onError: (error) => {
+      console.error("Failed to remove assignment:", error);
+      toast({
+        title: "Error",
+        description: "Failed to remove measurable from scorecard",
+        variant: "destructive",
+      });
+    },
+  });
+  
+  const handleRemoveAssignment = (assignmentId: string, measurableName: string) => {
+    if (confirm(`Are you sure you want to remove "${measurableName}" from this scorecard? This will not delete the measurable from your database.`)) {
+      removeAssignmentMutation.mutate(assignmentId);
+      setOpenDropdown(null);
+    }
   };
 
   // Unit icon helper function
@@ -735,11 +772,11 @@ export default function ScorecardsPage() {
                               </thead>
                               <tbody>
                                 {assignments[scorecard.id].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((assignment: any) => (
-                                  <tr key={assignment.id} className="border-b hover:bg-muted/50">
+                                  <tr key={assignment.id} className="border-b hover:bg-muted/50 group">
                                     <td className="p-3">
                                       <div className="flex items-center gap-2">
                                         {getUnitIcon(assignment.lineItem.unitType || 'number')}
-                                        <div>
+                                        <div className="flex-1">
                                           <div className="font-medium text-sm">
                                             {assignment.lineItem.title}
                                           </div>
@@ -749,6 +786,31 @@ export default function ScorecardsPage() {
                                             </div>
                                           )}
                                         </div>
+                                        <DropdownMenu 
+                                          open={openDropdown === assignment.id} 
+                                          onOpenChange={(open) => setOpenDropdown(open ? assignment.id : null)}
+                                        >
+                                          <DropdownMenuTrigger asChild>
+                                            <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              className="h-8 w-8 p-0 opacity-0 group-hover:opacity-100 hover:opacity-100"
+                                              data-testid={`button-measurable-options-${assignment.id}`}
+                                            >
+                                              <MoreHorizontal className="h-4 w-4" />
+                                            </Button>
+                                          </DropdownMenuTrigger>
+                                          <DropdownMenuContent align="end">
+                                            <DropdownMenuItem
+                                              onClick={() => handleRemoveAssignment(assignment.id, assignment.lineItem.title)}
+                                              className="text-red-600 hover:text-red-700 focus:text-red-700"
+                                              data-testid={`menu-remove-assignment-${assignment.id}`}
+                                            >
+                                              <Trash2 className="h-4 w-4 mr-2" />
+                                              Remove from scorecard
+                                            </DropdownMenuItem>
+                                          </DropdownMenuContent>
+                                        </DropdownMenu>
                                       </div>
                                     </td>
                                     {generateDatePeriods(scorecard.period).map((period) => {
