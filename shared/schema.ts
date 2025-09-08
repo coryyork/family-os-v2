@@ -248,6 +248,7 @@ export const scorecardLineItems = pgTable("scorecard_line_items", {
   title: text("title").notNull(),
   description: text("description"),
   ownerId: varchar("owner_id").references(() => users.id).notNull(),
+  periodInterval: scorecardPeriodEnum("period_interval").notNull(),
   unitType: unitTypeEnum("unit_type").default("number"),
   orientationRule: orientationRuleEnum("orientation_rule").default("greater_than_or_equal"),
   goalValue: text("goal_value"), // Target value as text to support various formats
