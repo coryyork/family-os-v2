@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -82,6 +83,10 @@ export default function GoalDetailsPage() {
   const [selectedMilestoneDate, setSelectedMilestoneDate] = useState<Date>();
   const [editingTodoDueDate, setEditingTodoDueDate] = useState<string | null>(null);
   const [selectedTodoDueDate, setSelectedTodoDueDate] = useState<Date>();
+  const [selectedTodoDueTime, setSelectedTodoDueTime] = useState<string>("12:00");
+  const [editingTodoStartDate, setEditingTodoStartDate] = useState<string | null>(null);
+  const [selectedTodoStartDate, setSelectedTodoStartDate] = useState<Date>();
+  const [selectedTodoStartTime, setSelectedTodoStartTime] = useState<string>("09:00");
   const [editingTodoAssignee, setEditingTodoAssignee] = useState<string | null>(null);
   const [editingTodoPriority, setEditingTodoPriority] = useState<string | null>(null);
   
@@ -153,7 +158,11 @@ export default function GoalDetailsPage() {
 
   // Update todo due date mutation
   const updateTodoDueDateMutation = useMutation({
-    mutationFn: async ({ todoId, dueDate }: { todoId: string; dueDate: Date | null }) => {
+    mutationFn: async ({ todoId, dueDate, time }: { todoId: string; dueDate: Date | null; time?: string }) => {
+      if (dueDate && time) {
+        const [hours, minutes] = time.split(':').map(Number);
+        dueDate.setHours(hours, minutes, 0, 0);
+      }
       return apiRequest('PATCH', `/api/todos/${todoId}`, { 
         dueDate: dueDate ? dueDate.toISOString() : null 
       });
@@ -162,10 +171,34 @@ export default function GoalDetailsPage() {
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
       setEditingTodoDueDate(null);
       setSelectedTodoDueDate(undefined);
+      setSelectedTodoDueTime("12:00");
       toast({ title: "Todo due date updated successfully" });
     },
     onError: () => {
       toast({ title: "Failed to update todo due date", variant: "destructive" });
+    },
+  });
+
+  // Update todo start date mutation
+  const updateTodoStartDateMutation = useMutation({
+    mutationFn: async ({ todoId, startDate, time }: { todoId: string; startDate: Date | null; time?: string }) => {
+      if (startDate && time) {
+        const [hours, minutes] = time.split(':').map(Number);
+        startDate.setHours(hours, minutes, 0, 0);
+      }
+      return apiRequest('PATCH', `/api/todos/${todoId}`, { 
+        startDate: startDate ? startDate.toISOString() : null 
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      setEditingTodoStartDate(null);
+      setSelectedTodoStartDate(undefined);
+      setSelectedTodoStartTime("09:00");
+      toast({ title: "Todo start date updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update todo start date", variant: "destructive" });
     },
   });
 
@@ -1365,33 +1398,154 @@ export default function GoalDetailsPage() {
                                     {gt.todo.description}
                                   </p>
                                 )}
-                                <div className="flex items-center gap-3 mt-2">
+                                <div className="flex items-center gap-3 mt-2 flex-wrap">
+                                  {/* Start Date - Inline Editable */}
+                                  {editingTodoStartDate === gt.todo.id ? (
+                                    <Popover open={true} onOpenChange={(open) => {
+                                      if (!open) {
+                                        setEditingTodoStartDate(null);
+                                        setSelectedTodoStartDate(undefined);
+                                        setSelectedTodoStartTime("09:00");
+                                      }
+                                    }}>
+                                      <PopoverTrigger asChild>
+                                        <Button variant="outline" size="sm" className="h-6 px-2 text-xs">
+                                          <Calendar className="h-3 w-3 mr-1" />
+                                          {selectedTodoStartDate ? format(selectedTodoStartDate, 'MMM d') : 'Select start'}
+                                        </Button>
+                                      </PopoverTrigger>
+                                      <PopoverContent className="w-auto p-3" align="start">
+                                        <div className="space-y-3">
+                                          <CalendarComponent
+                                            mode="single"
+                                            selected={selectedTodoStartDate}
+                                            onSelect={setSelectedTodoStartDate}
+                                            initialFocus
+                                          />
+                                          <div className="flex items-center gap-2">
+                                            <Label className="text-xs">Time:</Label>
+                                            <Input
+                                              type="time"
+                                              value={selectedTodoStartTime}
+                                              onChange={(e) => setSelectedTodoStartTime(e.target.value)}
+                                              className="h-7 text-xs"
+                                            />
+                                          </div>
+                                          <div className="flex gap-2">
+                                            <Button 
+                                              size="sm" 
+                                              onClick={() => {
+                                                if (selectedTodoStartDate) {
+                                                  updateTodoStartDateMutation.mutate({ 
+                                                    todoId: gt.todo.id, 
+                                                    startDate: selectedTodoStartDate,
+                                                    time: selectedTodoStartTime 
+                                                  });
+                                                }
+                                              }}
+                                              className="h-7 text-xs"
+                                            >
+                                              Save
+                                            </Button>
+                                            <Button 
+                                              size="sm" 
+                                              variant="outline"
+                                              onClick={() => {
+                                                setEditingTodoStartDate(null);
+                                                setSelectedTodoStartDate(undefined);
+                                                setSelectedTodoStartTime("09:00");
+                                              }}
+                                              className="h-7 text-xs"
+                                            >
+                                              Cancel
+                                            </Button>
+                                          </div>
+                                        </div>
+                                      </PopoverContent>
+                                    </Popover>
+                                  ) : (
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setEditingTodoStartDate(gt.todo.id);
+                                        if (gt.todo.startDate) {
+                                          const startDate = new Date(gt.todo.startDate);
+                                          setSelectedTodoStartDate(startDate);
+                                          setSelectedTodoStartTime(
+                                            `${String(startDate.getHours()).padStart(2, '0')}:${String(startDate.getMinutes()).padStart(2, '0')}`
+                                          );
+                                        }
+                                      }}
+                                      className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors cursor-pointer"
+                                      data-testid={`button-edit-todo-start-date-${gt.todo.id}`}
+                                    >
+                                      <Calendar className="h-3 w-3" />
+                                      {gt.todo.startDate ? format(new Date(gt.todo.startDate), 'MMM d h:mm a') : 'Set start'}
+                                    </button>
+                                  )}
+
                                   {/* Due Date - Inline Editable */}
                                   {editingTodoDueDate === gt.todo.id ? (
                                     <Popover open={true} onOpenChange={(open) => {
                                       if (!open) {
                                         setEditingTodoDueDate(null);
                                         setSelectedTodoDueDate(undefined);
+                                        setSelectedTodoDueTime("12:00");
                                       }
                                     }}>
                                       <PopoverTrigger asChild>
                                         <Button variant="outline" size="sm" className="h-6 px-2 text-xs">
                                           <Calendar className="h-3 w-3 mr-1" />
-                                          {selectedTodoDueDate ? format(selectedTodoDueDate, 'MMM d') : 'Select date'}
+                                          {selectedTodoDueDate ? format(selectedTodoDueDate, 'MMM d') : 'Select due'}
                                         </Button>
                                       </PopoverTrigger>
-                                      <PopoverContent className="w-auto p-0" align="start">
-                                        <CalendarComponent
-                                          mode="single"
-                                          selected={selectedTodoDueDate}
-                                          onSelect={(date) => {
-                                            setSelectedTodoDueDate(date);
-                                            if (date) {
-                                              updateTodoDueDateMutation.mutate({ todoId: gt.todo.id, dueDate: date });
-                                            }
-                                          }}
-                                          initialFocus
-                                        />
+                                      <PopoverContent className="w-auto p-3" align="start">
+                                        <div className="space-y-3">
+                                          <CalendarComponent
+                                            mode="single"
+                                            selected={selectedTodoDueDate}
+                                            onSelect={setSelectedTodoDueDate}
+                                            initialFocus
+                                          />
+                                          <div className="flex items-center gap-2">
+                                            <Label className="text-xs">Time:</Label>
+                                            <Input
+                                              type="time"
+                                              value={selectedTodoDueTime}
+                                              onChange={(e) => setSelectedTodoDueTime(e.target.value)}
+                                              className="h-7 text-xs"
+                                            />
+                                          </div>
+                                          <div className="flex gap-2">
+                                            <Button 
+                                              size="sm" 
+                                              onClick={() => {
+                                                if (selectedTodoDueDate) {
+                                                  updateTodoDueDateMutation.mutate({ 
+                                                    todoId: gt.todo.id, 
+                                                    dueDate: selectedTodoDueDate,
+                                                    time: selectedTodoDueTime 
+                                                  });
+                                                }
+                                              }}
+                                              className="h-7 text-xs"
+                                            >
+                                              Save
+                                            </Button>
+                                            <Button 
+                                              size="sm" 
+                                              variant="outline"
+                                              onClick={() => {
+                                                setEditingTodoDueDate(null);
+                                                setSelectedTodoDueDate(undefined);
+                                                setSelectedTodoDueTime("12:00");
+                                              }}
+                                              className="h-7 text-xs"
+                                            >
+                                              Cancel
+                                            </Button>
+                                          </div>
+                                        </div>
                                       </PopoverContent>
                                     </Popover>
                                   ) : (
@@ -1399,13 +1553,19 @@ export default function GoalDetailsPage() {
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         setEditingTodoDueDate(gt.todo.id);
-                                        setSelectedTodoDueDate(gt.todo.dueDate ? new Date(gt.todo.dueDate) : undefined);
+                                        if (gt.todo.dueDate) {
+                                          const dueDate = new Date(gt.todo.dueDate);
+                                          setSelectedTodoDueDate(dueDate);
+                                          setSelectedTodoDueTime(
+                                            `${String(dueDate.getHours()).padStart(2, '0')}:${String(dueDate.getMinutes()).padStart(2, '0')}`
+                                          );
+                                        }
                                       }}
                                       className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors cursor-pointer"
                                       data-testid={`button-edit-todo-due-date-${gt.todo.id}`}
                                     >
                                       <Calendar className="h-3 w-3" />
-                                      {gt.todo.dueDate ? format(new Date(gt.todo.dueDate), 'MMM d') : 'Set date'}
+                                      {gt.todo.dueDate ? format(new Date(gt.todo.dueDate), 'MMM d h:mm a') : 'Set due'}
                                     </button>
                                   )}
 
