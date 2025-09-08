@@ -1409,7 +1409,12 @@ export default function GoalDetailsPage() {
                                       }
                                     }}>
                                       <PopoverTrigger asChild>
-                                        <Button variant="outline" size="sm" className="h-6 px-2 text-xs">
+                                        <Button 
+                                          variant="outline" 
+                                          size="sm" 
+                                          className="h-6 px-2 text-xs"
+                                          onClick={(e) => e.stopPropagation()}
+                                        >
                                           <Calendar className="h-3 w-3 mr-1" />
                                           {selectedTodoStartDate ? format(selectedTodoStartDate, 'MMM d') : 'Select start'}
                                         </Button>
@@ -1434,7 +1439,8 @@ export default function GoalDetailsPage() {
                                           <div className="flex gap-2">
                                             <Button 
                                               size="sm" 
-                                              onClick={() => {
+                                              onClick={(e) => {
+                                                e.stopPropagation();
                                                 if (selectedTodoStartDate) {
                                                   updateTodoStartDateMutation.mutate({ 
                                                     todoId: gt.todo.id, 
@@ -1450,7 +1456,8 @@ export default function GoalDetailsPage() {
                                             <Button 
                                               size="sm" 
                                               variant="outline"
-                                              onClick={() => {
+                                              onClick={(e) => {
+                                                e.stopPropagation();
                                                 setEditingTodoStartDate(null);
                                                 setSelectedTodoStartDate(undefined);
                                                 setSelectedTodoStartTime("09:00");
@@ -1494,7 +1501,12 @@ export default function GoalDetailsPage() {
                                       }
                                     }}>
                                       <PopoverTrigger asChild>
-                                        <Button variant="outline" size="sm" className="h-6 px-2 text-xs">
+                                        <Button 
+                                          variant="outline" 
+                                          size="sm" 
+                                          className="h-6 px-2 text-xs"
+                                          onClick={(e) => e.stopPropagation()}
+                                        >
                                           <Calendar className="h-3 w-3 mr-1" />
                                           {selectedTodoDueDate ? format(selectedTodoDueDate, 'MMM d') : 'Select due'}
                                         </Button>
@@ -1519,7 +1531,8 @@ export default function GoalDetailsPage() {
                                           <div className="flex gap-2">
                                             <Button 
                                               size="sm" 
-                                              onClick={() => {
+                                              onClick={(e) => {
+                                                e.stopPropagation();
                                                 if (selectedTodoDueDate) {
                                                   updateTodoDueDateMutation.mutate({ 
                                                     todoId: gt.todo.id, 
@@ -1535,7 +1548,8 @@ export default function GoalDetailsPage() {
                                             <Button 
                                               size="sm" 
                                               variant="outline"
-                                              onClick={() => {
+                                              onClick={(e) => {
+                                                e.stopPropagation();
                                                 setEditingTodoDueDate(null);
                                                 setSelectedTodoDueDate(undefined);
                                                 setSelectedTodoDueTime("12:00");
