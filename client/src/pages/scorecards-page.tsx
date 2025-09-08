@@ -103,8 +103,8 @@ export default function ScorecardsPage() {
   });
   
   // Get assignments for all scorecards
-  const { data: assignments = {} } = useQuery<{ [scorecardId: string]: any[] }>({
-    queryKey: [`/api/scorecard-assignments`],
+  const { data: assignments = {}, refetch: refetchAssignments } = useQuery<{ [scorecardId: string]: any[] }>({
+    queryKey: [`/api/scorecard-assignments`, scorecards?.map(s => s.id)],
     queryFn: async () => {
       if (!scorecards?.length) return {};
       
@@ -121,6 +121,7 @@ export default function ScorecardsPage() {
       return Object.assign({}, ...results);
     },
     enabled: !!scorecards?.length,
+    staleTime: 0, // Always consider data stale to ensure fresh fetches
   });
   
   const { data: userLineItems = [] } = useQuery<ScorecardLineItem[]>({
@@ -149,21 +150,27 @@ export default function ScorecardsPage() {
     mutationFn: async (data: any) => {
       return await apiRequest("POST", "/api/scorecard-line-items", data);
     },
-    onSuccess: (newLineItem: any) => {
+    onSuccess: async (newLineItem: any) => {
       queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
       
       // If we have a selected scorecard, add the new line item to it
       if (selectedScorecard && newLineItem?.id) {
-        addLineItemsToScorecardMutation.mutate({
-          scorecardId: selectedScorecard.id,
-          lineItemIds: [newLineItem.id],
+        try {
+          await addLineItemsToScorecardMutation.mutateAsync({
+            scorecardId: selectedScorecard.id,
+            lineItemIds: [newLineItem.id],
+          });
+          // Force refresh assignments after successful addition
+          await refetchAssignments();
+        } catch (error) {
+          console.error("Failed to assign measurable to scorecard:", error);
+        }
+      } else {
+        toast({
+          title: "Success",
+          description: "Measurable created successfully",
         });
       }
-      
-      toast({
-        title: "Success",
-        description: "Measurable created successfully",
-      });
       
       // Reset form
       setShowCreateMeasurable(false);
@@ -181,15 +188,28 @@ export default function ScorecardsPage() {
         calculation: "Total (default)",
       });
     },
+    onError: (error) => {
+      console.error("Failed to create measurable:", error);
+      toast({
+        title: "Error",
+        description: "Failed to create measurable",
+        variant: "destructive",
+      });
+    },
   });
   
   const addLineItemsToScorecardMutation = useMutation({
     mutationFn: async ({ scorecardId, lineItemIds }: { scorecardId: string; lineItemIds: string[] }) => {
       return await apiRequest("POST", `/api/scorecards/${scorecardId}/assignments`, { lineItemIds });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/teams/${selectedTeamId}/scorecards`] });
+    onSuccess: (_, variables) => {
+      // Invalidate all assignment queries for this specific scorecard
+      queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${variables.scorecardId}/assignments`] });
+      // Also invalidate the general assignments query
       queryClient.invalidateQueries({ queryKey: [`/api/scorecard-assignments`] });
+      // Invalidate team scorecards to refresh counts
+      queryClient.invalidateQueries({ queryKey: [`/api/teams/${selectedTeamId}/scorecards`] });
+      
       toast({
         title: "Success",
         description: "Measurables added to scorecard",
