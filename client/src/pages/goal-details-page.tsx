@@ -71,6 +71,7 @@ export default function GoalDetailsPage() {
   const [selectedStartDate, setSelectedStartDate] = useState<Date>();
   const [selectedDate, setSelectedDate] = useState<Date>();
   const [newMilestone, setNewMilestone] = useState({ title: "", description: "", dueDate: "" });
+  const [newMilestoneDate, setNewMilestoneDate] = useState<Date>();
   const [showAddMilestone, setShowAddMilestone] = useState(false);
   const [quickTodoTitle, setQuickTodoTitle] = useState("");
   const [quickTodoAssignee, setQuickTodoAssignee] = useState("unassigned");
@@ -298,6 +299,7 @@ export default function GoalDetailsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
       setNewMilestone({ title: "", description: "", dueDate: "" });
+      setNewMilestoneDate(undefined);
       setShowAddMilestone(false);
       toast({ title: "Milestone added successfully" });
     },
@@ -1008,12 +1010,35 @@ export default function GoalDetailsPage() {
                           rows={2}
                           data-testid="textarea-milestone-description"
                         />
-                        <Input
-                          type="date"
-                          value={newMilestone.dueDate}
-                          onChange={(e) => setNewMilestone(prev => ({ ...prev, dueDate: e.target.value }))}
-                          data-testid="input-milestone-due-date"
-                        />
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="outline"
+                              className={cn(
+                                "w-full justify-start text-left font-normal",
+                                !newMilestoneDate && "text-muted-foreground"
+                              )}
+                              data-testid="button-milestone-due-date"
+                            >
+                              <Calendar className="mr-2 h-4 w-4" />
+                              {newMilestoneDate ? format(newMilestoneDate, "PPP") : "Pick a due date"}
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0" align="start">
+                            <CalendarComponent
+                              mode="single"
+                              selected={newMilestoneDate}
+                              onSelect={(date) => {
+                                setNewMilestoneDate(date);
+                                setNewMilestone(prev => ({ 
+                                  ...prev, 
+                                  dueDate: date ? format(date, 'yyyy-MM-dd') : '' 
+                                }));
+                              }}
+                              initialFocus
+                            />
+                          </PopoverContent>
+                        </Popover>
                         <div className="flex gap-2">
                           <Button 
                             onClick={handleAddMilestone}
@@ -1025,7 +1050,11 @@ export default function GoalDetailsPage() {
                           </Button>
                           <Button 
                             variant="outline" 
-                            onClick={() => setShowAddMilestone(false)}
+                            onClick={() => {
+                              setShowAddMilestone(false);
+                              setNewMilestone({ title: "", description: "", dueDate: "" });
+                              setNewMilestoneDate(undefined);
+                            }}
                             size="sm"
                             data-testid="button-cancel-milestone"
                           >
