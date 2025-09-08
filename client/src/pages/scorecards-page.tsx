@@ -176,6 +176,12 @@ export default function ScorecardsPage() {
     queryKey: [`/api/users/${user?.id}/scorecard-line-items`],
     enabled: !!user?.id,
   });
+  
+  // Get team members for owner selection
+  const { data: teamMembers = [] } = useQuery<any[]>({
+    queryKey: [`/api/teams/${selectedTeamId}/members`],
+    enabled: !!selectedTeamId,
+  });
 
   const createScorecardMutation = useMutation({
     mutationFn: (scorecardData: any) => apiRequest("POST", "/api/scorecards", scorecardData),
@@ -314,7 +320,11 @@ export default function ScorecardsPage() {
     setShowMeasurableOptions(false);
     // Set the period interval to match the selected scorecard
     if (selectedScorecard) {
-      setNewMeasurable({ ...newMeasurable, periodInterval: selectedScorecard.period });
+      setNewMeasurable({ 
+        ...newMeasurable, 
+        periodInterval: selectedScorecard.period,
+        owner: user?.id || ""
+      });
     }
     setShowCreateMeasurable(true);
   };
@@ -345,6 +355,7 @@ export default function ScorecardsPage() {
       title: newMeasurable.name,
       description: newMeasurable.description,
       periodInterval: newMeasurable.periodInterval,
+      ownerId: newMeasurable.owner || user?.id,
       unitType: newMeasurable.unit.toLowerCase() === "total" ? "number" : newMeasurable.unit.toLowerCase().replace(/ /g, "_"),
       goalValue: newMeasurable.goalValue,
       orientationRule: orientationMap[newMeasurable.orientation] || "greater_than_or_equal",
@@ -738,12 +749,20 @@ export default function ScorecardsPage() {
             {/* Owner */}
             <div>
               <Label htmlFor="owner">Owner</Label>
-              <Select value={user?.id} disabled>
+              <Select 
+                value={newMeasurable.owner} 
+                onValueChange={(value) => setNewMeasurable({ ...newMeasurable, owner: value })}
+              >
                 <SelectTrigger className="mt-2">
-                  <SelectValue>
-                    {user?.username || "Owner"}
-                  </SelectValue>
+                  <SelectValue placeholder="Select owner" />
                 </SelectTrigger>
+                <SelectContent>
+                  {teamMembers.map((member) => (
+                    <SelectItem key={member.userId} value={member.userId}>
+                      {member.user.username}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
             </div>
             
