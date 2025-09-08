@@ -330,19 +330,70 @@ export default function TodosPage() {
                     <div className="text-muted-foreground">Loading todos...</div>
                   </div>
                 ) : filteredTodos.length > 0 ? (
-                  <div className="space-y-1">
+                  <div className="space-y-3">
                     {filteredTodos.map((todo) => (
                       <div 
                         key={todo.id}
-                        className="flex items-center gap-3 p-2 rounded border bg-card hover:bg-muted/20 transition-colors cursor-pointer"
+                        className="flex items-center gap-4 p-4 rounded-lg border bg-card hover:bg-muted/10 hover:shadow-md transition-all cursor-pointer"
                         onClick={() => setLocation(`/todos/${todo.id}`)}
                         data-testid={`todo-item-${todo.id}`}
                       >
+                        {/* Prominent Profile Picture */}
+                        <div className="flex-shrink-0">
+                          {isEditing(todo.id, "assigneeId") ? (
+                            <Select
+                              value={todo.assigneeId || "unassigned"}
+                              onValueChange={(value) => {
+                                const assigneeId = value === "unassigned" ? null : value;
+                                handleInlineUpdate(todo.id, "assigneeId", assigneeId);
+                              }}
+                              onOpenChange={(open) => !open && cancelEditing()}
+                            >
+                              <SelectTrigger className="h-12 w-12 rounded-full border-2 p-0">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="unassigned">Unassigned</SelectItem>
+                                {teamMembers?.map((member) => (
+                                  <SelectItem key={member.id} value={member.id}>
+                                    {member.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <button
+                              onClick={(e) => startEditing(todo.id, "assigneeId", e)}
+                              className="relative group"
+                              data-testid={`assignee-${todo.id}`}
+                            >
+                              {todo.assigneeId && getAssignee(todo.assigneeId) ? (
+                                <Avatar className="h-12 w-12 border-2 border-primary/20 group-hover:border-primary/40 transition-colors">
+                                  <AvatarImage 
+                                    src={`/api/avatar/${todo.assigneeId}`} 
+                                    alt={getAssigneeName(todo.assigneeId)} 
+                                  />
+                                  <AvatarFallback className="text-sm font-semibold bg-gradient-to-br from-primary/20 to-primary/10">
+                                    {getAssigneeName(todo.assigneeId) === "Unknown User" ? "?" : 
+                                     getAssigneeName(todo.assigneeId) === "Loading..." ? "..." :
+                                     getUserInitials(getAssigneeName(todo.assigneeId))}
+                                  </AvatarFallback>
+                                </Avatar>
+                              ) : (
+                                <div className="h-12 w-12 rounded-full border-2 border-dashed border-muted-foreground/50 flex items-center justify-center bg-muted/30 group-hover:border-primary/40 transition-colors">
+                                  <UserIcon className="h-6 w-6 text-muted-foreground" />
+                                </div>
+                              )}
+                              <div className="absolute inset-0 rounded-full bg-black/0 group-hover:bg-black/5 transition-colors" />
+                            </button>
+                          )}
+                        </div>
+                        
                         {/* Completion Toggle */}
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="p-1 h-auto min-w-[24px] hover:bg-muted/80"
+                          className="p-1 h-auto min-w-[28px] hover:bg-muted/80"
                           onClick={(e) => {
                             e.stopPropagation();
                             updateTodoMutation.mutate({ 
@@ -352,9 +403,9 @@ export default function TodosPage() {
                           }}
                         >
                           {todo.status === "completed" ? (
-                            <CheckCircle className="h-4 w-4 text-green-600" />
+                            <CheckCircle className="h-5 w-5 text-green-600" />
                           ) : (
-                            <Circle className="h-4 w-4 text-muted-foreground" />
+                            <Circle className="h-5 w-5 text-muted-foreground hover:text-primary" />
                           )}
                         </Button>
                         
@@ -362,76 +413,27 @@ export default function TodosPage() {
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between">
                             <div className="flex-1 min-w-0">
-                              <h3 className={`font-medium text-sm leading-tight truncate ${todo.status === 'completed' ? 'line-through text-muted-foreground' : 'text-card-foreground'}`}>
-                                {todo.title}
-                              </h3>
+                              <div className="flex items-center gap-2 mb-2">
+                                <h3 className={`font-semibold text-base leading-tight ${todo.status === 'completed' ? 'line-through text-muted-foreground' : 'text-card-foreground'}`}>
+                                  {todo.title}
+                                </h3>
+                              </div>
                               
-                              {/* Compact metadata - Inline Editable */}
-                              <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
-                                {/* Assignee with Avatar - Click to edit */}
-                                <div className="flex items-center gap-1">
-                                  {isEditing(todo.id, "assigneeId") ? (
-                                    <div className="flex items-center gap-1">
-                                      <UserIcon className="h-3 w-3" />
-                                      <Select
-                                        value={todo.assigneeId || "unassigned"}
-                                        onValueChange={(value) => {
-                                          const assigneeId = value === "unassigned" ? null : value;
-                                          handleInlineUpdate(todo.id, "assigneeId", assigneeId);
-                                        }}
-                                        onOpenChange={(open) => !open && cancelEditing()}
-                                      >
-                                        <SelectTrigger className="h-6 w-24 text-xs border-0 bg-transparent p-0">
-                                          <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                          <SelectItem value="unassigned">Unassigned</SelectItem>
-                                          {teamMembers?.map((member) => (
-                                            <SelectItem key={member.id} value={member.id}>
-                                              {member.name}
-                                            </SelectItem>
-                                          ))}
-                                        </SelectContent>
-                                      </Select>
-                                    </div>
-                                  ) : (
-                                    <button
-                                      onClick={(e) => startEditing(todo.id, "assigneeId", e)}
-                                      className="flex items-center gap-1 hover:text-foreground hover:underline transition-colors"
-                                      data-testid={`assignee-${todo.id}`}
-                                    >
-                                      {todo.assigneeId && getAssignee(todo.assigneeId) ? (
-                                        <Avatar className="h-4 w-4 flex-shrink-0">
-                                          <AvatarImage 
-                                            src={`/api/avatar/${todo.assigneeId}`} 
-                                            alt={getAssigneeName(todo.assigneeId)} 
-                                          />
-                                          <AvatarFallback className="text-[8px] font-medium bg-muted">
-                                            {getAssigneeName(todo.assigneeId) === "Unknown User" ? "?" : 
-                                             getAssigneeName(todo.assigneeId) === "Loading..." ? "..." :
-                                             getUserInitials(getAssigneeName(todo.assigneeId))}
-                                          </AvatarFallback>
-                                        </Avatar>
-                                      ) : (
-                                        <UserIcon className="h-3 w-3" />
-                                      )}
-                                      <span>{getAssigneeName(todo.assigneeId)}</span>
-                                    </button>
-                                  )}
-                                </div>
+                              {/* More prominent metadata */}
+                              <div className="flex items-center gap-4">
                                 
-                                {/* Due Date - Click to edit */}
-                                <div className="flex items-center gap-1">
-                                  <Clock className="h-3 w-3" />
+                                {/* Due Date - Prominent and click-inviting */}
+                                <div className="flex items-center">
                                   {isEditing(todo.id, "dueDate") ? (
                                     <Popover onOpenChange={(open) => !open && cancelEditing()}>
                                       <PopoverTrigger asChild>
                                         <Button
-                                          variant="ghost"
+                                          variant="outline"
                                           size="sm"
-                                          className="h-6 w-auto px-1 text-xs font-normal"
+                                          className="h-8 px-3 text-sm font-medium"
                                         >
-                                          {todo.dueDate ? format(new Date(todo.dueDate), "MMM d") : "No date"}
+                                          <Clock className="h-4 w-4 mr-1.5" />
+                                          {todo.dueDate ? format(new Date(todo.dueDate), "MMM d, yyyy") : "Set date"}
                                         </Button>
                                       </PopoverTrigger>
                                       <PopoverContent className="w-auto p-0" align="start">
@@ -448,22 +450,29 @@ export default function TodosPage() {
                                   ) : (
                                     <button
                                       onClick={(e) => startEditing(todo.id, "dueDate", e)}
-                                      className="hover:text-foreground hover:underline transition-colors"
+                                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium text-sm transition-all ${
+                                        todo.dueDate 
+                                          ? new Date(todo.dueDate) < new Date() && todo.status !== "completed"
+                                            ? "bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50"
+                                            : "bg-blue-100 text-blue-700 hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:hover:bg-blue-900/50"
+                                          : "bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground"
+                                      }`}
                                     >
-                                      {todo.dueDate ? format(new Date(todo.dueDate), "MMM d") : "Add date"}
+                                      <Clock className="h-4 w-4" />
+                                      {todo.dueDate ? format(new Date(todo.dueDate), "MMM d, yyyy") : "Add date"}
                                     </button>
                                   )}
                                 </div>
 
-                                {/* Status - Click to edit */}
-                                <div className="flex items-center gap-1">
+                                {/* Status - Prominent Badge */}
+                                <div className="flex items-center">
                                   {isEditing(todo.id, "status") ? (
                                     <Select
                                       value={todo.status || "not_started"}
                                       onValueChange={(value) => handleInlineUpdate(todo.id, "status", value)}
                                       onOpenChange={(open) => !open && cancelEditing()}
                                     >
-                                      <SelectTrigger className="h-6 w-20 text-xs border-0 bg-transparent p-0">
+                                      <SelectTrigger className="h-8 w-32">
                                         <SelectValue />
                                       </SelectTrigger>
                                       <SelectContent>
@@ -475,30 +484,42 @@ export default function TodosPage() {
                                       </SelectContent>
                                     </Select>
                                   ) : (
-                                    <button
+                                    <Badge
                                       onClick={(e) => startEditing(todo.id, "status", e)}
-                                      className="hover:text-foreground hover:underline transition-colors text-xs"
+                                      className={`px-3 py-1 text-sm font-medium cursor-pointer transition-all hover:scale-105 ${
+                                        todo.status === "completed" ? "bg-green-100 text-green-800 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400" :
+                                        todo.status === "in_progress" ? "bg-blue-100 text-blue-800 hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-400" :
+                                        todo.status === "blocked" ? "bg-red-100 text-red-800 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400" :
+                                        todo.status === "on_hold" ? "bg-yellow-100 text-yellow-800 hover:bg-yellow-200 dark:bg-yellow-900/30 dark:text-yellow-400" :
+                                        "bg-gray-100 text-gray-800 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300"
+                                      }`}
+                                      variant="secondary"
                                     >
-                                      {todo.status === "not_started" ? "To Do" : 
-                                       todo.status === "in_progress" ? "In Progress" :
-                                       todo.status === "completed" ? "Completed" :
-                                       todo.status === "on_hold" ? "On Hold" :
-                                       todo.status === "blocked" ? "Blocked" : "To Do"}
-                                    </button>
+                                      {todo.status === "not_started" ? "📋 To Do" : 
+                                       todo.status === "in_progress" ? "🚀 In Progress" :
+                                       todo.status === "completed" ? "✅ Completed" :
+                                       todo.status === "on_hold" ? "⏸️ On Hold" :
+                                       todo.status === "blocked" ? "🚫 Blocked" : "To Do"}
+                                    </Badge>
                                   )}
+                                </div>
+                                
+                                {/* Owner Name - visible below avatar */}
+                                <div className="text-sm text-muted-foreground">
+                                  {getAssigneeName(todo.assigneeId)}
                                 </div>
                               </div>
                             </div>
                             
                             {/* Priority and Actions */}
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-3">
                               {isEditing(todo.id, "priority") ? (
                                 <Select
                                   value={todo.priority || "3"}
                                   onValueChange={(value) => handleInlineUpdate(todo.id, "priority", value)}
                                   onOpenChange={(open) => !open && cancelEditing()}
                                 >
-                                  <SelectTrigger className="h-6 w-16 text-xs border-0 bg-transparent p-0">
+                                  <SelectTrigger className="h-8 w-24">
                                     <SelectValue />
                                   </SelectTrigger>
                                   <SelectContent>
@@ -512,10 +533,10 @@ export default function TodosPage() {
                               ) : (
                                 <Badge 
                                   variant={getPriorityDisplay(todo.priority || "3").variant}
-                                  className="text-xs px-1 py-0 cursor-pointer hover:opacity-80"
+                                  className="px-3 py-1 text-sm font-medium cursor-pointer hover:scale-105 transition-all"
                                   onClick={(e) => startEditing(todo.id, "priority", e)}
                                 >
-                                  {getPriorityDisplay(todo.priority || "3").text.charAt(0)}
+                                  {getPriorityDisplay(todo.priority || "3").text}
                                 </Badge>
                               )}
                               

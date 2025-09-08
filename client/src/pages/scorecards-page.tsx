@@ -48,7 +48,7 @@ export default function ScorecardsPage() {
   });
 
   const createScorecardMutation = useMutation({
-    mutationFn: (scorecardData: any) => apiRequest("/api/scorecards", "POST", scorecardData),
+    mutationFn: (scorecardData: any) => apiRequest("POST", "/api/scorecards", scorecardData),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/teams/${selectedTeamId}/scorecards`] });
       setQuickScorecardName("");
@@ -58,7 +58,7 @@ export default function ScorecardsPage() {
   });
 
   const deleteScorecardMutation = useMutation({
-    mutationFn: (scorecardId: string) => apiRequest(`/api/scorecards/${scorecardId}`, "DELETE"),
+    mutationFn: (scorecardId: string) => apiRequest("DELETE", `/api/scorecards/${scorecardId}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/teams/${selectedTeamId}/scorecards`] });
     },
