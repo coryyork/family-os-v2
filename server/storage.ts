@@ -1,7 +1,7 @@
 import { 
   companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
   goalComments, goalTodos, goalIssues, goalMilestones, teamActivities, userWorldClocks,
-  todoActivities, todoComments, timeEntries, scorecards, scorecardLineItems,
+  todoActivities, todoComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -17,7 +17,8 @@ import {
   type TodoComment, type InsertTodoComment,
   type TimeEntry, type InsertTimeEntry,
   type Scorecard, type InsertScorecard,
-  type ScorecardLineItem, type InsertScorecardLineItem
+  type ScorecardLineItem, type InsertScorecardLineItem,
+  type ScorecardLineItemAssignment, type InsertScorecardLineItemAssignment
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, count, isNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -154,9 +155,16 @@ export interface IStorage {
 
   // Scorecard methods
   getScorecardsByTeam(teamId: string): Promise<Scorecard[]>;
+  getScorecard(id: string): Promise<Scorecard | undefined>;
   createScorecard(scorecard: InsertScorecard): Promise<Scorecard>;
   updateScorecard(id: string, updates: Partial<Scorecard>): Promise<Scorecard>;
   deleteScorecard(id: string): Promise<void>;
+  
+  // Scorecard Assignment methods
+  getScorecardAssignments(scorecardId: string): Promise<(ScorecardLineItemAssignment & { lineItem: ScorecardLineItem })[]>;
+  createScorecardAssignments(scorecardId: string, lineItemIds: string[]): Promise<ScorecardLineItemAssignment[]>;
+  deleteScorecardAssignment(id: string): Promise<void>;
+  updateScorecardAssignment(id: string, updates: Partial<ScorecardLineItemAssignment>): Promise<ScorecardLineItemAssignment>;
   
   // Scorecard Line Item methods
   getScorecardLineItemsByOwner(ownerId: string): Promise<ScorecardLineItem[]>;
@@ -1528,6 +1536,14 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(scorecards.createdAt));
   }
 
+  async getScorecard(id: string): Promise<Scorecard | undefined> {
+    const [scorecard] = await db
+      .select()
+      .from(scorecards)
+      .where(eq(scorecards.id, id));
+    return scorecard || undefined;
+  }
+
   async createScorecard(scorecard: InsertScorecard): Promise<Scorecard> {
     const [newScorecard] = await db
       .insert(scorecards)
@@ -1547,6 +1563,60 @@ export class DatabaseStorage implements IStorage {
 
   async deleteScorecard(id: string): Promise<void> {
     await db.delete(scorecards).where(eq(scorecards.id, id));
+  }
+
+  // Scorecard Assignment methods
+  async getScorecardAssignments(scorecardId: string): Promise<(ScorecardLineItemAssignment & { lineItem: ScorecardLineItem })[]> {
+    const assignments = await db
+      .select({
+        assignment: scorecardLineItemAssignments,
+        lineItem: scorecardLineItems
+      })
+      .from(scorecardLineItemAssignments)
+      .innerJoin(scorecardLineItems, eq(scorecardLineItemAssignments.lineItemId, scorecardLineItems.id))
+      .where(eq(scorecardLineItemAssignments.scorecardId, scorecardId))
+      .orderBy(scorecardLineItemAssignments.displayOrder);
+    
+    return assignments.map(({ assignment, lineItem }) => ({
+      ...assignment,
+      lineItem
+    }));
+  }
+
+  async createScorecardAssignments(scorecardId: string, lineItemIds: string[]): Promise<ScorecardLineItemAssignment[]> {
+    // Get the current max display order for this scorecard
+    const existingAssignments = await db
+      .select({ maxOrder: sql<number>`COALESCE(MAX(${scorecardLineItemAssignments.displayOrder}), 0)` })
+      .from(scorecardLineItemAssignments)
+      .where(eq(scorecardLineItemAssignments.scorecardId, scorecardId));
+    
+    const startOrder = (existingAssignments[0]?.maxOrder || 0) + 1;
+    
+    const newAssignments = lineItemIds.map((lineItemId, index) => ({
+      scorecardId,
+      lineItemId,
+      displayOrder: startOrder + index
+    }));
+    
+    const insertedAssignments = await db
+      .insert(scorecardLineItemAssignments)
+      .values(newAssignments)
+      .returning();
+    
+    return insertedAssignments;
+  }
+
+  async deleteScorecardAssignment(id: string): Promise<void> {
+    await db.delete(scorecardLineItemAssignments).where(eq(scorecardLineItemAssignments.id, id));
+  }
+
+  async updateScorecardAssignment(id: string, updates: Partial<ScorecardLineItemAssignment>): Promise<ScorecardLineItemAssignment> {
+    const [updatedAssignment] = await db
+      .update(scorecardLineItemAssignments)
+      .set(updates)
+      .where(eq(scorecardLineItemAssignments.id, id))
+      .returning();
+    return updatedAssignment;
   }
 
   // Scorecard Line Item methods
