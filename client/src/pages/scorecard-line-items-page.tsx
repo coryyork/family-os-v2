@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,9 @@ import { Settings, Plus, Edit, Trash2, ArrowLeft, Target } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import { Link } from "wouter";
+import { ScorecardLineItem } from "@shared/schema";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 
@@ -20,6 +23,8 @@ export default function ScorecardLineItemsPage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, handleTeamChange } = useTeam();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
   const [formData, setFormData] = useState({
     title: "",
     description: "",
@@ -71,11 +76,60 @@ export default function ScorecardLineItemsPage() {
     });
   };
 
+  // Fetch line items for the current user
+  const { data: lineItems = [], isLoading } = useQuery<ScorecardLineItem[]>({
+    queryKey: [`/api/users/${user?.id}/scorecard-line-items`],
+    enabled: !!user?.id,
+  });
+  
+  // Create line item mutation
+  const createLineItemMutation = useMutation({
+    mutationFn: async (data: any) => {
+      return await apiRequest("POST", "/api/scorecard-line-items", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      toast({
+        title: "Success",
+        description: "Measurable created successfully",
+      });
+      resetForm();
+      setShowCreateDialog(false);
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to create measurable",
+        variant: "destructive",
+      });
+    },
+  });
+  
+  // Delete line item mutation
+  const deleteLineItemMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return await apiRequest("DELETE", `/api/scorecard-line-items/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      toast({
+        title: "Success",
+        description: "Measurable deleted successfully",
+      });
+    },
+  });
+  
   const handleCreate = () => {
-    // TODO: Implement creation logic
-    console.log("Creating line item:", formData);
-    resetForm();
-    setShowCreateDialog(false);
+    if (!formData.title.trim()) {
+      toast({
+        title: "Error",
+        description: "Please enter a title",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    createLineItemMutation.mutate(formData);
   };
 
   return (
@@ -284,14 +338,78 @@ export default function ScorecardLineItemsPage() {
 
             {/* Line Items List */}
             <div className="space-y-4">
-              {/* Placeholder for now - will be replaced with actual data */}
-              <div className="text-center py-12">
-                <Target className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-muted-foreground">No line items yet</h3>
-                <p className="text-sm text-muted-foreground">
-                  Create your first measurable to use in scorecards.
-                </p>
-              </div>
+              {isLoading ? (
+                <div className="text-center py-12">
+                  <Target className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4 animate-pulse" />
+                  <p className="text-muted-foreground">Loading measurables...</p>
+                </div>
+              ) : lineItems.length > 0 ? (
+                lineItems.map((item) => (
+                  <Card key={item.id} className="hover:shadow-md transition-shadow">
+                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                      <div>
+                        <CardTitle className="text-lg font-semibold">{item.title}</CardTitle>
+                        {item.description && (
+                          <p className="text-sm text-muted-foreground mt-1">{item.description}</p>
+                        )}
+                        <div className="flex items-center gap-2 mt-2">
+                          <Badge className={getUnitTypeColor(item.unitType || 'number')} variant="secondary">
+                            {item.unitType || 'number'}
+                          </Badge>
+                          <Badge variant="outline" className="text-xs">
+                            Goal: {item.goalValue || '0'}
+                          </Badge>
+                          {item.orientationRule && (
+                            <Badge variant="outline" className="text-xs">
+                              {item.orientationRule.replace(/_/g, ' ')}
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled
+                          data-testid={`button-edit-line-item-${item.id}`}
+                        >
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => deleteLineItemMutation.mutate(item.id)}
+                          disabled={deleteLineItemMutation.isPending}
+                          data-testid={`button-delete-line-item-${item.id}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                        <div className="flex items-center gap-1">
+                          Show Total: <Switch checked={item.showTotal || false} disabled className="h-4 w-8" />
+                        </div>
+                        <div className="flex items-center gap-1">
+                          Show Average: <Switch checked={item.showAverage || false} disabled className="h-4 w-8" />
+                        </div>
+                        <div className="flex items-center gap-1">
+                          Show Goal: <Switch checked={item.showGoal || false} disabled className="h-4 w-8" />
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))
+              ) : (
+                <div className="text-center py-12">
+                  <Target className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
+                  <h3 className="text-lg font-medium text-muted-foreground">No line items yet</h3>
+                  <p className="text-sm text-muted-foreground">
+                    Create your first measurable to use in scorecards.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </main>

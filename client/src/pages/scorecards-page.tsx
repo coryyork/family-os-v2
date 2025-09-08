@@ -49,7 +49,7 @@ export default function ScorecardsPage() {
     showTotal: true,
     showAverage: false,
     showGoal: true,
-    unit: "Number",
+    unit: "number",
     orientation: "Greater than or equal to goal",
     goalValue: "0",
     calculation: "Total (default)",
@@ -64,12 +64,12 @@ export default function ScorecardsPage() {
   ];
   
   const unitOptions = [
-    { value: "Number", label: "Number" },
-    { value: "Currency", label: "Currency" },
-    { value: "Percentage", label: "Percentage" },
-    { value: "Yes/No", label: "Yes/No" },
-    { value: "Time", label: "Time" },
-    { value: "Total", label: "Total (default)" },
+    { value: "number", label: "Number" },
+    { value: "currency", label: "Currency" },
+    { value: "percentage", label: "Percentage" },
+    { value: "yes_no", label: "Yes/No" },
+    { value: "time", label: "Time" },
+    { value: "number", label: "Total (default)" },
   ];
   
   const orientationOptions = [
@@ -175,7 +175,7 @@ export default function ScorecardsPage() {
         showTotal: true,
         showAverage: false,
         showGoal: true,
-        unit: "Number",
+        unit: "number",
         orientation: "Greater than or equal to goal",
         goalValue: "0",
         calculation: "Total (default)",
@@ -253,10 +253,9 @@ export default function ScorecardsPage() {
     createLineItemMutation.mutate({
       title: newMeasurable.name,
       description: newMeasurable.description,
-      unitType: newMeasurable.unit.toLowerCase(),
+      unitType: newMeasurable.unit.toLowerCase() === "total" ? "number" : newMeasurable.unit.toLowerCase().replace(/ /g, "_"),
       goalValue: newMeasurable.goalValue,
       orientationRule: orientationMap[newMeasurable.orientation] || "greater_than_or_equal",
-      ownerId: user?.id,
       showTotal: newMeasurable.showTotal,
       showAverage: newMeasurable.showAverage,
       showGoal: newMeasurable.showGoal,
