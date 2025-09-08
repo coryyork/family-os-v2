@@ -4,12 +4,19 @@ import { useLocation, Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3 } from "lucide-react";
-import { Scorecard } from "@shared/schema";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X } from "lucide-react";
+import { Scorecard, ScorecardLineItem } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/hooks/use-toast";
 import { useTeam } from "@/contexts/team-context";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
@@ -21,7 +28,32 @@ export default function ScorecardsPage() {
   const [showCreateCard, setShowCreateCard] = useState(false);
   const [quickScorecardName, setQuickScorecardName] = useState("");
   const [quickScorecardPeriod, setQuickScorecardPeriod] = useState("weekly");
+  
+  // Modal and form states
+  const [selectedScorecard, setSelectedScorecard] = useState<Scorecard | null>(null);
+  const [showMeasurableOptions, setShowMeasurableOptions] = useState(false);
+  const [showCreateMeasurable, setShowCreateMeasurable] = useState(false);
+  const [showAddExisting, setShowAddExisting] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedLineItems, setSelectedLineItems] = useState<string[]>([]);
+  
   const queryClient = useQueryClient();
+  const { toast } = useToast();
+  
+  // New measurable form state
+  const [newMeasurable, setNewMeasurable] = useState({
+    name: "",
+    description: "",
+    periodInterval: "weekly",
+    owner: user?.id || "",
+    showTotal: true,
+    showAverage: false,
+    showGoal: true,
+    unit: "Number",
+    orientation: "Greater than or equal to goal",
+    goalValue: "0",
+    calculation: "Total (default)",
+  });
 
   const periodOptions = [
     { value: "daily", label: "Daily" },
@@ -29,6 +61,29 @@ export default function ScorecardsPage() {
     { value: "monthly", label: "Monthly" },
     { value: "quarterly", label: "Quarterly" },
     { value: "annual", label: "Annual" },
+  ];
+  
+  const unitOptions = [
+    { value: "Number", label: "Number" },
+    { value: "Currency", label: "Currency" },
+    { value: "Percentage", label: "Percentage" },
+    { value: "Yes/No", label: "Yes/No" },
+    { value: "Time", label: "Time" },
+    { value: "Total", label: "Total (default)" },
+  ];
+  
+  const orientationOptions = [
+    { value: "Greater than or equal to goal", label: "Greater than or equal to goal" },
+    { value: "Less than or equal to goal", label: "Less than or equal to goal" },
+    { value: "Equal to goal", label: "Equal to goal" },
+    { value: "Between range", label: "Between range" },
+  ];
+  
+  const calculationOptions = [
+    { value: "Total (default)", label: "Total (default)" },
+    { value: "Average", label: "Average" },
+    { value: "Trailing 4 week", label: "Trailing 4 week" },
+    { value: "Trailing 13 week", label: "Trailing 13 week" },
   ];
 
   const getPeriodColor = (period: string) => {
@@ -45,6 +100,11 @@ export default function ScorecardsPage() {
   const { data: scorecards, isLoading } = useQuery<Scorecard[]>({
     queryKey: [`/api/teams/${selectedTeamId}/scorecards`],
     enabled: !!selectedTeamId,
+  });
+  
+  const { data: userLineItems = [] } = useQuery<ScorecardLineItem[]>({
+    queryKey: [`/api/users/${user?.id}/scorecard-line-items`],
+    enabled: !!user?.id,
   });
 
   const createScorecardMutation = useMutation({
@@ -63,6 +123,60 @@ export default function ScorecardsPage() {
       queryClient.invalidateQueries({ queryKey: [`/api/teams/${selectedTeamId}/scorecards`] });
     },
   });
+  
+  const createLineItemMutation = useMutation({
+    mutationFn: async (data: any) => {
+      return await apiRequest("POST", "/api/scorecard-line-items", data);
+    },
+    onSuccess: (newLineItem: any) => {
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      
+      // If we have a selected scorecard, add the new line item to it
+      if (selectedScorecard && newLineItem?.id) {
+        addLineItemsToScorecardMutation.mutate({
+          scorecardId: selectedScorecard.id,
+          lineItemIds: [newLineItem.id],
+        });
+      }
+      
+      toast({
+        title: "Success",
+        description: "Measurable created successfully",
+      });
+      
+      // Reset form
+      setShowCreateMeasurable(false);
+      setNewMeasurable({
+        name: "",
+        description: "",
+        periodInterval: "weekly",
+        owner: user?.id || "",
+        showTotal: true,
+        showAverage: false,
+        showGoal: true,
+        unit: "Number",
+        orientation: "Greater than or equal to goal",
+        goalValue: "0",
+        calculation: "Total (default)",
+      });
+    },
+  });
+  
+  const addLineItemsToScorecardMutation = useMutation({
+    mutationFn: async ({ scorecardId, lineItemIds }: { scorecardId: string; lineItemIds: string[] }) => {
+      return await apiRequest("POST", `/api/scorecards/${scorecardId}/line-items`, { lineItemIds });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/scorecards`] });
+      toast({
+        title: "Success",
+        description: "Measurables added to scorecard",
+      });
+      setShowAddExisting(false);
+      setSelectedLineItems([]);
+      setShowMeasurableOptions(false);
+    },
+  });
 
   const handleCreateScorecard = () => {
     if (!quickScorecardName.trim() || !quickScorecardPeriod || !selectedTeamId) return;
@@ -71,8 +185,77 @@ export default function ScorecardsPage() {
       name: quickScorecardName,
       period: quickScorecardPeriod,
       teamId: selectedTeamId,
+      ownerId: user?.id,
     });
   };
+  
+  const handleEditClick = (scorecard: Scorecard) => {
+    setSelectedScorecard(scorecard);
+    setShowMeasurableOptions(true);
+  };
+  
+  const handleCreateNewMeasurable = () => {
+    setShowMeasurableOptions(false);
+    setShowCreateMeasurable(true);
+  };
+  
+  const handleAddExistingMeasurable = () => {
+    setShowMeasurableOptions(false);
+    setShowAddExisting(true);
+  };
+  
+  const handleCreateMeasurable = () => {
+    if (!newMeasurable.name.trim()) {
+      toast({
+        title: "Error",
+        description: "Please enter a measurable name",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    const orientationMap: { [key: string]: string } = {
+      "Greater than or equal to goal": "greater_than_or_equal",
+      "Less than or equal to goal": "less_than_or_equal",
+      "Equal to goal": "equal_to",
+      "Between range": "between",
+    };
+    
+    createLineItemMutation.mutate({
+      title: newMeasurable.name,
+      description: newMeasurable.description,
+      unitType: newMeasurable.unit.toLowerCase(),
+      goalValue: newMeasurable.goalValue,
+      orientationRule: orientationMap[newMeasurable.orientation] || "greater_than_or_equal",
+      ownerId: user?.id,
+      showTotal: newMeasurable.showTotal,
+      showAverage: newMeasurable.showAverage,
+      showGoal: newMeasurable.showGoal,
+    });
+  };
+  
+  const handleAddExistingMeasurables = () => {
+    if (selectedLineItems.length === 0) {
+      toast({
+        title: "Error",
+        description: "Please select at least one measurable",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    if (selectedScorecard) {
+      addLineItemsToScorecardMutation.mutate({
+        scorecardId: selectedScorecard.id,
+        lineItemIds: selectedLineItems,
+      });
+    }
+  };
+  
+  const filteredLineItems = userLineItems.filter(item => 
+    item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    item.description?.toLowerCase().includes(searchQuery.toLowerCase())
+  );
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -217,7 +400,7 @@ export default function ScorecardsPage() {
                           <Button 
                             variant="outline" 
                             size="sm" 
-                            onClick={() => setLocation(`/scorecards/${scorecard.id}/edit`)}
+                            onClick={() => handleEditClick(scorecard)}
                             data-testid={`button-edit-scorecard-${scorecard.id}`}
                           >
                             <Settings className="h-4 w-4 mr-1" />
@@ -255,6 +438,340 @@ export default function ScorecardsPage() {
           )}
         </main>
       </div>
+      
+      {/* Measurable Options Dialog */}
+      <Dialog open={showMeasurableOptions} onOpenChange={setShowMeasurableOptions}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>New Measurable</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4 py-4">
+            <Button
+              onClick={handleCreateNewMeasurable}
+              variant="outline"
+              className="w-full justify-start h-16 text-left"
+              data-testid="button-create-new-measurable"
+            >
+              <Plus className="h-6 w-6 mr-3" />
+              <span className="text-base">Create new Measurable</span>
+            </Button>
+            <Button
+              onClick={handleAddExistingMeasurable}
+              variant="outline"
+              className="w-full justify-start h-16 text-left"
+              data-testid="button-add-existing-measurable"
+            >
+              <Plus className="h-6 w-6 mr-3" />
+              <span className="text-base">Add existing Measurable</span>
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+      
+      {/* Create Measurable Sheet */}
+      <Sheet open={showCreateMeasurable} onOpenChange={setShowCreateMeasurable}>
+        <SheetContent side="right" className="w-full sm:w-[540px] sm:max-w-[540px] overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>Create Measurable</SheetTitle>
+          </SheetHeader>
+          
+          <div className="space-y-6 py-6">
+            {/* Title */}
+            <div>
+              <Label htmlFor="measurable-title">Title</Label>
+              <Input
+                id="measurable-title"
+                value={newMeasurable.name}
+                onChange={(e) => setNewMeasurable({ ...newMeasurable, name: e.target.value })}
+                placeholder="Enter measurable title"
+                className="mt-2"
+              />
+            </div>
+            
+            {/* Description */}
+            <div>
+              <Label htmlFor="measurable-description">Description (Optional)</Label>
+              <Textarea
+                id="measurable-description"
+                value={newMeasurable.description}
+                onChange={(e) => setNewMeasurable({ ...newMeasurable, description: e.target.value })}
+                placeholder="Add a description"
+                className="mt-2 min-h-[100px]"
+              />
+            </div>
+            
+            {/* Period Interval */}
+            <div>
+              <Label htmlFor="period-interval">Period Interval</Label>
+              <Select 
+                value={newMeasurable.periodInterval} 
+                onValueChange={(value) => setNewMeasurable({ ...newMeasurable, periodInterval: value })}
+              >
+                <SelectTrigger className="mt-2">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {periodOptions.map(option => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            
+            {/* Owner */}
+            <div>
+              <Label htmlFor="owner">Owner</Label>
+              <Select value={user?.id} disabled>
+                <SelectTrigger className="mt-2">
+                  <SelectValue>
+                    {user?.username || "Owner"}
+                  </SelectValue>
+                </SelectTrigger>
+              </Select>
+            </div>
+            
+            {/* Columns */}
+            <div className="space-y-4">
+              <Label>Columns</Label>
+              
+              <div className="space-y-3">
+                <div className="flex items-start space-x-3">
+                  <Checkbox
+                    id="show-total"
+                    checked={newMeasurable.showTotal}
+                    onCheckedChange={(checked) => 
+                      setNewMeasurable({ ...newMeasurable, showTotal: checked as boolean })
+                    }
+                    className="mt-1"
+                  />
+                  <div className="space-y-1">
+                    <Label htmlFor="show-total" className="font-normal cursor-pointer">
+                      Show Total
+                    </Label>
+                    <p className="text-sm text-muted-foreground">
+                      This column shows the sum total of all the data points in this row.
+                    </p>
+                  </div>
+                </div>
+                
+                <div className="flex items-start space-x-3">
+                  <Checkbox
+                    id="show-average"
+                    checked={newMeasurable.showAverage}
+                    onCheckedChange={(checked) => 
+                      setNewMeasurable({ ...newMeasurable, showAverage: checked as boolean })
+                    }
+                    className="mt-1"
+                  />
+                  <div className="space-y-1">
+                    <Label htmlFor="show-average" className="font-normal cursor-pointer">
+                      Show Average
+                    </Label>
+                    <p className="text-sm text-muted-foreground">
+                      This column shows the average of all the data points in this row.
+                    </p>
+                  </div>
+                </div>
+                
+                <div className="flex items-start space-x-3">
+                  <Checkbox
+                    id="show-goal"
+                    checked={newMeasurable.showGoal}
+                    onCheckedChange={(checked) => 
+                      setNewMeasurable({ ...newMeasurable, showGoal: checked as boolean })
+                    }
+                    className="mt-1"
+                  />
+                  <div className="space-y-1">
+                    <Label htmlFor="show-goal" className="font-normal cursor-pointer">
+                      Show Goal
+                    </Label>
+                    <p className="text-sm text-muted-foreground">
+                      This column shows the intended goal of this measurable. You can choose to hide it for measurables you wish to just monitor.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            {/* Goal Section */}
+            <div className="space-y-4">
+              <h3 className="text-lg font-semibold">Goal</h3>
+              
+              {/* Unit */}
+              <div>
+                <Label htmlFor="unit">Unit</Label>
+                <Select 
+                  value={newMeasurable.unit} 
+                  onValueChange={(value) => setNewMeasurable({ ...newMeasurable, unit: value })}
+                >
+                  <SelectTrigger className="mt-2">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {unitOptions.map(option => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              {/* Orientation Rule */}
+              <div>
+                <Label htmlFor="orientation">Orientation rule</Label>
+                <Select 
+                  value={newMeasurable.orientation} 
+                  onValueChange={(value) => setNewMeasurable({ ...newMeasurable, orientation: value })}
+                >
+                  <SelectTrigger className="mt-2">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {orientationOptions.map(option => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              {/* Value */}
+              <div>
+                <Label htmlFor="goal-value">Value</Label>
+                <Input
+                  id="goal-value"
+                  type="number"
+                  value={newMeasurable.goalValue}
+                  onChange={(e) => setNewMeasurable({ ...newMeasurable, goalValue: e.target.value })}
+                  className="mt-2"
+                />
+              </div>
+              
+              {/* Trailing Calculation */}
+              <div>
+                <Label htmlFor="calculation">Trailing 4 & 13 week calculation</Label>
+                <Select 
+                  value={newMeasurable.calculation} 
+                  onValueChange={(value) => setNewMeasurable({ ...newMeasurable, calculation: value })}
+                >
+                  <SelectTrigger className="mt-2">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {calculationOptions.map(option => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            
+            {/* Action Buttons */}
+            <div className="flex justify-end gap-3 pt-4">
+              <Button
+                variant="outline"
+                onClick={() => setShowCreateMeasurable(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleCreateMeasurable}
+                disabled={createLineItemMutation.isPending}
+              >
+                {createLineItemMutation.isPending ? "Creating..." : "Create Measurable"}
+              </Button>
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
+      
+      {/* Add Existing Measurables Sheet */}
+      <Sheet open={showAddExisting} onOpenChange={setShowAddExisting}>
+        <SheetContent side="right" className="w-full sm:w-[540px] sm:max-w-[540px]">
+          <SheetHeader>
+            <SheetTitle>Select Existing Measurables</SheetTitle>
+            <SheetDescription>
+              Choose measurables to add to {selectedScorecard?.name}
+            </SheetDescription>
+          </SheetHeader>
+          
+          <div className="space-y-4 py-6">
+            <Input
+              placeholder="Search measurables..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            
+            <ScrollArea className="h-[400px] border rounded-lg p-4">
+              <div className="space-y-2">
+                {filteredLineItems.length > 0 ? (
+                  filteredLineItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-start space-x-3 p-3 rounded-lg hover:bg-muted cursor-pointer"
+                      onClick={() => {
+                        if (selectedLineItems.includes(item.id)) {
+                          setSelectedLineItems(selectedLineItems.filter(id => id !== item.id));
+                        } else {
+                          setSelectedLineItems([...selectedLineItems, item.id]);
+                        }
+                      }}
+                    >
+                      <Checkbox
+                        checked={selectedLineItems.includes(item.id)}
+                        onCheckedChange={() => {}}
+                      />
+                      <div className="flex-1">
+                        <p className="font-medium">{item.title}</p>
+                        {item.description && (
+                          <p className="text-sm text-muted-foreground">{item.description}</p>
+                        )}
+                        <div className="flex gap-2 mt-1">
+                          <Badge variant="secondary" className="text-xs">
+                            {item.unitType}
+                          </Badge>
+                          <Badge variant="secondary" className="text-xs">
+                            Goal: {item.goalValue}
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-center text-muted-foreground py-8">
+                    No measurables found. Create some in the Line Items Manager.
+                  </p>
+                )}
+              </div>
+            </ScrollArea>
+            
+            <div className="flex justify-end gap-3">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setShowAddExisting(false);
+                  setSelectedLineItems([]);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleAddExistingMeasurables}
+                disabled={selectedLineItems.length === 0 || addLineItemsToScorecardMutation.isPending}
+              >
+                {addLineItemsToScorecardMutation.isPending ? "Adding..." : `Add ${selectedLineItems.length} Measurable${selectedLineItems.length !== 1 ? 's' : ''}`}
+              </Button>
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
