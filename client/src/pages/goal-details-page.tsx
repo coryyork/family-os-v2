@@ -89,6 +89,8 @@ export default function GoalDetailsPage() {
   const [selectedTodoStartTime, setSelectedTodoStartTime] = useState<string>("09:00");
   const [editingTodoAssignee, setEditingTodoAssignee] = useState<string | null>(null);
   const [editingTodoPriority, setEditingTodoPriority] = useState<string | null>(null);
+  const [editingMilestoneTitle, setEditingMilestoneTitle] = useState<string | null>(null);
+  const [editedMilestoneTitle, setEditedMilestoneTitle] = useState("");
   
 
 
@@ -375,6 +377,22 @@ export default function GoalDetailsPage() {
     },
     onError: () => {
       toast({ title: "Failed to update milestone due date", variant: "destructive" });
+    },
+  });
+
+  // Update milestone title mutation
+  const updateMilestoneTitleMutation = useMutation({
+    mutationFn: async ({ milestoneId, title }: { milestoneId: string; title: string }) => {
+      return apiRequest('PATCH', `/api/milestones/${milestoneId}`, { title });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      setEditingMilestoneTitle(null);
+      setEditedMilestoneTitle("");
+      toast({ title: "Milestone title updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update milestone title", variant: "destructive" });
     },
   });
 
@@ -1172,13 +1190,73 @@ export default function GoalDetailsPage() {
 
                                       {/* Milestone Info */}
                                       <div className="mt-3 text-center max-w-[160px]">
-                                        <h4 className={`font-medium text-sm leading-tight ${
-                                          milestone.completed 
-                                            ? 'text-green-700 dark:text-green-300' 
-                                            : 'text-gray-900 dark:text-gray-100'
-                                        }`}>
-                                          {milestone.title}
-                                        </h4>
+                                        {editingMilestoneTitle === milestone.id ? (
+                                          <div className="flex flex-col gap-2">
+                                            <Input
+                                              value={editedMilestoneTitle}
+                                              onChange={(e) => setEditedMilestoneTitle(e.target.value)}
+                                              onKeyDown={(e) => {
+                                                if (e.key === 'Enter' && editedMilestoneTitle.trim()) {
+                                                  updateMilestoneTitleMutation.mutate({
+                                                    milestoneId: milestone.id,
+                                                    title: editedMilestoneTitle.trim()
+                                                  });
+                                                } else if (e.key === 'Escape') {
+                                                  setEditingMilestoneTitle(null);
+                                                  setEditedMilestoneTitle("");
+                                                }
+                                              }}
+                                              className="text-center text-sm font-medium h-8"
+                                              autoFocus
+                                              data-testid={`input-milestone-title-${milestone.id}`}
+                                            />
+                                            <div className="flex gap-1 justify-center">
+                                              <Button
+                                                size="sm"
+                                                onClick={() => {
+                                                  if (editedMilestoneTitle.trim()) {
+                                                    updateMilestoneTitleMutation.mutate({
+                                                      milestoneId: milestone.id,
+                                                      title: editedMilestoneTitle.trim()
+                                                    });
+                                                  }
+                                                }}
+                                                disabled={!editedMilestoneTitle.trim() || updateMilestoneTitleMutation.isPending}
+                                                className="h-6 px-2 text-xs"
+                                                data-testid={`button-save-milestone-title-${milestone.id}`}
+                                              >
+                                                <Save className="h-3 w-3" />
+                                              </Button>
+                                              <Button
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => {
+                                                  setEditingMilestoneTitle(null);
+                                                  setEditedMilestoneTitle("");
+                                                }}
+                                                className="h-6 px-2 text-xs"
+                                                data-testid={`button-cancel-milestone-title-${milestone.id}`}
+                                              >
+                                                <X className="h-3 w-3" />
+                                              </Button>
+                                            </div>
+                                          </div>
+                                        ) : (
+                                          <h4 
+                                            className={`font-medium text-sm leading-tight cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 rounded px-2 py-1 transition-colors ${
+                                              milestone.completed 
+                                                ? 'text-green-700 dark:text-green-300' 
+                                                : 'text-gray-900 dark:text-gray-100'
+                                            }`}
+                                            onClick={() => {
+                                              setEditingMilestoneTitle(milestone.id);
+                                              setEditedMilestoneTitle(milestone.title);
+                                            }}
+                                            data-testid={`text-milestone-title-${milestone.id}`}
+                                          >
+                                            {milestone.title}
+                                          </h4>
+                                        )}
                                         {milestone.description && (
                                           <p className="text-xs text-gray-600 dark:text-gray-400 mt-1 leading-tight">
                                             {milestone.description}
