@@ -1668,6 +1668,96 @@ export function registerRoutes(app: Express): Server {
 
   const httpServer = createServer(app);
   
+  // Scorecard Routes
+  app.get("/api/teams/:teamId/scorecards", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const scorecards = await storage.getScorecardsByTeam(teamId);
+      res.json(scorecards);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/scorecards", requireAuth, async (req, res, next) => {
+    try {
+      const validatedData = insertScorecardSchema.parse(req.body);
+      const scorecard = await storage.createScorecard({
+        ...validatedData,
+        ownerId: req.user!.id,
+      });
+      res.status(201).json(scorecard);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/scorecards/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      const scorecard = await storage.updateScorecard(id, updates);
+      res.json(scorecard);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/scorecards/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      await storage.deleteScorecard(id);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Scorecard Line Item Routes
+  app.get("/api/users/:userId/scorecard-line-items", requireAuth, async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      const lineItems = await storage.getScorecardLineItemsByOwner(userId);
+      res.json(lineItems);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/scorecard-line-items", requireAuth, async (req, res, next) => {
+    try {
+      const validatedData = insertScorecardLineItemSchema.parse(req.body);
+      const lineItem = await storage.createScorecardLineItem({
+        ...validatedData,
+        ownerId: req.user!.id,
+      });
+      res.status(201).json(lineItem);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/scorecard-line-items/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      const lineItem = await storage.updateScorecardLineItem(id, updates);
+      res.json(lineItem);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/scorecard-line-items/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      await storage.deleteScorecardLineItem(id);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // WebSocket server for real-time presence updates
   const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
   
