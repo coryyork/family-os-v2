@@ -193,7 +193,7 @@ export default function ScorecardEditPage() {
   };
 
   const filteredLineItems = availableLineItems?.filter(item => 
-    item.name.toLowerCase().includes(searchQuery.toLowerCase()) &&
+    item.title?.toLowerCase().includes(searchQuery.toLowerCase()) &&
     !assignments?.some(a => a.lineItemId === item.id)
   );
 
@@ -296,7 +296,7 @@ export default function ScorecardEditPage() {
               <CardContent>
                 {assignments && assignments.length > 0 ? (
                   <div className="space-y-2">
-                    {assignments.sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0)).map((assignment, index) => (
+                    {assignments.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((assignment, index) => (
                       <div 
                         key={assignment.id} 
                         className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors"
@@ -307,8 +307,8 @@ export default function ScorecardEditPage() {
                           </div>
                           <div>
                             <div className="flex items-center space-x-2">
-                              {getUnitIcon(assignment.lineItem.unit)}
-                              <span className="font-medium">{assignment.lineItem.name}</span>
+                              {getUnitIcon(assignment.lineItem.unitType || 'number')}
+                              <span className="font-medium">{assignment.lineItem.title}</span>
                             </div>
                             {assignment.lineItem.description && (
                               <p className="text-sm text-muted-foreground mt-1">
@@ -317,15 +317,15 @@ export default function ScorecardEditPage() {
                             )}
                             <div className="flex items-center space-x-4 mt-2 text-sm">
                               <Badge variant="outline">
-                                {assignment.lineItem.unit}
+                                {assignment.lineItem.unitType}
                               </Badge>
-                              {assignment.lineItem.goal && (
+                              {assignment.lineItem.goalValue && (
                                 <span className="text-muted-foreground">
-                                  Goal: {assignment.lineItem.goal}
+                                  Goal: {assignment.lineItem.goalValue}
                                 </span>
                               )}
                               <span className="text-muted-foreground">
-                                {assignment.lineItem.orientation === "above" ? "↑ Higher is better" : "↓ Lower is better"}
+                                {assignment.lineItem.orientationRule === "above" ? "↑ Higher is better" : "↓ Lower is better"}
                               </span>
                             </div>
                           </div>
@@ -382,18 +382,18 @@ export default function ScorecardEditPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {assignments.sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0)).map((assignment) => (
+                        {assignments.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((assignment) => (
                           <tr key={assignment.id} className="border-b hover:bg-muted/50">
                             <td className="p-3">
                               <div className="flex items-center gap-2">
-                                {getUnitIcon(assignment.lineItem.unit)}
+                                {getUnitIcon(assignment.lineItem.unitType || 'number')}
                                 <div>
                                   <div className="font-medium text-sm">
-                                    {assignment.lineItem.name}
+                                    {assignment.lineItem.title}
                                   </div>
-                                  {assignment.lineItem.goal && (
+                                  {assignment.lineItem.goalValue && (
                                     <div className="text-xs text-muted-foreground">
-                                      Goal: {assignment.lineItem.goal}
+                                      Goal: {assignment.lineItem.goalValue}
                                     </div>
                                   )}
                                 </div>
@@ -490,8 +490,8 @@ export default function ScorecardEditPage() {
                               />
                               <div className="flex-1">
                                 <div className="flex items-center space-x-2">
-                                  {getUnitIcon(item.unit)}
-                                  <span className="font-medium">{item.name}</span>
+                                  {getUnitIcon(item.unitType || 'number')}
+                                  <span className="font-medium">{item.title}</span>
                                 </div>
                                 {item.description && (
                                   <p className="text-sm text-muted-foreground mt-1">
@@ -500,11 +500,11 @@ export default function ScorecardEditPage() {
                                 )}
                                 <div className="flex items-center space-x-3 mt-1">
                                   <Badge variant="outline" className="text-xs">
-                                    {item.unit}
+                                    {item.unitType}
                                   </Badge>
-                                  {item.goal && (
+                                  {item.goalValue && (
                                     <span className="text-xs text-muted-foreground">
-                                      Goal: {item.goal}
+                                      Goal: {item.goalValue}
                                     </span>
                                   )}
                                 </div>
