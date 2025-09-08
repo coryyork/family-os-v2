@@ -447,7 +447,12 @@ export default function ScorecardsPage() {
                           </div>
                         </div>
                         <div className="flex items-center space-x-2">
-                          <Button variant="outline" size="sm" data-testid={`button-view-scorecard-${scorecard.id}`}>
+                          <Button 
+                            variant="outline" 
+                            size="sm" 
+                            onClick={() => setLocation(`/scorecards/${scorecard.id}/edit`)}
+                            data-testid={`button-view-scorecard-${scorecard.id}`}
+                          >
                             <Eye className="h-4 w-4 mr-1" />
                             View
                           </Button>
