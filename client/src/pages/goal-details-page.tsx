@@ -1398,7 +1398,10 @@ export default function GoalDetailsPage() {
                                     {gt.todo.description}
                                   </p>
                                 )}
-                                <div className="flex items-center gap-3 mt-2 flex-wrap">
+                                <div 
+                                  className="flex items-center gap-3 mt-2 flex-wrap"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
                                   {/* Start Date - Inline Editable */}
                                   {editingTodoStartDate === gt.todo.id ? (
                                     <Popover open={true} onOpenChange={(open) => {
@@ -1419,7 +1422,11 @@ export default function GoalDetailsPage() {
                                           {selectedTodoStartDate ? format(selectedTodoStartDate, 'MMM d') : 'Select start'}
                                         </Button>
                                       </PopoverTrigger>
-                                      <PopoverContent className="w-auto p-3" align="start">
+                                      <PopoverContent 
+                                        className="w-auto p-3" 
+                                        align="start"
+                                        onClick={(e) => e.stopPropagation()}
+                                      >
                                         <div className="space-y-3">
                                           <CalendarComponent
                                             mode="single"
@@ -1433,6 +1440,7 @@ export default function GoalDetailsPage() {
                                               type="time"
                                               value={selectedTodoStartTime}
                                               onChange={(e) => setSelectedTodoStartTime(e.target.value)}
+                                              onClick={(e) => e.stopPropagation()}
                                               className="h-7 text-xs"
                                             />
                                           </div>
@@ -1511,7 +1519,11 @@ export default function GoalDetailsPage() {
                                           {selectedTodoDueDate ? format(selectedTodoDueDate, 'MMM d') : 'Select due'}
                                         </Button>
                                       </PopoverTrigger>
-                                      <PopoverContent className="w-auto p-3" align="start">
+                                      <PopoverContent 
+                                        className="w-auto p-3" 
+                                        align="start"
+                                        onClick={(e) => e.stopPropagation()}
+                                      >
                                         <div className="space-y-3">
                                           <CalendarComponent
                                             mode="single"
@@ -1525,6 +1537,7 @@ export default function GoalDetailsPage() {
                                               type="time"
                                               value={selectedTodoDueTime}
                                               onChange={(e) => setSelectedTodoDueTime(e.target.value)}
+                                              onClick={(e) => e.stopPropagation()}
                                               className="h-7 text-xs"
                                             />
                                           </div>
