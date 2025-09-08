@@ -159,12 +159,15 @@ export default function GoalDetailsPage() {
   // Update todo due date mutation
   const updateTodoDueDateMutation = useMutation({
     mutationFn: async ({ todoId, dueDate, time }: { todoId: string; dueDate: Date | null; time?: string }) => {
+      let finalDate = dueDate;
       if (dueDate && time) {
+        // Create a new Date object to avoid mutating the original
+        finalDate = new Date(dueDate);
         const [hours, minutes] = time.split(':').map(Number);
-        dueDate.setHours(hours, minutes, 0, 0);
+        finalDate.setHours(hours, minutes, 0, 0);
       }
       return apiRequest('PATCH', `/api/todos/${todoId}`, { 
-        dueDate: dueDate ? dueDate.toISOString() : null 
+        dueDate: finalDate ? finalDate.toISOString() : null 
       });
     },
     onSuccess: () => {
@@ -182,12 +185,15 @@ export default function GoalDetailsPage() {
   // Update todo start date mutation
   const updateTodoStartDateMutation = useMutation({
     mutationFn: async ({ todoId, startDate, time }: { todoId: string; startDate: Date | null; time?: string }) => {
+      let finalDate = startDate;
       if (startDate && time) {
+        // Create a new Date object to avoid mutating the original
+        finalDate = new Date(startDate);
         const [hours, minutes] = time.split(':').map(Number);
-        startDate.setHours(hours, minutes, 0, 0);
+        finalDate.setHours(hours, minutes, 0, 0);
       }
       return apiRequest('PATCH', `/api/todos/${todoId}`, { 
-        startDate: startDate ? startDate.toISOString() : null 
+        startDate: finalDate ? finalDate.toISOString() : null 
       });
     },
     onSuccess: () => {
