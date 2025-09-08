@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
@@ -1823,6 +1823,58 @@ export function registerRoutes(app: Express): Server {
     try {
       const { id } = req.params;
       await storage.deleteScorecardLineItem(id);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Scorecard Entries routes
+  app.get("/api/scorecards/:scorecardId/entries", requireAuth, async (req, res, next) => {
+    try {
+      const { scorecardId } = req.params;
+      const { lineItemId, startDate, endDate } = req.query;
+      
+      const entries = await storage.getScorecardEntries(
+        scorecardId,
+        lineItemId as string | undefined,
+        startDate ? new Date(startDate as string) : undefined,
+        endDate ? new Date(endDate as string) : undefined
+      );
+      res.json(entries);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/scorecard-entries", requireAuth, async (req, res, next) => {
+    try {
+      const validatedData = insertScorecardEntrySchema.parse(req.body);
+      const entry = await storage.createScorecardEntry({
+        ...validatedData,
+        createdBy: req.user!.id,
+      });
+      res.status(201).json(entry);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/scorecard-entries/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      const entry = await storage.updateScorecardEntry(id, updates);
+      res.json(entry);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/scorecard-entries/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      await storage.deleteScorecardEntry(id);
       res.status(204).send();
     } catch (error) {
       next(error);
