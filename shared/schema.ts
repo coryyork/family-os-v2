@@ -11,6 +11,9 @@ export const statusEnum = pgEnum("status", ["on_track", "off_track", "completed"
 export const goalStatusEnum = pgEnum("goal_status", ["not_started", "in_progress", "completed", "on_hold"]);
 export const issueStatusEnum = pgEnum("issue_status", ["open", "in_progress", "resolved", "cancelled"]);
 export const recurrenceTypeEnum = pgEnum("recurrence_type", ["none", "daily", "weekly", "monthly", "yearly"]);
+export const scorecardPeriodEnum = pgEnum("scorecard_period", ["daily", "weekly", "monthly", "quarterly", "annual"]);
+export const unitTypeEnum = pgEnum("unit_type", ["number", "currency", "percentage", "yes_no", "time", "total"]);
+export const orientationRuleEnum = pgEnum("orientation_rule", ["greater_than_or_equal", "less_than_or_equal", "equal_to"]);
 
 // Companies table
 export const companies = pgTable("companies", {
@@ -238,6 +241,59 @@ export const timeEntries = pgTable("time_entries", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Scorecard Line Items table (user-owned templates)
+export const scorecardLineItems = pgTable("scorecard_line_items", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(),
+  description: text("description"),
+  ownerId: varchar("owner_id").references(() => users.id).notNull(),
+  unitType: unitTypeEnum("unit_type").default("number"),
+  orientationRule: orientationRuleEnum("orientation_rule").default("greater_than_or_equal"),
+  goalValue: text("goal_value"), // Target value as text to support various formats
+  showTotal: boolean("show_total").default(true),
+  showAverage: boolean("show_average").default(true),
+  showGoal: boolean("show_goal").default(true),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Scorecards table
+export const scorecards = pgTable("scorecards", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  description: text("description"),
+  period: scorecardPeriodEnum("period").notNull(),
+  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  ownerId: varchar("owner_id").references(() => users.id).notNull(),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Scorecard Line Item Assignments (linking scorecards to line items)
+export const scorecardLineItemAssignments = pgTable("scorecard_line_item_assignments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  scorecardId: varchar("scorecard_id").references(() => scorecards.id).notNull(),
+  lineItemId: varchar("line_item_id").references(() => scorecardLineItems.id).notNull(),
+  sortOrder: integer("sort_order").default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Scorecard Entries table (actual data for time periods)
+export const scorecardEntries = pgTable("scorecard_entries", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  scorecardId: varchar("scorecard_id").references(() => scorecards.id).notNull(),
+  lineItemId: varchar("line_item_id").references(() => scorecardLineItems.id).notNull(),
+  periodStart: timestamp("period_start").notNull(), // Start of the period (week, month, quarter, etc.)
+  periodEnd: timestamp("period_end").notNull(), // End of the period
+  value: text("value"), // Actual value as text to support various formats
+  notes: text("notes"),
+  createdBy: varchar("created_by").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Relations
 export const companiesRelations = relations(companies, ({ many }) => ({
   users: many(users),
@@ -261,6 +317,9 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   goalComments: many(goalComments),
   activities: many(teamActivities),
   worldClocks: many(userWorldClocks),
+  ownedScorecardLineItems: many(scorecardLineItems),
+  ownedScorecards: many(scorecards),
+  scorecardEntries: many(scorecardEntries),
 }));
 
 export const teamsRelations = relations(teams, ({ one, many }) => ({
@@ -277,6 +336,7 @@ export const teamsRelations = relations(teams, ({ one, many }) => ({
   todos: many(todos),
   issues: many(issues),
   activities: many(teamActivities),
+  scorecards: many(scorecards),
 }));
 
 export const teamMembersRelations = relations(teamMembers, ({ one }) => ({
@@ -397,6 +457,55 @@ export const timeEntriesRelations = relations(timeEntries, ({ one }) => ({
   }),
   user: one(users, {
     fields: [timeEntries.userId],
+    references: [users.id],
+  }),
+}));
+
+// Scorecard relations
+export const scorecardLineItemsRelations = relations(scorecardLineItems, ({ one, many }) => ({
+  owner: one(users, {
+    fields: [scorecardLineItems.ownerId],
+    references: [users.id],
+  }),
+  assignments: many(scorecardLineItemAssignments),
+  entries: many(scorecardEntries),
+}));
+
+export const scorecardsRelations = relations(scorecards, ({ one, many }) => ({
+  team: one(teams, {
+    fields: [scorecards.teamId],
+    references: [teams.id],
+  }),
+  owner: one(users, {
+    fields: [scorecards.ownerId],
+    references: [users.id],
+  }),
+  lineItemAssignments: many(scorecardLineItemAssignments),
+  entries: many(scorecardEntries),
+}));
+
+export const scorecardLineItemAssignmentsRelations = relations(scorecardLineItemAssignments, ({ one }) => ({
+  scorecard: one(scorecards, {
+    fields: [scorecardLineItemAssignments.scorecardId],
+    references: [scorecards.id],
+  }),
+  lineItem: one(scorecardLineItems, {
+    fields: [scorecardLineItemAssignments.lineItemId],
+    references: [scorecardLineItems.id],
+  }),
+}));
+
+export const scorecardEntriesRelations = relations(scorecardEntries, ({ one }) => ({
+  scorecard: one(scorecards, {
+    fields: [scorecardEntries.scorecardId],
+    references: [scorecards.id],
+  }),
+  lineItem: one(scorecardLineItems, {
+    fields: [scorecardEntries.lineItemId],
+    references: [scorecardLineItems.id],
+  }),
+  createdBy: one(users, {
+    fields: [scorecardEntries.createdBy],
     references: [users.id],
   }),
 }));
@@ -557,3 +666,43 @@ export const insertTimeEntrySchema = createInsertSchema(timeEntries).omit({
 
 export type TimeEntry = typeof timeEntries.$inferSelect;
 export type InsertTimeEntry = z.infer<typeof insertTimeEntrySchema>;
+
+// Scorecard schemas and types
+export const insertScorecardLineItemSchema = createInsertSchema(scorecardLineItems).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertScorecardSchema = createInsertSchema(scorecards).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertScorecardLineItemAssignmentSchema = createInsertSchema(scorecardLineItemAssignments).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertScorecardEntrySchema = createInsertSchema(scorecardEntries).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  periodStart: z.union([z.string(), z.date()]).transform(val => {
+    return typeof val === 'string' ? new Date(val) : val;
+  }),
+  periodEnd: z.union([z.string(), z.date()]).transform(val => {
+    return typeof val === 'string' ? new Date(val) : val;
+  }),
+});
+
+export type ScorecardLineItem = typeof scorecardLineItems.$inferSelect;
+export type InsertScorecardLineItem = z.infer<typeof insertScorecardLineItemSchema>;
+export type Scorecard = typeof scorecards.$inferSelect;
+export type InsertScorecard = z.infer<typeof insertScorecardSchema>;
+export type ScorecardLineItemAssignment = typeof scorecardLineItemAssignments.$inferSelect;
+export type InsertScorecardLineItemAssignment = z.infer<typeof insertScorecardLineItemAssignmentSchema>;
+export type ScorecardEntry = typeof scorecardEntries.$inferSelect;
+export type InsertScorecardEntry = z.infer<typeof insertScorecardEntrySchema>;
