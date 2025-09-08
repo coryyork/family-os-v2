@@ -23,6 +23,8 @@ import TeamInvitePage from "@/pages/team-invite-page";
 import SettingsPage from "@/pages/settings-page";
 import ProfilePage from "@/pages/profile-page";
 import TimesheetsPage from "@/pages/timesheets-page";
+import ScorecardsPage from "@/pages/scorecards-page";
+import ScorecardLineItemsPage from "@/pages/scorecard-line-items-page";
 
 function Router() {
   return (
@@ -36,6 +38,8 @@ function Router() {
       <ProtectedRoute path="/todos" component={TodosPage} />
       <ProtectedRoute path="/goals" component={GoalsPage} />
       <ProtectedRoute path="/goals/:goalId" component={GoalDetailsPage} />
+      <ProtectedRoute path="/scorecards" component={ScorecardsPage} />
+      <ProtectedRoute path="/scorecards/line-items" component={ScorecardLineItemsPage} />
       <ProtectedRoute path="/timesheets" component={TimesheetsPage} />
       <ProtectedRoute path="/settings" component={SettingsPage} />
       <ProtectedRoute path="/profile/:userId" component={ProfilePage} />

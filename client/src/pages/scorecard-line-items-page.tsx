@@ -1,0 +1,276 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Settings, Plus, Edit, Trash2, ArrowLeft, Target } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
+import { Link } from "wouter";
+
+export default function ScorecardLineItemsPage() {
+  const { user } = useAuth();
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [formData, setFormData] = useState({
+    title: "",
+    description: "",
+    unitType: "number",
+    orientationRule: "greater_than_or_equal",
+    goalValue: "",
+    showTotal: true,
+    showAverage: true,
+    showGoal: true,
+  });
+
+  const unitTypeOptions = [
+    { value: "number", label: "Number" },
+    { value: "currency", label: "Currency" },
+    { value: "percentage", label: "Percentage" },
+    { value: "yes_no", label: "Yes/No" },
+    { value: "time", label: "Time" },
+    { value: "total", label: "Total (default)" },
+  ];
+
+  const orientationRuleOptions = [
+    { value: "greater_than_or_equal", label: "Greater than or equal to goal" },
+    { value: "less_than_or_equal", label: "Less than or equal to goal" },
+    { value: "equal_to", label: "Equal to goal" },
+  ];
+
+  const getUnitTypeColor = (unitType: string) => {
+    const colors = {
+      number: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300",
+      currency: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300",
+      percentage: "bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-300",
+      yes_no: "bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-300",
+      time: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300",
+      total: "bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300",
+    };
+    return colors[unitType as keyof typeof colors] || colors.number;
+  };
+
+  const resetForm = () => {
+    setFormData({
+      title: "",
+      description: "",
+      unitType: "number",
+      orientationRule: "greater_than_or_equal",
+      goalValue: "",
+      showTotal: true,
+      showAverage: true,
+      showGoal: true,
+    });
+  };
+
+  const handleCreate = () => {
+    // TODO: Implement creation logic
+    console.log("Creating line item:", formData);
+    resetForm();
+    setShowCreateDialog(false);
+  };
+
+  return (
+    <div className="flex-1 space-y-6 p-4 md:p-6">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center space-x-3">
+          <Link href="/scorecards">
+            <Button variant="ghost" size="sm" data-testid="button-back-to-scorecards">
+              <ArrowLeft className="h-4 w-4 mr-2" />
+              Back to Scorecards
+            </Button>
+          </Link>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between">
+        <div className="flex items-center space-x-3">
+          <Settings className="h-8 w-8 text-primary" />
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Scorecard Line Items</h1>
+            <p className="text-muted-foreground">Manage reusable measurables for your scorecards</p>
+          </div>
+        </div>
+        <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+          <DialogTrigger asChild>
+            <Button data-testid="button-create-line-item">
+              <Plus className="h-4 w-4 mr-2" />
+              Create Measurable
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Create Measurable</DialogTitle>
+              <DialogDescription>
+                Create a new measurable line item that can be reused across multiple scorecards.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-6">
+              {/* Title */}
+              <div className="space-y-2">
+                <Label htmlFor="title">Title</Label>
+                <Input
+                  id="title"
+                  placeholder="Enter measurable title..."
+                  value={formData.title}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                  data-testid="input-line-item-title"
+                />
+              </div>
+
+              {/* Description */}
+              <div className="space-y-2">
+                <Label htmlFor="description">Description (Optional)</Label>
+                <Textarea
+                  id="description"
+                  placeholder="Add a description..."
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  data-testid="textarea-line-item-description"
+                  rows={3}
+                />
+              </div>
+
+              {/* Unit Type */}
+              <div className="space-y-2">
+                <Label htmlFor="unitType">Unit</Label>
+                <Select value={formData.unitType} onValueChange={(value) => setFormData({ ...formData, unitType: value })}>
+                  <SelectTrigger data-testid="select-line-item-unit-type">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {unitTypeOptions.map(option => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Orientation Rule */}
+              <div className="space-y-2">
+                <Label htmlFor="orientationRule">Orientation rule</Label>
+                <Select value={formData.orientationRule} onValueChange={(value) => setFormData({ ...formData, orientationRule: value })}>
+                  <SelectTrigger data-testid="select-line-item-orientation-rule">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {orientationRuleOptions.map(option => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Goal Value */}
+              <div className="space-y-2">
+                <Label htmlFor="goalValue">Value</Label>
+                <Input
+                  id="goalValue"
+                  placeholder="Enter goal value..."
+                  value={formData.goalValue}
+                  onChange={(e) => setFormData({ ...formData, goalValue: e.target.value })}
+                  data-testid="input-line-item-goal-value"
+                />
+              </div>
+
+              {/* Columns Configuration */}
+              <div className="space-y-4">
+                <Label>Columns</Label>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="space-y-0.5">
+                      <Label htmlFor="showTotal" className="text-sm font-medium">
+                        Show Total
+                      </Label>
+                      <p className="text-xs text-muted-foreground">
+                        This column shows the sum total of all the data points in this row.
+                      </p>
+                    </div>
+                    <Switch
+                      id="showTotal"
+                      checked={formData.showTotal}
+                      onCheckedChange={(checked) => setFormData({ ...formData, showTotal: checked })}
+                      data-testid="switch-line-item-show-total"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div className="space-y-0.5">
+                      <Label htmlFor="showAverage" className="text-sm font-medium">
+                        Show Average
+                      </Label>
+                      <p className="text-xs text-muted-foreground">
+                        This column shows the average of all the data points in this row.
+                      </p>
+                    </div>
+                    <Switch
+                      id="showAverage"
+                      checked={formData.showAverage}
+                      onCheckedChange={(checked) => setFormData({ ...formData, showAverage: checked })}
+                      data-testid="switch-line-item-show-average"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div className="space-y-0.5">
+                      <Label htmlFor="showGoal" className="text-sm font-medium">
+                        Show Goal
+                      </Label>
+                      <p className="text-xs text-muted-foreground">
+                        This column shows the intended goal of this measurable. You can choose to hide it for measurables you wish to just monitor.
+                      </p>
+                    </div>
+                    <Switch
+                      id="showGoal"
+                      checked={formData.showGoal}
+                      onCheckedChange={(checked) => setFormData({ ...formData, showGoal: checked })}
+                      data-testid="switch-line-item-show-goal"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end space-x-2 pt-4">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    resetForm();
+                    setShowCreateDialog(false);
+                  }}
+                  data-testid="button-cancel-line-item"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={handleCreate}
+                  disabled={!formData.title.trim()}
+                  data-testid="button-save-line-item"
+                >
+                  Create Measurable
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {/* Line Items List */}
+      <div className="space-y-4">
+        {/* Placeholder for now - will be replaced with actual data */}
+        <div className="text-center py-12">
+          <Target className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
+          <h3 className="text-lg font-medium text-muted-foreground">No line items yet</h3>
+          <p className="text-sm text-muted-foreground">
+            Create your first measurable to use in scorecards.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

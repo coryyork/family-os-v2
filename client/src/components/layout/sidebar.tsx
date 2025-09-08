@@ -61,8 +61,8 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
   });
 
   const navigation = getNavigation(
-    dashboardStats?.overdueTodos || 0,
-    dashboardStats?.openIssues || 0
+    (dashboardStats as any)?.overdueTodos || 0,
+    (dashboardStats as any)?.openIssues || 0
   );
 
   const getUserInitials = (name: string) => {
