@@ -16,6 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { 
@@ -78,6 +79,10 @@ export default function GoalDetailsPage() {
   const [quickIssuePriority, setQuickIssuePriority] = useState("3");
   const [editingMilestoneDueDate, setEditingMilestoneDueDate] = useState<string | null>(null);
   const [selectedMilestoneDate, setSelectedMilestoneDate] = useState<Date>();
+  const [editingTodoDueDate, setEditingTodoDueDate] = useState<string | null>(null);
+  const [selectedTodoDueDate, setSelectedTodoDueDate] = useState<Date>();
+  const [editingTodoAssignee, setEditingTodoAssignee] = useState<string | null>(null);
+  const [editingTodoPriority, setEditingTodoPriority] = useState<string | null>(null);
   
 
 
@@ -139,6 +144,69 @@ export default function GoalDetailsPage() {
   const handleQuickEditTodo = (todo: Todo) => {
     // Navigate to todos page with highlight to allow editing
     setLocation(`/todos?highlight=${todo.id}`);
+  };
+
+  const getUserInitials = (name: string) => {
+    return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  };
+
+  // Update todo due date mutation
+  const updateTodoDueDateMutation = useMutation({
+    mutationFn: async ({ todoId, dueDate }: { todoId: string; dueDate: Date | null }) => {
+      return apiRequest('PATCH', `/api/todos/${todoId}`, { 
+        dueDate: dueDate ? dueDate.toISOString() : null 
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      setEditingTodoDueDate(null);
+      setSelectedTodoDueDate(undefined);
+      toast({ title: "Todo due date updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update todo due date", variant: "destructive" });
+    },
+  });
+
+  // Update todo assignee mutation
+  const updateTodoAssigneeMutation = useMutation({
+    mutationFn: async ({ todoId, assigneeId }: { todoId: string; assigneeId: string | null }) => {
+      return apiRequest('PATCH', `/api/todos/${todoId}`, { assigneeId });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      setEditingTodoAssignee(null);
+      toast({ title: "Todo assignee updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update todo assignee", variant: "destructive" });
+    },
+  });
+
+  // Update todo priority mutation
+  const updateTodoPriorityMutation = useMutation({
+    mutationFn: async ({ todoId, priority }: { todoId: string; priority: string }) => {
+      return apiRequest('PATCH', `/api/todos/${todoId}`, { priority });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      setEditingTodoPriority(null);
+      toast({ title: "Todo priority updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update todo priority", variant: "destructive" });
+    },
+  });
+
+  const getPriorityBadgeColor = (priority: string) => {
+    switch(priority) {
+      case '5': return 'bg-red-100 text-red-700 dark:bg-red-900/20 dark:text-red-300';
+      case '4': return 'bg-orange-100 text-orange-700 dark:bg-orange-900/20 dark:text-orange-300';
+      case '3': return 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-300';
+      case '2': return 'bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-300';
+      case '1': return 'bg-blue-100 text-blue-700 dark:bg-blue-900/20 dark:text-blue-300';
+      default: return 'bg-gray-100 text-gray-700 dark:bg-gray-900/20 dark:text-gray-300';
+    }
   };
 
   // Update team mutation
@@ -1268,18 +1336,137 @@ export default function GoalDetailsPage() {
                                     {gt.todo.description}
                                   </p>
                                 )}
-                                <div className="flex items-center gap-4 mt-2 text-xs text-gray-500 dark:text-gray-400">
-                                  {gt.todo.dueDate && (
-                                    <span className="flex items-center gap-1">
+                                <div className="flex items-center gap-3 mt-2">
+                                  {/* Due Date - Inline Editable */}
+                                  {editingTodoDueDate === gt.todo.id ? (
+                                    <Popover open={true} onOpenChange={(open) => {
+                                      if (!open) {
+                                        setEditingTodoDueDate(null);
+                                        setSelectedTodoDueDate(undefined);
+                                      }
+                                    }}>
+                                      <PopoverTrigger asChild>
+                                        <Button variant="outline" size="sm" className="h-6 px-2 text-xs">
+                                          <Calendar className="h-3 w-3 mr-1" />
+                                          {selectedTodoDueDate ? format(selectedTodoDueDate, 'MMM d') : 'Select date'}
+                                        </Button>
+                                      </PopoverTrigger>
+                                      <PopoverContent className="w-auto p-0" align="start">
+                                        <CalendarComponent
+                                          mode="single"
+                                          selected={selectedTodoDueDate}
+                                          onSelect={(date) => {
+                                            setSelectedTodoDueDate(date);
+                                            if (date) {
+                                              updateTodoDueDateMutation.mutate({ todoId: gt.todo.id, dueDate: date });
+                                            }
+                                          }}
+                                          initialFocus
+                                        />
+                                      </PopoverContent>
+                                    </Popover>
+                                  ) : (
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setEditingTodoDueDate(gt.todo.id);
+                                        setSelectedTodoDueDate(gt.todo.dueDate ? new Date(gt.todo.dueDate) : undefined);
+                                      }}
+                                      className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors cursor-pointer"
+                                      data-testid={`button-edit-todo-due-date-${gt.todo.id}`}
+                                    >
                                       <Calendar className="h-3 w-3" />
-                                      {format(new Date(gt.todo.dueDate), 'MMM d')}
-                                    </span>
+                                      {gt.todo.dueDate ? format(new Date(gt.todo.dueDate), 'MMM d') : 'Set date'}
+                                    </button>
                                   )}
-                                  {gt.todo.assigneeId && (
-                                    <span className="flex items-center gap-1">
-                                      <UserIcon className="h-3 w-3" />
-                                      {teamMembers?.find(m => m.id === gt.todo.assigneeId)?.name || 'Unknown'}
-                                    </span>
+
+                                  {/* Assignee - Inline Editable with Avatar */}
+                                  {editingTodoAssignee === gt.todo.id ? (
+                                    <Select
+                                      value={gt.todo.assigneeId || "unassigned"}
+                                      onValueChange={(value) => {
+                                        const assigneeId = value === "unassigned" ? null : value;
+                                        updateTodoAssigneeMutation.mutate({ todoId: gt.todo.id, assigneeId });
+                                      }}
+                                    >
+                                      <SelectTrigger className="h-6 w-32 text-xs" onClick={(e) => e.stopPropagation()}>
+                                        <SelectValue />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="unassigned">
+                                          <div className="flex items-center gap-2">
+                                            <Avatar className="h-4 w-4">
+                                              <AvatarFallback className="text-[10px]">?</AvatarFallback>
+                                            </Avatar>
+                                            <span>Unassigned</span>
+                                          </div>
+                                        </SelectItem>
+                                        {teamMembers?.map((member) => (
+                                          <SelectItem key={member.id} value={member.id}>
+                                            <div className="flex items-center gap-2">
+                                              <Avatar className="h-4 w-4">
+                                                <AvatarFallback className="text-[10px]">
+                                                  {getUserInitials(member.name)}
+                                                </AvatarFallback>
+                                              </Avatar>
+                                              <span>{member.name}</span>
+                                            </div>
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                  ) : (
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setEditingTodoAssignee(gt.todo.id);
+                                      }}
+                                      className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors cursor-pointer"
+                                      data-testid={`button-edit-todo-assignee-${gt.todo.id}`}
+                                    >
+                                      <Avatar className="h-5 w-5">
+                                        <AvatarFallback className="text-[10px] bg-gray-200 dark:bg-gray-700">
+                                          {gt.todo.assigneeId 
+                                            ? getUserInitials(teamMembers?.find(m => m.id === gt.todo.assigneeId)?.name || 'Unknown')
+                                            : '?'}
+                                        </AvatarFallback>
+                                      </Avatar>
+                                      <span>{gt.todo.assigneeId ? teamMembers?.find(m => m.id === gt.todo.assigneeId)?.name || 'Unknown' : 'Unassigned'}</span>
+                                    </button>
+                                  )}
+
+                                  {/* Priority - Inline Editable */}
+                                  {editingTodoPriority === gt.todo.id ? (
+                                    <Select
+                                      value={gt.todo.priority || "3"}
+                                      onValueChange={(value) => {
+                                        updateTodoPriorityMutation.mutate({ todoId: gt.todo.id, priority: value });
+                                      }}
+                                    >
+                                      <SelectTrigger className="h-6 w-24 text-xs" onClick={(e) => e.stopPropagation()}>
+                                        <SelectValue />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="5">Level 5</SelectItem>
+                                        <SelectItem value="4">Level 4</SelectItem>
+                                        <SelectItem value="3">Level 3</SelectItem>
+                                        <SelectItem value="2">Level 2</SelectItem>
+                                        <SelectItem value="1">Level 1</SelectItem>
+                                      </SelectContent>
+                                    </Select>
+                                  ) : (
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setEditingTodoPriority(gt.todo.id);
+                                      }}
+                                      className="cursor-pointer"
+                                      data-testid={`button-edit-todo-priority-${gt.todo.id}`}
+                                    >
+                                      <Badge className={cn("text-[10px] px-1.5 py-0 h-5", getPriorityBadgeColor(gt.todo.priority || "3"))}>
+                                        Level {gt.todo.priority || "3"}
+                                      </Badge>
+                                    </button>
                                   )}
                                 </div>
                               </div>
