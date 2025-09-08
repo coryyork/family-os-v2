@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
+import { useTeam } from "@/contexts/team-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -36,26 +37,10 @@ const priorityOptions = [
 
 export default function GoalsPage() {
   const { user } = useAuth();
+  const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
-  const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
-    // Initialize from localStorage if available
-    const storedTeamId = localStorage.getItem('selectedTeamId') || "";
-    console.log("Goals page INIT - Reading from localStorage:", storedTeamId);
-    return storedTeamId;
-  });
   
-  // Sync with localStorage changes
-  useEffect(() => {
-    const handleStorageChange = () => {
-      const newTeamId = localStorage.getItem('selectedTeamId') || "";
-      console.log("Goals page - Storage event detected, new team:", newTeamId);
-      setSelectedTeamId(newTeamId);
-    };
-    
-    window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
-  }, []);
   
   // Quick goal creation states
   const [quickGoalTitle, setQuickGoalTitle] = useState<string>("");
@@ -67,10 +52,6 @@ export default function GoalsPage() {
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [showArchived, setShowArchived] = useState<boolean>(false);
 
-  // Fetch user's teams for sidebar
-  const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
-    queryKey: ["/api/teams"],
-  });
 
   // Get team members for current team
   const { data: teamMembers } = useQuery<User[]>({
@@ -84,42 +65,7 @@ export default function GoalsPage() {
     enabled: !!selectedTeamId
   });
 
-  // Handle team selection with persistence
-  const handleTeamChange = (teamId: string) => {
-    console.log("Goals page - Team changed to:", teamId, "Team name:", teams?.find(t => t.id === teamId)?.name);
-    
-    // Save to localStorage FIRST (synchronously)
-    try {
-      localStorage.setItem('selectedTeamId', teamId);
-      console.log("Goals page - Saved to localStorage:", localStorage.getItem('selectedTeamId'));
-    } catch (e) {
-      console.error("Failed to save team selection:", e);
-    }
-    
-    // Then update state
-    setSelectedTeamId(teamId);
-    
-    // Force refresh all team-dependent queries
-    queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "goals"] });
-    queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "members"] });
-  };
 
-  // Validate stored team on app load (but don't auto-select)
-  useEffect(() => {
-    console.log("Goals page validation - Teams:", teams?.length, "Loading:", teamsLoading, "Selected:", selectedTeamId);
-    // Only validate if teams are fully loaded and we have a selected team
-    if (!teamsLoading && teams?.length && selectedTeamId) {
-      // Check if stored team still exists in user's teams
-      const teamExists = teams.some(team => team.id === selectedTeamId);
-      console.log("Goals page - Team exists check:", teamExists, "for team:", selectedTeamId);
-      if (!teamExists) {
-        console.log("Goals page - Clearing invalid team selection:", selectedTeamId, "Available teams:", teams.map(t => ({id: t.id, name: t.name})));
-        // Clear invalid selection but don't auto-select
-        setSelectedTeamId("");
-        localStorage.removeItem('selectedTeamId');
-      }
-    }
-  }, [teams?.length, teamsLoading]); // Add teamsLoading to prevent validation during loading
 
   // Set default assignee to current user
   if (user?.id && quickGoalAssignee === "unassigned") {
