@@ -12,8 +12,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X } from "lucide-react";
-import { Scorecard, ScorecardLineItem } from "@shared/schema";
+import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle } from "lucide-react";
+import { Scorecard, ScorecardLineItem, ScorecardEntry } from "@shared/schema";
+import { format, subDays } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
@@ -39,6 +40,32 @@ export default function ScorecardsPage() {
   
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  
+  // Generate last 10 days for data entry
+  const last10Days = Array.from({ length: 10 }, (_, i) => {
+    const date = subDays(new Date(), i);
+    return {
+      date,
+      dateKey: format(date, 'yyyy-MM-dd'),
+      displayDate: format(date, 'MMM d')
+    };
+  }).reverse();
+
+  // Daily data state for each scorecard
+  const [dailyData, setDailyData] = useState<{[key: string]: string}>({});
+
+  // Unit icon helper function
+  const getUnitIcon = (unit: string) => {
+    switch (unit) {
+      case 'percentage': return <Percent className="h-4 w-4" />;
+      case 'currency': return <DollarSign className="h-4 w-4" />;
+      case 'number': return <Hash className="h-4 w-4" />;
+      case 'time': return <Clock className="h-4 w-4" />;
+      case 'boolean': return <CheckCircle className="h-4 w-4" />;
+      case 'ratio': return <TrendingUp className="h-4 w-4" />;
+      default: return <Target className="h-4 w-4" />;
+    }
+  };
   
   // New measurable form state
   const [newMeasurable, setNewMeasurable] = useState({
@@ -122,6 +149,27 @@ export default function ScorecardsPage() {
     },
     enabled: !!scorecards?.length,
     staleTime: 0, // Always consider data stale to ensure fresh fetches
+  });
+
+  // Get entries for all scorecards
+  const { data: entries = [] } = useQuery<ScorecardEntry[]>({
+    queryKey: [`/api/scorecard-entries`, scorecards?.map(s => s.id)],
+    queryFn: async () => {
+      if (!scorecards?.length) return [];
+      
+      const entryPromises = scorecards.map(async (scorecard) => {
+        const response = await fetch(`/api/scorecards/${scorecard.id}/entries`);
+        if (response.ok) {
+          return await response.json();
+        }
+        return [];
+      });
+      
+      const results = await Promise.all(entryPromises);
+      return results.flat();
+    },
+    enabled: !!scorecards?.length,
+    staleTime: 0,
   });
   
   const { data: userLineItems = [] } = useQuery<ScorecardLineItem[]>({
@@ -481,34 +529,81 @@ export default function ScorecardsPage() {
                           <p className="text-sm text-muted-foreground mb-3">{scorecard.description}</p>
                         )}
                         
-                        {/* Display assigned measurables */}
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between">
-                            <h4 className="text-sm font-medium text-muted-foreground">Measurables</h4>
-                            <span className="text-xs text-muted-foreground">
-                              {assignments[scorecard.id]?.length || 0} assigned
-                            </span>
+                        {/* Full Scorecard Table */}
+                        {assignments[scorecard.id]?.length > 0 ? (
+                          <div className="overflow-x-auto">
+                            <table className="w-full border-collapse">
+                              <thead>
+                                <tr className="border-b">
+                                  <th className="text-left p-3 font-medium min-w-[200px]">
+                                    Measurable
+                                  </th>
+                                  {last10Days.map((day) => (
+                                    <th key={day.dateKey} className="text-center p-2 font-medium min-w-[80px]">
+                                      <div className="text-xs text-muted-foreground">
+                                        {day.displayDate}
+                                      </div>
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {assignments[scorecard.id].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((assignment: any) => (
+                                  <tr key={assignment.id} className="border-b hover:bg-muted/50">
+                                    <td className="p-3">
+                                      <div className="flex items-center gap-2">
+                                        {getUnitIcon(assignment.lineItem.unitType || 'number')}
+                                        <div>
+                                          <div className="font-medium text-sm">
+                                            {assignment.lineItem.title}
+                                          </div>
+                                          {assignment.lineItem.goalValue && (
+                                            <div className="text-xs text-muted-foreground">
+                                              Goal: {assignment.lineItem.goalValue}
+                                            </div>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </td>
+                                    {last10Days.map((day) => {
+                                      const entryKey = `${assignment.lineItem.id}-${day.dateKey}`;
+                                      const existingEntry = entries.find((e: any) => 
+                                        e.lineItemId === assignment.lineItem.id && 
+                                        format(new Date(e.periodStart), 'yyyy-MM-dd') === day.dateKey
+                                      );
+                                      const currentValue = existingEntry?.value || dailyData[entryKey] || '';
+                                      
+                                      return (
+                                        <td key={day.dateKey} className="p-1">
+                                          <Input
+                                            type="text"
+                                            value={currentValue}
+                                            onChange={(e) => {
+                                              setDailyData(prev => ({
+                                                ...prev,
+                                                [entryKey]: e.target.value
+                                              }));
+                                            }}
+                                            className="w-full h-8 text-center text-sm"
+                                            placeholder="0"
+                                          />
+                                        </td>
+                                      );
+                                    })}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
                           </div>
-                          
-                          {assignments[scorecard.id]?.length > 0 ? (
-                            <div className="flex flex-wrap gap-1">
-                              {assignments[scorecard.id].slice(0, 3).map((assignment: any) => (
-                                <Badge key={assignment.id} variant="outline" className="text-xs">
-                                  {assignment.lineItem?.title || 'Unknown'}
-                                </Badge>
-                              ))}
-                              {assignments[scorecard.id].length > 3 && (
-                                <Badge variant="outline" className="text-xs text-muted-foreground">
-                                  +{assignments[scorecard.id].length - 3} more
-                                </Badge>
-                              )}
-                            </div>
-                          ) : (
-                            <p className="text-xs text-muted-foreground italic">
-                              No measurables assigned yet
+                        ) : (
+                          <div className="text-center py-8">
+                            <Target className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
+                            <h3 className="text-lg font-medium text-muted-foreground">No measurables assigned</h3>
+                            <p className="text-sm text-muted-foreground">
+                              Add measurables to start tracking data for this scorecard.
                             </p>
-                          )}
-                        </div>
+                          </div>
+                        )}
                       </CardContent>
                     </Card>
                   ))
