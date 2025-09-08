@@ -52,7 +52,7 @@ export default function ScorecardsPage() {
             dateKey: format(date, 'yyyy-MM-dd'),
             displayDate: format(date, 'MMM d')
           };
-        }).reverse();
+        });
       
       case 'weekly':
         return Array.from({ length: count }, (_, i) => {
@@ -63,7 +63,7 @@ export default function ScorecardsPage() {
             dateKey: format(weekStart, 'yyyy-MM-dd'),
             displayDate: format(weekStart, 'MMM d') + ' - ' + format(weekEnd, 'd')
           };
-        }).reverse();
+        });
       
       case 'monthly':
         return Array.from({ length: count }, (_, i) => {
@@ -73,7 +73,7 @@ export default function ScorecardsPage() {
             dateKey: format(monthStart, 'yyyy-MM-dd'),
             displayDate: format(monthStart, 'MMM yyyy')
           };
-        }).reverse();
+        });
       
       case 'quarterly':
         return Array.from({ length: count }, (_, i) => {
@@ -83,7 +83,7 @@ export default function ScorecardsPage() {
             dateKey: format(quarterStart, 'yyyy-MM-dd'),
             displayDate: 'Q' + Math.ceil((quarterStart.getMonth() + 1) / 3) + ' ' + quarterStart.getFullYear()
           };
-        }).reverse();
+        });
       
       case 'annual':
         return Array.from({ length: count }, (_, i) => {
@@ -93,7 +93,7 @@ export default function ScorecardsPage() {
             dateKey: format(yearStart, 'yyyy-MM-dd'),
             displayDate: yearStart.getFullYear().toString()
           };
-        }).reverse();
+        });
       
       default:
         // Default to daily
@@ -104,7 +104,7 @@ export default function ScorecardsPage() {
             dateKey: format(date, 'yyyy-MM-dd'),
             displayDate: format(date, 'MMM d')
           };
-        }).reverse();
+        });
     }
   };
 
