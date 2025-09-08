@@ -150,14 +150,20 @@ export default function ScorecardsPage() {
       return await apiRequest("POST", "/api/scorecard-line-items", data);
     },
     onSuccess: (newLineItem: any) => {
+      console.log('Line item created:', newLineItem);
+      console.log('Selected scorecard:', selectedScorecard);
+      
       queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
       
       // If we have a selected scorecard, add the new line item to it
       if (selectedScorecard && newLineItem?.id) {
+        console.log('Adding line item to scorecard:', selectedScorecard.id, newLineItem.id);
         addLineItemsToScorecardMutation.mutate({
           scorecardId: selectedScorecard.id,
           lineItemIds: [newLineItem.id],
         });
+      } else {
+        console.log('Not adding to scorecard - selectedScorecard:', selectedScorecard, 'newLineItem.id:', newLineItem?.id);
       }
       
       toast({
@@ -185,9 +191,11 @@ export default function ScorecardsPage() {
   
   const addLineItemsToScorecardMutation = useMutation({
     mutationFn: async ({ scorecardId, lineItemIds }: { scorecardId: string; lineItemIds: string[] }) => {
+      console.log('Calling assignment API:', scorecardId, lineItemIds);
       return await apiRequest("POST", `/api/scorecards/${scorecardId}/assignments`, { lineItemIds });
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
+      console.log('Assignment successful:', result);
       queryClient.invalidateQueries({ queryKey: [`/api/teams/${selectedTeamId}/scorecards`] });
       queryClient.invalidateQueries({ queryKey: [`/api/scorecard-assignments`] });
       toast({
@@ -197,6 +205,14 @@ export default function ScorecardsPage() {
       setShowAddExisting(false);
       setSelectedLineItems([]);
       setShowMeasurableOptions(false);
+    },
+    onError: (error) => {
+      console.error('Assignment failed:', error);
+      toast({
+        title: "Error",
+        description: "Failed to add measurable to scorecard",
+        variant: "destructive",
+      });
     },
   });
 
