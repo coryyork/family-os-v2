@@ -31,6 +31,10 @@ export default function TodoDetailsPage() {
   // Manual extraction since useParams() might not be working consistently
   const todoId = params.id || location.split('/').pop() || '';
   
+  // Title editing state
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [editedTitle, setEditedTitle] = useState("");
+  
   // Description editing state
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [editedDescription, setEditedDescription] = useState("");
@@ -208,6 +212,26 @@ export default function TodoDetailsPage() {
     return creator ? creator.name : "Unknown User";
   };
 
+  // Title editing handlers
+  const handleStartEditTitle = () => {
+    setEditedTitle(todo?.title || "");
+    setIsEditingTitle(true);
+  };
+
+  const handleSaveTitle = () => {
+    updateTodoMutation.mutate({ title: editedTitle }, {
+      onSuccess: () => {
+        setIsEditingTitle(false);
+        setEditedTitle("");
+      }
+    });
+  };
+
+  const handleCancelEditTitle = () => {
+    setIsEditingTitle(false);
+    setEditedTitle("");
+  };
+
   const handleStartEditDescription = () => {
     setEditedDescription(todo?.description || "");
     setIsEditingDescription(true);
@@ -377,9 +401,43 @@ export default function TodoDetailsPage() {
                           <Circle className="h-5 w-5 text-muted-foreground" />
                         )}
                       </Button>
-                      <h1 className={`text-3xl font-semibold ${todo.status === "completed" ? 'line-through text-muted-foreground' : ''}`}>
-                        {todo.title}
-                      </h1>
+                      {isEditingTitle ? (
+                        <div className="flex items-center gap-2">
+                          <Input
+                            value={editedTitle}
+                            onChange={(e) => setEditedTitle(e.target.value)}
+                            className="text-3xl font-semibold border-0 p-0 focus-visible:ring-0 bg-transparent"
+                            placeholder="Enter todo title"
+                            data-testid="input-edit-title"
+                          />
+                          <Button
+                            size="sm"
+                            onClick={handleSaveTitle}
+                            disabled={updateTodoMutation.isPending}
+                            data-testid="button-save-title"
+                            className="h-8 px-2"
+                          >
+                            ✓
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={handleCancelEditTitle}
+                            disabled={updateTodoMutation.isPending}
+                            className="h-8 px-2"
+                          >
+                            ✕
+                          </Button>
+                        </div>
+                      ) : (
+                        <h1 
+                          className={`text-3xl font-semibold cursor-pointer hover:bg-muted/30 rounded px-2 py-1 transition-colors ${todo.status === "completed" ? 'line-through text-muted-foreground' : ''}`}
+                          onClick={handleStartEditTitle}
+                          data-testid="title-click-to-edit"
+                        >
+                          {todo.title}
+                        </h1>
+                      )}
                     </div>
                   </div>
 
