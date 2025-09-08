@@ -14,7 +14,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle } from "lucide-react";
 import { Scorecard, ScorecardLineItem, ScorecardEntry } from "@shared/schema";
-import { format, subDays } from "date-fns";
+import { format, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfDay } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
@@ -41,15 +41,72 @@ export default function ScorecardsPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   
-  // Generate last 10 days for data entry
-  const last10Days = Array.from({ length: 10 }, (_, i) => {
-    const date = subDays(new Date(), i);
-    return {
-      date,
-      dateKey: format(date, 'yyyy-MM-dd'),
-      displayDate: format(date, 'MMM d')
-    };
-  });
+  // Generate date periods based on scorecard type
+  const generateDatePeriods = (period: string, count: number = 10) => {
+    switch (period) {
+      case 'daily':
+        return Array.from({ length: count }, (_, i) => {
+          const date = subDays(new Date(), i);
+          return {
+            date,
+            dateKey: format(date, 'yyyy-MM-dd'),
+            displayDate: format(date, 'MMM d')
+          };
+        }).reverse();
+      
+      case 'weekly':
+        return Array.from({ length: count }, (_, i) => {
+          const weekStart = startOfWeek(subWeeks(new Date(), i));
+          const weekEnd = endOfWeek(subWeeks(new Date(), i));
+          return {
+            date: weekStart,
+            dateKey: format(weekStart, 'yyyy-MM-dd'),
+            displayDate: format(weekStart, 'MMM d') + ' - ' + format(weekEnd, 'd')
+          };
+        }).reverse();
+      
+      case 'monthly':
+        return Array.from({ length: count }, (_, i) => {
+          const monthStart = startOfMonth(subMonths(new Date(), i));
+          return {
+            date: monthStart,
+            dateKey: format(monthStart, 'yyyy-MM-dd'),
+            displayDate: format(monthStart, 'MMM yyyy')
+          };
+        }).reverse();
+      
+      case 'quarterly':
+        return Array.from({ length: count }, (_, i) => {
+          const quarterStart = startOfMonth(subMonths(new Date(), i * 3));
+          return {
+            date: quarterStart,
+            dateKey: format(quarterStart, 'yyyy-MM-dd'),
+            displayDate: 'Q' + Math.ceil((quarterStart.getMonth() + 1) / 3) + ' ' + quarterStart.getFullYear()
+          };
+        }).reverse();
+      
+      case 'annual':
+        return Array.from({ length: count }, (_, i) => {
+          const yearStart = new Date(new Date().getFullYear() - i, 0, 1);
+          return {
+            date: yearStart,
+            dateKey: format(yearStart, 'yyyy-MM-dd'),
+            displayDate: yearStart.getFullYear().toString()
+          };
+        }).reverse();
+      
+      default:
+        // Default to daily
+        return Array.from({ length: count }, (_, i) => {
+          const date = subDays(new Date(), i);
+          return {
+            date,
+            dateKey: format(date, 'yyyy-MM-dd'),
+            displayDate: format(date, 'MMM d')
+          };
+        }).reverse();
+    }
+  };
 
   // Daily data state for each scorecard
   const [dailyData, setDailyData] = useState<{[key: string]: string}>({});
@@ -573,10 +630,10 @@ export default function ScorecardsPage() {
                                   <th className="text-left p-3 font-medium min-w-[200px]">
                                     Measurable
                                   </th>
-                                  {last10Days.map((day) => (
-                                    <th key={day.dateKey} className="text-center p-2 font-medium min-w-[80px]">
+                                  {generateDatePeriods(scorecard.period).map((period) => (
+                                    <th key={period.dateKey} className="text-center p-2 font-medium min-w-[80px]">
                                       <div className="text-xs text-muted-foreground">
-                                        {day.displayDate}
+                                        {period.displayDate}
                                       </div>
                                     </th>
                                   ))}
@@ -600,16 +657,16 @@ export default function ScorecardsPage() {
                                         </div>
                                       </div>
                                     </td>
-                                    {last10Days.map((day) => {
-                                      const entryKey = `${assignment.lineItem.id}-${day.dateKey}`;
+                                    {generateDatePeriods(scorecard.period).map((period) => {
+                                      const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
                                       const existingEntry = entries.find((e: any) => 
                                         e.lineItemId === assignment.lineItem.id && 
-                                        format(new Date(e.periodStart), 'yyyy-MM-dd') === day.dateKey
+                                        format(new Date(e.periodStart), 'yyyy-MM-dd') === period.dateKey
                                       );
                                       const currentValue = existingEntry?.value || dailyData[entryKey] || '';
                                       
                                       return (
-                                        <td key={day.dateKey} className="p-1">
+                                        <td key={period.dateKey} className="p-1">
                                           <Input
                                             type="text"
                                             value={currentValue}
