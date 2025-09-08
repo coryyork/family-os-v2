@@ -476,7 +476,7 @@ export default function TodosPage() {
                                         <SelectValue />
                                       </SelectTrigger>
                                       <SelectContent>
-                                        <SelectItem value="not_started">To Do</SelectItem>
+                                        <SelectItem value="not_started">Waiting</SelectItem>
                                         <SelectItem value="in_progress">In Progress</SelectItem>
                                         <SelectItem value="completed">Completed</SelectItem>
                                         <SelectItem value="on_hold">On Hold</SelectItem>
@@ -495,11 +495,11 @@ export default function TodosPage() {
                                       }`}
                                       variant="secondary"
                                     >
-                                      {todo.status === "not_started" ? "📋 To Do" : 
+                                      {todo.status === "not_started" ? "📋 Waiting" : 
                                        todo.status === "in_progress" ? "🚀 In Progress" :
                                        todo.status === "completed" ? "✅ Completed" :
                                        todo.status === "on_hold" ? "⏸️ On Hold" :
-                                       todo.status === "blocked" ? "🚫 Blocked" : "To Do"}
+                                       todo.status === "blocked" ? "🚫 Blocked" : "Waiting"}
                                     </Badge>
                                   )}
                                 </div>
