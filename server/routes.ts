@@ -867,6 +867,16 @@ export function registerRoutes(app: Express): Server {
       const { milestoneId } = req.params;
       const updates = req.body;
       
+      // Convert dueDate string to Date object if present
+      if (updates.dueDate !== undefined) {
+        updates.dueDate = updates.dueDate ? new Date(updates.dueDate) : null;
+      }
+      
+      // Convert completedAt string to Date object if present
+      if (updates.completedAt !== undefined) {
+        updates.completedAt = updates.completedAt ? new Date(updates.completedAt) : null;
+      }
+      
       const milestone = await storage.updateGoalMilestone(milestoneId, updates);
       res.json(milestone);
     } catch (error) {
