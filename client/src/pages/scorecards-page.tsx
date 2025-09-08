@@ -948,7 +948,10 @@ export default function ScorecardsPage() {
                   ))
                 ) : (
                   <p className="text-center text-muted-foreground py-8">
-                    No measurables found. Create some in the Line Items Manager.
+                    {userLineItems.length === 0 
+                      ? "No measurables found. Create some in the Line Items Manager."
+                      : `No ${selectedScorecard?.period} measurables found. Only measurables with matching periods can be added to this scorecard.`
+                    }
                   </p>
                 )}
               </div>
