@@ -49,7 +49,7 @@ export default function ScorecardsPage() {
       dateKey: format(date, 'yyyy-MM-dd'),
       displayDate: format(date, 'MMM d')
     };
-  }).reverse();
+  });
 
   // Daily data state for each scorecard
   const [dailyData, setDailyData] = useState<{[key: string]: string}>({});
