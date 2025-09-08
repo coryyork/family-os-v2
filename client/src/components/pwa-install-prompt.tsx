@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { X, Smartphone, Plus } from "lucide-react";
+import { X, Smartphone, Plus, Share } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
@@ -61,17 +61,45 @@ export function PWAInstallPrompt({ onClose }: PWAInstallPromptProps) {
       setDeferredPrompt(null);
       handleClose();
     } else {
-      // For iOS Safari and other browsers, show instructions
+      // Check if Web Share API is available (primarily for iOS)
+      const canShare = 'share' in navigator;
       const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
       const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
       
-      if (isIOS && isSafari) {
-        alert("To add this app to your home screen:\n1. Tap the Share button (⎋)\n2. Scroll down and tap 'Add to Home Screen'\n3. Tap 'Add' to confirm");
+      if (canShare && (isIOS || window.matchMedia('(max-width: 768px)').matches)) {
+        try {
+          // Use Web Share API to open native share menu
+          await navigator.share({
+            title: 'DayZero.TEAM - Team Management Platform',
+            text: 'Add DayZero.TEAM to your home screen for quick access to your team management platform.',
+            url: window.location.href
+          });
+          
+          // Don't close immediately - let user complete the action
+          // Most users will add to home screen from the share menu
+          setTimeout(() => {
+            localStorage.setItem("pwa-installed", "true");
+            handleClose();
+          }, 2000);
+          
+        } catch (error) {
+          // If share was cancelled or failed, fall back to instructions
+          if (isIOS && isSafari) {
+            alert("To add this app to your home screen:\n1. Tap the Share button (⎋)\n2. Scroll down and tap 'Add to Home Screen'\n3. Tap 'Add' to confirm");
+          } else {
+            alert("To add this app to your home screen:\n1. Open browser menu (⋮)\n2. Select 'Add to Home Screen' or 'Install App'\n3. Tap 'Add' to confirm");
+          }
+          handleClose();
+        }
       } else {
-        alert("To add this app to your home screen:\n1. Open browser menu (⋮)\n2. Select 'Add to Home Screen' or 'Install App'\n3. Tap 'Add' to confirm");
+        // Fallback to instructions for browsers without Web Share API
+        if (isIOS && isSafari) {
+          alert("To add this app to your home screen:\n1. Tap the Share button (⎋)\n2. Scroll down and tap 'Add to Home Screen'\n3. Tap 'Add' to confirm");
+        } else {
+          alert("To add this app to your home screen:\n1. Open browser menu (⋮)\n2. Select 'Add to Home Screen' or 'Install App'\n3. Tap 'Add' to confirm");
+        }
+        handleClose();
       }
-      
-      handleClose();
     }
   };
 
@@ -102,16 +130,17 @@ export function PWAInstallPrompt({ onClose }: PWAInstallPromptProps) {
                 Add DayZero.TEAM to Home Screen
               </h3>
               <p className="text-xs text-blue-100/80 mb-3 leading-relaxed">
-                Get instant access and a native app experience. Add our productivity platform to your home screen for quick, convenient access anytime.
+                Get instant access and a native app experience. One tap to add our productivity platform to your home screen.
               </p>
               
               <div className="flex gap-2">
                 <Button
                   size="sm"
                   onClick={handleInstall}
-                  className="bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 text-white text-xs h-7 px-3"
+                  className="bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 text-white text-xs h-7 px-3 flex items-center gap-1"
                   data-testid="button-install-pwa"
                 >
+                  <Share className="h-3 w-3" />
                   Add to Home Screen
                 </Button>
                 <Button
