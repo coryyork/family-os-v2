@@ -208,6 +208,7 @@ export const goalMilestones = pgTable("goal_milestones", {
   description: text("description"),
   completed: boolean("completed").default(false),
   dueDate: timestamp("due_date"),
+  assigneeId: varchar("assignee_id").references(() => users.id),
   completedAt: timestamp("completed_at"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -363,6 +364,17 @@ export const goalsRelations = relations(goals, ({ one, many }) => ({
   goalTodos: many(goalTodos),
   goalIssues: many(goalIssues),
   milestones: many(goalMilestones),
+}));
+
+export const goalMilestonesRelations = relations(goalMilestones, ({ one }) => ({
+  goal: one(goals, {
+    fields: [goalMilestones.goalId],
+    references: [goals.id],
+  }),
+  assignee: one(users, {
+    fields: [goalMilestones.assigneeId],
+    references: [users.id],
+  }),
 }));
 
 export const todosRelations = relations(todos, ({ one, many }) => ({

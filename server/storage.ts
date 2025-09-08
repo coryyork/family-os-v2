@@ -511,12 +511,21 @@ export class DatabaseStorage implements IStorage {
       user: c.user
     }));
 
-    // Get milestones
-    const milestones = await db
-      .select()
+    // Get milestones with assignees
+    const milestonesData = await db
+      .select({
+        milestone: goalMilestones,
+        assignee: users
+      })
       .from(goalMilestones)
+      .leftJoin(users, eq(goalMilestones.assigneeId, users.id))
       .where(eq(goalMilestones.goalId, goalId))
       .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
+
+    const milestones = milestonesData.map(m => ({
+      ...m.milestone,
+      assignee: m.assignee
+    }));
 
     // Get related todos
     const goalTodosData = await db

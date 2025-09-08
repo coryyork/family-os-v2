@@ -91,6 +91,7 @@ export default function GoalDetailsPage() {
   const [editingTodoPriority, setEditingTodoPriority] = useState<string | null>(null);
   const [editingMilestoneTitle, setEditingMilestoneTitle] = useState<string | null>(null);
   const [editedMilestoneTitle, setEditedMilestoneTitle] = useState("");
+  const [editingMilestoneAssignee, setEditingMilestoneAssignee] = useState<string | null>(null);
   
 
 
@@ -393,6 +394,21 @@ export default function GoalDetailsPage() {
     },
     onError: () => {
       toast({ title: "Failed to update milestone title", variant: "destructive" });
+    },
+  });
+
+  // Update milestone assignee mutation
+  const updateMilestoneAssigneeMutation = useMutation({
+    mutationFn: async ({ milestoneId, assigneeId }: { milestoneId: string; assigneeId: string | null }) => {
+      return apiRequest('PATCH', `/api/milestones/${milestoneId}`, { assigneeId });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      setEditingMilestoneAssignee(null);
+      toast({ title: "Milestone assignee updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update milestone assignee", variant: "destructive" });
     },
   });
 
@@ -1330,6 +1346,60 @@ export default function GoalDetailsPage() {
                                             </span>
                                           </div>
                                         )}
+                                        
+                                        {/* Assignee - Inline Editable */}
+                                        <div className="text-xs text-gray-500 mt-1">
+                                          {editingMilestoneAssignee === milestone.id ? (
+                                            <Select
+                                              value={milestone.assigneeId || "unassigned"}
+                                              onValueChange={(value) => {
+                                                const assigneeId = value === "unassigned" ? null : value;
+                                                updateMilestoneAssigneeMutation.mutate({ milestoneId: milestone.id, assigneeId });
+                                              }}
+                                            >
+                                              <SelectTrigger className="h-6 w-32 text-xs">
+                                                <SelectValue />
+                                              </SelectTrigger>
+                                              <SelectContent>
+                                                <SelectItem value="unassigned">
+                                                  <div className="flex items-center gap-2">
+                                                    <Avatar className="h-4 w-4">
+                                                      <AvatarFallback className="text-[10px]">?</AvatarFallback>
+                                                    </Avatar>
+                                                    <span>Unassigned</span>
+                                                  </div>
+                                                </SelectItem>
+                                                {teamMembers?.map((member) => (
+                                                  <SelectItem key={member.id} value={member.id}>
+                                                    <div className="flex items-center gap-2">
+                                                      <Avatar className="h-4 w-4">
+                                                        <AvatarFallback className="text-[10px]">
+                                                          {getUserInitials(member.name)}
+                                                        </AvatarFallback>
+                                                      </Avatar>
+                                                      <span>{member.name}</span>
+                                                    </div>
+                                                  </SelectItem>
+                                                ))}
+                                              </SelectContent>
+                                            </Select>
+                                          ) : (
+                                            <button
+                                              onClick={() => setEditingMilestoneAssignee(milestone.id)}
+                                              className="flex items-center gap-1 cursor-pointer hover:text-purple-500 transition-colors"
+                                              data-testid={`button-edit-milestone-assignee-${milestone.id}`}
+                                            >
+                                              <Avatar className="h-4 w-4">
+                                                <AvatarFallback className="text-[8px] bg-gray-200 dark:bg-gray-700">
+                                                  {milestone.assigneeId 
+                                                    ? getUserInitials(teamMembers?.find(m => m.id === milestone.assigneeId)?.name || 'Unknown')
+                                                    : '?'}
+                                                </AvatarFallback>
+                                              </Avatar>
+                                              <span>{milestone.assigneeId ? teamMembers?.find(m => m.id === milestone.assigneeId)?.name || 'Unknown' : 'Unassigned'}</span>
+                                            </button>
+                                          )}
+                                        </div>
                                       </div>
                                     </div>
 
