@@ -299,6 +299,10 @@ export default function ScorecardsPage() {
   
   const handleCreateNewMeasurable = () => {
     setShowMeasurableOptions(false);
+    // Set the period interval to match the selected scorecard
+    if (selectedScorecard) {
+      setNewMeasurable({ ...newMeasurable, periodInterval: selectedScorecard.period });
+    }
     setShowCreateMeasurable(true);
   };
   
@@ -327,6 +331,7 @@ export default function ScorecardsPage() {
     createLineItemMutation.mutate({
       title: newMeasurable.name,
       description: newMeasurable.description,
+      periodInterval: newMeasurable.periodInterval,
       unitType: newMeasurable.unit.toLowerCase() === "total" ? "number" : newMeasurable.unit.toLowerCase().replace(/ /g, "_"),
       goalValue: newMeasurable.goalValue,
       orientationRule: orientationMap[newMeasurable.orientation] || "greater_than_or_equal",
@@ -354,10 +359,16 @@ export default function ScorecardsPage() {
     }
   };
   
-  const filteredLineItems = userLineItems.filter(item => 
-    item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    item.description?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredLineItems = userLineItems.filter(item => {
+    // First filter by search query
+    const matchesSearch = item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      item.description?.toLowerCase().includes(searchQuery.toLowerCase());
+    
+    // Then filter by period compatibility with selected scorecard
+    const matchesPeriod = selectedScorecard ? item.periodInterval === selectedScorecard.period : true;
+    
+    return matchesSearch && matchesPeriod;
+  });
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -689,18 +700,26 @@ export default function ScorecardsPage() {
               <Select 
                 value={newMeasurable.periodInterval} 
                 onValueChange={(value) => setNewMeasurable({ ...newMeasurable, periodInterval: value })}
+                disabled={true}
               >
                 <SelectTrigger className="mt-2">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {periodOptions.map(option => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
+                  {/* Only show the scorecard's period as an option */}
+                  {selectedScorecard && periodOptions
+                    .filter(option => option.value === selectedScorecard.period)
+                    .map(option => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))
+                  }
                 </SelectContent>
               </Select>
+              <p className="text-xs text-muted-foreground mt-1">
+                Period must match the scorecard ({selectedScorecard?.period})
+              </p>
             </div>
             
             {/* Owner */}
