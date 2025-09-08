@@ -253,9 +253,9 @@ export default function GoalDetailsPage() {
 
   // Update milestone due date mutation
   const updateMilestoneDueDateMutation = useMutation({
-    mutationFn: async ({ milestoneId, dueDate }: { milestoneId: string; dueDate: string | null }) => {
+    mutationFn: async ({ milestoneId, dueDate }: { milestoneId: string; dueDate: Date | null }) => {
       return apiRequest('PATCH', `/api/milestones/${milestoneId}`, { 
-        dueDate: dueDate ? new Date(dueDate).toISOString() : null
+        dueDate: dueDate
       });
     },
     onSuccess: () => {
@@ -359,8 +359,7 @@ export default function GoalDetailsPage() {
   };
 
   const handleSaveMilestoneDueDate = (milestoneId: string) => {
-    const dateToSave = selectedMilestoneDate ? selectedMilestoneDate.toISOString() : null;
-    updateMilestoneDueDateMutation.mutate({ milestoneId, dueDate: dateToSave });
+    updateMilestoneDueDateMutation.mutate({ milestoneId, dueDate: selectedMilestoneDate || null });
   };
 
   const handleCancelEditMilestoneDueDate = () => {
