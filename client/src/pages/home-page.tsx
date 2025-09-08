@@ -9,7 +9,7 @@ import WorldClocks from "@/components/dashboard/world-clocks";
 import ActiveTimers from "@/components/dashboard/active-timers";
 import RecentGoals from "@/components/dashboard/recent-goals";
 import TeamActivity from "@/components/dashboard/team-activity";
-import UrgentTodos from "@/components/dashboard/urgent-todos";
+import MyTodos from "@/components/dashboard/my-todos";
 import CriticalIssues from "@/components/dashboard/critical-issues";
 import TeamMemberTodos from "@/components/dashboard/team-member-todos";
 import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
@@ -122,7 +122,7 @@ export default function HomePage() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <UrgentTodos teamId={selectedTeamId} />
+            <MyTodos teamId={selectedTeamId} />
             <CriticalIssues teamId={selectedTeamId} />
           </div>
         </main>

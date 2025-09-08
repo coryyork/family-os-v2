@@ -1,7 +1,7 @@
 import { 
   companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
   goalComments, goalTodos, goalIssues, goalMilestones, teamActivities, userWorldClocks,
-  todoActivities, todoComments, timeEntries,
+  todoActivities, todoComments, timeEntries, scorecards, scorecardLineItems,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -15,7 +15,9 @@ import {
   type UserWorldClock, type InsertUserWorldClock,
   type TodoActivity, type InsertTodoActivity,
   type TodoComment, type InsertTodoComment,
-  type TimeEntry, type InsertTimeEntry
+  type TimeEntry, type InsertTimeEntry,
+  type Scorecard, type InsertScorecard,
+  type ScorecardLineItem, type InsertScorecardLineItem
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, count, isNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -149,6 +151,18 @@ export interface IStorage {
   getActiveTimer(userId: string): Promise<TimeEntry | undefined>;
   getActiveTimersForTodo(todoId: string): Promise<(TimeEntry & { user: User })[]>;
   getTotalTimeForTodo(todoId: string): Promise<number>; // Total duration in seconds
+
+  // Scorecard methods
+  getScorecardsByTeam(teamId: string): Promise<Scorecard[]>;
+  createScorecard(scorecard: InsertScorecard): Promise<Scorecard>;
+  updateScorecard(id: string, updates: Partial<Scorecard>): Promise<Scorecard>;
+  deleteScorecard(id: string): Promise<void>;
+  
+  // Scorecard Line Item methods
+  getScorecardLineItemsByOwner(ownerId: string): Promise<ScorecardLineItem[]>;
+  createScorecardLineItem(lineItem: InsertScorecardLineItem): Promise<ScorecardLineItem>;
+  updateScorecardLineItem(id: string, updates: Partial<ScorecardLineItem>): Promise<ScorecardLineItem>;
+  deleteScorecardLineItem(id: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1503,6 +1517,66 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(todos.createdAt));
     
     return userTodos;
+  }
+
+  // Scorecard methods
+  async getScorecardsByTeam(teamId: string): Promise<Scorecard[]> {
+    return await db
+      .select()
+      .from(scorecards)
+      .where(eq(scorecards.teamId, teamId))
+      .orderBy(desc(scorecards.createdAt));
+  }
+
+  async createScorecard(scorecard: InsertScorecard): Promise<Scorecard> {
+    const [newScorecard] = await db
+      .insert(scorecards)
+      .values(scorecard)
+      .returning();
+    return newScorecard;
+  }
+
+  async updateScorecard(id: string, updates: Partial<Scorecard>): Promise<Scorecard> {
+    const [updatedScorecard] = await db
+      .update(scorecards)
+      .set(updates)
+      .where(eq(scorecards.id, id))
+      .returning();
+    return updatedScorecard;
+  }
+
+  async deleteScorecard(id: string): Promise<void> {
+    await db.delete(scorecards).where(eq(scorecards.id, id));
+  }
+
+  // Scorecard Line Item methods
+  async getScorecardLineItemsByOwner(ownerId: string): Promise<ScorecardLineItem[]> {
+    return await db
+      .select()
+      .from(scorecardLineItems)
+      .where(eq(scorecardLineItems.ownerId, ownerId))
+      .orderBy(desc(scorecardLineItems.createdAt));
+  }
+
+  async createScorecardLineItem(lineItem: InsertScorecardLineItem): Promise<ScorecardLineItem> {
+    const [newLineItem] = await db
+      .insert(scorecardLineItems)
+      .values(lineItem)
+      .returning();
+    return newLineItem;
+  }
+
+  async updateScorecardLineItem(id: string, updates: Partial<ScorecardLineItem>): Promise<ScorecardLineItem> {
+    const [updatedLineItem] = await db
+      .update(scorecardLineItems)
+      .set(updates)
+      .where(eq(scorecardLineItems.id, id))
+      .returning();
+    return updatedLineItem;
+  }
+
+  async deleteScorecardLineItem(id: string): Promise<void> {
+    await db.delete(scorecardLineItems).where(eq(scorecardLineItems.id, id));
   }
 }
 
