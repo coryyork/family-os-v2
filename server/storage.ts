@@ -1575,7 +1575,7 @@ export class DatabaseStorage implements IStorage {
       .from(scorecardLineItemAssignments)
       .innerJoin(scorecardLineItems, eq(scorecardLineItemAssignments.lineItemId, scorecardLineItems.id))
       .where(eq(scorecardLineItemAssignments.scorecardId, scorecardId))
-      .orderBy(scorecardLineItemAssignments.displayOrder);
+      .orderBy(scorecardLineItemAssignments.sortOrder);
     
     return assignments.map(({ assignment, lineItem }) => ({
       ...assignment,
@@ -1586,7 +1586,7 @@ export class DatabaseStorage implements IStorage {
   async createScorecardAssignments(scorecardId: string, lineItemIds: string[]): Promise<ScorecardLineItemAssignment[]> {
     // Get the current max display order for this scorecard
     const existingAssignments = await db
-      .select({ maxOrder: sql<number>`COALESCE(MAX(${scorecardLineItemAssignments.displayOrder}), 0)` })
+      .select({ maxOrder: sql<number>`COALESCE(MAX(${scorecardLineItemAssignments.sortOrder}), 0)` })
       .from(scorecardLineItemAssignments)
       .where(eq(scorecardLineItemAssignments.scorecardId, scorecardId));
     
@@ -1595,7 +1595,7 @@ export class DatabaseStorage implements IStorage {
     const newAssignments = lineItemIds.map((lineItemId, index) => ({
       scorecardId,
       lineItemId,
-      displayOrder: startOrder + index
+      sortOrder: startOrder + index
     }));
     
     const insertedAssignments = await db

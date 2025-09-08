@@ -102,6 +102,27 @@ export default function ScorecardsPage() {
     enabled: !!selectedTeamId,
   });
   
+  // Get assignments for all scorecards
+  const { data: assignments = {} } = useQuery<{ [scorecardId: string]: any[] }>({
+    queryKey: [`/api/scorecard-assignments`],
+    queryFn: async () => {
+      if (!scorecards?.length) return {};
+      
+      const assignmentPromises = scorecards.map(async (scorecard) => {
+        const response = await fetch(`/api/scorecards/${scorecard.id}/assignments`);
+        if (response.ok) {
+          const data = await response.json();
+          return { [scorecard.id]: data };
+        }
+        return { [scorecard.id]: [] };
+      });
+      
+      const results = await Promise.all(assignmentPromises);
+      return Object.assign({}, ...results);
+    },
+    enabled: !!scorecards?.length,
+  });
+  
   const { data: userLineItems = [] } = useQuery<ScorecardLineItem[]>({
     queryKey: [`/api/users/${user?.id}/scorecard-line-items`],
     enabled: !!user?.id,
@@ -164,10 +185,11 @@ export default function ScorecardsPage() {
   
   const addLineItemsToScorecardMutation = useMutation({
     mutationFn: async ({ scorecardId, lineItemIds }: { scorecardId: string; lineItemIds: string[] }) => {
-      return await apiRequest("POST", `/api/scorecards/${scorecardId}/line-items`, { lineItemIds });
+      return await apiRequest("POST", `/api/scorecards/${scorecardId}/assignments`, { lineItemIds });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/scorecards`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/teams/${selectedTeamId}/scorecards`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/scorecard-assignments`] });
       toast({
         title: "Success",
         description: "Measurables added to scorecard",
@@ -417,11 +439,40 @@ export default function ScorecardsPage() {
                           </Button>
                         </div>
                       </CardHeader>
-                      {scorecard.description && (
-                        <CardContent>
-                          <p className="text-sm text-muted-foreground">{scorecard.description}</p>
-                        </CardContent>
-                      )}
+                      <CardContent>
+                        {scorecard.description && (
+                          <p className="text-sm text-muted-foreground mb-3">{scorecard.description}</p>
+                        )}
+                        
+                        {/* Display assigned measurables */}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <h4 className="text-sm font-medium text-muted-foreground">Measurables</h4>
+                            <span className="text-xs text-muted-foreground">
+                              {assignments[scorecard.id]?.length || 0} assigned
+                            </span>
+                          </div>
+                          
+                          {assignments[scorecard.id]?.length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {assignments[scorecard.id].slice(0, 3).map((assignment: any) => (
+                                <Badge key={assignment.id} variant="outline" className="text-xs">
+                                  {assignment.lineItem?.title || 'Unknown'}
+                                </Badge>
+                              ))}
+                              {assignments[scorecard.id].length > 3 && (
+                                <Badge variant="outline" className="text-xs text-muted-foreground">
+                                  +{assignments[scorecard.id].length - 3} more
+                                </Badge>
+                              )}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-muted-foreground italic">
+                              No measurables assigned yet
+                            </p>
+                          )}
+                        </div>
+                      </CardContent>
                     </Card>
                   ))
                 ) : (
