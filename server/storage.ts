@@ -1,7 +1,7 @@
 import { 
   companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
   goalComments, goalTodos, goalIssues, goalMilestones, teamActivities, userWorldClocks,
-  todoActivities, todoComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments,
+  todoActivities, todoComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -18,7 +18,8 @@ import {
   type TimeEntry, type InsertTimeEntry,
   type Scorecard, type InsertScorecard,
   type ScorecardLineItem, type InsertScorecardLineItem,
-  type ScorecardLineItemAssignment, type InsertScorecardLineItemAssignment
+  type ScorecardLineItemAssignment, type InsertScorecardLineItemAssignment,
+  type ScorecardEntry, type InsertScorecardEntry
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, count, isNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -171,6 +172,12 @@ export interface IStorage {
   createScorecardLineItem(lineItem: InsertScorecardLineItem): Promise<ScorecardLineItem>;
   updateScorecardLineItem(id: string, updates: Partial<ScorecardLineItem>): Promise<ScorecardLineItem>;
   deleteScorecardLineItem(id: string): Promise<void>;
+  
+  // Scorecard Entry methods
+  getScorecardEntries(scorecardId: string, lineItemId?: string, startDate?: Date, endDate?: Date): Promise<ScorecardEntry[]>;
+  createScorecardEntry(entry: InsertScorecardEntry): Promise<ScorecardEntry>;
+  updateScorecardEntry(id: string, updates: Partial<ScorecardEntry>): Promise<ScorecardEntry>;
+  deleteScorecardEntry(id: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1647,6 +1654,56 @@ export class DatabaseStorage implements IStorage {
 
   async deleteScorecardLineItem(id: string): Promise<void> {
     await db.delete(scorecardLineItems).where(eq(scorecardLineItems.id, id));
+  }
+
+  // Scorecard Entry methods
+  async getScorecardEntries(scorecardId: string, lineItemId?: string, startDate?: Date, endDate?: Date): Promise<ScorecardEntry[]> {
+    let query = db
+      .select()
+      .from(scorecardEntries)
+      .where(eq(scorecardEntries.scorecardId, scorecardId));
+    
+    // Add optional filters
+    const conditions = [eq(scorecardEntries.scorecardId, scorecardId)];
+    
+    if (lineItemId) {
+      conditions.push(eq(scorecardEntries.lineItemId, lineItemId));
+    }
+    
+    if (startDate) {
+      conditions.push(gte(scorecardEntries.periodStart, startDate));
+    }
+    
+    if (endDate) {
+      conditions.push(lte(scorecardEntries.periodEnd, endDate));
+    }
+    
+    return await db
+      .select()
+      .from(scorecardEntries)
+      .where(and(...conditions))
+      .orderBy(desc(scorecardEntries.periodStart));
+  }
+
+  async createScorecardEntry(entry: InsertScorecardEntry): Promise<ScorecardEntry> {
+    const [newEntry] = await db
+      .insert(scorecardEntries)
+      .values(entry)
+      .returning();
+    return newEntry;
+  }
+
+  async updateScorecardEntry(id: string, updates: Partial<ScorecardEntry>): Promise<ScorecardEntry> {
+    const [updatedEntry] = await db
+      .update(scorecardEntries)
+      .set(updates)
+      .where(eq(scorecardEntries.id, id))
+      .returning();
+    return updatedEntry;
+  }
+
+  async deleteScorecardEntry(id: string): Promise<void> {
+    await db.delete(scorecardEntries).where(eq(scorecardEntries.id, id));
   }
 }
 
