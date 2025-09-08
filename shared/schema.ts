@@ -670,12 +670,14 @@ export type InsertTimeEntry = z.infer<typeof insertTimeEntrySchema>;
 // Scorecard schemas and types
 export const insertScorecardLineItemSchema = createInsertSchema(scorecardLineItems).omit({
   id: true,
+  ownerId: true,
   createdAt: true,
   updatedAt: true,
 });
 
 export const insertScorecardSchema = createInsertSchema(scorecards).omit({
   id: true,
+  ownerId: true,
   createdAt: true,
   updatedAt: true,
 });
