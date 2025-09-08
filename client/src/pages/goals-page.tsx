@@ -297,7 +297,7 @@ export default function GoalsPage() {
         user={user} 
         teams={teams || []} 
         selectedTeamId={selectedTeamId} 
-        onTeamChange={setSelectedTeamId}
+        onTeamChange={handleTeamChange}
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">
