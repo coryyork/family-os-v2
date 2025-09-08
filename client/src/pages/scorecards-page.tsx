@@ -14,7 +14,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle } from "lucide-react";
 import { Scorecard, ScorecardLineItem, ScorecardEntry } from "@shared/schema";
-import { format, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfDay } from "date-fns";
+import { format, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfDay, endOfDay, startOfQuarter, endOfQuarter, startOfYear, endOfYear } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
@@ -110,6 +110,100 @@ export default function ScorecardsPage() {
 
   // Daily data state for each scorecard
   const [dailyData, setDailyData] = useState<{[key: string]: string}>({});
+  
+  // Debounced save for scorecard entries
+  const [saveTimeout, setSaveTimeout] = useState<NodeJS.Timeout | null>(null);
+  
+  const saveEntryMutation = useMutation({
+    mutationFn: async (entryData: any) => {
+      const existingEntry = entries.find((e: any) => 
+        e.lineItemId === entryData.lineItemId && 
+        format(new Date(e.periodStart), 'yyyy-MM-dd') === entryData.periodStart
+      );
+      
+      if (existingEntry) {
+        return await apiRequest("PATCH", `/api/scorecard-entries/${existingEntry.id}`, {
+          value: entryData.value
+        });
+      } else {
+        return await apiRequest("POST", `/api/scorecard-entries`, entryData);
+      }
+    },
+    onSuccess: () => {
+      // Invalidate queries to refresh the data
+      queryClient.invalidateQueries({ queryKey: [`/api/scorecard-entries`] });
+      if (selectedScorecard) {
+        queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${selectedScorecard.id}/entries`] });
+      }
+    },
+    onError: (error) => {
+      console.error("Failed to save entry:", error);
+      toast({
+        title: "Error",
+        description: "Failed to save entry",
+        variant: "destructive",
+      });
+    },
+  });
+  
+  const getPeriodBounds = (dateStr: string, period: string) => {
+    const date = new Date(dateStr);
+    
+    switch (period) {
+      case 'daily':
+        return {
+          start: startOfDay(date),
+          end: endOfDay(date)
+        };
+      case 'weekly':
+        return {
+          start: startOfWeek(date),
+          end: endOfWeek(date)
+        };
+      case 'monthly':
+        return {
+          start: startOfMonth(date), 
+          end: endOfMonth(date)
+        };
+      case 'quarterly':
+        return {
+          start: startOfQuarter(date),
+          end: endOfQuarter(date)
+        };
+      case 'annual':
+        return {
+          start: startOfYear(date),
+          end: endOfYear(date)
+        };
+      default:
+        return {
+          start: startOfDay(date),
+          end: endOfDay(date)
+        };
+    }
+  };
+  
+  const debouncedSaveEntry = (scorecardId: string, lineItemId: string, periodDateKey: string, value: string, period: string) => {
+    if (saveTimeout) {
+      clearTimeout(saveTimeout);
+    }
+    
+    const timeout = setTimeout(() => {
+      if (value.trim()) {
+        const bounds = getPeriodBounds(periodDateKey, period);
+        
+        saveEntryMutation.mutate({
+          scorecardId,
+          lineItemId, 
+          periodStart: bounds.start.toISOString(),
+          periodEnd: bounds.end.toISOString(),
+          value: value.trim()
+        });
+      }
+    }, 1000); // Save after 1 second of no typing
+    
+    setSaveTimeout(timeout);
+  };
 
   // Unit icon helper function
   const getUnitIcon = (unit: string) => {
@@ -671,10 +765,20 @@ export default function ScorecardsPage() {
                                             type="text"
                                             value={currentValue}
                                             onChange={(e) => {
+                                              const value = e.target.value;
                                               setDailyData(prev => ({
                                                 ...prev,
-                                                [entryKey]: e.target.value
+                                                [entryKey]: value
                                               }));
+                                              
+                                              // Auto-save after typing stops
+                                              debouncedSaveEntry(
+                                                scorecard.id,
+                                                assignment.lineItem.id,
+                                                period.dateKey,
+                                                value,
+                                                scorecard.period
+                                              );
                                             }}
                                             className="w-full h-8 text-center text-sm"
                                             placeholder="0"
