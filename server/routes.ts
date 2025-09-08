@@ -1713,11 +1713,72 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  app.get("/api/scorecards/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const scorecard = await storage.getScorecard(id);
+      if (!scorecard) {
+        return res.status(404).json({ error: "Scorecard not found" });
+      }
+      res.json(scorecard);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.delete("/api/scorecards/:id", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
       await storage.deleteScorecard(id);
       res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Scorecard Assignment Routes
+  app.get("/api/scorecards/:scorecardId/assignments", requireAuth, async (req, res, next) => {
+    try {
+      const { scorecardId } = req.params;
+      const assignments = await storage.getScorecardAssignments(scorecardId);
+      res.json(assignments);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/scorecards/:scorecardId/assignments", requireAuth, async (req, res, next) => {
+    try {
+      const { scorecardId } = req.params;
+      const { lineItemIds } = req.body;
+      
+      if (!Array.isArray(lineItemIds) || lineItemIds.length === 0) {
+        return res.status(400).json({ error: "lineItemIds must be a non-empty array" });
+      }
+      
+      const assignments = await storage.createScorecardAssignments(scorecardId, lineItemIds);
+      res.status(201).json(assignments);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/scorecard-assignments/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      await storage.deleteScorecardAssignment(id);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/scorecard-assignments/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      const assignment = await storage.updateScorecardAssignment(id, updates);
+      res.json(assignment);
     } catch (error) {
       next(error);
     }
