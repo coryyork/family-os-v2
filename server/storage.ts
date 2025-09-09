@@ -63,12 +63,14 @@ export interface IStorage {
   createTeam(team: InsertTeam): Promise<Team>;
   addTeamMember(teamMember: InsertTeamMember): Promise<TeamMember>;
   getTeamMembers(teamId: string): Promise<User[]>;
+  getAllTeamMembers(userId: string): Promise<User[]>;
   updateTeamQRCode(teamId: string, qrCode: string): Promise<Team>;
   deleteTeam(teamId: string): Promise<void>;
   
   // Goal methods
   getGoalsByTeam(teamId: string): Promise<Goal[]>;
   getGoalsByUser(userId: string): Promise<Goal[]>;
+  getGoalsByAllTeams(userId: string): Promise<Goal[]>;
   createGoal(goal: InsertGoal): Promise<Goal>;
   updateGoal(id: string, updates: Partial<Goal>): Promise<Goal>;
   deleteGoal(id: string): Promise<void>;
@@ -393,6 +395,34 @@ export class DatabaseStorage implements IStorage {
     return result.map(r => r.user);
   }
 
+  async getAllTeamMembers(userId: string): Promise<User[]> {
+    // Get the requesting user's company
+    const [requestingUser] = await db
+      .select({ companyId: users.companyId })
+      .from(users)
+      .where(eq(users.id, userId));
+
+    if (!requestingUser) {
+      return [];
+    }
+
+    // Get all teams in the user's company and their members
+    const result = await db
+      .select({ user: users })
+      .from(teamMembers)
+      .innerJoin(users, eq(teamMembers.userId, users.id))
+      .innerJoin(teams, eq(teamMembers.teamId, teams.id))
+      .where(eq(teams.companyId, requestingUser.companyId));
+    
+    // Remove duplicates by user ID
+    const uniqueUsers = new Map();
+    result.forEach(r => {
+      uniqueUsers.set(r.user.id, r.user);
+    });
+    
+    return Array.from(uniqueUsers.values());
+  }
+
   async updateTeamQRCode(teamId: string, qrCode: string): Promise<Team> {
     const [team] = await db
       .update(teams)
@@ -443,6 +473,45 @@ export class DatabaseStorage implements IStorage {
       .from(goals)
       .where(and(eq(goals.assigneeId, userId), eq(goals.archived, false)))
       .orderBy(desc(goals.createdAt));
+  }
+
+  async getGoalsByAllTeams(userId: string): Promise<Goal[]> {
+    // Get the requesting user's company
+    const [requestingUser] = await db
+      .select({ companyId: users.companyId })
+      .from(users)
+      .where(eq(users.id, userId));
+
+    if (!requestingUser) {
+      return [];
+    }
+
+    // Get all goals from all teams in the user's company
+    const goalsData = await db
+      .select()
+      .from(goals)
+      .innerJoin(teams, eq(goals.teamId, teams.id))
+      .where(eq(teams.companyId, requestingUser.companyId))
+      .orderBy(desc(goals.createdAt));
+
+    // For each goal, get its milestones
+    const goalsWithMilestones = await Promise.all(
+      goalsData.map(async (goalRow) => {
+        const goal = goalRow.goals;
+        const milestones = await db
+          .select()
+          .from(goalMilestones)
+          .where(eq(goalMilestones.goalId, goal.id))
+          .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
+        
+        return {
+          ...goal,
+          milestones,
+        };
+      })
+    );
+
+    return goalsWithMilestones;
   }
 
   async createGoal(insertGoal: InsertGoal): Promise<Goal> {

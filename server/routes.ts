@@ -346,8 +346,16 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/teams/:teamId/members", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
-      const members = await storage.getTeamMembers(teamId);
-      res.json(members);
+      const userId = req.user?.id;
+      
+      if (teamId === "ALL") {
+        // For company admins requesting ALL teams' members
+        const members = await storage.getAllTeamMembers(userId!);
+        res.json(members);
+      } else {
+        const members = await storage.getTeamMembers(teamId);
+        res.json(members);
+      }
     } catch (error) {
       next(error);
     }
@@ -493,8 +501,16 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/teams/:teamId/goals", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
-      const goals = await storage.getGoalsByTeam(teamId);
-      res.json(goals);
+      const userId = req.user?.id;
+      
+      if (teamId === "ALL") {
+        // For company admins requesting ALL teams' goals
+        const goals = await storage.getGoalsByAllTeams(userId!);
+        res.json(goals);
+      } else {
+        const goals = await storage.getGoalsByTeam(teamId);
+        res.json(goals);
+      }
     } catch (error) {
       next(error);
     }

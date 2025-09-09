@@ -65,8 +65,8 @@ export function TeamProvider({ children }: TeamProviderProps) {
     console.log("TeamContext validation - Teams:", teams?.length, "Loading:", teamsLoading, "Selected:", selectedTeamId);
     // Only validate if teams are fully loaded and we have a selected team
     if (!teamsLoading && teams?.length && selectedTeamId) {
-      // Check if stored team still exists in user's teams
-      const teamExists = teams.some(team => team.id === selectedTeamId);
+      // Check if stored team still exists in user's teams or is the special "ALL" option
+      const teamExists = selectedTeamId === "ALL" || teams.some(team => team.id === selectedTeamId);
       console.log("TeamContext - Team exists check:", teamExists, "for team:", selectedTeamId);
       if (!teamExists) {
         console.log("TeamContext - Clearing invalid team selection:", selectedTeamId, "Available teams:", teams.map(t => ({id: t.id, name: t.name})));
