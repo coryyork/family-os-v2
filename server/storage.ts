@@ -1876,32 +1876,57 @@ export class DatabaseStorage implements IStorage {
   }
 
   async upsertScorecardEntry(entry: InsertScorecardEntry, userId: string): Promise<ScorecardEntry> {
-    // Simply create a new entry - let the frontend handle update logic
     // Check user has permission first
-    const lineItem = await db
-      .select({ 
-        ownerId: scorecardLineItems.ownerId,
-        scorecardId: scorecardLineItems.scorecardId
-      })
+    const lineItems = await db
+      .select()
       .from(scorecardLineItems)
-      .where(eq(scorecardLineItems.id, entry.lineItemId))
-      .limit(1);
+      .where(eq(scorecardLineItems.id, entry.lineItemId));
     
-    if (lineItem.length === 0) {
+    if (lineItems.length === 0) {
       throw new Error('Line item not found');
     }
     
+    const lineItem = lineItems[0];
+    
     // Check if user owns this line item
-    if (lineItem[0].ownerId !== userId) {
+    if (lineItem.ownerId !== userId) {
       throw new Error('Permission denied: You can only edit entries for measurables you own');
     }
     
-    // Create the new entry
-    const [newEntry] = await db
-      .insert(scorecardEntries)
-      .values(entry)
-      .returning();
-    return newEntry;
+    // Look for existing entry
+    const existingEntries = await db
+      .select()
+      .from(scorecardEntries)
+      .where(eq(scorecardEntries.lineItemId, entry.lineItemId));
+    
+    // Find matching entry by date comparison
+    const periodStart = new Date(entry.periodStart);
+    const periodEnd = new Date(entry.periodEnd);
+    
+    const existingEntry = existingEntries.find(e => {
+      const entryStart = new Date(e.periodStart);
+      const entryEnd = new Date(e.periodEnd);
+      // Check if dates match (within same day)
+      return entryStart.toDateString() === periodStart.toDateString() &&
+             entryEnd.toDateString() === periodEnd.toDateString();
+    });
+    
+    if (existingEntry) {
+      // Update existing entry
+      const [updated] = await db
+        .update(scorecardEntries)
+        .set({ value: entry.value, updatedAt: new Date() })
+        .where(eq(scorecardEntries.id, existingEntry.id))
+        .returning();
+      return updated;
+    } else {
+      // Create new entry
+      const [newEntry] = await db
+        .insert(scorecardEntries)
+        .values(entry)
+        .returning();
+      return newEntry;
+    }
   }
 }
 
