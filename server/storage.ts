@@ -1876,15 +1876,20 @@ export class DatabaseStorage implements IStorage {
   }
 
   async upsertScorecardEntry(entry: InsertScorecardEntry, userId: string): Promise<ScorecardEntry> {
-    // First, try to find an existing entry for the same line item and exact period
+    // First, try to find an existing entry for the same line item and period
+    // Use string comparison to avoid timezone/precision issues
+    const periodStart = new Date(entry.periodStart);
+    const periodEnd = new Date(entry.periodEnd);
+    
     const existingEntry = await db
       .select()
       .from(scorecardEntries)
       .where(
         and(
           eq(scorecardEntries.lineItemId, entry.lineItemId),
-          eq(scorecardEntries.periodStart, new Date(entry.periodStart)),
-          eq(scorecardEntries.periodEnd, new Date(entry.periodEnd))
+          // Use date range overlap instead of exact match to handle any precision issues
+          lte(scorecardEntries.periodStart, periodStart),
+          gte(scorecardEntries.periodEnd, periodEnd)
         )
       )
       .limit(1);
