@@ -39,6 +39,8 @@ export default function ScorecardsPage() {
   const [showAddExisting, setShowAddExisting] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedLineItems, setSelectedLineItems] = useState<string[]>([]);
+  const [selectedAssignments, setSelectedAssignments] = useState<string[]>([]);
+  const [selectAllMode, setSelectAllMode] = useState(false);
   
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -242,6 +244,65 @@ export default function ScorecardsPage() {
       setOpenDropdown(null);
     }
   };
+
+  const handleSelectAllAssignments = (scorecardId: string, checked: boolean) => {
+    if (checked) {
+      const scorecardAssignments = assignments[scorecardId] || [];
+      setSelectedAssignments(scorecardAssignments.map((assignment: any) => assignment.id));
+    } else {
+      setSelectedAssignments([]);
+    }
+    setSelectAllMode(checked);
+  };
+
+  const handleSelectAssignment = (assignmentId: string, checked: boolean) => {
+    if (checked) {
+      setSelectedAssignments(prev => [...prev, assignmentId]);
+    } else {
+      setSelectedAssignments(prev => prev.filter(id => id !== assignmentId));
+      setSelectAllMode(false);
+    }
+  };
+
+  const handleBulkRemoveAssignments = () => {
+    if (selectedAssignments.length === 0) return;
+    
+    const count = selectedAssignments.length;
+    if (confirm(`Are you sure you want to remove ${count} measurable${count > 1 ? 's' : ''} from this scorecard?`)) {
+      bulkDeleteAssignmentsMutation.mutate(selectedAssignments);
+    }
+  };
+
+  // Bulk remove assignments mutation
+  const bulkDeleteAssignmentsMutation = useMutation({
+    mutationFn: async (assignmentIds: string[]) => {
+      await Promise.all(
+        assignmentIds.map(id => apiRequest("DELETE", `/api/scorecard-assignments/${id}`))
+      );
+    },
+    onSuccess: () => {
+      // Clear selections and refresh data
+      setSelectedAssignments([]);
+      setSelectAllMode(false);
+      
+      if (selectedScorecard) {
+        queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${selectedScorecard.id}/assignments`] });
+        queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${selectedScorecard.id}/entries`] });
+      }
+      toast({
+        title: "Success",
+        description: "Measurables removed from scorecard",
+      });
+    },
+    onError: (error) => {
+      console.error("Error removing assignments:", error);
+      toast({
+        title: "Error",
+        description: "Failed to remove measurables from scorecard",
+        variant: "destructive",
+      });
+    },
+  });
 
   // Unit icon helper function
   const getUnitIcon = (unit: string) => {
@@ -754,12 +815,51 @@ export default function ScorecardsPage() {
                           <p className="text-sm text-muted-foreground mb-3">{scorecard.description}</p>
                         )}
                         
+                        {/* Bulk Actions Bar */}
+                        {selectedAssignments.length > 0 && (
+                          <div className="flex items-center justify-between bg-muted/50 rounded-lg p-3 mb-4">
+                            <span className="text-sm font-medium">
+                              {selectedAssignments.length} measurable{selectedAssignments.length !== 1 ? 's' : ''} selected
+                            </span>
+                            <div className="flex gap-2">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedAssignments([]);
+                                  setSelectAllMode(false);
+                                }}
+                                data-testid="button-clear-selection"
+                              >
+                                Clear Selection
+                              </Button>
+                              <Button
+                                variant="destructive"
+                                size="sm"
+                                onClick={handleBulkRemoveAssignments}
+                                disabled={bulkDeleteAssignmentsMutation.isPending}
+                                data-testid="button-bulk-remove"
+                              >
+                                <Trash2 className="h-4 w-4 mr-1" />
+                                {bulkDeleteAssignmentsMutation.isPending ? 'Removing...' : 'Remove Selected'}
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                        
                         {/* Full Scorecard Table */}
                         {assignments[scorecard.id]?.length > 0 ? (
                           <div className="overflow-x-auto">
                             <table className="w-full border-collapse">
                               <thead>
                                 <tr className="border-b">
+                                  <th className="text-center p-3 font-medium w-12">
+                                    <Checkbox
+                                      checked={selectAllMode && assignments[scorecard.id]?.length > 0}
+                                      onCheckedChange={(checked) => handleSelectAllAssignments(scorecard.id, checked as boolean)}
+                                      data-testid={`checkbox-select-all-${scorecard.id}`}
+                                    />
+                                  </th>
                                   <th className="text-left p-3 font-medium min-w-[200px]">
                                     Measurable
                                   </th>
@@ -775,6 +875,13 @@ export default function ScorecardsPage() {
                               <tbody>
                                 {assignments[scorecard.id].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((assignment: any) => (
                                   <tr key={assignment.id} className="border-b hover:bg-muted/50 group">
+                                    <td className="p-3 text-center">
+                                      <Checkbox
+                                        checked={selectedAssignments.includes(assignment.id)}
+                                        onCheckedChange={(checked) => handleSelectAssignment(assignment.id, checked as boolean)}
+                                        data-testid={`checkbox-assignment-${assignment.id}`}
+                                      />
+                                    </td>
                                     <td className="p-3">
                                       <div className="flex items-center gap-2">
                                         {getUnitIcon(assignment.lineItem.unitType || 'number')}
