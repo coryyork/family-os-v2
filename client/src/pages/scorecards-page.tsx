@@ -995,6 +995,73 @@ export default function ScorecardsPage() {
                                             </div>
                                           )}
                                         </div>
+                                        {/* Progress Circle */}
+                                        {assignment.lineItem.goalValue && parseFloat(assignment.lineItem.goalValue) > 0 && (
+                                          <div className="flex items-center">
+                                            {(() => {
+                                              // Calculate current progress from total of all entries
+                                              const currentTotal = generateDatePeriods(scorecard.period).reduce((sum, period) => {
+                                                const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
+                                                const existingEntry = entries.find((e: any) => 
+                                                  e.lineItemId === assignment.lineItem.id && 
+                                                  format(new Date(e.periodStart), 'yyyy-MM-dd') === period.dateKey
+                                                );
+                                                const value = parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
+                                                return sum + value;
+                                              }, 0);
+                                              
+                                              const goalValue = parseFloat(assignment.lineItem.goalValue) || 0;
+                                              const progress = goalValue > 0 ? Math.min((currentTotal / goalValue) * 100, 100) : 0;
+                                              const circumference = 2 * Math.PI * 14; // radius of 14
+                                              const strokeDasharray = circumference;
+                                              const strokeDashoffset = circumference - (progress / 100) * circumference;
+                                              
+                                              // Color based on progress
+                                              const getProgressColor = (prog: number) => {
+                                                if (prog >= 100) return "#22c55e"; // green
+                                                if (prog >= 75) return "#84cc16"; // lime  
+                                                if (prog >= 50) return "#eab308"; // yellow
+                                                if (prog >= 25) return "#f97316"; // orange
+                                                return "#ef4444"; // red
+                                              };
+                                              
+                                              return (
+                                                <div className="relative w-8 h-8 flex items-center justify-center">
+                                                  <svg className="w-8 h-8 -rotate-90" viewBox="0 0 32 32">
+                                                    {/* Background circle */}
+                                                    <circle
+                                                      cx="16"
+                                                      cy="16"
+                                                      r="14"
+                                                      stroke="currentColor"
+                                                      strokeWidth="2"
+                                                      fill="none"
+                                                      className="text-muted-foreground/20"
+                                                    />
+                                                    {/* Progress circle */}
+                                                    <circle
+                                                      cx="16"
+                                                      cy="16"
+                                                      r="14"
+                                                      stroke={getProgressColor(progress)}
+                                                      strokeWidth="2"
+                                                      fill="none"
+                                                      strokeDasharray={strokeDasharray}
+                                                      strokeDashoffset={strokeDashoffset}
+                                                      strokeLinecap="round"
+                                                      className="transition-all duration-300 ease-in-out"
+                                                    />
+                                                  </svg>
+                                                  <div className="absolute inset-0 flex items-center justify-center">
+                                                    <span className="text-[10px] font-medium" style={{ color: getProgressColor(progress) }}>
+                                                      {Math.round(progress)}%
+                                                    </span>
+                                                  </div>
+                                                </div>
+                                              );
+                                            })()}
+                                          </div>
+                                        )}
                                         <DropdownMenu 
                                           open={openDropdown === assignment.id} 
                                           onOpenChange={(open) => setOpenDropdown(open ? assignment.id : null)}
