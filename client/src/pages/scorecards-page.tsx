@@ -60,8 +60,8 @@ export default function ScorecardsPage() {
       
       case 'weekly':
         return Array.from({ length: count }, (_, i) => {
-          const weekStart = startOfWeek(subWeeks(new Date(), i));
-          const weekEnd = endOfWeek(subWeeks(new Date(), i));
+          const weekStart = startOfWeek(subWeeks(new Date(), i), { weekStartsOn: 1 }); // Monday start
+          const weekEnd = endOfWeek(subWeeks(new Date(), i), { weekStartsOn: 1 });
           return {
             date: weekStart,
             dateKey: format(weekStart, 'yyyy-MM-dd'),
@@ -168,18 +168,19 @@ export default function ScorecardsPage() {
   
   const getPeriodBounds = (dateStr: string, period: string) => {
     const date = new Date(dateStr);
+    console.log(`getPeriodBounds called with dateStr: ${dateStr}, period: ${period}, parsed date:`, date);
     
     switch (period) {
       case 'daily':
-        return {
-          start: startOfDay(date),
-          end: endOfDay(date)
-        };
+        const dailyStart = startOfDay(date);
+        const dailyEnd = endOfDay(date);
+        console.log(`Daily bounds: ${dailyStart.toISOString()} to ${dailyEnd.toISOString()}`);
+        return { start: dailyStart, end: dailyEnd };
       case 'weekly':
-        return {
-          start: startOfWeek(date),
-          end: endOfWeek(date)
-        };
+        const weeklyStart = startOfWeek(date, { weekStartsOn: 1 }); // Monday start
+        const weeklyEnd = endOfWeek(date, { weekStartsOn: 1 });
+        console.log(`Weekly bounds for ${dateStr}: ${weeklyStart.toISOString()} to ${weeklyEnd.toISOString()}`);
+        return { start: weeklyStart, end: weeklyEnd };
       case 'monthly':
         return {
           start: startOfMonth(date), 
