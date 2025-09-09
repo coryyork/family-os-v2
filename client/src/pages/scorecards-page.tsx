@@ -141,12 +141,20 @@ export default function ScorecardsPage() {
         return await apiRequest("POST", `/api/scorecard-entries`, entryData);
       }
     },
-    onSuccess: () => {
-      // Invalidate queries to refresh the data
-      queryClient.invalidateQueries({ queryKey: [`/api/scorecard-entries`] });
+    onSuccess: (response, variables) => {
+      // Clear the local state for this specific entry to show fresh database value
+      const entryKey = `${variables.lineItemId}-${variables.periodDateKey}`;
+      setDailyData(prev => {
+        const newData = { ...prev };
+        delete newData[entryKey];
+        return newData;
+      });
+      
+      // Only invalidate the specific scorecard's entries to prevent unnecessary refreshes
       if (selectedScorecard) {
         queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${selectedScorecard.id}/entries`] });
       }
+      console.log('Entry save successful, cleared local state for:', entryKey);
     },
     onError: (error) => {
       console.error("Failed to save entry:", error);
@@ -203,6 +211,11 @@ export default function ScorecardsPage() {
     const timeout = setTimeout(() => {
       if (value.trim()) {
         const bounds = getPeriodBounds(periodDateKey, period);
+        console.log(`Saving entry for period ${periodDateKey}, lineItem ${lineItemId}:`, {
+          periodStart: bounds.start.toISOString(),
+          periodEnd: bounds.end.toISOString(),
+          value: value.trim()
+        });
         
         saveEntryMutation.mutate({
           scorecardId,
