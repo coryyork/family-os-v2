@@ -1874,6 +1874,64 @@ export class DatabaseStorage implements IStorage {
   async deleteScorecardEntry(id: string): Promise<void> {
     await db.delete(scorecardEntries).where(eq(scorecardEntries.id, id));
   }
+
+  async upsertScorecardEntry(entry: InsertScorecardEntry, userId: string): Promise<ScorecardEntry> {
+    // First, try to find an existing entry for the same line item and exact period
+    const existingEntry = await db
+      .select()
+      .from(scorecardEntries)
+      .where(
+        and(
+          eq(scorecardEntries.lineItemId, entry.lineItemId),
+          eq(scorecardEntries.periodStart, new Date(entry.periodStart)),
+          eq(scorecardEntries.periodEnd, new Date(entry.periodEnd))
+        )
+      )
+      .limit(1);
+    
+    if (existingEntry.length > 0) {
+      // Update existing entry with permission check
+      return await this.updateScorecardEntry(existingEntry[0].id, { value: entry.value }, userId);
+    } else {
+      // Create new entry - check user has access to the line item's scorecard
+      const lineItem = await db
+        .select({ 
+          scorecardId: scorecardLineItems.scorecardId,
+          teamId: scorecards.teamId 
+        })
+        .from(scorecardLineItems)
+        .innerJoin(scorecards, eq(scorecardLineItems.scorecardId, scorecards.id))
+        .where(eq(scorecardLineItems.id, entry.lineItemId))
+        .limit(1);
+      
+      if (lineItem.length === 0) {
+        throw new Error('Line item not found');
+      }
+      
+      // Check if user is a member of the team
+      const teamMember = await db
+        .select()
+        .from(teamMembers)
+        .where(
+          and(
+            eq(teamMembers.teamId, lineItem[0].teamId),
+            eq(teamMembers.userId, userId)
+          )
+        )
+        .limit(1);
+      
+      if (teamMember.length === 0) {
+        throw new Error('Access denied: You are not a member of this team');
+      }
+      
+      // Create the new entry
+      const [newEntry] = await db
+        .insert(scorecardEntries)
+        .values(entry)
+        .returning();
+      return newEntry;
+    }
+  }
 }
 
 export const storage = new DatabaseStorage();

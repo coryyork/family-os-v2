@@ -1874,10 +1874,10 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/scorecard-entries", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardEntrySchema.parse(req.body);
-      const entry = await storage.createScorecardEntry({
+      const entry = await storage.upsertScorecardEntry({
         ...validatedData,
         createdBy: req.user!.id,
-      });
+      }, req.user!.id);
       res.status(201).json(entry);
     } catch (error) {
       next(error);
