@@ -361,11 +361,8 @@ export default function ScorecardsPage() {
   };
 
   const getOwnerInfo = (ownerId: string) => {
-    console.log('Looking for ownerId:', ownerId);
-    console.log('Team members:', teamMembers);
-    const owner = teamMembers.find(member => member.userId === ownerId || member.user?.id === ownerId);
-    console.log('Found owner:', owner);
-    return owner ? owner.user || owner : null;
+    const owner = teamMembers.find(member => member.id === ownerId);
+    return owner || null;
   };
   
   // New measurable form state
@@ -959,12 +956,10 @@ export default function ScorecardsPage() {
                                         {getUnitIcon(assignment.lineItem.unitType || 'number')}
                                         {(() => {
                                           const ownerInfo = getOwnerInfo(assignment.lineItem.ownerId);
-                                          console.log('Owner info for assignment:', assignment.lineItem.ownerId, ownerInfo);
                                           
                                           if (ownerInfo) {
-                                            const userId = ownerInfo.id || ownerInfo.userId;
-                                            const displayName = ownerInfo.name || ownerInfo.username || ownerInfo.user?.username || 'Unknown';
-                                            console.log('Avatar URL:', `/api/avatar/${userId}`);
+                                            const userId = ownerInfo.id;
+                                            const displayName = ownerInfo.name || ownerInfo.username || 'Unknown';
                                             
                                             return (
                                               <div className="flex items-center">
