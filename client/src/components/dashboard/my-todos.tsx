@@ -109,7 +109,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const handleReschedule = (todo: Todo, newDate: Date) => {
     updateTodoMutation.mutate({
       todoId: todo.id,
-      updates: { dueDate: newDate },
+      updates: { dueDate: newDate.toISOString() },
     });
   };
 
