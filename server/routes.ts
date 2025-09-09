@@ -1888,7 +1888,7 @@ export function registerRoutes(app: Express): Server {
     try {
       const { id } = req.params;
       const updates = req.body;
-      const entry = await storage.updateScorecardEntry(id, updates);
+      const entry = await storage.updateScorecardEntry(id, updates, req.user!.id);
       res.json(entry);
     } catch (error) {
       next(error);

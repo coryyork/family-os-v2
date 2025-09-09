@@ -1840,7 +1840,29 @@ export class DatabaseStorage implements IStorage {
     return newEntry;
   }
 
-  async updateScorecardEntry(id: string, updates: Partial<ScorecardEntry>): Promise<ScorecardEntry> {
+  async updateScorecardEntry(id: string, updates: Partial<ScorecardEntry>, userId?: string): Promise<ScorecardEntry> {
+    // If userId is provided, check if user owns the line item
+    if (userId) {
+      const entry = await db
+        .select({
+          id: scorecardEntries.id,
+          lineItemId: scorecardEntries.lineItemId,
+          ownerId: scorecardLineItems.ownerId
+        })
+        .from(scorecardEntries)
+        .innerJoin(scorecardLineItems, eq(scorecardEntries.lineItemId, scorecardLineItems.id))
+        .where(eq(scorecardEntries.id, id))
+        .limit(1);
+      
+      if (entry.length === 0) {
+        throw new Error('Scorecard entry not found');
+      }
+      
+      if (entry[0].ownerId !== userId) {
+        throw new Error('Permission denied: You can only edit entries for measurables you own');
+      }
+    }
+    
     const [updatedEntry] = await db
       .update(scorecardEntries)
       .set(updates)
