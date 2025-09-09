@@ -391,7 +391,8 @@ export default function ScorecardsPage() {
   const createLineItemMutation = useMutation({
     mutationFn: async (data: any) => {
       console.log("Creating measurable with data:", data);
-      return await apiRequest("POST", "/api/scorecard-line-items", data);
+      const response = await apiRequest("POST", "/api/scorecard-line-items", data);
+      return await response.json();
     },
     onSuccess: async (newLineItem: any) => {
       console.log("Measurable created:", newLineItem);
