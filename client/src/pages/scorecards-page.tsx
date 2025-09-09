@@ -721,15 +721,6 @@ export default function ScorecardsPage() {
                           <Button 
                             variant="outline" 
                             size="sm" 
-                            onClick={() => setLocation(`/scorecards/${scorecard.id}/edit`)}
-                            data-testid={`button-view-scorecard-${scorecard.id}`}
-                          >
-                            <Eye className="h-4 w-4 mr-1" />
-                            View
-                          </Button>
-                          <Button 
-                            variant="outline" 
-                            size="sm" 
                             onClick={() => handleEditClick(scorecard)}
                             data-testid={`button-edit-scorecard-${scorecard.id}`}
                           >
