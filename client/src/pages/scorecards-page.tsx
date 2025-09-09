@@ -881,8 +881,142 @@ export default function ScorecardsPage() {
                         
                         {/* Full Scorecard Table */}
                         {assignments[scorecard.id]?.length > 0 ? (
-                          <div className="overflow-x-auto">
-                            <table className="w-full border-collapse">
+                          <>
+                            {/* Mobile view - visible only on small screens */}
+                            <div className="md:hidden space-y-4">
+                              {assignments[scorecard.id].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((assignment: any) => (
+                                <div key={assignment.id} className="border rounded-lg p-4 space-y-3">
+                                  {/* Header with checkbox and title */}
+                                  <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                                      <Checkbox
+                                        checked={selectedAssignments.includes(assignment.id)}
+                                        onCheckedChange={(checked) => handleSelectAssignment(assignment.id, checked as boolean)}
+                                        data-testid={`checkbox-assignment-mobile-${assignment.id}`}
+                                      />
+                                      <div className="flex items-center gap-2 flex-1 min-w-0">
+                                        {getUnitIcon(assignment.lineItem.unitType || 'number')}
+                                        <div className="flex-1 min-w-0">
+                                          <div className="font-medium text-sm truncate">
+                                            {assignment.lineItem.title}
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <DropdownMenu 
+                                      open={openDropdown === assignment.id} 
+                                      onOpenChange={(open) => setOpenDropdown(open ? assignment.id : null)}
+                                    >
+                                      <DropdownMenuTrigger asChild>
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          className="h-8 w-8 p-0"
+                                          data-testid={`button-measurable-options-mobile-${assignment.id}`}
+                                        >
+                                          <MoreHorizontal className="h-4 w-4" />
+                                        </Button>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end">
+                                        <DropdownMenuItem
+                                          onClick={() => {
+                                            setSelectedAssignmentForOwnerChange(assignment);
+                                            setShowChangeOwner(true);
+                                            setOpenDropdown(null);
+                                          }}
+                                          data-testid={`menu-change-owner-mobile-${assignment.id}`}
+                                        >
+                                          <User className="h-4 w-4 mr-2" />
+                                          Change Owner
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                          onClick={() => handleRemoveAssignment(assignment.id, assignment.lineItem.title)}
+                                          className="text-red-600 hover:text-red-700 focus:text-red-700"
+                                          data-testid={`menu-remove-assignment-mobile-${assignment.id}`}
+                                        >
+                                          <Trash2 className="h-4 w-4 mr-2" />
+                                          Remove from scorecard
+                                        </DropdownMenuItem>
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
+                                  </div>
+
+                                  {/* Summary stats row */}
+                                  <div className="flex items-center gap-4 text-sm">
+                                    {assignment.lineItem.showGoal && assignment.lineItem.goalValue && (
+                                      <div className="flex items-center gap-1">
+                                        <span className="text-muted-foreground">Goal:</span>
+                                        <span className="font-medium">{assignment.lineItem.goalValue}</span>
+                                      </div>
+                                    )}
+                                    {assignment.lineItem.showTotal && (
+                                      <div className="flex items-center gap-1">
+                                        <span className="text-muted-foreground">Total:</span>
+                                        <span className="font-medium text-blue-600 dark:text-blue-400">
+                                          {(() => {
+                                            const total = generateDatePeriods(scorecard.period).reduce((sum, period) => {
+                                              const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
+                                              const existingEntry = entries.find((e: any) => 
+                                                e.lineItemId === assignment.lineItem.id && 
+                                                format(new Date(e.periodStart), 'yyyy-MM-dd') === period.dateKey
+                                              );
+                                              const value = parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
+                                              return sum + value;
+                                            }, 0);
+                                            return total > 0 ? total.toFixed(1).replace(/\.0$/, '') : '—';
+                                          })()}
+                                        </span>
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  {/* Data input grid - latest 6 periods first */}
+                                  <div className="grid grid-cols-2 gap-2">
+                                    {generateDatePeriods(scorecard.period, 6).map((period) => {
+                                      const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
+                                      const existingEntry = entries.find((e: any) => 
+                                        e.lineItemId === assignment.lineItem.id && 
+                                        format(new Date(e.periodStart), 'yyyy-MM-dd') === period.dateKey
+                                      );
+                                      const currentValue = existingEntry?.value || dailyData[entryKey] || '';
+                                      
+                                      return (
+                                        <div key={period.dateKey} className="space-y-1">
+                                          <label className="text-xs text-muted-foreground">
+                                            {period.displayDate}
+                                          </label>
+                                          <Input
+                                            type="text"
+                                            value={currentValue}
+                                            onChange={(e) => {
+                                              const value = e.target.value;
+                                              setDailyData(prev => ({
+                                                ...prev,
+                                                [entryKey]: value
+                                              }));
+                                              
+                                              debouncedSaveEntry(
+                                                scorecard.id,
+                                                assignment.lineItem.id,
+                                                period.dateKey,
+                                                value,
+                                                scorecard.period
+                                              );
+                                            }}
+                                            className="h-9 text-center text-sm"
+                                            placeholder="0"
+                                          />
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+
+                            {/* Desktop table view - hidden on mobile */}
+                            <div className="hidden md:block overflow-x-auto">
+                              <table className="w-full border-collapse">
                               <thead>
                                 <tr className="border-b">
                                   <th className="text-center p-3 font-medium w-12">
