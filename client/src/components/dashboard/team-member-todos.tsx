@@ -293,7 +293,8 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
 
   const toggleTodoMutation = useMutation({
     mutationFn: async ({ todoId, completed }: { todoId: string; completed: boolean }) => {
-      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, { completed });
+      const status = completed ? 'completed' : 'not_started';
+      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, { status });
       return await res.json();
     },
     onSuccess: (updatedTodo) => {
@@ -612,7 +613,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                           })
                           .slice(0, todosToShow[member.id] || 2)
                           .map((todo) => {
-                          const isOverdue = todo.dueDate && !todo.completed && new Date(todo.dueDate) < new Date();
+                          const isOverdue = todo.dueDate && todo.status !== 'completed' && new Date(todo.dueDate) < new Date();
                           const dueDate = todo.dueDate ? new Date(todo.dueDate) : null;
                           
                           // Check if todo is due today
@@ -628,16 +629,16 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                               className={`flex items-start gap-2 p-2 rounded transition-all duration-300 ${
                                 isOverdue 
                                   ? 'bg-gradient-to-r from-red-500/20 to-orange-500/20 border border-red-500/30 shadow-lg shadow-red-500/20 animate-pulse' 
-                                  : isDueToday && !todo.completed
+                                  : isDueToday && todo.status !== 'completed'
                                   ? 'bg-muted/30 hover:bg-muted/50 border-2 border-green-500/60 shadow-md shadow-green-500/20'
                                   : 'bg-muted/30 hover:bg-muted/50'
                               }`} 
                               data-testid={`todo-item-${todo.id}`}
                             >
                               <button
-                                onClick={() => toggleTodoMutation.mutate({ todoId: todo.id, completed: !todo.completed })}
+                                onClick={() => toggleTodoMutation.mutate({ todoId: todo.id, completed: todo.status !== 'completed' })}
                                 className={`relative group transition-all duration-300 transform hover:scale-110 active:scale-95 rounded-full p-1 ${
-                                  todo.completed 
+                                  todo.status === 'completed' 
                                     ? 'hover:bg-green-500/20 animate-pulse' 
                                     : 'hover:bg-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30'
                                 } ${
@@ -646,7 +647,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                 disabled={toggleTodoMutation.isPending}
                                 data-testid={`button-toggle-todo-${todo.id}`}
                               >
-                                {todo.completed ? (
+                                {todo.status === 'completed' ? (
                                   <CheckCircle2 className="h-5 w-5 text-green-500 drop-shadow-[0_0_6px_rgba(34,197,94,0.8)] transition-all duration-300 group-hover:text-green-400 group-hover:drop-shadow-[0_0_12px_rgba(34,197,94,1)]" />
                                 ) : isOverdue ? (
                                   <AlertCircle className="h-5 w-5 text-red-400 animate-pulse drop-shadow-[0_0_6px_rgba(248,113,113,0.8)] transition-all duration-300 group-hover:text-red-300 group-hover:drop-shadow-[0_0_12px_rgba(248,113,113,1)]" />
@@ -656,7 +657,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                 
                                 {/* Ripple effect on click */}
                                 <div className={`absolute inset-0 rounded-full bg-gradient-to-r ${
-                                  todo.completed 
+                                  todo.status === 'completed' 
                                     ? 'from-green-400/30 to-emerald-400/30' 
                                     : 'from-blue-400/30 to-cyan-400/30'
                                 } opacity-0 group-active:opacity-100 group-active:animate-ping`} />
