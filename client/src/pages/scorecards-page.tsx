@@ -13,6 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, MoreHorizontal } from "lucide-react";
 import { Scorecard, ScorecardLineItem, ScorecardEntry } from "@shared/schema";
 import { format, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfDay, endOfDay, startOfQuarter, endOfQuarter, startOfYear, endOfYear } from "date-fns";
@@ -253,6 +254,15 @@ export default function ScorecardsPage() {
       case 'ratio': return <TrendingUp className="h-4 w-4" />;
       default: return <Target className="h-4 w-4" />;
     }
+  };
+
+  const getUserInitials = (name: string) => {
+    return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  };
+
+  const getOwnerInfo = (ownerId: string) => {
+    const owner = teamMembers.find(member => member.userId === ownerId || member.user?.id === ownerId);
+    return owner ? owner.user || owner : null;
   };
   
   // New measurable form state
@@ -768,6 +778,17 @@ export default function ScorecardsPage() {
                                     <td className="p-3">
                                       <div className="flex items-center gap-2">
                                         {getUnitIcon(assignment.lineItem.unitType || 'number')}
+                                        {(() => {
+                                          const ownerInfo = getOwnerInfo(assignment.lineItem.ownerId);
+                                          return ownerInfo ? (
+                                            <Avatar className="h-6 w-6 flex-shrink-0">
+                                              <AvatarImage src={`/api/avatar/${ownerInfo.id}`} alt={ownerInfo.name || ownerInfo.username} />
+                                              <AvatarFallback className="text-xs font-medium text-primary-foreground bg-primary">
+                                                {getUserInitials(ownerInfo.name || ownerInfo.username || 'Unknown')}
+                                              </AvatarFallback>
+                                            </Avatar>
+                                          ) : null;
+                                        })()}
                                         <div className="flex-1">
                                           <div className="font-medium text-sm">
                                             {assignment.lineItem.title}
