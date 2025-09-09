@@ -1881,18 +1881,21 @@ export class DatabaseStorage implements IStorage {
     const periodStart = new Date(entry.periodStart);
     const periodEnd = new Date(entry.periodEnd);
     
-    const existingEntry = await db
+    // Get all entries for this line item and filter by date manually
+    const allEntries = await db
       .select()
       .from(scorecardEntries)
-      .where(
-        and(
-          eq(scorecardEntries.lineItemId, entry.lineItemId),
-          // Convert to date strings for comparison to avoid timezone issues
-          eq(sql`DATE(${scorecardEntries.periodStart})`, sql`DATE(${periodStart})`),
-          eq(sql`DATE(${scorecardEntries.periodEnd})`, sql`DATE(${periodEnd})`)
-        )
-      )
-      .limit(1);
+      .where(eq(scorecardEntries.lineItemId, entry.lineItemId));
+    
+    // Find matching entry by comparing date strings
+    const periodStartStr = periodStart.toISOString().split('T')[0];
+    const periodEndStr = periodEnd.toISOString().split('T')[0];
+    
+    const existingEntry = allEntries.filter(e => {
+      const entryStartStr = new Date(e.periodStart).toISOString().split('T')[0];
+      const entryEndStr = new Date(e.periodEnd).toISOString().split('T')[0];
+      return entryStartStr === periodStartStr && entryEndStr === periodEndStr;
+    });
     
     if (existingEntry.length > 0) {
       // Update existing entry with permission check
