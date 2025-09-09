@@ -373,12 +373,12 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                   </div>
                   
                   {/* Quick Actions Panel */}
-                  <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex items-center space-x-2">
                     {/* Today 5PM */}
                     <Button 
-                      variant="ghost" 
+                      variant="outline" 
                       size="sm" 
-                      className="h-7 w-7 p-0 text-xs font-bold text-blue-600 hover:bg-blue-100"
+                      className="h-8 w-8 p-0 text-sm font-bold text-blue-600 border-blue-200 bg-blue-50 hover:bg-blue-100 active:bg-blue-200 touch-manipulation"
                       onClick={() => handleReschedule(todo, getQuickRescheduleDate('today'))}
                       data-testid={`button-reschedule-today-${index}`}
                       title="Reschedule to Today 5PM"
@@ -388,9 +388,9 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                     
                     {/* Next Monday 5PM */}
                     <Button 
-                      variant="ghost" 
+                      variant="outline" 
                       size="sm" 
-                      className="h-7 w-7 p-0 text-xs font-bold text-green-600 hover:bg-green-100"
+                      className="h-8 w-8 p-0 text-sm font-bold text-green-600 border-green-200 bg-green-50 hover:bg-green-100 active:bg-green-200 touch-manipulation"
                       onClick={() => handleReschedule(todo, getQuickRescheduleDate('nextMonday'))}
                       data-testid={`button-reschedule-monday-${index}`}
                       title="Reschedule to Next Monday 5PM"
@@ -400,9 +400,9 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                     
                     {/* 1 Week Later 5PM */}
                     <Button 
-                      variant="ghost" 
+                      variant="outline" 
                       size="sm" 
-                      className="h-7 w-7 p-0 text-xs font-bold text-purple-600 hover:bg-purple-100"
+                      className="h-8 w-8 p-0 text-sm font-bold text-purple-600 border-purple-200 bg-purple-50 hover:bg-purple-100 active:bg-purple-200 touch-manipulation"
                       onClick={() => handleReschedule(todo, getQuickRescheduleDate('nextWeek'))}
                       data-testid={`button-reschedule-week-${index}`}
                       title="Reschedule to 1 Week Later 5PM"
