@@ -123,9 +123,10 @@ export default function ScorecardsPage() {
   
   const saveEntryMutation = useMutation({
     mutationFn: async (entryData: any) => {
+      // Use the exact periodDateKey for matching to prevent cross-week updates
       const existingEntry = entries.find((e: any) => 
         e.lineItemId === entryData.lineItemId && 
-        format(new Date(e.periodStart), 'yyyy-MM-dd') === entryData.periodStart
+        format(new Date(e.periodStart), 'yyyy-MM-dd') === entryData.periodDateKey
       );
       
       if (existingEntry) {
@@ -202,6 +203,7 @@ export default function ScorecardsPage() {
         saveEntryMutation.mutate({
           scorecardId,
           lineItemId, 
+          periodDateKey, // Pass the exact date key we're updating
           periodStart: bounds.start.toISOString(),
           periodEnd: bounds.end.toISOString(),
           value: value.trim(),
