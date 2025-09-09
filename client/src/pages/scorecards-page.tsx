@@ -957,13 +957,23 @@ export default function ScorecardsPage() {
                                         {(() => {
                                           const ownerInfo = getOwnerInfo(assignment.lineItem.ownerId);
                                           return ownerInfo ? (
-                                            <Avatar className="h-6 w-6 flex-shrink-0">
-                                              <AvatarImage src={`/api/avatar/${ownerInfo.id}`} alt={ownerInfo.name || ownerInfo.username} />
-                                              <AvatarFallback className="text-xs font-medium text-primary-foreground bg-primary">
-                                                {getUserInitials(ownerInfo.name || ownerInfo.username || 'Unknown')}
-                                              </AvatarFallback>
-                                            </Avatar>
-                                          ) : null;
+                                            <div className="flex items-center">
+                                              <Avatar className="h-7 w-7 flex-shrink-0 ring-2 ring-background shadow-sm">
+                                                <AvatarImage src={`/api/avatar/${ownerInfo.id}`} alt={ownerInfo.name || ownerInfo.username} />
+                                                <AvatarFallback className="text-xs font-semibold text-primary-foreground bg-primary">
+                                                  {getUserInitials(ownerInfo.name || ownerInfo.username || 'Unknown')}
+                                                </AvatarFallback>
+                                              </Avatar>
+                                            </div>
+                                          ) : (
+                                            <div className="flex items-center">
+                                              <Avatar className="h-7 w-7 flex-shrink-0 ring-2 ring-background shadow-sm">
+                                                <AvatarFallback className="text-xs font-semibold text-muted-foreground bg-muted">
+                                                  ?
+                                                </AvatarFallback>
+                                              </Avatar>
+                                            </div>
+                                          );
                                         })()}
                                         <div className="flex-1">
                                           <div className="font-medium text-sm">
