@@ -806,40 +806,47 @@ export default function ScorecardsPage() {
                 ) : scorecards && scorecards.length > 0 ? (
                   scorecards.map((scorecard) => (
                     <Card key={scorecard.id} className="hover:shadow-md transition-shadow">
-                      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <div>
-                          <CardTitle className="text-lg font-semibold">{scorecard.name}</CardTitle>
-                          <div className="flex items-center space-x-2 mt-1">
-                            <Badge className={getPeriodColor(scorecard.period)} variant="secondary">
-                              {scorecard.period}
-                            </Badge>
-                            <Badge 
-                              className={scorecard.isActive ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-800"}
-                              variant="secondary"
-                            >
-                              {scorecard.isActive ? "Active" : "Inactive"}
-                            </Badge>
+                      <CardHeader className="pb-2">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-2 sm:space-y-0">
+                          <div className="min-w-0 flex-1">
+                            <CardTitle className="text-lg font-semibold truncate">{scorecard.name}</CardTitle>
+                            <div className="flex items-center flex-wrap gap-2 mt-2">
+                              <Badge className={getPeriodColor(scorecard.period)} variant="secondary">
+                                {scorecard.period}
+                              </Badge>
+                              <Badge 
+                                className={scorecard.isActive ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300" : "bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300"}
+                                variant="secondary"
+                              >
+                                {scorecard.isActive ? "Active" : "Inactive"}
+                              </Badge>
+                              <span className="text-sm text-muted-foreground">
+                                {assignments[scorecard.id]?.length || 0} measurable{(assignments[scorecard.id]?.length || 0) !== 1 ? 's' : ''}
+                              </span>
+                            </div>
                           </div>
-                        </div>
-                        <div className="flex items-center space-x-2">
-                          <Button 
-                            variant="outline" 
-                            size="sm" 
-                            onClick={() => handleEditClick(scorecard)}
-                            data-testid={`button-edit-scorecard-${scorecard.id}`}
-                          >
-                            <Settings className="h-4 w-4 mr-1" />
-                            Edit
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => deleteScorecardMutation.mutate(scorecard.id)}
-                            disabled={deleteScorecardMutation.isPending}
-                            data-testid={`button-delete-scorecard-${scorecard.id}`}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          <div className="flex items-center gap-2 sm:ml-4 flex-shrink-0">
+                            <Button 
+                              variant="outline" 
+                              size="sm" 
+                              onClick={() => handleEditClick(scorecard)}
+                              data-testid={`button-edit-scorecard-${scorecard.id}`}
+                              className="flex-1 sm:flex-none"
+                            >
+                              <Settings className="h-4 w-4 sm:mr-1" />
+                              <span className="hidden sm:inline">Edit</span>
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => deleteScorecardMutation.mutate(scorecard.id)}
+                              disabled={deleteScorecardMutation.isPending}
+                              data-testid={`button-delete-scorecard-${scorecard.id}`}
+                              className="flex-1 sm:flex-none"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
                         </div>
                       </CardHeader>
                       <CardContent>
@@ -849,8 +856,8 @@ export default function ScorecardsPage() {
                         
                         {/* Bulk Actions Bar */}
                         {selectedAssignments.length > 0 && (
-                          <div className="flex items-center justify-between bg-muted/50 rounded-lg p-3 mb-4">
-                            <span className="text-sm font-medium">
+                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between bg-muted/50 rounded-lg p-3 mb-4 gap-2 sm:gap-0">
+                            <span className="text-sm font-medium text-center sm:text-left">
                               {selectedAssignments.length} measurable{selectedAssignments.length !== 1 ? 's' : ''} selected
                             </span>
                             <div className="flex gap-2">
@@ -862,8 +869,9 @@ export default function ScorecardsPage() {
                                   setSelectAllMode(false);
                                 }}
                                 data-testid="button-clear-selection"
+                                className="flex-1 sm:flex-none"
                               >
-                                Clear Selection
+                                Clear
                               </Button>
                               <Button
                                 variant="destructive"
@@ -871,9 +879,15 @@ export default function ScorecardsPage() {
                                 onClick={handleBulkRemoveAssignments}
                                 disabled={bulkDeleteAssignmentsMutation.isPending}
                                 data-testid="button-bulk-remove"
+                                className="flex-1 sm:flex-none"
                               >
-                                <Trash2 className="h-4 w-4 mr-1" />
-                                {bulkDeleteAssignmentsMutation.isPending ? 'Removing...' : 'Remove Selected'}
+                                <Trash2 className="h-4 w-4 sm:mr-1" />
+                                <span className="hidden sm:inline">
+                                  {bulkDeleteAssignmentsMutation.isPending ? 'Removing...' : 'Remove Selected'}
+                                </span>
+                                <span className="sm:hidden">
+                                  {bulkDeleteAssignmentsMutation.isPending ? 'Removing...' : 'Remove'}
+                                </span>
                               </Button>
                             </div>
                           </div>
@@ -1312,7 +1326,8 @@ export default function ScorecardsPage() {
                                 ))}
                               </tbody>
                             </table>
-                          </div>
+                            </div>
+                          </>
                         ) : (
                           <div className="text-center py-8">
                             <Target className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
@@ -1371,7 +1386,7 @@ export default function ScorecardsPage() {
       
       {/* Create Measurable Sheet */}
       <Sheet open={showCreateMeasurable} onOpenChange={setShowCreateMeasurable}>
-        <SheetContent side="right" className="w-full sm:w-[540px] sm:max-w-[540px] overflow-y-auto">
+        <SheetContent side="right" className="w-full sm:w-[540px] sm:max-w-[90vw] overflow-y-auto p-4 sm:p-6">
           <SheetHeader>
             <SheetTitle>Create Measurable</SheetTitle>
           </SheetHeader>
@@ -1611,7 +1626,7 @@ export default function ScorecardsPage() {
       
       {/* Add Existing Measurables Sheet */}
       <Sheet open={showAddExisting} onOpenChange={setShowAddExisting}>
-        <SheetContent side="right" className="w-full sm:w-[540px] sm:max-w-[540px]">
+        <SheetContent side="right" className="w-full sm:w-[540px] sm:max-w-[90vw] overflow-y-auto p-4 sm:p-6">
           <SheetHeader>
             <SheetTitle>Select Existing Measurables</SheetTitle>
             <SheetDescription>
