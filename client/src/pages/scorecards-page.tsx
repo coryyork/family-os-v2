@@ -132,12 +132,10 @@ export default function ScorecardsPage() {
       });
       
       if (existingEntry) {
-        console.log('Updating existing entry:', existingEntry.id, 'with value:', entryData.value);
         return await apiRequest("PATCH", `/api/scorecard-entries/${existingEntry.id}`, {
           value: entryData.value
         });
       } else {
-        console.log('Creating new entry for period:', entryData.periodStart, 'with value:', entryData.value);
         return await apiRequest("POST", `/api/scorecard-entries`, entryData);
       }
     },
@@ -146,7 +144,6 @@ export default function ScorecardsPage() {
       if (selectedScorecard) {
         queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${selectedScorecard.id}/entries`] });
       }
-      console.log('Entry save successful for:', `${variables.lineItemId}-${variables.periodDateKey}`);
       
       // Don't clear local state immediately - let the fresh data from the query update naturally
     },
@@ -162,19 +159,18 @@ export default function ScorecardsPage() {
   
   const getPeriodBounds = (dateStr: string, period: string) => {
     const date = new Date(dateStr);
-    console.log(`getPeriodBounds called with dateStr: ${dateStr}, period: ${period}, parsed date:`, date);
     
     switch (period) {
       case 'daily':
-        const dailyStart = startOfDay(date);
-        const dailyEnd = endOfDay(date);
-        console.log(`Daily bounds: ${dailyStart.toISOString()} to ${dailyEnd.toISOString()}`);
-        return { start: dailyStart, end: dailyEnd };
+        return {
+          start: startOfDay(date),
+          end: endOfDay(date)
+        };
       case 'weekly':
-        const weeklyStart = startOfWeek(date, { weekStartsOn: 1 }); // Monday start
-        const weeklyEnd = endOfWeek(date, { weekStartsOn: 1 });
-        console.log(`Weekly bounds for ${dateStr}: ${weeklyStart.toISOString()} to ${weeklyEnd.toISOString()}`);
-        return { start: weeklyStart, end: weeklyEnd };
+        return {
+          start: startOfWeek(date, { weekStartsOn: 1 }), // Monday start
+          end: endOfWeek(date, { weekStartsOn: 1 })
+        };
       case 'monthly':
         return {
           start: startOfMonth(date), 
@@ -885,6 +881,30 @@ export default function ScorecardsPage() {
                                       </div>
                                     </th>
                                   ))}
+                                  {/* Add Total column if any measurable has showTotal enabled */}
+                                  {assignments[scorecard.id]?.some((a: any) => a.lineItem.showTotal) && (
+                                    <th className="text-center p-2 font-medium min-w-[80px] bg-blue-50 dark:bg-blue-900/20">
+                                      <div className="text-xs font-semibold text-blue-700 dark:text-blue-300">
+                                        Total
+                                      </div>
+                                    </th>
+                                  )}
+                                  {/* Add Average column if any measurable has showAverage enabled */}
+                                  {assignments[scorecard.id]?.some((a: any) => a.lineItem.showAverage) && (
+                                    <th className="text-center p-2 font-medium min-w-[80px] bg-green-50 dark:bg-green-900/20">
+                                      <div className="text-xs font-semibold text-green-700 dark:text-green-300">
+                                        Average
+                                      </div>
+                                    </th>
+                                  )}
+                                  {/* Add Goal column if any measurable has showGoal enabled */}
+                                  {assignments[scorecard.id]?.some((a: any) => a.lineItem.showGoal) && (
+                                    <th className="text-center p-2 font-medium min-w-[80px] bg-yellow-50 dark:bg-yellow-900/20">
+                                      <div className="text-xs font-semibold text-yellow-700 dark:text-yellow-300">
+                                        Goal
+                                      </div>
+                                    </th>
+                                  )}
                                 </tr>
                               </thead>
                               <tbody>
@@ -983,6 +1003,57 @@ export default function ScorecardsPage() {
                                         </td>
                                       );
                                     })}
+                                    
+                                    {/* Total Column */}
+                                    {assignment.lineItem.showTotal && (
+                                      <td className="p-1 bg-blue-50 dark:bg-blue-900/20">
+                                        <div className="text-center text-sm font-semibold text-blue-700 dark:text-blue-300 h-8 flex items-center justify-center">
+                                          {(() => {
+                                            const total = generateDatePeriods(scorecard.period).reduce((sum, period) => {
+                                              const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
+                                              const existingEntry = entries.find((e: any) => 
+                                                e.lineItemId === assignment.lineItem.id && 
+                                                format(new Date(e.periodStart), 'yyyy-MM-dd') === period.dateKey
+                                              );
+                                              const value = parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
+                                              return sum + value;
+                                            }, 0);
+                                            return total > 0 ? total.toFixed(1).replace(/\.0$/, '') : '—';
+                                          })()}
+                                        </div>
+                                      </td>
+                                    )}
+                                    
+                                    {/* Average Column */}
+                                    {assignment.lineItem.showAverage && (
+                                      <td className="p-1 bg-green-50 dark:bg-green-900/20">
+                                        <div className="text-center text-sm font-semibold text-green-700 dark:text-green-300 h-8 flex items-center justify-center">
+                                          {(() => {
+                                            const values = generateDatePeriods(scorecard.period).map(period => {
+                                              const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
+                                              const existingEntry = entries.find((e: any) => 
+                                                e.lineItemId === assignment.lineItem.id && 
+                                                format(new Date(e.periodStart), 'yyyy-MM-dd') === period.dateKey
+                                              );
+                                              return parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
+                                            }).filter(val => val > 0);
+                                            
+                                            if (values.length === 0) return '—';
+                                            const average = values.reduce((sum, val) => sum + val, 0) / values.length;
+                                            return average.toFixed(1).replace(/\.0$/, '');
+                                          })()}
+                                        </div>
+                                      </td>
+                                    )}
+                                    
+                                    {/* Goal Column */}
+                                    {assignment.lineItem.showGoal && (
+                                      <td className="p-1 bg-yellow-50 dark:bg-yellow-900/20">
+                                        <div className="text-center text-sm font-semibold text-yellow-700 dark:text-yellow-300 h-8 flex items-center justify-center">
+                                          {assignment.lineItem.goalValue || '—'}
+                                        </div>
+                                      </td>
+                                    )}
                                   </tr>
                                 ))}
                               </tbody>
