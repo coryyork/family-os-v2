@@ -142,19 +142,13 @@ export default function ScorecardsPage() {
       }
     },
     onSuccess: (response, variables) => {
-      // Clear the local state for this specific entry to show fresh database value
-      const entryKey = `${variables.lineItemId}-${variables.periodDateKey}`;
-      setDailyData(prev => {
-        const newData = { ...prev };
-        delete newData[entryKey];
-        return newData;
-      });
-      
       // Only invalidate the specific scorecard's entries to prevent unnecessary refreshes
       if (selectedScorecard) {
         queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${selectedScorecard.id}/entries`] });
       }
-      console.log('Entry save successful, cleared local state for:', entryKey);
+      console.log('Entry save successful for:', `${variables.lineItemId}-${variables.periodDateKey}`);
+      
+      // Don't clear local state immediately - let the fresh data from the query update naturally
     },
     onError: (error) => {
       console.error("Failed to save entry:", error);
