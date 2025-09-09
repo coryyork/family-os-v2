@@ -690,7 +690,8 @@ export default function DirectoryPage() {
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => {
+                                onClick={(e) => {
+                                  e.stopPropagation(); // Prevent card click navigation
                                   setUserToDelete(companyUser);
                                   setShowDeleteDialog(true);
                                 }}
