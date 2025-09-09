@@ -127,8 +127,23 @@ export default function ScorecardsPage() {
   
   const saveEntryMutation = useMutation({
     mutationFn: async (entryData: any) => {
-      // Use upsert endpoint - backend will handle update vs create automatically
-      return await apiRequest("POST", `/api/scorecard-entries`, entryData);
+      // Check if entry already exists by looking at the current entries
+      const entryStartDate = new Date(entryData.periodStart);
+      const existingEntry = entries.find((e: any) => {
+        const existingStartDate = new Date(e.periodStart);
+        return e.lineItemId === entryData.lineItemId && 
+               Math.abs(existingStartDate.getTime() - entryStartDate.getTime()) < 24 * 60 * 60 * 1000; // Within 1 day
+      });
+      
+      if (existingEntry) {
+        // Update existing entry
+        return await apiRequest("PATCH", `/api/scorecard-entries/${existingEntry.id}`, {
+          value: entryData.value
+        });
+      } else {
+        // Create new entry
+        return await apiRequest("POST", `/api/scorecard-entries`, entryData);
+      }
     },
     onSuccess: (response, variables) => {
       // Only invalidate the specific scorecard's entries to prevent unnecessary refreshes

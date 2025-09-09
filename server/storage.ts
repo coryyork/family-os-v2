@@ -1876,69 +1876,32 @@ export class DatabaseStorage implements IStorage {
   }
 
   async upsertScorecardEntry(entry: InsertScorecardEntry, userId: string): Promise<ScorecardEntry> {
-    // First, try to find an existing entry for the same line item and period
-    // Use string comparison to avoid timezone/precision issues
-    const periodStart = new Date(entry.periodStart);
-    const periodEnd = new Date(entry.periodEnd);
+    // Simply create a new entry - let the frontend handle update logic
+    // Check user has permission first
+    const lineItem = await db
+      .select({ 
+        ownerId: scorecardLineItems.ownerId,
+        scorecardId: scorecardLineItems.scorecardId
+      })
+      .from(scorecardLineItems)
+      .where(eq(scorecardLineItems.id, entry.lineItemId))
+      .limit(1);
     
-    // Get all entries for this line item and filter by date manually
-    const allEntries = await db
-      .select()
-      .from(scorecardEntries)
-      .where(eq(scorecardEntries.lineItemId, entry.lineItemId));
-    
-    // Find matching entry by comparing date strings
-    const periodStartStr = periodStart.toISOString().split('T')[0];
-    const periodEndStr = periodEnd.toISOString().split('T')[0];
-    
-    const existingEntry = allEntries.filter(e => {
-      const entryStartStr = new Date(e.periodStart).toISOString().split('T')[0];
-      const entryEndStr = new Date(e.periodEnd).toISOString().split('T')[0];
-      return entryStartStr === periodStartStr && entryEndStr === periodEndStr;
-    });
-    
-    if (existingEntry.length > 0) {
-      // Update existing entry with permission check
-      return await this.updateScorecardEntry(existingEntry[0].id, { value: entry.value }, userId);
-    } else {
-      // Create new entry - check user has access to the line item's scorecard
-      const lineItem = await db
-        .select({ 
-          scorecardId: scorecardLineItems.scorecardId,
-          teamId: scorecards.teamId 
-        })
-        .from(scorecardLineItems)
-        .innerJoin(scorecards, eq(scorecardLineItems.scorecardId, scorecards.id))
-        .where(eq(scorecardLineItems.id, entry.lineItemId))
-        .limit(1);
-      
-      if (lineItem.length === 0) {
-        throw new Error('Line item not found');
-      }
-      
-      // Check if user is a member of the team
-      const teamMember = await db
-        .select()
-        .from(teamMembers)
-        .where(
-          and(
-            eq(teamMembers.teamId, lineItem[0].teamId),
-            eq(teamMembers.userId, userId)
-          )
-        )
-        .limit(1);
-      
-      if (teamMember.length === 0) {
-        throw new Error('Access denied: You are not a member of this team');
-      }
-      
-      // Create the new entry
-      const [newEntry] = await db
-        .insert(scorecardEntries)
-        .values(entry)
-        .returning();
-      return newEntry;
+    if (lineItem.length === 0) {
+      throw new Error('Line item not found');
     }
+    
+    // Check if user owns this line item
+    if (lineItem[0].ownerId !== userId) {
+      throw new Error('Permission denied: You can only edit entries for measurables you own');
+    }
+    
+    // Create the new entry
+    const [newEntry] = await db
+      .insert(scorecardEntries)
+      .values(entry)
+      .returning();
+    return newEntry;
   }
 }
 
