@@ -506,9 +506,22 @@ export default function GoalsPage() {
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
                         <div className="flex items-start justify-between mb-3">
-                          <h3 className="font-semibold text-xl text-foreground" data-testid={`text-goal-title-${goal.id}`}>
-                            {goal.title}
-                          </h3>
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-1">
+                              <h3 className="font-semibold text-xl text-foreground" data-testid={`text-goal-title-${goal.id}`}>
+                                {goal.title}
+                              </h3>
+                              {selectedTeamId === "ALL" && (
+                                <Badge 
+                                  variant="outline" 
+                                  className="text-xs px-2 py-0.5 font-medium border-primary/30 text-primary bg-primary/5"
+                                  data-testid={`badge-goal-team-${goal.id}`}
+                                >
+                                  {teams?.find(team => team.id === goal.teamId)?.name || 'Unknown Team'}
+                                </Badge>
+                              )}
+                            </div>
+                          </div>
                           <Badge 
                             className={`${statusOption.color} ${statusOption.textColor} text-xs px-3 py-1.5 font-medium border border-opacity-20 rounded-full`}
                             data-testid={`badge-goal-status-${goal.id}`}
