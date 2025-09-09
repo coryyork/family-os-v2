@@ -1887,9 +1887,9 @@ export class DatabaseStorage implements IStorage {
       .where(
         and(
           eq(scorecardEntries.lineItemId, entry.lineItemId),
-          // Use date range overlap instead of exact match to handle any precision issues
-          lte(scorecardEntries.periodStart, periodStart),
-          gte(scorecardEntries.periodEnd, periodEnd)
+          // Convert to date strings for comparison to avoid timezone issues
+          eq(sql`DATE(${scorecardEntries.periodStart})`, sql`DATE(${periodStart})`),
+          eq(sql`DATE(${scorecardEntries.periodEnd})`, sql`DATE(${periodEnd})`)
         )
       )
       .limit(1);
