@@ -908,13 +908,6 @@ export default function ScorecardsPage() {
                                   <th className="text-left p-3 font-medium min-w-[200px]">
                                     Measurable
                                   </th>
-                                  {generateDatePeriods(scorecard.period).map((period) => (
-                                    <th key={period.dateKey} className="text-center p-2 font-medium min-w-[80px]">
-                                      <div className="text-xs text-muted-foreground">
-                                        {period.displayDate}
-                                      </div>
-                                    </th>
-                                  ))}
                                   {/* Add Total column if any measurable has showTotal enabled */}
                                   {assignments[scorecard.id]?.some((a: any) => a.lineItem.showTotal) && (
                                     <th className="text-center p-2 font-medium min-w-[80px] bg-blue-50 dark:bg-blue-900/20">
@@ -939,6 +932,13 @@ export default function ScorecardsPage() {
                                       </div>
                                     </th>
                                   )}
+                                  {generateDatePeriods(scorecard.period).map((period) => (
+                                    <th key={period.dateKey} className="text-center p-2 font-medium min-w-[80px]">
+                                      <div className="text-xs text-muted-foreground">
+                                        {period.displayDate}
+                                      </div>
+                                    </th>
+                                  ))}
                                 </tr>
                               </thead>
                               <tbody>
@@ -1100,41 +1100,6 @@ export default function ScorecardsPage() {
                                         </DropdownMenu>
                                       </div>
                                     </td>
-                                    {generateDatePeriods(scorecard.period).map((period) => {
-                                      const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
-                                      const existingEntry = entries.find((e: any) => 
-                                        e.lineItemId === assignment.lineItem.id && 
-                                        format(new Date(e.periodStart), 'yyyy-MM-dd') === period.dateKey
-                                      );
-                                      const currentValue = existingEntry?.value || dailyData[entryKey] || '';
-                                      
-                                      return (
-                                        <td key={period.dateKey} className="p-1">
-                                          <Input
-                                            type="text"
-                                            value={currentValue}
-                                            onChange={(e) => {
-                                              const value = e.target.value;
-                                              setDailyData(prev => ({
-                                                ...prev,
-                                                [entryKey]: value
-                                              }));
-                                              
-                                              // Auto-save after typing stops
-                                              debouncedSaveEntry(
-                                                scorecard.id,
-                                                assignment.lineItem.id,
-                                                period.dateKey,
-                                                value,
-                                                scorecard.period
-                                              );
-                                            }}
-                                            className="w-full h-8 text-center text-sm"
-                                            placeholder="0"
-                                          />
-                                        </td>
-                                      );
-                                    })}
                                     
                                     {/* Total Column */}
                                     {assignment.lineItem.showTotal && (
@@ -1186,6 +1151,42 @@ export default function ScorecardsPage() {
                                         </div>
                                       </td>
                                     )}
+                                    
+                                    {generateDatePeriods(scorecard.period).map((period) => {
+                                      const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
+                                      const existingEntry = entries.find((e: any) => 
+                                        e.lineItemId === assignment.lineItem.id && 
+                                        format(new Date(e.periodStart), 'yyyy-MM-dd') === period.dateKey
+                                      );
+                                      const currentValue = existingEntry?.value || dailyData[entryKey] || '';
+                                      
+                                      return (
+                                        <td key={period.dateKey} className="p-1">
+                                          <Input
+                                            type="text"
+                                            value={currentValue}
+                                            onChange={(e) => {
+                                              const value = e.target.value;
+                                              setDailyData(prev => ({
+                                                ...prev,
+                                                [entryKey]: value
+                                              }));
+                                              
+                                              // Auto-save after typing stops
+                                              debouncedSaveEntry(
+                                                scorecard.id,
+                                                assignment.lineItem.id,
+                                                period.dateKey,
+                                                value,
+                                                scorecard.period
+                                              );
+                                            }}
+                                            className="w-full h-8 text-center text-sm"
+                                            placeholder="0"
+                                          />
+                                        </td>
+                                      );
+                                    })}
                                   </tr>
                                 ))}
                               </tbody>
