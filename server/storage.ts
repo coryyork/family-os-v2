@@ -112,6 +112,13 @@ export interface IStorage {
     openIssues: number;
     criticalIssues: number;
   }>;
+  getDashboardStatsForAllTeams(userId: string): Promise<{
+    activeGoals: number;
+    openTodos: number;
+    openIssues: number;
+    criticalIssues: number;
+    overdueTodos: number;
+  }>;
 
   // Dashboard preferences methods
   getDashboardPreferences(userId: string): Promise<DashboardPreferences | undefined>;
@@ -849,6 +856,68 @@ export class DatabaseStorage implements IStorage {
       .from(issues)
       .where(and(
         eq(issues.teamId, teamId), 
+        eq(issues.priority, "5"),
+        eq(issues.status, "open")
+      ));
+
+    return {
+      activeGoals: activeGoalsResult.count,
+      openTodos: openTodosResult.count,
+      overdueTodos: overdueTodosResult.count,
+      openIssues: openIssuesResult.count,
+      criticalIssues: criticalIssuesResult.count,
+    };
+  }
+
+  async getDashboardStatsForAllTeams(userId: string) {
+    // Get all teams in the user's company
+    const userCompanyTeams = await db
+      .select({ teamId: teams.id })
+      .from(teams)
+      .innerJoin(users, eq(users.companyId, teams.companyId))
+      .where(eq(users.id, userId));
+
+    const teamIds = userCompanyTeams.map(t => t.teamId);
+
+    if (teamIds.length === 0) {
+      return {
+        activeGoals: 0,
+        openTodos: 0,
+        overdueTodos: 0,
+        openIssues: 0,
+        criticalIssues: 0,
+      };
+    }
+
+    const [activeGoalsResult] = await db
+      .select({ count: count() })
+      .from(goals)
+      .where(and(inArray(goals.teamId, teamIds), eq(goals.status, "on_track")));
+
+    const [openTodosResult] = await db
+      .select({ count: count() })
+      .from(todos)
+      .where(and(inArray(todos.teamId, teamIds), ne(todos.status, "completed")));
+
+    const [overdueTodosResult] = await db
+      .select({ count: count() })
+      .from(todos)
+      .where(and(
+        inArray(todos.teamId, teamIds), 
+        ne(todos.status, "completed"),
+        lt(todos.dueDate, new Date())
+      ));
+
+    const [openIssuesResult] = await db
+      .select({ count: count() })
+      .from(issues)
+      .where(and(inArray(issues.teamId, teamIds), eq(issues.status, "open")));
+
+    const [criticalIssuesResult] = await db
+      .select({ count: count() })
+      .from(issues)
+      .where(and(
+        inArray(issues.teamId, teamIds), 
         eq(issues.priority, "5"),
         eq(issues.status, "open")
       ));

@@ -107,9 +107,16 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
         <div className="mt-2">
           <Select value={selectedTeamId || ""} onValueChange={onTeamChange}>
             <SelectTrigger data-testid="select-team" className="w-full">
-              <SelectValue placeholder="Select a team" />
+              <SelectValue placeholder="Select a team">
+                {selectedTeamId === "ALL" ? "🏢 All Teams" : selectedTeam?.name || "Select a team"}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
+              {user?.role === 'company_admin' && (
+                <SelectItem value="ALL" data-testid="team-option-all">
+                  <span className="font-medium">🏢 All Teams</span>
+                </SelectItem>
+              )}
               {teams.map((team) => (
                 <SelectItem key={team.id} value={team.id} data-testid={`team-option-${team.id}`}>
                   {team.name}

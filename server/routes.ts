@@ -34,8 +34,16 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/dashboard/stats/:teamId", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
-      const stats = await storage.getDashboardStats(teamId);
-      res.json(stats);
+      const userId = req.user?.id;
+      
+      if (teamId === "ALL") {
+        // For company admins requesting ALL teams data
+        const stats = await storage.getDashboardStatsForAllTeams(userId!);
+        res.json(stats);
+      } else {
+        const stats = await storage.getDashboardStats(teamId);
+        res.json(stats);
+      }
     } catch (error) {
       next(error);
     }
