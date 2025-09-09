@@ -45,7 +45,7 @@ const formatDueDate = (dueDate: string) => {
     return "Tomorrow";
   }
   if (date < today) {
-    return "Overdue";
+    return `Overdue (${format(date, "MMM d")})`;
   }
   return format(date, "MMM d");
 };
