@@ -123,17 +123,21 @@ export default function ScorecardsPage() {
   
   const saveEntryMutation = useMutation({
     mutationFn: async (entryData: any) => {
-      // Use the exact periodDateKey for matching to prevent cross-week updates
-      const existingEntry = entries.find((e: any) => 
-        e.lineItemId === entryData.lineItemId && 
-        format(new Date(e.periodStart), 'yyyy-MM-dd') === entryData.periodDateKey
-      );
+      // Find existing entry by matching EXACT period start date and line item
+      const entryStartDate = new Date(entryData.periodStart);
+      const existingEntry = entries.find((e: any) => {
+        const existingStartDate = new Date(e.periodStart);
+        return e.lineItemId === entryData.lineItemId && 
+               existingStartDate.getTime() === entryStartDate.getTime();
+      });
       
       if (existingEntry) {
+        console.log('Updating existing entry:', existingEntry.id, 'with value:', entryData.value);
         return await apiRequest("PATCH", `/api/scorecard-entries/${existingEntry.id}`, {
           value: entryData.value
         });
       } else {
+        console.log('Creating new entry for period:', entryData.periodStart, 'with value:', entryData.value);
         return await apiRequest("POST", `/api/scorecard-entries`, entryData);
       }
     },
