@@ -492,15 +492,15 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
               const tomorrow = new Date(today);
               tomorrow.setDate(tomorrow.getDate() + 1);
               
-              const openTodos = memberTodos.filter(todo => !todo.completed).length;
+              const openTodos = memberTodos.filter(todo => todo.status !== 'completed').length;
               const overdueTodos = memberTodos.filter(todo => 
-                !todo.completed && todo.dueDate && new Date(todo.dueDate) < today
+                todo.status !== 'completed' && todo.dueDate && new Date(todo.dueDate) < today
               ).length;
               const dueTodayTodos = memberTodos.filter(todo => 
-                !todo.completed && todo.dueDate && 
+                todo.status !== 'completed' && todo.dueDate && 
                 new Date(todo.dueDate) >= today && new Date(todo.dueDate) < tomorrow
               ).length;
-              const completedTodos = memberTodos.filter(todo => todo.completed).length;
+              const completedTodos = memberTodos.filter(todo => todo.status === 'completed').length;
               
               const totalTasks = openTodos + completedTodos;
               const completionRate = totalTasks > 0 ? (completedTodos / totalTasks) * 100 : 0;
