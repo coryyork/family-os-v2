@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, MoreHorizontal } from "lucide-react";
+import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, MoreHorizontal, User } from "lucide-react";
 import { Scorecard, ScorecardLineItem, ScorecardEntry } from "@shared/schema";
 import { format, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfDay, endOfDay, startOfQuarter, endOfQuarter, startOfYear, endOfYear } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
@@ -120,6 +120,10 @@ export default function ScorecardsPage() {
   
   // State for dropdown menus
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  
+  // Change owner state
+  const [showChangeOwner, setShowChangeOwner] = useState(false);
+  const [selectedAssignmentForOwnerChange, setSelectedAssignmentForOwnerChange] = useState<any>(null);
   
   const saveEntryMutation = useMutation({
     mutationFn: async (entryData: any) => {
@@ -314,6 +318,30 @@ export default function ScorecardsPage() {
       });
     },
   });
+  
+  // Mutation to update line item owner
+  const updateLineItemOwnerMutation = useMutation({
+    mutationFn: async ({ lineItemId, ownerId }: { lineItemId: string, ownerId: string }) => {
+      return await apiRequest("PATCH", `/api/scorecard-line-items/${lineItemId}`, { ownerId });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/scorecards`] });
+      setShowChangeOwner(false);
+      setSelectedAssignmentForOwnerChange(null);
+      toast({
+        title: "Success",
+        description: "Measurable owner updated successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update measurable owner",
+        variant: "destructive",
+      });
+    },
+  });
 
   // Unit icon helper function
   const getUnitIcon = (unit: string) => {
@@ -449,6 +477,12 @@ export default function ScorecardsPage() {
   
   // Get team members for owner selection
   const { data: teamMembers = [] } = useQuery<any[]>({
+    queryKey: [`/api/teams/${selectedTeamId}/members`],
+    enabled: !!selectedTeamId,
+  });
+  
+  // Get all company users for owner assignment (use team members for now)
+  const { data: companyUsers = [] } = useQuery<any[]>({
     queryKey: [`/api/teams/${selectedTeamId}/members`],
     enabled: !!selectedTeamId,
   });
@@ -957,6 +991,17 @@ export default function ScorecardsPage() {
                                           </DropdownMenuTrigger>
                                           <DropdownMenuContent align="end">
                                             <DropdownMenuItem
+                                              onClick={() => {
+                                                setSelectedAssignmentForOwnerChange(assignment);
+                                                setShowChangeOwner(true);
+                                                setOpenDropdown(null);
+                                              }}
+                                              data-testid={`menu-change-owner-${assignment.id}`}
+                                            >
+                                              <User className="h-4 w-4 mr-2" />
+                                              Change Owner
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
                                               onClick={() => handleRemoveAssignment(assignment.id, assignment.lineItem.title)}
                                               className="text-red-600 hover:text-red-700 focus:text-red-700"
                                               data-testid={`menu-remove-assignment-${assignment.id}`}
@@ -1438,6 +1483,75 @@ export default function ScorecardsPage() {
           </div>
         </SheetContent>
       </Sheet>
+      
+      {/* Change Owner Dialog */}
+      <Dialog open={showChangeOwner} onOpenChange={setShowChangeOwner}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Change Owner</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+              {selectedAssignmentForOwnerChange && (
+                <>
+                  {getUnitIcon(selectedAssignmentForOwnerChange.lineItem.unitType || 'number')}
+                  <div>
+                    <p className="font-medium">{selectedAssignmentForOwnerChange.lineItem.title}</p>
+                    <p className="text-sm text-muted-foreground">
+                      Current owner: {(() => {
+                        const owner = getOwnerInfo(selectedAssignmentForOwnerChange.lineItem.ownerId);
+                        return owner?.name || owner?.username || 'Unknown';
+                      })()}
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
+            
+            <div>
+              <Label htmlFor="new-owner">Select New Owner</Label>
+              <Select 
+                onValueChange={(ownerId) => {
+                  if (selectedAssignmentForOwnerChange) {
+                    updateLineItemOwnerMutation.mutate({
+                      lineItemId: selectedAssignmentForOwnerChange.lineItem.id,
+                      ownerId
+                    });
+                  }
+                }}
+              >
+                <SelectTrigger className="mt-2">
+                  <SelectValue placeholder="Choose new owner..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {companyUsers.map((member: any) => (
+                    <SelectItem key={member.userId || member.id} value={member.userId || member.id}>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="h-5 w-5">
+                          <AvatarImage src={`/api/avatar/${member.userId || member.id}`} alt={member.user?.username || member.username} />
+                          <AvatarFallback className="text-xs">
+                            {getUserInitials(member.user?.username || member.username || 'Unknown')}
+                          </AvatarFallback>
+                        </Avatar>
+                        {member.user?.username || member.username || 'Unknown User'}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            
+            <div className="flex justify-end gap-3">
+              <Button
+                variant="outline"
+                onClick={() => setShowChangeOwner(false)}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
