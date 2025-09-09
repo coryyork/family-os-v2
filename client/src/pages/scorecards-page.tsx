@@ -361,7 +361,10 @@ export default function ScorecardsPage() {
   };
 
   const getOwnerInfo = (ownerId: string) => {
+    console.log('Looking for ownerId:', ownerId);
+    console.log('Team members:', teamMembers);
     const owner = teamMembers.find(member => member.userId === ownerId || member.user?.id === ownerId);
+    console.log('Found owner:', owner);
     return owner ? owner.user || owner : null;
   };
   
@@ -956,24 +959,34 @@ export default function ScorecardsPage() {
                                         {getUnitIcon(assignment.lineItem.unitType || 'number')}
                                         {(() => {
                                           const ownerInfo = getOwnerInfo(assignment.lineItem.ownerId);
-                                          return ownerInfo ? (
-                                            <div className="flex items-center">
-                                              <Avatar className="h-7 w-7 flex-shrink-0 ring-2 ring-background shadow-sm">
-                                                <AvatarImage src={`/api/avatar/${ownerInfo.id}`} alt={ownerInfo.name || ownerInfo.username} />
-                                                <AvatarFallback className="text-xs font-semibold text-primary-foreground bg-primary">
-                                                  {getUserInitials(ownerInfo.name || ownerInfo.username || 'Unknown')}
-                                                </AvatarFallback>
-                                              </Avatar>
-                                            </div>
-                                          ) : (
-                                            <div className="flex items-center">
-                                              <Avatar className="h-7 w-7 flex-shrink-0 ring-2 ring-background shadow-sm">
-                                                <AvatarFallback className="text-xs font-semibold text-muted-foreground bg-muted">
-                                                  ?
-                                                </AvatarFallback>
-                                              </Avatar>
-                                            </div>
-                                          );
+                                          console.log('Owner info for assignment:', assignment.lineItem.ownerId, ownerInfo);
+                                          
+                                          if (ownerInfo) {
+                                            const userId = ownerInfo.id || ownerInfo.userId;
+                                            const displayName = ownerInfo.name || ownerInfo.username || ownerInfo.user?.username || 'Unknown';
+                                            console.log('Avatar URL:', `/api/avatar/${userId}`);
+                                            
+                                            return (
+                                              <div className="flex items-center">
+                                                <Avatar className="h-7 w-7 flex-shrink-0 ring-2 ring-background shadow-sm">
+                                                  <AvatarImage src={`/api/avatar/${userId}`} alt={displayName} />
+                                                  <AvatarFallback className="text-xs font-semibold text-primary-foreground bg-primary">
+                                                    {getUserInitials(displayName)}
+                                                  </AvatarFallback>
+                                                </Avatar>
+                                              </div>
+                                            );
+                                          } else {
+                                            return (
+                                              <div className="flex items-center">
+                                                <Avatar className="h-7 w-7 flex-shrink-0 ring-2 ring-background shadow-sm">
+                                                  <AvatarFallback className="text-xs font-semibold text-muted-foreground bg-muted">
+                                                    ?
+                                                  </AvatarFallback>
+                                                </Avatar>
+                                              </div>
+                                            );
+                                          }
                                         })()}
                                         <div className="flex-1">
                                           <div className="font-medium text-sm">
