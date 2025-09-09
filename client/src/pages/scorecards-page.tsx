@@ -204,7 +204,8 @@ export default function ScorecardsPage() {
           lineItemId, 
           periodStart: bounds.start.toISOString(),
           periodEnd: bounds.end.toISOString(),
-          value: value.trim()
+          value: value.trim(),
+          createdBy: user?.id
         });
       }
     }, 1000); // Save after 1 second of no typing
