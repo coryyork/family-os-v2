@@ -958,13 +958,15 @@ export default function ScorecardsPage() {
                                           const ownerInfo = getOwnerInfo(assignment.lineItem.ownerId);
                                           
                                           if (ownerInfo) {
-                                            const userId = ownerInfo.id;
                                             const displayName = ownerInfo.name || ownerInfo.username || 'Unknown';
+                                            const profileImageSrc = ownerInfo.profilePhotoPath || null;
                                             
                                             return (
                                               <div className="flex items-center">
                                                 <Avatar className="h-7 w-7 flex-shrink-0 ring-2 ring-background shadow-sm">
-                                                  <AvatarImage src={`/api/avatar/${userId}`} alt={displayName} />
+                                                  {profileImageSrc && (
+                                                    <AvatarImage src={profileImageSrc} alt={displayName} />
+                                                  )}
                                                   <AvatarFallback className="text-xs font-semibold text-primary-foreground bg-primary">
                                                     {getUserInitials(displayName)}
                                                   </AvatarFallback>
