@@ -8,12 +8,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal } from "lucide-react";
 import { Todo } from "@shared/schema";
 import { Link } from "wouter";
-import { format, addDays, setHours, setMinutes, nextMonday } from "date-fns";
+import { format, addDays, addWeeks, setHours, setMinutes, nextMonday } from "date-fns";
 import { cn } from "@/lib/utils";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -56,6 +57,8 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const [newTodoTitle, setNewTodoTitle] = useState("");
   const [selectedDate, setSelectedDate] = useState<Date>();
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [editingDueDate, setEditingDueDate] = useState<string | null>(null);
+  const [editingPriority, setEditingPriority] = useState<string | null>(null);
 
   const { data: userTodos, isLoading } = useQuery<Todo[]>({
     queryKey: [`/api/users/${user?.id}/todos`],
@@ -110,16 +113,32 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     });
   };
 
-  const getQuickRescheduleDate = (type: 'today' | 'tomorrow' | 'nextMonday') => {
+  const getQuickRescheduleDate = (type: 'today' | 'nextMonday' | 'nextWeek') => {
     const baseDate = new Date();
     switch (type) {
       case 'today':
         return setMinutes(setHours(baseDate, 17), 0); // Today 5 PM
-      case 'tomorrow':
-        return setMinutes(setHours(addDays(baseDate, 1), 17), 0); // Tomorrow 5 PM
       case 'nextMonday':
         return setMinutes(setHours(nextMonday(baseDate), 17), 0); // Next Monday 5 PM
+      case 'nextWeek':
+        return setMinutes(setHours(addWeeks(baseDate, 1), 17), 0); // 1 week later 5 PM
     }
+  };
+
+  const handleUpdatePriority = (todo: Todo, newPriority: string) => {
+    updateTodoMutation.mutate({
+      todoId: todo.id,
+      updates: { priority: newPriority },
+    });
+    setEditingPriority(null);
+  };
+
+  const handleUpdateDueDate = (todo: Todo, newDate: Date | undefined) => {
+    updateTodoMutation.mutate({
+      todoId: todo.id,
+      updates: { dueDate: newDate?.toISOString() || null },
+    });
+    setEditingDueDate(null);
   };
 
   if (isLoading) {
@@ -142,13 +161,32 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     );
   }
 
-  // Sort todos by due date (upcoming first, then no due date, then overdue)
+  // Sort todos by due date (overdue first, then due today, then upcoming, then no due date)
   const sortedTodos = userTodos?.filter(todo => todo.status !== "completed")
     .sort((a, b) => {
-      if (!a.dueDate && !b.dueDate) return 0;
-      if (!a.dueDate) return 1;
-      if (!b.dueDate) return -1;
-      return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+      const now = new Date();
+      const aDate = a.dueDate ? new Date(a.dueDate) : null;
+      const bDate = b.dueDate ? new Date(b.dueDate) : null;
+      
+      // Both have no due date
+      if (!aDate && !bDate) return 0;
+      // Only a has no due date - goes to end
+      if (!aDate) return 1;
+      // Only b has no due date - goes to end
+      if (!bDate) return -1;
+      
+      const aIsOverdue = aDate < now;
+      const bIsOverdue = bDate < now;
+      
+      // Both overdue - earlier overdue items first
+      if (aIsOverdue && bIsOverdue) return aDate.getTime() - bDate.getTime();
+      // Only a is overdue - a comes first
+      if (aIsOverdue && !bIsOverdue) return -1;
+      // Only b is overdue - b comes first
+      if (!aIsOverdue && bIsOverdue) return 1;
+      
+      // Both upcoming - earlier due dates first
+      return aDate.getTime() - bDate.getTime();
     }) || [];
 
   const dueTodayCount = sortedTodos.filter(todo => 
@@ -275,67 +313,103 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       </Link>
                     </div>
                     <div className="flex items-center space-x-2 mt-1">
-                      {todo.dueDate && (
-                        <span className={cn(
-                          "text-xs",
-                          isOverdue ? "text-red-600" : isDueToday ? "text-yellow-600" : "text-muted-foreground"
-                        )}>
-                          {formatDueDate(todo.dueDate)}
+                      {/* Editable Due Date */}
+                      {editingDueDate === todo.id ? (
+                        <Popover open={true} onOpenChange={(open) => !open && setEditingDueDate(null)}>
+                          <PopoverTrigger asChild>
+                            <Button variant="ghost" className="h-auto p-0 text-xs">
+                              <CalendarIcon className="h-3 w-3 mr-1" />
+                              {todo.dueDate ? format(new Date(todo.dueDate), "MMM d") : "Set date"}
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0">
+                            <Calendar
+                              mode="single"
+                              selected={todo.dueDate ? new Date(todo.dueDate) : undefined}
+                              onSelect={(date) => handleUpdateDueDate(todo, date)}
+                              initialFocus
+                            />
+                          </PopoverContent>
+                        </Popover>
+                      ) : (
+                        <span 
+                          className={cn(
+                            "text-xs cursor-pointer hover:bg-gray-100 px-1 py-0.5 rounded",
+                            isOverdue ? "text-red-600" : isDueToday ? "text-yellow-600" : "text-muted-foreground"
+                          )}
+                          onClick={() => setEditingDueDate(todo.id)}
+                        >
+                          {todo.dueDate ? formatDueDate(todo.dueDate) : "No due date"}
                         </span>
                       )}
-                      <Badge 
-                        className={`text-white text-xs ${getPriorityColor(todo.priority || '3')}`}
-                        variant="secondary"
-                      >
-                        {todo.priority === "1" ? "Critical" : todo.priority === "2" ? "High" : todo.priority === "3" ? "Medium" : todo.priority === "4" ? "Low" : "Lowest"}
-                      </Badge>
+                      
+                      {/* Editable Priority */}
+                      {editingPriority === todo.id ? (
+                        <Select 
+                          value={todo.priority || '3'} 
+                          onValueChange={(value) => handleUpdatePriority(todo, value)}
+                        >
+                          <SelectTrigger className="h-6 text-xs border-none p-0 w-auto">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="1">Critical</SelectItem>
+                            <SelectItem value="2">High</SelectItem>
+                            <SelectItem value="3">Medium</SelectItem>
+                            <SelectItem value="4">Low</SelectItem>
+                            <SelectItem value="5">Lowest</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <Badge 
+                          className={`text-white text-xs cursor-pointer hover:opacity-80 ${getPriorityColor(todo.priority || '3')}`}
+                          variant="secondary"
+                          onClick={() => setEditingPriority(todo.id)}
+                        >
+                          {todo.priority === "1" ? "Critical" : todo.priority === "2" ? "High" : todo.priority === "3" ? "Medium" : todo.priority === "4" ? "Low" : "Lowest"}
+                        </Badge>
+                      )}
                     </div>
                   </div>
                   
-                  {/* Quick Reschedule Menu */}
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button 
-                        variant="ghost" 
-                        size="sm" 
-                        className="opacity-0 group-hover:opacity-100 transition-opacity h-8 w-8 p-0"
-                        data-testid={`button-reschedule-menu-${index}`}
-                      >
-                        <Clock className="h-4 w-4" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-48 p-2">
-                      <div className="space-y-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="w-full justify-start text-xs"
-                          onClick={() => handleReschedule(todo, getQuickRescheduleDate('today'))}
-                          data-testid={`button-reschedule-today-${index}`}
-                        >
-                          Today 5PM
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="w-full justify-start text-xs"
-                          onClick={() => handleReschedule(todo, getQuickRescheduleDate('tomorrow'))}
-                          data-testid={`button-reschedule-tomorrow-${index}`}
-                        >
-                          Tomorrow 5PM
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="w-full justify-start text-xs"
-                          onClick={() => handleReschedule(todo, getQuickRescheduleDate('nextMonday'))}
-                          data-testid={`button-reschedule-monday-${index}`}
-                        >
-                          Next Monday 5PM
-                        </Button>
-                      </div>
-                    </PopoverContent>
-                  </Popover>
+                  {/* Quick Actions Panel */}
+                  <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    {/* Today 5PM */}
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="h-7 w-7 p-0 text-xs font-bold text-blue-600 hover:bg-blue-100"
+                      onClick={() => handleReschedule(todo, getQuickRescheduleDate('today'))}
+                      data-testid={`button-reschedule-today-${index}`}
+                      title="Reschedule to Today 5PM"
+                    >
+                      T
+                    </Button>
+                    
+                    {/* Next Monday 5PM */}
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="h-7 w-7 p-0 text-xs font-bold text-green-600 hover:bg-green-100"
+                      onClick={() => handleReschedule(todo, getQuickRescheduleDate('nextMonday'))}
+                      data-testid={`button-reschedule-monday-${index}`}
+                      title="Reschedule to Next Monday 5PM"
+                    >
+                      M
+                    </Button>
+                    
+                    {/* 1 Week Later 5PM */}
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="h-7 w-7 p-0 text-xs font-bold text-purple-600 hover:bg-purple-100"
+                      onClick={() => handleReschedule(todo, getQuickRescheduleDate('nextWeek'))}
+                      data-testid={`button-reschedule-week-${index}`}
+                      title="Reschedule to 1 Week Later 5PM"
+                    >
+                      W
+                    </Button>
+                  </div>
                 </div>
               );
             })}
