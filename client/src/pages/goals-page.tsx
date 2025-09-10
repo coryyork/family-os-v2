@@ -234,6 +234,30 @@ export default function GoalsPage() {
     },
   });
 
+  // Toggle milestone completion
+  const toggleMilestoneMutation = useMutation({
+    mutationFn: async ({ milestoneId, completed }: { milestoneId: string; completed: boolean }) => {
+      return apiRequest('PATCH', `/api/milestones/${milestoneId}`, { 
+        completed, 
+        completedAt: completed ? new Date() : null 
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "goals"] });
+      toast({
+        title: "Success",
+        description: "Milestone updated successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update milestone",
+        variant: "destructive"
+      });
+    },
+  });
+
   // Handle goal creation
   const handleCreateGoal = () => {
     if (!quickGoalTitle.trim()) {
@@ -787,19 +811,28 @@ export default function GoalsPage() {
                                   <div key={milestone.id} className="flex items-center">
                                     {/* Milestone Node */}
                                     <div className="flex flex-col items-center relative">
-                                      <div className={`
-                                        w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all duration-300
-                                        ${milestone.completed 
-                                          ? 'bg-green-500 border-green-500 text-white shadow-md' 
-                                          : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600 text-gray-400'
-                                        }
-                                      `}>
-                                        {milestone.completed ? (
-                                          <CheckCircle2 className="h-4 w-4" />
-                                        ) : (
-                                          <Circle className="h-3 w-3" />
-                                        )}
-                                      </div>
+                                      <button
+                                        onClick={() => toggleMilestoneMutation.mutate({ 
+                                          milestoneId: milestone.id, 
+                                          completed: !milestone.completed 
+                                        })}
+                                        className="group relative z-10 transition-transform hover:scale-105"
+                                        data-testid={`button-toggle-milestone-${milestone.id}`}
+                                      >
+                                        <div className={`
+                                          w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all duration-300
+                                          ${milestone.completed 
+                                            ? 'bg-green-500 border-green-500 text-white shadow-md' 
+                                            : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600 text-gray-400 group-hover:border-green-400 group-hover:text-green-400'
+                                          }
+                                        `}>
+                                          {milestone.completed ? (
+                                            <CheckCircle2 className="h-4 w-4" />
+                                          ) : (
+                                            <Circle className="h-3 w-3" />
+                                          )}
+                                        </div>
+                                      </button>
 
                                       {/* Milestone Info */}
                                       <div className="mt-2 text-center max-w-[100px]">
