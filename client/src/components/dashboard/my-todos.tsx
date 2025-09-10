@@ -38,16 +38,20 @@ const formatDueDate = (dueDate: string) => {
   const today = new Date();
   const tomorrow = addDays(today, 1);
   
+  // Check if the time is not default (not 00:00)
+  const hasTime = date.getHours() !== 0 || date.getMinutes() !== 0;
+  const timeStr = hasTime ? ` ${format(date, "h:mm a")}` : "";
+  
   if (date.toDateString() === today.toDateString()) {
-    return "Today";
+    return `Today${timeStr}`;
   }
   if (date.toDateString() === tomorrow.toDateString()) {
-    return "Tomorrow";
+    return `Tomorrow${timeStr}`;
   }
   if (date < today) {
-    return `Overdue (${format(date, "MMM d")})`;
+    return `Overdue (${format(date, "MMM d")}${timeStr})`;
   }
-  return format(date, "MMM d");
+  return `${format(date, "MMM d")}${timeStr}`;
 };
 
 export default function MyTodos({ teamId }: MyTodosProps) {
@@ -56,6 +60,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newTodoTitle, setNewTodoTitle] = useState("");
   const [selectedDate, setSelectedDate] = useState<Date>();
+  const [selectedTime, setSelectedTime] = useState({ hours: "17", minutes: "00" });
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [editingDueDate, setEditingDueDate] = useState<string | null>(null);
   const [editingPriority, setEditingPriority] = useState<string | null>(null);
@@ -71,6 +76,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
       queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/todos`] });
       setNewTodoTitle("");
       setSelectedDate(undefined);
+      setSelectedTime({ hours: "17", minutes: "00" });
       setShowCreateForm(false);
     },
   });
@@ -86,7 +92,13 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const handleCreateTodo = () => {
     if (!newTodoTitle.trim() || !user?.id || !teamId) return;
 
-    const dueDate = selectedDate ? selectedDate.toISOString() : undefined;
+    let dueDate: string | undefined;
+    if (selectedDate) {
+      // Combine date and time
+      const combinedDateTime = new Date(selectedDate);
+      combinedDateTime.setHours(parseInt(selectedTime.hours), parseInt(selectedTime.minutes), 0, 0);
+      dueDate = combinedDateTime.toISOString();
+    }
 
     createTodoMutation.mutate({
       title: newTodoTitle,
@@ -243,16 +255,49 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       data-testid="button-select-due-date"
                     >
                       <CalendarIcon className="mr-2 h-4 w-4" />
-                      {selectedDate ? format(selectedDate, "PPP") : "Pick due date"}
+                      {selectedDate ? `${format(selectedDate, "PPP")} at ${selectedTime.hours}:${selectedTime.minutes}` : "Pick due date & time"}
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-auto p-0">
-                    <Calendar
-                      mode="single"
-                      selected={selectedDate}
-                      onSelect={setSelectedDate}
-                      initialFocus
-                    />
+                    <div className="p-3">
+                      <Calendar
+                        mode="single"
+                        selected={selectedDate}
+                        onSelect={setSelectedDate}
+                        initialFocus
+                      />
+                      <div className="border-t pt-3 mt-3">
+                        <div className="flex items-center space-x-2">
+                          <Clock className="h-4 w-4 text-muted-foreground" />
+                          <span className="text-sm font-medium">Time:</span>
+                          <Select value={selectedTime.hours} onValueChange={(value) => setSelectedTime(prev => ({ ...prev, hours: value }))}>
+                            <SelectTrigger className="w-16">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {Array.from({ length: 24 }, (_, i) => (
+                                <SelectItem key={i} value={i.toString().padStart(2, '0')}>
+                                  {i.toString().padStart(2, '0')}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <span className="text-muted-foreground">:</span>
+                          <Select value={selectedTime.minutes} onValueChange={(value) => setSelectedTime(prev => ({ ...prev, minutes: value }))}>
+                            <SelectTrigger className="w-16">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {['00', '15', '30', '45'].map((minute) => (
+                                <SelectItem key={minute} value={minute}>
+                                  {minute}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                    </div>
                   </PopoverContent>
                 </Popover>
                 <Button
@@ -270,6 +315,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                     setShowCreateForm(false);
                     setNewTodoTitle("");
                     setSelectedDate(undefined);
+                    setSelectedTime({ hours: "17", minutes: "00" });
                   }}
                   data-testid="button-cancel-create-todo"
                 >
@@ -349,7 +395,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                 )}
                                 onClick={() => setEditingDueDate(todo.id)}
                               >
-                                {todo.dueDate ? formatDueDate(todo.dueDate) : "No due date"}
+                                {todo.dueDate ? formatDueDate(typeof todo.dueDate === 'string' ? todo.dueDate : todo.dueDate.toISOString()) : "No due date"}
                               </span>
                             )}
                             
