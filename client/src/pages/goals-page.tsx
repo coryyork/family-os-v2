@@ -751,42 +751,94 @@ export default function GoalsPage() {
                       )}
                     </div>
                     
-                    {/* Milestone Details - Expanded view for goals with milestones */}
+                    {/* Horizontal Milestone Timeline */}
                     {goal.milestones && goal.milestones.length > 0 && (
                       <div className="border-t pt-4 mt-4">
-                        <div className="space-y-2">
-                          <h4 className="text-sm font-medium text-foreground mb-3">Milestones</h4>
+                        <div className="flex items-center justify-between mb-3">
+                          <div className="flex items-center gap-2">
+                            <Target className="h-4 w-4 text-purple-500" />
+                            <span className="text-sm font-medium text-purple-700 dark:text-purple-300">
+                              {goal.milestones.filter(m => m.completed).length} of {goal.milestones.length} Complete
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              ({Math.round((goal.milestones.filter(m => m.completed).length / goal.milestones.length) * 100)}% progress)
+                            </span>
+                          </div>
+                          <span className="text-xs text-muted-foreground">
+                            {goal.milestones.length - goal.milestones.filter(m => m.completed).length} remaining
+                          </span>
+                        </div>
 
-                          {/* Simple Milestone List */}
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                            {goal.milestones
-                              .slice()
-                              .sort((a, b) => {
-                                if (!a.dueDate && !b.dueDate) return 0;
-                                if (!a.dueDate) return 1;
-                                if (!b.dueDate) return -1;
-                                return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
-                              })
-                              .map((milestone) => (
-                                <div key={milestone.id} className="flex items-center space-x-2 text-sm">
-                                  {milestone.completed ? (
-                                    <CheckCircle2 className="h-4 w-4 text-green-500 flex-shrink-0" />
-                                  ) : (
-                                    <Circle className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                                  )}
-                                  <div className="flex-1 min-w-0">
-                                    <div className={`truncate ${milestone.completed ? 'text-green-700 dark:text-green-300' : 'text-foreground'}`} title={milestone.title}>
-                                      {milestone.title}
+                        {/* Horizontal Progress Timeline */}
+                        <div className="relative overflow-x-auto">
+                          {(() => {
+                            // Sort milestones by due date (earliest to latest)
+                            const sortedMilestones = goal.milestones.slice().sort((a, b) => {
+                              // Sort by due date, putting milestones without due dates last
+                              if (!a.dueDate && !b.dueDate) return 0;
+                              if (!a.dueDate) return 1;
+                              if (!b.dueDate) return -1;
+                              return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+                            });
+
+                            return (
+                              <div className="flex items-center gap-3 min-w-max pb-2" style={{ minWidth: `${Math.max(300, sortedMilestones.length * 120)}px` }}>
+                                {sortedMilestones.map((milestone, index) => (
+                                  <div key={milestone.id} className="flex items-center">
+                                    {/* Milestone Node */}
+                                    <div className="flex flex-col items-center relative">
+                                      <div className={`
+                                        w-8 h-8 rounded-full border-2 flex items-center justify-center transition-all duration-300
+                                        ${milestone.completed 
+                                          ? 'bg-green-500 border-green-500 text-white shadow-md' 
+                                          : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600 text-gray-400'
+                                        }
+                                      `}>
+                                        {milestone.completed ? (
+                                          <CheckCircle2 className="h-4 w-4" />
+                                        ) : (
+                                          <Circle className="h-3 w-3" />
+                                        )}
+                                      </div>
+
+                                      {/* Milestone Info */}
+                                      <div className="mt-2 text-center max-w-[100px]">
+                                        <div className={`text-xs font-medium truncate ${
+                                          milestone.completed 
+                                            ? 'text-green-700 dark:text-green-300' 
+                                            : 'text-gray-900 dark:text-gray-100'
+                                        }`} title={milestone.title}>
+                                          {milestone.title}
+                                        </div>
+                                        {milestone.dueDate && (
+                                          <div className="text-xs text-muted-foreground mt-0.5">
+                                            {format(new Date(milestone.dueDate), 'MMM d')}
+                                          </div>
+                                        )}
+                                      </div>
                                     </div>
-                                    {milestone.dueDate && (
-                                      <div className="text-xs text-muted-foreground">
-                                        {format(new Date(milestone.dueDate), 'MMM d, yyyy')}
+
+                                    {/* Connection Line */}
+                                    {index < sortedMilestones.length - 1 && (
+                                      <div className="w-16 h-0.5 mx-2 relative">
+                                        <div className="absolute inset-0 bg-gray-200 dark:bg-gray-700 rounded-full"></div>
+                                        <div 
+                                          className={`absolute inset-0 rounded-full transition-all duration-500 ${
+                                            milestone.completed 
+                                              ? 'bg-gradient-to-r from-green-400 to-purple-400' 
+                                              : 'bg-gray-200 dark:bg-gray-700'
+                                          }`}
+                                          style={{ 
+                                            width: milestone.completed ? '100%' : '0%'
+                                          }}
+                                        ></div>
                                       </div>
                                     )}
                                   </div>
-                                </div>
-                              ))}
-                          </div>
+                                ))}
+                              </div>
+                            );
+                          })()}
                         </div>
                       </div>
                     )}
