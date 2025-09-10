@@ -17,7 +17,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Edit, Plus, Trash2, Users, Eye, Save, X, UserPlus, MoreHorizontal } from "lucide-react";
+import { Edit, Plus, Trash2, Users, Eye, Save, X, UserPlus, MoreHorizontal, ZoomIn, ZoomOut, RotateCcw } from "lucide-react";
 import type { OrgChartSeat, OrgChartRole, User, Company, InsertOrgChartSeat, InsertOrgChartRole } from "@shared/schema";
 
 // Extended seat interface with relations
@@ -38,6 +38,7 @@ export default function AccountabilityChartPage() {
   const [editSeatForm, setEditSeatForm] = useState({ title: "", assignedUserId: "" });
   const [newRoleForm, setNewRoleForm] = useState({ title: "", description: "" });
   const [isAddingRole, setIsAddingRole] = useState(false);
+  const [zoomLevel, setZoomLevel] = useState(1);
 
   // Fetch org chart data for current user's company
   const { data: orgChart, isLoading } = useQuery<SeatWithDetails[]>({
@@ -247,6 +248,19 @@ export default function AccountabilityChartPage() {
     });
   };
 
+  // Zoom functions
+  const handleZoomIn = () => {
+    setZoomLevel(prev => Math.min(prev + 0.2, 2)); // Max zoom 200%
+  };
+
+  const handleZoomOut = () => {
+    setZoomLevel(prev => Math.max(prev - 0.2, 0.4)); // Min zoom 40%
+  };
+
+  const handleZoomReset = () => {
+    setZoomLevel(1); // Reset to 100%
+  };
+
   // Render seat card component with hierarchy connections
   const renderSeatCard = (seat: SeatWithDetails, level: number = 0, isLast: boolean = false) => {
     const assignedUser = getAssignedUser(seat);
@@ -439,6 +453,42 @@ export default function AccountabilityChartPage() {
               Accountability Chart
             </h1>
             <div className="flex items-center space-x-3">
+              {/* Zoom Controls */}
+              <div className="flex items-center space-x-1 border rounded-md p-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleZoomOut}
+                  disabled={zoomLevel <= 0.4}
+                  data-testid="button-zoom-out"
+                  className="h-8 w-8 p-0"
+                >
+                  <ZoomOut className="h-4 w-4" />
+                </Button>
+                <span className="text-xs font-medium px-2 min-w-[3rem] text-center">
+                  {Math.round(zoomLevel * 100)}%
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleZoomReset}
+                  data-testid="button-zoom-reset"
+                  className="h-8 w-8 p-0"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleZoomIn}
+                  disabled={zoomLevel >= 2}
+                  data-testid="button-zoom-in"
+                  className="h-8 w-8 p-0"
+                >
+                  <ZoomIn className="h-4 w-4" />
+                </Button>
+              </div>
+              
               <Button
                 variant={isEditMode ? "default" : "outline"}
                 onClick={() => setIsEditMode(!isEditMode)}
@@ -474,7 +524,10 @@ export default function AccountabilityChartPage() {
               </Button>
             </div>
           ) : (
-            <div className="flex flex-col items-center space-y-8 py-8">
+            <div 
+              className="flex flex-col items-center space-y-8 py-8 transition-transform duration-200 origin-top"
+              style={{ transform: `scale(${zoomLevel})` }}
+            >
               {hierarchicalSeats.map((seat, index) => renderSeatCard(seat, 0, index === hierarchicalSeats.length - 1))}
             </div>
           )}
