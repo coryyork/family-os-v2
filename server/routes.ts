@@ -14,8 +14,8 @@ import { RtcTokenBuilder } from "agora-access-token";
 const scryptAsync = promisify(scrypt);
 
 // Agora configuration
-const AGORA_APP_ID = process.env.AGORA_APP_ID || "9c8f4f15a299484487cdead2cfbfdec8";
-const AGORA_APP_CERTIFICATE = process.env.AGORA_APP_CERTIFICATE || "b4a2a839139c4cd9b494aaa07f3c7b59";
+const AGORA_APP_ID = process.env.AGORA_APP_ID!;
+const AGORA_APP_CERTIFICATE = process.env.AGORA_APP_CERTIFICATE!;
 
 // Agora role constants  
 const AgoraRole = {
