@@ -10,7 +10,7 @@ import ActiveTimers from "@/components/dashboard/active-timers";
 import RecentGoals from "@/components/dashboard/recent-goals";
 import TeamActivity from "@/components/dashboard/team-activity";
 import MyTodos from "@/components/dashboard/my-todos";
-import CriticalIssues from "@/components/dashboard/critical-issues";
+import MyAssignedIssues from "@/components/dashboard/critical-issues";
 import TeamMemberTodos from "@/components/dashboard/team-member-todos";
 import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
@@ -126,7 +126,7 @@ export default function HomePage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <RecentGoals teamId={selectedTeamId} />
-            <CriticalIssues teamId={selectedTeamId} />
+            <MyAssignedIssues teamId={selectedTeamId} />
           </div>
         </main>
       </div>

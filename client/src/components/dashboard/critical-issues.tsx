@@ -4,8 +4,9 @@ import { Badge } from "@/components/ui/badge";
 import { Bug, AlertTriangle } from "lucide-react";
 import { Issue } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAuth } from "@/hooks/use-auth";
 
-interface CriticalIssuesProps {
+interface MyAssignedIssuesProps {
   teamId: string;
 }
 
@@ -29,7 +30,8 @@ const getPriorityBorderColor = (priority: string) => {
   }
 };
 
-export default function CriticalIssues({ teamId }: CriticalIssuesProps) {
+export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
+  const { user } = useAuth();
   const { data: issues, isLoading } = useQuery<Issue[]>({
     queryKey: ["/api/teams", teamId, "issues"],
     enabled: !!teamId,
@@ -39,7 +41,7 @@ export default function CriticalIssues({ teamId }: CriticalIssuesProps) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Critical Issues</CardTitle>
+          <CardTitle>My Assigned Issues</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="space-y-3">
@@ -56,36 +58,27 @@ export default function CriticalIssues({ teamId }: CriticalIssuesProps) {
     );
   }
 
-  const criticalIssues = issues?.filter(issue => 
-    issue.status === "open" && (issue.priority === "critical" || issue.priority === "high")
+  const myAssignedIssues = issues?.filter(issue => 
+    issue.status === "open" && issue.assigneeId === user?.id
   ).slice(0, 5) || [];
-
-  const criticalCount = issues?.filter(issue => 
-    issue.status === "open" && issue.priority === "critical"
-  ).length || 0;
 
   return (
     <Card>
       <CardHeader className="border-b border-border">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-lg font-semibold text-card-foreground">Critical Issues</CardTitle>
-          {criticalCount > 0 && (
-            <Badge variant="destructive" data-testid="badge-critical-count">
-              {criticalCount} Critical
-            </Badge>
-          )}
+          <CardTitle className="text-lg font-semibold text-card-foreground">My Assigned Issues</CardTitle>
         </div>
       </CardHeader>
       <CardContent className="p-6">
-        {criticalIssues.length === 0 ? (
+        {myAssignedIssues.length === 0 ? (
           <div className="text-center py-8">
             <Bug className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-            <p className="text-muted-foreground">No critical issues</p>
-            <p className="text-sm text-muted-foreground mt-1">Your team is running smoothly!</p>
+            <p className="text-muted-foreground">No assigned issues</p>
+            <p className="text-sm text-muted-foreground mt-1">You're all caught up!</p>
           </div>
         ) : (
           <div className="space-y-3">
-            {criticalIssues.map((issue, index) => (
+            {myAssignedIssues.map((issue, index) => (
               <div 
                 key={issue.id} 
                 className={`p-3 bg-muted rounded-lg border-l-4 ${getPriorityBorderColor(issue.priority || "medium")}`}
