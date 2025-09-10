@@ -992,9 +992,9 @@ export default function GoalDetailsPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="space-y-6">
               {/* Main Content */}
-              <div className="lg:col-span-2 space-y-6">
+              <div className="space-y-6">
                 {/* Description */}
                 <Card>
                   <CardHeader className="flex flex-row items-center justify-between">
@@ -2062,9 +2062,10 @@ export default function GoalDetailsPage() {
                   </CardContent>
                 </Card>
               </div>
+            </div>
 
-              {/* Sidebar */}
-              <div className="space-y-6">
+            {/* Sidebar */}
+            <div className="space-y-6">
                 {/* Team Edit Dialog */}
                 {isEditingTeam && (
                   <Card className="border-purple-200 dark:border-purple-800 bg-purple-50/50 dark:bg-purple-950/20">
@@ -2146,8 +2147,6 @@ export default function GoalDetailsPage() {
                   </Card>
                 )}
 
-
-              </div>
             </div>
           </div>
         </main>
