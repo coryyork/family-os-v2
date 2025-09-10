@@ -238,6 +238,7 @@ export const goalMilestones = pgTable("goal_milestones", {
   completed: boolean("completed").default(false),
   dueDate: timestamp("due_date"),
   assigneeId: varchar("assignee_id").references(() => users.id),
+  reminderTodoId: varchar("reminder_todo_id").references(() => todos.id), // Links to the auto-created reminder todo
   completedAt: timestamp("completed_at"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -417,6 +418,10 @@ export const goalMilestonesRelations = relations(goalMilestones, ({ one }) => ({
   assignee: one(users, {
     fields: [goalMilestones.assigneeId],
     references: [users.id],
+  }),
+  reminderTodo: one(todos, {
+    fields: [goalMilestones.reminderTodoId],
+    references: [todos.id],
   }),
 }));
 
