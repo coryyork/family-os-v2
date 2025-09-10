@@ -393,7 +393,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       </div>
 
                       {/* Right side: Quick Actions */}
-                      <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity ml-2">
+                      <div className="flex items-center space-x-1 ml-2">
                         <Button 
                           variant="ghost" 
                           size="sm" 
