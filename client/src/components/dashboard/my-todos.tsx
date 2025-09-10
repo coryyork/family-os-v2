@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -65,6 +65,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     return today;
   });
   const [selectedTime, setSelectedTime] = useState({ hours: "17", minutes: "00" });
+  const [selectedTeamId, setSelectedTeamId] = useState<string>("");
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [editingDueDate, setEditingDueDate] = useState<string | null>(null);
   const [editingPriority, setEditingPriority] = useState<string | null>(null);
@@ -73,6 +74,22 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     queryKey: [`/api/users/${user?.id}/todos`],
     enabled: !!user?.id,
   });
+
+  // Fetch user's teams for team picker
+  const { data: userTeams } = useQuery<any[]>({
+    queryKey: ["/api/teams"],
+    enabled: !!user?.id,
+  });
+
+  // Set default team to user's private team when teams are loaded
+  React.useEffect(() => {
+    if (userTeams && userTeams.length > 0 && !selectedTeamId) {
+      // Find user's private team or default to first team
+      const privateTeam = userTeams.find((team: any) => team.name?.includes("Private") || team.isPrivate);
+      const defaultTeam = privateTeam || userTeams[0];
+      setSelectedTeamId(defaultTeam.id);
+    }
+  }, [userTeams, selectedTeamId]);
 
   const createTodoMutation = useMutation({
     mutationFn: (todoData: any) => apiRequest("POST", "/api/todos", todoData),
@@ -83,6 +100,12 @@ export default function MyTodos({ teamId }: MyTodosProps) {
       today.setHours(17, 0, 0, 0);
       setSelectedDate(today);
       setSelectedTime({ hours: "17", minutes: "00" });
+      // Reset to user's private team
+      if (userTeams && userTeams.length > 0) {
+        const privateTeam = userTeams.find((team: any) => team.name?.includes("Private") || team.isPrivate);
+        const defaultTeam = privateTeam || userTeams[0];
+        setSelectedTeamId(defaultTeam.id);
+      }
       setShowCreateForm(false);
     },
   });
@@ -96,7 +119,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   });
 
   const handleCreateTodo = () => {
-    if (!newTodoTitle.trim() || !user?.id || !teamId) return;
+    if (!newTodoTitle.trim() || !user?.id || !selectedTeamId) return;
 
     let dueDate: string | undefined;
     if (selectedDate) {
@@ -109,7 +132,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     createTodoMutation.mutate({
       title: newTodoTitle,
       description: "",
-      teamId: teamId,
+      teamId: selectedTeamId,
       assigneeId: user.id,
       priority: "3",
       status: "not_started",
@@ -248,8 +271,26 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                 data-testid="input-new-todo-title"
                 autoFocus
               />
-              <div className="flex items-center space-x-2">
-                <Popover open={showDatePicker} onOpenChange={setShowDatePicker}>
+              <div className="space-y-3">
+                {/* Team Selection */}
+                <div>
+                  <label className="text-sm font-medium mb-1 block">Team</label>
+                  <Select value={selectedTeamId} onValueChange={setSelectedTeamId}>
+                    <SelectTrigger data-testid="select-team">
+                      <SelectValue placeholder="Select team" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {userTeams?.map((team: any) => (
+                        <SelectItem key={team.id} value={team.id}>
+                          {team.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <div className="flex items-center space-x-2">
+                  <Popover open={showDatePicker} onOpenChange={setShowDatePicker}>
                   <PopoverTrigger asChild>
                     <Button
                       variant="outline"
@@ -269,7 +310,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       <Calendar
                         mode="single"
                         selected={selectedDate}
-                        onSelect={setSelectedDate}
+                        onSelect={(date) => date && setSelectedDate(date)}
                         initialFocus
                       />
                       <div className="border-t pt-3 mt-3">
@@ -324,6 +365,12 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                     today.setHours(17, 0, 0, 0);
                     setSelectedDate(today);
                     setSelectedTime({ hours: "17", minutes: "00" });
+                    // Reset to user's private team
+                    if (userTeams && userTeams.length > 0) {
+                      const privateTeam = userTeams.find((team: any) => team.name?.includes("Private") || team.isPrivate);
+                      const defaultTeam = privateTeam || userTeams[0];
+                      setSelectedTeamId(defaultTeam.id);
+                    }
                   }}
                   data-testid="button-cancel-create-todo"
                 >
