@@ -154,11 +154,13 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     });
   };
 
-  const getQuickRescheduleDate = (type: 'today' | 'nextMonday' | 'nextWeek') => {
+  const getQuickRescheduleDate = (type: 'today' | 'tomorrow' | 'nextMonday' | 'nextWeek') => {
     const baseDate = new Date();
     switch (type) {
       case 'today':
         return setMinutes(setHours(baseDate, 17), 0); // Today 5 PM
+      case 'tomorrow':
+        return setMinutes(setHours(addDays(baseDate, 1), 17), 0); // Tomorrow 5 PM
       case 'nextMonday':
         return setMinutes(setHours(nextMonday(baseDate), 17), 0); // Next Monday 5 PM
       case 'nextWeek':
@@ -511,6 +513,22 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           }}
                           data-testid={`button-reschedule-today-${index}`}
                           title="Reschedule to Today 5PM"
+                        >
+                          N
+                        </Button>
+                        
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          className="h-6 w-6 p-0 text-xs font-medium text-orange-600 hover:bg-orange-50"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const newDate = getQuickRescheduleDate('tomorrow');
+                            handleReschedule(todo, newDate);
+                          }}
+                          data-testid={`button-reschedule-tomorrow-${index}`}
+                          title="Reschedule to Tomorrow 5PM"
                         >
                           T
                         </Button>
