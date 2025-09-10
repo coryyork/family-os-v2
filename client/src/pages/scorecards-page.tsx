@@ -991,7 +991,7 @@ export default function ScorecardsPage() {
                                         e.lineItemId === assignment.lineItem.id && 
                                         format(new Date(e.periodStart), 'yyyy-MM-dd') === period.dateKey
                                       );
-                                      const currentValue = existingEntry?.value || dailyData[entryKey] || '';
+                                      const currentValue = dailyData[entryKey] || existingEntry?.value || '';
                                       
                                       return (
                                         <div key={period.dateKey} className="space-y-1">
@@ -1292,7 +1292,7 @@ export default function ScorecardsPage() {
                                         e.lineItemId === assignment.lineItem.id && 
                                         format(new Date(e.periodStart), 'yyyy-MM-dd') === period.dateKey
                                       );
-                                      const currentValue = existingEntry?.value || dailyData[entryKey] || '';
+                                      const currentValue = dailyData[entryKey] || existingEntry?.value || '';
                                       
                                       return (
                                         <td key={period.dateKey} className="p-1">
