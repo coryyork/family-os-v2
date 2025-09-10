@@ -687,7 +687,7 @@ export default function ScorecardsPage() {
   });
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar 
         user={user} 
         teams={teams || []} 
@@ -695,7 +695,7 @@ export default function ScorecardsPage() {
         onTeamChange={handleTeamChange}
       />
       
-      <div className="flex-1 flex flex-col min-h-screen">
+      <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
           onNewItem={() => console.log("New item clicked")} 
           teams={teams || []}
