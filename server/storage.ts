@@ -1,7 +1,7 @@
 import { 
   companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
   goalComments, goalTodos, goalIssues, goalMilestones, teamActivities, userWorldClocks,
-  todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines, meetings,
+  todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -22,8 +22,7 @@ import {
   type ScorecardLineItem, type InsertScorecardLineItem,
   type ScorecardLineItemAssignment, type InsertScorecardLineItemAssignment,
   type ScorecardEntry, type InsertScorecardEntry,
-  type Headline, type InsertHeadline,
-  type Meeting, type InsertMeeting
+  type Headline, type InsertHeadline
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, count, isNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -207,19 +206,6 @@ export interface IStorage {
   updateHeadline(id: string, updates: Partial<Headline>): Promise<Headline>;
   updateHeadlineStatus(id: string, status: 'active' | 'done' | 'archived'): Promise<Headline>;
   deleteHeadline(id: string): Promise<void>;
-  
-  // Meeting methods
-  getMeeting(id: string): Promise<Meeting | undefined>;
-  getMeetingsByTeam(teamId: string): Promise<(Meeting & { host: Pick<User, 'id' | 'name'> })[]>;
-  getMeetingsByCompany(companyId: string): Promise<(Meeting & { host: Pick<User, 'id' | 'name'> })[]>;
-  getActiveMeetings(companyId: string): Promise<(Meeting & { host: Pick<User, 'id' | 'name'> })[]>;
-  createMeeting(meeting: InsertMeeting): Promise<Meeting>;
-  updateMeeting(id: string, updates: Partial<Meeting>): Promise<Meeting>;
-  joinMeeting(meetingId: string, userId: string): Promise<Meeting>;
-  leaveMeeting(meetingId: string, userId: string): Promise<Meeting>;
-  startMeeting(meetingId: string): Promise<Meeting>;
-  endMeeting(meetingId: string): Promise<Meeting>;
-  deleteMeeting(id: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2116,158 +2102,6 @@ export class DatabaseStorage implements IStorage {
 
   async deleteHeadline(id: string): Promise<void> {
     await db.delete(headlines).where(eq(headlines.id, id));
-  }
-
-  // Meeting methods
-  async getMeeting(id: string): Promise<Meeting | undefined> {
-    const [meeting] = await db.select().from(meetings).where(eq(meetings.id, id));
-    return meeting;
-  }
-
-  async getMeetingsByTeam(teamId: string): Promise<(Meeting & { host: Pick<User, 'id' | 'name'> })[]> {
-    const result = await db
-      .select({
-        meeting: meetings,
-        host: {
-          id: users.id,
-          name: users.name,
-        },
-      })
-      .from(meetings)
-      .leftJoin(users, eq(meetings.hostId, users.id))
-      .where(eq(meetings.teamId, teamId))
-      .orderBy(desc(meetings.createdAt));
-
-    return result.map(r => ({
-      ...r.meeting,
-      host: r.host!,
-    }));
-  }
-
-  async getMeetingsByCompany(companyId: string): Promise<(Meeting & { host: Pick<User, 'id' | 'name'> })[]> {
-    const result = await db
-      .select({
-        meeting: meetings,
-        host: {
-          id: users.id,
-          name: users.name,
-        },
-      })
-      .from(meetings)
-      .leftJoin(users, eq(meetings.hostId, users.id))
-      .where(eq(meetings.companyId, companyId))
-      .orderBy(desc(meetings.createdAt));
-
-    return result.map(r => ({
-      ...r.meeting,
-      host: r.host!,
-    }));
-  }
-
-  async getActiveMeetings(companyId: string): Promise<(Meeting & { host: Pick<User, 'id' | 'name'> })[]> {
-    const result = await db
-      .select({
-        meeting: meetings,
-        host: {
-          id: users.id,
-          name: users.name,
-        },
-      })
-      .from(meetings)
-      .leftJoin(users, eq(meetings.hostId, users.id))
-      .where(and(
-        eq(meetings.companyId, companyId),
-        eq(meetings.status, 'active')
-      ))
-      .orderBy(desc(meetings.createdAt));
-
-    return result.map(r => ({
-      ...r.meeting,
-      host: r.host!,
-    }));
-  }
-
-  async createMeeting(meeting: InsertMeeting): Promise<Meeting> {
-    const [newMeeting] = await db.insert(meetings).values(meeting).returning();
-    return newMeeting;
-  }
-
-  async updateMeeting(id: string, updates: Partial<Meeting>): Promise<Meeting> {
-    const [updated] = await db
-      .update(meetings)
-      .set({ ...updates, updatedAt: new Date() })
-      .where(eq(meetings.id, id))
-      .returning();
-    return updated;
-  }
-
-  async joinMeeting(meetingId: string, userId: string): Promise<Meeting> {
-    const [meeting] = await db.select().from(meetings).where(eq(meetings.id, meetingId));
-    if (!meeting) throw new Error('Meeting not found');
-
-    const currentParticipants = meeting.participantIds || [];
-    if (!currentParticipants.includes(userId)) {
-      currentParticipants.push(userId);
-    }
-
-    const [updated] = await db
-      .update(meetings)
-      .set({ 
-        participantIds: currentParticipants,
-        updatedAt: new Date() 
-      })
-      .where(eq(meetings.id, meetingId))
-      .returning();
-    return updated;
-  }
-
-  async leaveMeeting(meetingId: string, userId: string): Promise<Meeting> {
-    const [meeting] = await db.select().from(meetings).where(eq(meetings.id, meetingId));
-    if (!meeting) throw new Error('Meeting not found');
-
-    const currentParticipants = meeting.participantIds || [];
-    const updatedParticipants = currentParticipants.filter(id => id !== userId);
-
-    const [updated] = await db
-      .update(meetings)
-      .set({ 
-        participantIds: updatedParticipants,
-        updatedAt: new Date() 
-      })
-      .where(eq(meetings.id, meetingId))
-      .returning();
-    return updated;
-  }
-
-  async startMeeting(meetingId: string): Promise<Meeting> {
-    const [updated] = await db
-      .update(meetings)
-      .set({ 
-        status: 'active',
-        actualStartTime: new Date(),
-        updatedAt: new Date() 
-      })
-      .where(eq(meetings.id, meetingId))
-      .returning();
-    return updated;
-  }
-
-  async endMeeting(meetingId: string): Promise<Meeting> {
-    const [updated] = await db
-      .update(meetings)
-      .set({ 
-        status: 'ended',
-        actualEndTime: new Date(),
-        participantIds: [], // Clear participants when meeting ends
-        updatedAt: new Date() 
-      })
-      .where(eq(meetings.id, meetingId))
-      .returning();
-    return updated;
-  }
-
-  async deleteMeeting(id: string): Promise<void> {
-    await db.delete(meetings).where(eq(meetings.id, id));
   }
 }
 

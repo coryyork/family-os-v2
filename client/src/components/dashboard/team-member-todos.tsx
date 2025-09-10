@@ -663,17 +663,17 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                 } opacity-0 group-active:opacity-100 group-active:animate-ping`} />
                               </button>
                               <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2 group/title pr-12">
+                                <div className="flex items-center gap-1 group/title">
                                   <p 
-                                    className={`text-xs font-medium leading-tight line-clamp-1 cursor-pointer hover:underline transition-colors flex-1 mr-2 ${
-                                      isOverdue ? 'text-red-400 hover:text-red-300 font-semibold' : 'hover:text-primary'
+                                    className={`text-xs font-medium leading-tight line-clamp-1 cursor-pointer hover:underline transition-colors ${
+                                      isOverdue ? 'text-red-300 hover:text-red-200 drop-shadow-[0_0_2px_rgba(248,113,113,0.6)]' : 'hover:text-primary'
                                     }`}
-                                    onClick={() => setLocation(`/todos/${todo.id}`)}
+                                    onClick={() => setLocation(`/todos?highlight=${todo.id}`)}
                                     title="Click to view todo details"
                                   >
                                     {todo.title}
                                   </p>
-                                  <ExternalLink className="h-2 w-2 text-muted-foreground/50 flex-shrink-0" />
+                                  <ExternalLink className="h-2 w-2 text-muted-foreground/50 opacity-0 group-hover/title:opacity-100 transition-opacity" />
                                 </div>
                                 {/* Due Date Display or Add Due Date */}
                                 <div className={`flex items-center gap-2 mt-0.5 ${
