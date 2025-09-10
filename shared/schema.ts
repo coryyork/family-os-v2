@@ -309,6 +309,7 @@ export const headlines = pgTable("headlines", {
   title: text("title").notNull(),
   description: text("description"),
   teamIds: text("team_ids").array().notNull(), // Array of team IDs that can see this headline
+  status: text("status").notNull().default("active"), // 'active', 'done', 'archived'
   createdBy: varchar("created_by").references(() => users.id).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
