@@ -1162,7 +1162,7 @@ export function registerRoutes(app: Express): Server {
       }
       
       // Track activity if todo was just completed (keeping existing team activity)
-      if (originalTodo && !originalTodo.completed && todo.completed && req.user) {
+      if (originalTodo && originalTodo.status !== 'completed' && todo.status === 'completed' && req.user) {
         try {
           await storage.createTeamActivity({
             teamId: todo.teamId,
@@ -1399,11 +1399,8 @@ export function registerRoutes(app: Express): Server {
         todoId,
         userId: req.user!.id,
         action: "time_tracked",
-        description: `logged ${durationDisplay} of work`,
-        metadata: {
-          duration: duration,
-          timeEntryId: timeEntry.id
-        }
+        changes: `logged ${durationDisplay} of work`,
+        // Remove metadata as it doesn't exist in TodoActivity schema
       });
       
       res.json(timeEntry);
@@ -1481,6 +1478,16 @@ export function registerRoutes(app: Express): Server {
       const { teamId } = req.params;
       const issues = await storage.getIssuesByTeam(teamId);
       res.json(issues);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/teams/:teamId/milestones", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const milestones = await storage.getTeamMilestones(teamId);
+      res.json(milestones);
     } catch (error) {
       next(error);
     }
@@ -1952,10 +1959,7 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/scorecards", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardSchema.parse(req.body);
-      const scorecard = await storage.createScorecard({
-        ...validatedData,
-        ownerId: req.user!.id,
-      });
+      const scorecard = await storage.createScorecard(validatedData);
       res.status(201).json(scorecard);
     } catch (error) {
       next(error);
@@ -2058,10 +2062,7 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/scorecard-line-items", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardLineItemSchema.parse(req.body);
-      const lineItem = await storage.createScorecardLineItem({
-        ...validatedData,
-        ownerId: req.user!.id,
-      });
+      const lineItem = await storage.createScorecardLineItem(validatedData);
       res.status(201).json(lineItem);
     } catch (error) {
       next(error);
@@ -2110,10 +2111,7 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/scorecard-entries", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardEntrySchema.parse(req.body);
-      const entry = await storage.upsertScorecardEntry({
-        ...validatedData,
-        createdBy: req.user!.id,
-      }, req.user!.id);
+      const entry = await storage.upsertScorecardEntry(validatedData, req.user!.id);
       res.status(201).json(entry);
     } catch (error) {
       next(error);
@@ -2166,10 +2164,7 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/headlines", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertHeadlineSchema.parse(req.body);
-      const headline = await storage.createHeadline({
-        ...validatedData,
-        createdBy: req.user!.id,
-      });
+      const headline = await storage.createHeadline(validatedData);
       res.status(201).json(headline);
     } catch (error) {
       next(error);

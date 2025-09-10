@@ -98,6 +98,7 @@ export interface IStorage {
   createGoalMilestone(milestone: any): Promise<any>;
   updateGoalMilestone(milestoneId: string, updates: any): Promise<any>;
   deleteGoalMilestone(milestoneId: string): Promise<void>;
+  getTeamMilestones(teamId: string): Promise<any[]>;
   
   
   // Todo methods
@@ -158,7 +159,7 @@ export interface IStorage {
   updateDashboardPreferences(userId: string, preferences: InsertDashboardPreferences): Promise<DashboardPreferences>;
   getTodosByUsers(userIds: string[]): Promise<Todo[]>;
   getTeammatesForUser(userId: string): Promise<User[]>;
-  getUserStats(userId: string): Promise<{
+  getUserStatsForDashboard(userId: string): Promise<{
     pendingTodos: number;
     openIssues: number;
     completedTodos: number;
@@ -739,6 +740,30 @@ export class DatabaseStorage implements IStorage {
     return milestone;
   }
 
+  async getTeamMilestones(teamId: string) {
+    // Get all milestones for goals that belong to this team
+    const milestonesData = await db
+      .select({
+        milestone: goalMilestones,
+        assignee: users,
+        goal: {
+          id: goals.id,
+          title: goals.title
+        }
+      })
+      .from(goalMilestones)
+      .leftJoin(users, eq(goalMilestones.assigneeId, users.id))
+      .leftJoin(goals, eq(goalMilestones.goalId, goals.id))
+      .where(eq(goals.teamId, teamId))
+      .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
+
+    return milestonesData.map(m => ({
+      ...m.milestone,
+      assignee: m.assignee,
+      goal: m.goal
+    }));
+  }
+
   async getGoal(id: string): Promise<Goal | undefined> {
     const [goal] = await db
       .select()
@@ -1308,6 +1333,42 @@ export class DatabaseStorage implements IStorage {
     return uniqueTeammates;
   }
 
+  async getUserStatsForDashboard(userId: string): Promise<{
+    pendingTodos: number;
+    openIssues: number;
+    completedTodos: number;
+  }> {
+    // Get pending todos count
+    const [pendingTodosResult] = await db
+      .select({ count: count() })
+      .from(todos)
+      .where(and(
+        eq(todos.assigneeId, userId),
+        ne(todos.status, 'completed')
+      ));
+    
+    // Get completed todos count
+    const [completedTodosResult] = await db
+      .select({ count: count() })
+      .from(todos)
+      .where(and(eq(todos.assigneeId, userId), eq(todos.status, 'completed')));
+    
+    // Get open issues count
+    const [openIssuesResult] = await db
+      .select({ count: count() })
+      .from(issues)
+      .where(and(
+        eq(issues.assigneeId, userId),
+        ne(issues.status, 'resolved')
+      ));
+    
+    return {
+      pendingTodos: pendingTodosResult?.count || 0,
+      completedTodos: completedTodosResult?.count || 0,
+      openIssues: openIssuesResult?.count || 0
+    };
+  }
+
 
   // Notification methods
   async getUserNotifications(userId: string): Promise<Notification[]> {
@@ -1481,7 +1542,7 @@ export class DatabaseStorage implements IStorage {
     
     return results.map(r => ({ 
       ...r.timeEntry, 
-      todo: r.todo.id ? { id: r.todo.id, title: r.todo.title } : null 
+      todo: r.todo?.id ? { id: r.todo.id, title: r.todo.title } : null 
     }));
   }
 
@@ -1597,7 +1658,7 @@ export class DatabaseStorage implements IStorage {
     
     return results.map(r => ({ 
       ...r.timeEntry, 
-      todo: r.todo.id ? { title: r.todo.title } : null 
+      todo: r.todo?.id ? { title: r.todo.title } : null 
     }));
   }
 
@@ -1633,9 +1694,7 @@ export class DatabaseStorage implements IStorage {
       conditions.push(lte(timeEntries.startTime, new Date(filters.endDate)));
     }
     
-    if (conditions.length > 1) {
-      query = query.where(and(...conditions));
-    }
+    query = conditions.length > 1 ? query.where(and(...conditions)) : query.where(conditions[0]);
     
     // Apply sorting
     const orderFunction = sortOrder === 'asc' ? asc : desc;
@@ -1748,7 +1807,7 @@ export class DatabaseStorage implements IStorage {
       .select({
         id: users.id,
         name: users.name,
-        email: users.email,
+        email: users.username,
       })
       .from(users)
       .where(eq(users.companyId, companyId))
@@ -2156,7 +2215,10 @@ export class DatabaseStorage implements IStorage {
       // Create new entry
       const [newEntry] = await db
         .insert(scorecardEntries)
-        .values(entry)
+        .values({
+          ...entry,
+          createdBy: userId
+        })
         .returning();
       return newEntry;
     }

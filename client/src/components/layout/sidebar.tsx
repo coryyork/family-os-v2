@@ -19,6 +19,7 @@ import {
   Clock,
   ClipboardList,
   Newspaper,
+  Calendar,
   Plus
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -46,6 +47,7 @@ const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 
   { name: "Issues", icon: Bug, href: "/issues", count: openIssuesCount > 0 ? openIssuesCount : null, variant: "destructive" as const },
   { name: "Scorecards", icon: ClipboardList, href: "/scorecards", count: null },
   { name: "Headlines", icon: Newspaper, href: "/headlines", count: null },
+  { name: "Calendar", icon: Calendar, href: "/calendar", count: null },
 ];
 
 const management = [

@@ -119,6 +119,7 @@ export const issues = pgTable("issues", {
   priority: priorityEnum("priority").default("3"),
   status: issueStatusEnum("status").default("open"),
   archived: boolean("archived").default(false),
+  dueDate: timestamp("due_date"),
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   assigneeId: varchar("assignee_id").references(() => users.id),
   reporterId: varchar("reporter_id").references(() => users.id),

@@ -28,6 +28,7 @@ import ScorecardLineItemsPage from "@/pages/scorecard-line-items-page";
 import ScorecardEditPage from "@/pages/scorecard-edit-page";
 import HeadlinesPage from "@/pages/headlines-page";
 import AccountabilityChartPage from "@/pages/accountability-chart-page";
+import CalendarPage from "@/pages/calendar-page";
 
 function Router() {
   return (
@@ -47,6 +48,7 @@ function Router() {
       <ProtectedRoute path="/scorecards/:id/edit" component={ScorecardEditPage} />
       <ProtectedRoute path="/headlines" component={HeadlinesPage} />
       <ProtectedRoute path="/accountability-chart" component={AccountabilityChartPage} />
+      <ProtectedRoute path="/calendar" component={CalendarPage} />
       <ProtectedRoute path="/timesheets" component={TimesheetsPage} />
       <ProtectedRoute path="/settings" component={SettingsPage} />
       <ProtectedRoute path="/profile/:userId" component={ProfilePage} />
