@@ -17,6 +17,7 @@ import { Link } from "wouter";
 import { format, addDays, addWeeks, setHours, setMinutes, nextMonday } from "date-fns";
 import { cn } from "@/lib/utils";
 import { apiRequest } from "@/lib/queryClient";
+import confetti from "canvas-confetti";
 
 interface MyTodosProps {
   teamId: string;
@@ -141,10 +142,21 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   };
 
   const handleToggleComplete = (todo: Todo) => {
+    const isCompleting = todo.status !== "completed";
+    
     updateTodoMutation.mutate({
       todoId: todo.id,
       updates: { status: todo.status === "completed" ? "not_started" : "completed" },
     });
+    
+    // Trigger celebration effect when completing a todo
+    if (isCompleting) {
+      confetti({
+        particleCount: 100,
+        spread: 70,
+        origin: { y: 0.6 }
+      });
+    }
   };
 
   const handleReschedule = (todo: Todo, newDate: Date) => {
