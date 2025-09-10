@@ -136,6 +136,30 @@ export default function IssueDetailsPage() {
     },
   });
 
+  // Update issue team mutation
+  const updateIssueTeamMutation = useMutation({
+    mutationFn: async ({ teamId }: { teamId: string }) => {
+      const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { teamId });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/issues/${issueId}`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "issues"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
+      toast({
+        title: "Success",
+        description: "Issue team updated successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update issue team",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Update issue description mutation
   const updateIssueDescriptionMutation = useMutation({
     mutationFn: async ({ description }: { description: string }) => {
@@ -323,7 +347,7 @@ export default function IssueDetailsPage() {
       <Sidebar 
         user={user} 
         teams={teams || []} 
-        selectedTeamId={issue?.teamId} 
+        selectedTeamId={issue?.teamId || ""} 
         onTeamChange={() => {}}
       />
       
@@ -331,7 +355,7 @@ export default function IssueDetailsPage() {
         <Header 
           onNewItem={() => {}} 
           teams={teams || []}
-          selectedTeamId={issue?.teamId}
+          selectedTeamId={issue?.teamId || ""}
           onTeamChange={() => {}}
         />
         
@@ -495,6 +519,26 @@ export default function IssueDetailsPage() {
                                 </Avatar>
                                 {member.name}
                               </div>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Team */}
+                    <div>
+                      <h3 className="font-medium text-foreground mb-2">Team</h3>
+                      <Select 
+                        value={issue?.teamId || ""}
+                        onValueChange={(teamId) => updateIssueTeamMutation.mutate({ teamId })}
+                      >
+                        <SelectTrigger data-testid="select-issue-team">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {teams?.map(team => (
+                            <SelectItem key={team.id} value={team.id}>
+                              {team.name}
                             </SelectItem>
                           ))}
                         </SelectContent>
