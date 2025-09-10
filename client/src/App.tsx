@@ -36,6 +36,7 @@ function Router() {
       <ProtectedRoute path="/directory" component={DirectoryPage} />
       <ProtectedRoute path="/issues" component={IssuesPage} />
       <ProtectedRoute path="/issues/:issueId" component={IssueDetailsPage} />
+      <ProtectedRoute path="/teams/:teamId/issues/:issueId" component={IssueDetailsPage} />
       <ProtectedRoute path="/todos/:id" component={TodoDetailsPage} />
       <ProtectedRoute path="/todos" component={TodosPage} />
       <ProtectedRoute path="/goals" component={GoalsPage} />
