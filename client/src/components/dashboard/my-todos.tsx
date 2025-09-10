@@ -375,7 +375,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                 <PopoverTrigger asChild>
                                   <Button variant="ghost" className="h-auto p-0 text-xs">
                                     <CalendarIcon className="h-3 w-3 mr-1" />
-                                    {todo.dueDate ? format(new Date(todo.dueDate), "MMM d") : "Set date"}
+                                    {todo.dueDate ? format(new Date(todo.dueDate), "MMM d h:mm a") : "Set date"}
                                   </Button>
                                 </PopoverTrigger>
                                 <PopoverContent className="w-auto p-0">
