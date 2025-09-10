@@ -1516,7 +1516,62 @@ export function registerRoutes(app: Express): Server {
     try {
       const { id } = req.params;
       const updates = req.body;
+      
+      // Get original issue to track changes
+      const originalIssue = await storage.getIssue(id);
+      if (!originalIssue) {
+        return res.status(404).json({ error: "Issue not found" });
+      }
+      
       const issue = await storage.updateIssue(id, updates);
+      
+      // Track changes in issue activity
+      const changes: any = {};
+      let action = 'updated';
+      
+      if (originalIssue.status !== issue.status) {
+        if (issue.status === 'resolved') {
+          action = 'resolved';
+        } else if (originalIssue.status === 'resolved' && issue.status !== 'resolved') {
+          action = 'reopened';
+        } else {
+          action = 'status_changed';
+        }
+        changes.status = { from: originalIssue.status, to: issue.status };
+      }
+      
+      if (originalIssue.assigneeId !== issue.assigneeId) {
+        action = 'reassigned';
+        changes.assignee = { from: originalIssue.assigneeId, to: issue.assigneeId };
+      }
+      
+      if (originalIssue.priority !== issue.priority) {
+        action = 'priority_changed';
+        changes.priority = { from: originalIssue.priority, to: issue.priority };
+      }
+      
+      if (originalIssue.title !== issue.title) {
+        changes.title = { from: originalIssue.title, to: issue.title };
+      }
+      
+      if (originalIssue.description !== issue.description) {
+        changes.description = { from: originalIssue.description, to: issue.description };
+      }
+      
+      // Create issue activity entry
+      if (Object.keys(changes).length > 0) {
+        try {
+          await storage.createIssueActivity({
+            issueId: id,
+            userId: req.user!.id,
+            action,
+            changes: JSON.stringify(changes)
+          });
+        } catch (activityError) {
+          console.error('Failed to create issue activity:', activityError);
+        }
+      }
+      
       res.json(issue);
     } catch (error) {
       next(error);
