@@ -9,7 +9,7 @@ import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
 import { sendInvitationEmail } from "./email";
-import { RtcTokenBuilder, RtcRole } from "agora-access-token";
+import { RtcTokenBuilder } from "agora-access-token";
 
 const scryptAsync = promisify(scrypt);
 
@@ -19,8 +19,8 @@ const AGORA_APP_CERTIFICATE = process.env.AGORA_APP_CERTIFICATE || "b4a2a839139c
 
 // Agora role constants  
 const AgoraRole = {
-  PUBLISHER: RtcRole.PUBLISHER,
-  SUBSCRIBER: RtcRole.SUBSCRIBER,
+  PUBLISHER: 1,
+  SUBSCRIBER: 2,
 };
 
 async function hashPassword(password: string) {
@@ -30,34 +30,29 @@ async function hashPassword(password: string) {
 }
 
 // Generate Agora RTC token
-function generateAgoraToken(channelName: string, userId: string, role: number = AgoraRole.SUBSCRIBER): string {
-  const expirationTimeInSeconds = 86400; // 24 hours (longer expiration)
+function generateAgoraToken(channelName: string, userId: string, role: number = AgoraRole.PUBLISHER): string {
+  const expirationTimeInSeconds = 86400; // 24 hours
   const currentTimestamp = Math.floor(Date.now() / 1000);
   const privilegeExpiredTs = currentTimestamp + expirationTimeInSeconds;
   
-  // Generate a simple numeric UID from the user ID (using hash code)
-  let numericUid = 0;
-  for (let i = 0; i < userId.length; i++) {
-    numericUid = ((numericUid << 5) - numericUid) + userId.charCodeAt(i);
-    numericUid = numericUid & numericUid; // Convert to 32-bit integer
+  // Use UID 0 for compatibility (Agora allows this for dynamic assignment)
+  const uid = 0;
+  
+  try {
+    const token = RtcTokenBuilder.buildTokenWithUid(
+      AGORA_APP_ID,
+      AGORA_APP_CERTIFICATE,
+      channelName,
+      uid,
+      role,
+      privilegeExpiredTs
+    );
+    
+    return token;
+  } catch (error) {
+    console.error('Error generating Agora token:', error);
+    throw new Error('Failed to generate Agora token');
   }
-  // Ensure it's positive
-  numericUid = Math.abs(numericUid) % 1000000000; // Keep it under 1 billion
-  
-  console.log(`[AGORA TOKEN] Generating token for channel: ${channelName}, user: ${userId}, uid: ${numericUid}`);
-  console.log(`[AGORA TOKEN] App ID: ${AGORA_APP_ID}, Certificate: ${AGORA_APP_CERTIFICATE ? 'SET' : 'NOT SET'}`);
-  
-  const token = RtcTokenBuilder.buildTokenWithUid(
-    AGORA_APP_ID,
-    AGORA_APP_CERTIFICATE,
-    channelName,
-    numericUid,
-    role,
-    privilegeExpiredTs
-  );
-  
-  console.log(`[AGORA TOKEN] Generated token: ${token.substring(0, 20)}...`);
-  return token;
 }
 
 export function registerRoutes(app: Express): Server {
@@ -1995,13 +1990,8 @@ export function registerRoutes(app: Express): Server {
       // Generate Agora token using the helper function
       const token = generateAgoraToken(meeting.channelName, userId, AgoraRole.PUBLISHER);
       
-      // Generate numeric UID (for client compatibility)
-      let numericUid = 0;
-      for (let i = 0; i < userId.length; i++) {
-        numericUid = ((numericUid << 5) - numericUid) + userId.charCodeAt(i);
-        numericUid = numericUid & numericUid; // Convert to 32-bit integer
-      }
-      numericUid = Math.abs(numericUid) % 1000000000; // Keep it under 1 billion
+      // Use UID 0 for compatibility (let Agora assign)
+      const numericUid = 0;
       
       res.json({
         meeting,
