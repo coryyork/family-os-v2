@@ -502,7 +502,15 @@ export default function GoalsPage() {
               const priorityOption = getPriorityOption((goal as any).priority || "personal");
               
               return (
-                <Card key={goal.id} className="hover:shadow-lg transition-all duration-200 border-l-4 border-l-cyan-500/30 hover:border-l-cyan-500" data-testid={`card-goal-${goal.id}`}>
+                <Card key={goal.id} className={`hover:shadow-lg transition-all duration-200 border-l-4 ${
+                  goal.status === 'off_track' 
+                    ? 'border-l-red-500 border-2 border-red-500 shadow-red-500/50 shadow-xl animate-pulse ring-2 ring-red-500/30 ring-offset-2 ring-offset-background' 
+                    : goal.status === 'completed'
+                    ? 'border-l-green-500/50 hover:border-l-green-500'
+                    : goal.status === 'failed'
+                    ? 'border-l-red-500/50 hover:border-l-red-500'
+                    : 'border-l-cyan-500/30 hover:border-l-cyan-500'
+                }`} data-testid={`card-goal-${goal.id}`}>
                   <CardHeader className="pb-4">
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
@@ -563,28 +571,89 @@ export default function GoalsPage() {
                   </CardHeader>
                   <CardContent className="pt-0 border-t bg-muted/5">
                     <div className="flex flex-wrap items-center gap-6 text-sm py-3">
-                      {/* Status Inline Edit */}
-                      <div className="flex items-center space-x-2">
-                        <Circle className="h-4 w-4 text-muted-foreground" />
-                        {!showArchived ? (
-                          <Select 
-                            value={goal.status || "on_track"}
-                            onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
-                          >
-                            <SelectTrigger className="h-7 text-xs border-none shadow-none p-1 hover:bg-muted" data-testid={`select-goal-status-${goal.id}`}>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {statusOptions.map(option => (
-                                <SelectItem key={option.value} value={option.value}>
-                                  {option.label}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <span className="text-muted-foreground">{statusOption.label}</span>
-                        )}
+                      {/* Status - Prominent Display */}
+                      <div className={`flex items-center space-x-3 px-4 py-3 rounded-lg border-2 ${statusOption.value === 'off_track' 
+                        ? 'bg-gradient-to-r from-red-50 to-orange-50 dark:from-red-950/30 dark:to-orange-950/30 border-red-300 dark:border-red-700 shadow-lg' 
+                        : statusOption.value === 'completed'
+                        ? 'bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-950/30 dark:to-emerald-950/30 border-green-300 dark:border-green-700'
+                        : statusOption.value === 'failed'
+                        ? 'bg-gradient-to-r from-red-50 to-rose-50 dark:from-red-950/30 dark:to-rose-950/30 border-red-300 dark:border-red-700'
+                        : 'bg-gradient-to-r from-cyan-50 to-blue-50 dark:from-cyan-950/30 dark:to-blue-950/30 border-cyan-300 dark:border-cyan-700'
+                      }`}>
+                        <div className={`p-2 rounded-full ${statusOption.value === 'off_track' 
+                          ? 'bg-red-100 dark:bg-red-900' 
+                          : statusOption.value === 'completed'
+                          ? 'bg-green-100 dark:bg-green-900'
+                          : statusOption.value === 'failed'
+                          ? 'bg-red-100 dark:bg-red-900'
+                          : 'bg-cyan-100 dark:bg-cyan-900'
+                        }`}>
+                          {statusOption.value === 'off_track' && (
+                            <Circle className="h-6 w-6 text-red-600 dark:text-red-400 animate-pulse" />
+                          )}
+                          {statusOption.value === 'completed' && (
+                            <CheckCircle2 className="h-6 w-6 text-green-600 dark:text-green-400" />
+                          )}
+                          {statusOption.value === 'failed' && (
+                            <Circle className="h-6 w-6 text-red-600 dark:text-red-400" />
+                          )}
+                          {(statusOption.value === 'on_track' || statusOption.value === 'archived') && (
+                            <Circle className="h-6 w-6 text-cyan-600 dark:text-cyan-400" />
+                          )}
+                        </div>
+                        <div className="flex-1">
+                          <div className={`text-sm font-bold mb-1 ${statusOption.value === 'off_track' 
+                            ? 'text-red-900 dark:text-red-100' 
+                            : statusOption.value === 'completed'
+                            ? 'text-green-900 dark:text-green-100'
+                            : statusOption.value === 'failed'
+                            ? 'text-red-900 dark:text-red-100'
+                            : 'text-cyan-900 dark:text-cyan-100'
+                          }`}>
+                            Goal Status
+                          </div>
+                          {!showArchived ? (
+                            <Select 
+                              value={goal.status || "on_track"}
+                              onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
+                            >
+                              <SelectTrigger className={`h-auto min-h-0 p-0 border-none shadow-none bg-transparent font-bold text-lg ${statusOption.value === 'off_track' 
+                                ? 'text-red-700 dark:text-red-300 hover:bg-red-100/50 dark:hover:bg-red-900/50' 
+                                : statusOption.value === 'completed'
+                                ? 'text-green-700 dark:text-green-300 hover:bg-green-100/50 dark:hover:bg-green-900/50'
+                                : statusOption.value === 'failed'
+                                ? 'text-red-700 dark:text-red-300 hover:bg-red-100/50 dark:hover:bg-red-900/50'
+                                : 'text-cyan-700 dark:text-cyan-300 hover:bg-cyan-100/50 dark:hover:bg-cyan-900/50'
+                              }`} data-testid={`select-goal-status-${goal.id}`}>
+                                <div className="text-left">
+                                  <div className={`font-bold text-lg ${statusOption.value === 'off_track' ? 'animate-pulse' : ''}`}>
+                                    {statusOption.label}
+                                    {statusOption.value === 'off_track' && <span className="ml-2 text-red-600">⚠️</span>}
+                                  </div>
+                                </div>
+                              </SelectTrigger>
+                              <SelectContent>
+                                {statusOptions.map(option => (
+                                  <SelectItem key={option.value} value={option.value}>
+                                    {option.label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <div className={`font-bold text-lg ${statusOption.value === 'off_track' 
+                              ? 'text-red-700 dark:text-red-300' 
+                              : statusOption.value === 'completed'
+                              ? 'text-green-700 dark:text-green-300'
+                              : statusOption.value === 'failed'
+                              ? 'text-red-700 dark:text-red-300'
+                              : 'text-cyan-700 dark:text-cyan-300'
+                            }`}>
+                              {statusOption.label}
+                              {statusOption.value === 'off_track' && <span className="ml-2 text-red-600">⚠️</span>}
+                            </div>
+                          )}
+                        </div>
                       </div>
 
                       {/* Priority Inline Edit */}
