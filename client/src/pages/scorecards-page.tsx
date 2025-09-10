@@ -687,7 +687,7 @@ export default function ScorecardsPage() {
   });
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex min-h-screen bg-background">
       <Sidebar 
         user={user} 
         teams={teams || []} 
@@ -695,7 +695,7 @@ export default function ScorecardsPage() {
         onTeamChange={handleTeamChange}
       />
       
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col min-h-screen">
         <Header 
           onNewItem={() => console.log("New item clicked")} 
           teams={teams || []}
@@ -704,7 +704,8 @@ export default function ScorecardsPage() {
           user={user || undefined}
         />
         
-        <main className="flex-1 overflow-y-auto">
+        <main className="flex-1 overflow-y-auto overscroll-behavior-y-auto"
+              style={{ WebkitOverflowScrolling: 'touch' }}>
           {!selectedTeamId ? (
             <div className="flex items-center justify-center h-full">
               <div className="text-center">
@@ -714,7 +715,7 @@ export default function ScorecardsPage() {
               </div>
             </div>
           ) : (
-            <div className="space-y-6 p-4 md:p-6">
+            <div className="space-y-6 p-4 md:p-6 pb-8 md:pb-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-3">
                   <ClipboardList className="h-8 w-8 text-primary" />
