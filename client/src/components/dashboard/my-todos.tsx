@@ -291,91 +291,92 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                 
                 <div className="flex items-center space-x-2">
                   <Popover open={showDatePicker} onOpenChange={setShowDatePicker}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className={cn(
-                        "justify-start text-left font-normal",
-                        !selectedDate && "text-muted-foreground"
-                      )}
-                      data-testid="button-select-due-date"
-                    >
-                      <CalendarIcon className="mr-2 h-4 w-4" />
-                      {selectedDate ? `${format(selectedDate, "PPP")} at ${selectedTime.hours}:${selectedTime.minutes}` : "Pick due date & time"}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0">
-                    <div className="p-3">
-                      <Calendar
-                        mode="single"
-                        selected={selectedDate}
-                        onSelect={(date) => date && setSelectedDate(date)}
-                        initialFocus
-                      />
-                      <div className="border-t pt-3 mt-3">
-                        <div className="flex items-center space-x-2">
-                          <Clock className="h-4 w-4 text-muted-foreground" />
-                          <span className="text-sm font-medium">Time:</span>
-                          <Select value={selectedTime.hours} onValueChange={(value) => setSelectedTime(prev => ({ ...prev, hours: value }))}>
-                            <SelectTrigger className="w-16">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {Array.from({ length: 24 }, (_, i) => (
-                                <SelectItem key={i} value={i.toString().padStart(2, '0')}>
-                                  {i.toString().padStart(2, '0')}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <span className="text-muted-foreground">:</span>
-                          <Select value={selectedTime.minutes} onValueChange={(value) => setSelectedTime(prev => ({ ...prev, minutes: value }))}>
-                            <SelectTrigger className="w-16">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {['00', '15', '30', '45'].map((minute) => (
-                                <SelectItem key={minute} value={minute}>
-                                  {minute}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className={cn(
+                          "justify-start text-left font-normal",
+                          !selectedDate && "text-muted-foreground"
+                        )}
+                        data-testid="button-select-due-date"
+                      >
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {selectedDate ? `${format(selectedDate, "PPP")} at ${selectedTime.hours}:${selectedTime.minutes}` : "Pick due date & time"}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0">
+                      <div className="p-3">
+                        <Calendar
+                          mode="single"
+                          selected={selectedDate}
+                          onSelect={(date) => date && setSelectedDate(date)}
+                          initialFocus
+                        />
+                        <div className="border-t pt-3 mt-3">
+                          <div className="flex items-center space-x-2">
+                            <Clock className="h-4 w-4 text-muted-foreground" />
+                            <span className="text-sm font-medium">Time:</span>
+                            <Select value={selectedTime.hours} onValueChange={(value) => setSelectedTime(prev => ({ ...prev, hours: value }))}>
+                              <SelectTrigger className="w-16">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {Array.from({ length: 24 }, (_, i) => (
+                                  <SelectItem key={i} value={i.toString().padStart(2, '0')}>
+                                    {i.toString().padStart(2, '0')}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <span className="text-muted-foreground">:</span>
+                            <Select value={selectedTime.minutes} onValueChange={(value) => setSelectedTime(prev => ({ ...prev, minutes: value }))}>
+                              <SelectTrigger className="w-16">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {['00', '15', '30', '45'].map((minute) => (
+                                  <SelectItem key={minute} value={minute}>
+                                    {minute}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </PopoverContent>
-                </Popover>
-                <Button
-                  size="sm"
-                  onClick={handleCreateTodo}
-                  disabled={!newTodoTitle.trim() || createTodoMutation.isPending}
-                  data-testid="button-create-todo"
-                >
-                  {createTodoMutation.isPending ? "Creating..." : "Create"}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setShowCreateForm(false);
-                    setNewTodoTitle("");
-                    const today = new Date();
-                    today.setHours(17, 0, 0, 0);
-                    setSelectedDate(today);
-                    setSelectedTime({ hours: "17", minutes: "00" });
-                    // Reset to user's private team
-                    if (userTeams && userTeams.length > 0) {
-                      const privateTeam = userTeams.find((team: any) => team.name?.includes("Private") || team.isPrivate);
-                      const defaultTeam = privateTeam || userTeams[0];
-                      setSelectedTeamId(defaultTeam.id);
-                    }
-                  }}
-                  data-testid="button-cancel-create-todo"
-                >
-                  Cancel
-                </Button>
+                    </PopoverContent>
+                  </Popover>
+                  <Button
+                    size="sm"
+                    onClick={handleCreateTodo}
+                    disabled={!newTodoTitle.trim() || createTodoMutation.isPending}
+                    data-testid="button-create-todo"
+                  >
+                    {createTodoMutation.isPending ? "Creating..." : "Create"}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setShowCreateForm(false);
+                      setNewTodoTitle("");
+                      const today = new Date();
+                      today.setHours(17, 0, 0, 0);
+                      setSelectedDate(today);
+                      setSelectedTime({ hours: "17", minutes: "00" });
+                      // Reset to user's private team
+                      if (userTeams && userTeams.length > 0) {
+                        const privateTeam = userTeams.find((team: any) => team.name?.includes("Private") || team.isPrivate);
+                        const defaultTeam = privateTeam || userTeams[0];
+                        setSelectedTeamId(defaultTeam.id);
+                      }
+                    }}
+                    data-testid="button-cancel-create-todo"
+                  >
+                    Cancel
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
