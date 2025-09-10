@@ -15,7 +15,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { format } from "date-fns";
-import { CalendarIcon, Video, Users, Clock, Plus, Play, UserPlus } from "lucide-react";
+import { CalendarIcon, Video, Users, Clock, Plus, Play, UserPlus, X } from "lucide-react";
 import { insertMeetingSchema, type Meeting } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -97,6 +97,27 @@ export default function VirtualOfficePage() {
       toast({
         title: "Error",
         description: error.message || "Failed to create meeting",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const endMeetingMutation = useMutation({
+    mutationFn: async (meetingId: string) => {
+      await apiRequest("POST", `/api/meetings/${meetingId}/end`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/meetings"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/meetings/active"] });
+      toast({
+        title: "Meeting Ended",
+        description: "The meeting has been shut down successfully.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to end meeting",
         variant: "destructive",
       });
     },
@@ -274,15 +295,29 @@ export default function VirtualOfficePage() {
                         Started: {meeting.actualStartTime && formatTime(meeting.actualStartTime)}
                       </div>
                     </div>
-                    <Button
-                      className="w-full mt-4"
-                      onClick={() => joinMeetingMutation.mutate(meeting.id)}
-                      disabled={joinMeetingMutation.isPending}
-                      data-testid={`button-join-meeting-${meeting.id}`}
-                    >
-                      <UserPlus className="w-4 h-4 mr-2" />
-                      {joinMeetingMutation.isPending ? "Joining..." : "Join Meeting"}
-                    </Button>
+                    <div className="flex gap-2 mt-4">
+                      <Button
+                        className="flex-1"
+                        onClick={() => joinMeetingMutation.mutate(meeting.id)}
+                        disabled={joinMeetingMutation.isPending}
+                        data-testid={`button-join-meeting-${meeting.id}`}
+                      >
+                        <UserPlus className="w-4 h-4 mr-2" />
+                        {joinMeetingMutation.isPending ? "Joining..." : "Join Meeting"}
+                      </Button>
+                      {user?.id === meeting.hostId && (
+                        <Button
+                          variant="destructive"
+                          className="flex-1"
+                          onClick={() => endMeetingMutation.mutate(meeting.id)}
+                          disabled={endMeetingMutation.isPending}
+                          data-testid={`button-end-meeting-${meeting.id}`}
+                        >
+                          <X className="w-4 h-4 mr-2" />
+                          {endMeetingMutation.isPending ? "Ending..." : "End Meeting"}
+                        </Button>
+                      )}
+                    </div>
                   </CardContent>
                 </Card>
               ))}
