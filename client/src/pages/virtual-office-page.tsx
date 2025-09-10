@@ -486,6 +486,12 @@ export default function VirtualOfficePage() {
                     type="submit"
                     disabled={createMeetingMutation.isPending}
                     data-testid="button-submit-create-meeting"
+                    onClick={() => {
+                      console.log("Button clicked");
+                      console.log("Form values:", form.getValues());
+                      console.log("Form errors:", form.formState.errors);
+                      console.log("Form is valid:", form.formState.isValid);
+                    }}
                   >
                     {createMeetingMutation.isPending ? "Creating..." : "Create Meeting"}
                   </Button>
