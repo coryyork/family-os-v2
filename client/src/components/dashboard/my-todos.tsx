@@ -294,25 +294,32 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                 new Date(todo.dueDate).toDateString() === new Date().toDateString();
 
               return (
-                <div key={todo.id} className="flex items-center space-x-3 p-3 bg-muted rounded-lg group" data-testid={`card-todo-${index}`}>
-                  <Checkbox 
-                    checked={todo.status === "completed"}
-                    onCheckedChange={() => handleToggleComplete(todo)}
-                    className="text-blue-500"
-                    data-testid={`checkbox-todo-${index}`}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center space-x-2">
-                      <p className="text-card-foreground font-medium truncate" data-testid={`text-todo-title-${index}`}>
-                        {todo.title}
-                      </p>
-                      <Link href={`/todos/${todo.id}`}>
-                        <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 transition-opacity h-6 w-6 p-0" data-testid={`link-todo-details-${index}`}>
-                          <ExternalLink className="h-3 w-3" />
-                        </Button>
-                      </Link>
+                <div key={todo.id} className="p-4 bg-muted rounded-lg group space-y-3" data-testid={`card-todo-${index}`}>
+                  {/* Top Row: Checkbox and Title */}
+                  <div className="flex items-center space-x-3">
+                    <Checkbox 
+                      checked={todo.status === "completed"}
+                      onCheckedChange={() => handleToggleComplete(todo)}
+                      className="text-blue-500 flex-shrink-0"
+                      data-testid={`checkbox-todo-${index}`}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center space-x-2">
+                        <p className="text-card-foreground font-medium truncate" data-testid={`text-todo-title-${index}`}>
+                          {todo.title}
+                        </p>
+                        <Link href={`/todos/${todo.id}`}>
+                          <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 transition-opacity h-6 w-6 p-0" data-testid={`link-todo-details-${index}`}>
+                            <ExternalLink className="h-3 w-3" />
+                          </Button>
+                        </Link>
+                      </div>
                     </div>
-                    <div className="flex items-center space-x-2 mt-1">
+                  </div>
+
+                  {/* Middle Row: Due Date and Priority */}
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-3">
                       {/* Editable Due Date */}
                       {editingDueDate === todo.id ? (
                         <Popover open={true} onOpenChange={(open) => !open && setEditingDueDate(null)}>
@@ -334,7 +341,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       ) : (
                         <span 
                           className={cn(
-                            "text-xs cursor-pointer hover:bg-gray-100 px-1 py-0.5 rounded",
+                            "text-xs cursor-pointer hover:bg-gray-100 px-2 py-1 rounded-md",
                             isOverdue ? "text-red-600" : isDueToday ? "text-yellow-600" : "text-muted-foreground"
                           )}
                           onClick={() => setEditingDueDate(todo.id)}
@@ -370,60 +377,60 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                         </Badge>
                       )}
                     </div>
-                  </div>
-                  
-                  {/* Quick Actions Panel */}
-                  <div className="flex items-center space-x-2">
-                    {/* Today 5PM */}
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
-                      className="h-8 w-8 p-0 text-sm font-bold text-blue-600 border-blue-200 bg-blue-50 hover:bg-blue-100 active:bg-blue-200 touch-manipulation"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        const newDate = getQuickRescheduleDate('today');
-                        handleReschedule(todo, newDate);
-                      }}
-                      data-testid={`button-reschedule-today-${index}`}
-                      title="Reschedule to Today 5PM"
-                    >
-                      T
-                    </Button>
-                    
-                    {/* Next Monday 5PM */}
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
-                      className="h-8 w-8 p-0 text-sm font-bold text-green-600 border-green-200 bg-green-50 hover:bg-green-100 active:bg-green-200 touch-manipulation"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        const newDate = getQuickRescheduleDate('nextMonday');
-                        handleReschedule(todo, newDate);
-                      }}
-                      data-testid={`button-reschedule-monday-${index}`}
-                      title="Reschedule to Next Monday 5PM"
-                    >
-                      M
-                    </Button>
-                    
-                    {/* 1 Week Later 5PM */}
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
-                      className="h-8 w-8 p-0 text-sm font-bold text-purple-600 border-purple-200 bg-purple-50 hover:bg-purple-100 active:bg-purple-200 touch-manipulation"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        const newDate = getQuickRescheduleDate('nextWeek');
-                        handleReschedule(todo, newDate);
-                      }}
-                      data-testid={`button-reschedule-week-${index}`}
-                      title="Reschedule to 1 Week Later 5PM"
-                    >
-                      W
-                    </Button>
+
+                    {/* Quick Actions Panel */}
+                    <div className="flex items-center space-x-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      {/* Today 5PM */}
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="h-7 w-7 p-0 text-xs font-bold text-blue-600 border-blue-200 bg-blue-50 hover:bg-blue-100 active:bg-blue-200 touch-manipulation"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const newDate = getQuickRescheduleDate('today');
+                          handleReschedule(todo, newDate);
+                        }}
+                        data-testid={`button-reschedule-today-${index}`}
+                        title="Reschedule to Today 5PM"
+                      >
+                        T
+                      </Button>
+                      
+                      {/* Next Monday 5PM */}
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="h-7 w-7 p-0 text-xs font-bold text-green-600 border-green-200 bg-green-50 hover:bg-green-100 active:bg-green-200 touch-manipulation"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const newDate = getQuickRescheduleDate('nextMonday');
+                          handleReschedule(todo, newDate);
+                        }}
+                        data-testid={`button-reschedule-monday-${index}`}
+                        title="Reschedule to Next Monday 5PM"
+                      >
+                        M
+                      </Button>
+                      
+                      {/* 1 Week Later 5PM */}
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="h-7 w-7 p-0 text-xs font-bold text-purple-600 border-purple-200 bg-purple-50 hover:bg-purple-100 active:bg-purple-200 touch-manipulation"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const newDate = getQuickRescheduleDate('nextWeek');
+                          handleReschedule(todo, newDate);
+                        }}
+                        data-testid={`button-reschedule-week-${index}`}
+                        title="Reschedule to 1 Week Later 5PM"
+                      >
+                        W
+                      </Button>
+                    </div>
                   </div>
                 </div>
               );
