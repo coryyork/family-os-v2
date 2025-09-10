@@ -3,19 +3,40 @@ import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertMeetingSchema } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
 import { sendInvitationEmail } from "./email";
+import { RtcTokenBuilder, RtcRole } from "agora-token";
 
 const scryptAsync = promisify(scrypt);
+
+// Agora configuration
+const AGORA_APP_ID = "9c8f4f15a299484487cdead2cfbfdec8";
+const AGORA_APP_CERTIFICATE = "f8142c2a6109486090ed12a29903a7e0";
 
 async function hashPassword(password: string) {
   const salt = randomBytes(16).toString("hex");
   const buf = (await scryptAsync(password, salt, 64)) as Buffer;
   return `${buf.toString("hex")}.${salt}`;
+}
+
+// Generate Agora RTC token
+function generateAgoraToken(channelName: string, userId: string, role: RtcRole = RtcRole.SUBSCRIBER): string {
+  const expirationTimeInSeconds = 3600; // 1 hour
+  const currentTimestamp = Math.floor(Date.now() / 1000);
+  const privilegeExpiredTs = currentTimestamp + expirationTimeInSeconds;
+  
+  return RtcTokenBuilder.buildTokenWithUid(
+    AGORA_APP_ID,
+    AGORA_APP_CERTIFICATE,
+    channelName,
+    parseInt(userId.replace(/\D/g, '')) || 0, // Convert user ID to number, default to 0
+    role,
+    privilegeExpiredTs
+  );
 }
 
 export function registerRoutes(app: Express): Server {
@@ -1842,6 +1863,166 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       await storage.markAllNotificationsAsRead(userId);
       res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Meeting routes
+  app.get("/api/meetings", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const meetings = await storage.getMeetingsByCompany(companyId);
+      res.json(meetings);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/meetings/active", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const activeMeetings = await storage.getActiveMeetings(companyId);
+      res.json(activeMeetings);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/teams/:teamId/meetings", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const meetings = await storage.getMeetingsByTeam(teamId);
+      res.json(meetings);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/meetings", requireAuth, async (req, res, next) => {
+    try {
+      const validatedData = insertMeetingSchema.parse(req.body);
+      
+      // Generate unique channel name
+      const channelName = `meeting_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      
+      const meeting = await storage.createMeeting({
+        ...validatedData,
+        channelName,
+        hostId: req.user!.id,
+        companyId: req.user!.companyId,
+      });
+      
+      res.status(201).json(meeting);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/meetings/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const meeting = await storage.getMeeting(id);
+      if (!meeting) {
+        return res.status(404).json({ error: "Meeting not found" });
+      }
+      res.json(meeting);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/meetings/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      const meeting = await storage.updateMeeting(id, updates);
+      res.json(meeting);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/meetings/:id/start", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const meeting = await storage.startMeeting(id);
+      res.json(meeting);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/meetings/:id/end", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const meeting = await storage.endMeeting(id);
+      res.json(meeting);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/meetings/:id/join", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      
+      const meeting = await storage.joinMeeting(id, userId);
+      
+      // Generate Agora token for the user to join the meeting
+      const token = generateAgoraToken(meeting.channelName, userId, RtcRole.PUBLISHER);
+      
+      res.json({
+        meeting,
+        agoraToken: token,
+        channelName: meeting.channelName,
+        appId: AGORA_APP_ID,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/meetings/:id/leave", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      const meeting = await storage.leaveMeeting(id, userId);
+      res.json(meeting);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/meetings/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      await storage.deleteMeeting(id);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Generate Agora token for existing meeting
+  app.get("/api/meetings/:id/token", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      
+      const meeting = await storage.getMeeting(id);
+      if (!meeting) {
+        return res.status(404).json({ error: "Meeting not found" });
+      }
+      
+      const token = generateAgoraToken(meeting.channelName, userId, RtcRole.PUBLISHER);
+      
+      res.json({
+        agoraToken: token,
+        channelName: meeting.channelName,
+        appId: AGORA_APP_ID,
+      });
     } catch (error) {
       next(error);
     }
