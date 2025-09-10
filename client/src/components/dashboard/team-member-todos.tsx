@@ -628,7 +628,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                               key={todo.id} 
                               className={`flex items-start gap-2 p-2 rounded transition-all duration-300 ${
                                 isOverdue 
-                                  ? 'bg-gradient-to-r from-red-500/20 to-orange-500/20 border border-red-500/30 shadow-lg shadow-red-500/20 animate-pulse' 
+                                  ? 'bg-gradient-to-r from-red-500/20 to-orange-500/20 border border-red-500/30 shadow-lg shadow-red-500/20' 
                                   : isDueToday && todo.status !== 'completed'
                                   ? 'bg-muted/30 hover:bg-muted/50 border-2 border-green-500/60 shadow-md shadow-green-500/20'
                                   : 'bg-muted/30 hover:bg-muted/50'
@@ -666,7 +666,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                 <div className="flex items-center gap-1 group/title">
                                   <p 
                                     className={`text-xs font-medium leading-tight line-clamp-1 cursor-pointer hover:underline transition-colors ${
-                                      isOverdue ? 'text-red-300 hover:text-red-200 drop-shadow-[0_0_2px_rgba(248,113,113,0.6)]' : 'hover:text-primary'
+                                      isOverdue ? 'text-red-300 hover:text-red-200' : 'hover:text-primary'
                                     }`}
                                     onClick={() => setLocation(`/todos?highlight=${todo.id}`)}
                                     title="Click to view todo details"
@@ -678,7 +678,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                 {/* Due Date Display or Add Due Date */}
                                 <div className={`flex items-center gap-2 mt-0.5 ${
                                   dueDate && isOverdue 
-                                    ? 'text-red-400 drop-shadow-[0_0_2px_rgba(248,113,113,0.6)]' 
+                                    ? 'text-red-400' 
                                     : 'text-muted-foreground'
                                 }`}>
                                   <div className="flex items-center gap-1">
