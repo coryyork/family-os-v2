@@ -663,9 +663,9 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                 } opacity-0 group-active:opacity-100 group-active:animate-ping`} />
                               </button>
                               <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-1 group/title">
+                                <div className="flex items-center gap-2 group/title pr-12">
                                   <p 
-                                    className={`text-xs font-medium leading-tight line-clamp-1 cursor-pointer hover:underline transition-colors ${
+                                    className={`text-xs font-medium leading-tight line-clamp-1 cursor-pointer hover:underline transition-colors flex-1 mr-2 ${
                                       isOverdue ? 'text-red-300 hover:text-red-200 drop-shadow-[0_0_2px_rgba(248,113,113,0.6)]' : 'hover:text-primary'
                                     }`}
                                     onClick={() => setLocation(`/todos/${todo.id}`)}
@@ -673,7 +673,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                   >
                                     {todo.title}
                                   </p>
-                                  <ExternalLink className="h-2 w-2 text-muted-foreground/50 opacity-0 group-hover/title:opacity-100 transition-opacity" />
+                                  <ExternalLink className="h-2 w-2 text-muted-foreground/50 opacity-0 group-hover/title:opacity-100 transition-opacity flex-shrink-0" />
                                 </div>
                                 {/* Due Date Display or Add Due Date */}
                                 <div className={`flex items-center gap-2 mt-0.5 ${
