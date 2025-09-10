@@ -135,6 +135,8 @@ export default function VirtualOfficePage() {
   });
 
   const onSubmit = (data: CreateMeetingData) => {
+    console.log("Form submission triggered with data:", data);
+    console.log("Form errors:", form.formState.errors);
     createMeetingMutation.mutate(data);
   };
 
