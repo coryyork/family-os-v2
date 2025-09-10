@@ -3,13 +3,15 @@ import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
 import { sendInvitationEmail } from "./email";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
+import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
+import { ObjectPermission } from "./objectAcl";
 
 const scryptAsync = promisify(scrypt);
 
@@ -2165,6 +2167,147 @@ export function registerRoutes(app: Express): Server {
       res.json({ message: "Milestone reminder test completed successfully" });
     } catch (error) {
       console.error('❌ Manual milestone reminder test failed:', error);
+      next(error);
+    }
+  });
+
+  // Goal Files endpoints
+  // Get upload URL for goal file
+  app.post("/api/goals/:goalId/files/upload-url", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const userId = req.user!.id;
+      
+      // Verify goal exists and user has access
+      const goal = await storage.getGoal(goalId);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found" });
+      }
+
+      const objectStorageService = new ObjectStorageService();
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      res.json({ uploadURL });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Save goal file metadata after upload
+  app.post("/api/goals/:goalId/files", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const userId = req.user!.id;
+      
+      // Verify goal exists and user has access
+      const goal = await storage.getGoal(goalId);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found" });
+      }
+
+      const { fileUrl, fileName, fileSize, mimeType } = req.body;
+      if (!fileUrl || !fileName || !fileSize || !mimeType) {
+        return res.status(400).json({ error: "Missing required file information" });
+      }
+
+      const objectStorageService = new ObjectStorageService();
+      
+      // Set ACL policy for the file - private and owned by the user
+      const objectPath = await objectStorageService.trySetObjectEntityAclPolicy(fileUrl, {
+        owner: userId,
+        visibility: "private",
+        aclRules: [], // Only owner can access
+      });
+
+      // Save file metadata to database
+      const fileData = {
+        goalId,
+        fileName: fileName,
+        originalFileName: fileName,
+        fileSize: parseInt(fileSize),
+        mimeType,
+        objectPath,
+        uploadedBy: userId,
+      };
+
+      const savedFile = await storage.createGoalFile(fileData);
+      res.status(201).json(savedFile);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get goal files
+  app.get("/api/goals/:goalId/files", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      
+      // Verify goal exists and user has access
+      const goal = await storage.getGoal(goalId);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found" });
+      }
+
+      const files = await storage.getGoalFiles(goalId);
+      res.json(files);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Serve goal file
+  app.get("/objects/:objectPath(*)", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const objectPath = req.path;
+      
+      const objectStorageService = new ObjectStorageService();
+      const objectFile = await objectStorageService.getObjectEntityFile(objectPath);
+      
+      const canAccess = await objectStorageService.canAccessObjectEntity({
+        objectFile,
+        userId: userId,
+        requestedPermission: ObjectPermission.READ,
+      });
+      
+      if (!canAccess) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      objectStorageService.downloadObject(objectFile, res);
+    } catch (error) {
+      if (error instanceof ObjectNotFoundError) {
+        return res.status(404).json({ error: "File not found" });
+      }
+      next(error);
+    }
+  });
+
+  // Delete goal file
+  app.delete("/api/goals/:goalId/files/:fileId", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId, fileId } = req.params;
+      const userId = req.user!.id;
+      
+      // Verify goal exists and user has access
+      const goal = await storage.getGoal(goalId);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found" });
+      }
+
+      // Get file to verify ownership
+      const file = await storage.getGoalFile(fileId);
+      if (!file) {
+        return res.status(404).json({ error: "File not found" });
+      }
+
+      // Only the file uploader can delete it
+      if (file.uploadedBy !== userId) {
+        return res.status(403).json({ error: "Only the file uploader can delete this file" });
+      }
+
+      await storage.deleteGoalFile(fileId);
+      res.status(204).send();
+    } catch (error) {
       next(error);
     }
   });
