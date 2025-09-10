@@ -9,6 +9,7 @@ import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
 import { sendInvitationEmail } from "./email";
+import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 
 const scryptAsync = promisify(scrypt);
 
@@ -2121,6 +2122,18 @@ export function registerRoutes(app: Express): Server {
       await storage.deleteHeadline(id);
       res.status(204).send();
     } catch (error) {
+      next(error);
+    }
+  });
+
+  // Admin endpoint to test milestone reminder system
+  app.post("/api/admin/test-milestone-reminders", requireAuth, async (req, res, next) => {
+    try {
+      console.log('🧪 Manual milestone reminder test triggered by:', req.user?.name);
+      await milestoneReminderScheduler.triggerManually();
+      res.json({ message: "Milestone reminder test completed successfully" });
+    } catch (error) {
+      console.error('❌ Manual milestone reminder test failed:', error);
       next(error);
     }
   });
