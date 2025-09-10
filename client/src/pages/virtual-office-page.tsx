@@ -1,4 +1,5 @@
 import { useState } from "react";
+import VideoMeetingRoom from "@/components/video/video-meeting-room";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -34,8 +35,19 @@ type CreateMeetingData = z.infer<typeof createMeetingSchema>;
 
 export default function VirtualOfficePage() {
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [activeMeetingData, setActiveMeetingData] = useState<{
+    meetingId: string;
+    channelName: string;
+    agoraToken: string;
+    appId: string;
+  } | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  
+  // Get current user data
+  const { data: user } = useQuery<any>({
+    queryKey: ["/api/user"],
+  });
 
   const form = useForm<CreateMeetingData>({
     resolver: zodResolver(createMeetingSchema),
@@ -91,18 +103,30 @@ export default function VirtualOfficePage() {
 
   const joinMeetingMutation = useMutation({
     mutationFn: async (meetingId: string) => {
-      return await apiRequest("POST", `/api/meetings/${meetingId}/join`);
+      const response = await apiRequest("POST", `/api/meetings/${meetingId}/join`);
+      return response.json();
     },
     onSuccess: (data) => {
       // Handle successful join - this will include Agora token
       console.log("Joined meeting:", data);
       queryClient.invalidateQueries({ queryKey: ["/api/meetings"] });
       queryClient.invalidateQueries({ queryKey: ["/api/meetings/active"] });
-      toast({
-        title: "Joined Meeting",
-        description: "You've successfully joined the meeting.",
-      });
-      // TODO: Navigate to video conference component
+      
+      // Set the active meeting data to show the video room
+      if (data.agoraToken && data.channelName && data.appId) {
+        setActiveMeetingData({
+          meetingId: data.meeting.id,
+          channelName: data.channelName,
+          agoraToken: data.agoraToken,
+          appId: data.appId,
+        });
+      } else {
+        toast({
+          title: "Error",
+          description: "Failed to get meeting credentials",
+          variant: "destructive",
+        });
+      }
     },
     onError: (error: any) => {
       toast({
@@ -146,6 +170,16 @@ export default function VirtualOfficePage() {
     return format(new Date(date), "p");
   };
 
+  const handleLeaveMeeting = () => {
+    setActiveMeetingData(null);
+    queryClient.invalidateQueries({ queryKey: ["/api/meetings"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/meetings/active"] });
+    toast({
+      title: "Left Meeting",
+      description: "You've left the meeting.",
+    });
+  };
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "active":
@@ -158,6 +192,20 @@ export default function VirtualOfficePage() {
         return <Badge variant="outline">{status}</Badge>;
     }
   };
+
+  // If user is in a meeting, show the video room
+  if (activeMeetingData) {
+    return (
+      <VideoMeetingRoom
+        meetingId={activeMeetingData.meetingId}
+        channelName={activeMeetingData.channelName}
+        agoraToken={activeMeetingData.agoraToken}
+        appId={activeMeetingData.appId}
+        userName={user?.name || "Anonymous"}
+        onLeave={handleLeaveMeeting}
+      />
+    );
+  }
 
   return (
     <div className="container mx-auto py-6 space-y-6">
