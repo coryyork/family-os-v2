@@ -18,13 +18,19 @@ import {
   LogOut,
   Clock,
   ClipboardList,
-  Newspaper
+  Newspaper,
+  Plus
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/use-auth";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
 
 interface SidebarProps {
   user: User | null;
@@ -53,8 +59,12 @@ const management = [
 export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: SidebarProps) {
   const [location] = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [showCreateAccountDialog, setShowCreateAccountDialog] = useState(false);
+  const [newAccountName, setNewAccountName] = useState("");
+  const [newAccountDescription, setNewAccountDescription] = useState("");
   const selectedTeam = teams.find(team => team.id === selectedTeamId);
   const { logoutMutation } = useAuth();
+  const queryClient = useQueryClient();
 
   // Fetch dashboard stats to get overdue todos count
   const { data: dashboardStats } = useQuery({
@@ -73,6 +83,35 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
 
   const closeMobileMenu = () => setIsMobileMenuOpen(false);
 
+  const createAccountMutation = useMutation({
+    mutationFn: async (accountData: { name: string; description: string }) => {
+      return apiRequest("POST", "/api/companies", accountData);
+    },
+    onSuccess: (newCompany) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/user"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
+      setShowCreateAccountDialog(false);
+      setNewAccountName("");
+      setNewAccountDescription("");
+      // Optionally redirect to the new company
+    },
+  });
+
+  const handleCreateAccount = () => {
+    if (!newAccountName.trim()) return;
+    createAccountMutation.mutate({
+      name: newAccountName,
+      description: newAccountDescription,
+    });
+  };
+
+  const handleCompanyChange = (value: string) => {
+    if (value === "create-new") {
+      setShowCreateAccountDialog(true);
+    }
+    // Handle other company selections here if needed
+  };
+
   const SidebarContent = () => (
     <div className="flex flex-col h-full">
       {/* Company Header */}
@@ -88,13 +127,19 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
         </div>
 
         <div className="mt-3">
-          <Select value={user?.companyId || "default"}>
+          <Select value={user?.companyId || "default"} onValueChange={handleCompanyChange}>
             <SelectTrigger className="w-full" data-testid="select-company">
               <SelectValue placeholder="Select company" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={user?.companyId || "default"}>
                 {(user as any)?.company?.name || "Current Company"}
+              </SelectItem>
+              <SelectItem value="create-new" className="text-blue-600 font-medium" data-testid="create-new-account">
+                <div className="flex items-center space-x-2">
+                  <Plus className="h-4 w-4" />
+                  <span>Create New Account</span>
+                </div>
               </SelectItem>
             </SelectContent>
           </Select>
@@ -238,6 +283,64 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
           </DropdownMenu>
         </div>
       </div>
+
+      {/* Create New Account Dialog */}
+      <Dialog open={showCreateAccountDialog} onOpenChange={setShowCreateAccountDialog}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Create New Account</DialogTitle>
+            <DialogDescription>
+              Start a new organization account. You'll be the admin of this account.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="account-name" className="text-right">
+                Name
+              </Label>
+              <Input
+                id="account-name"
+                value={newAccountName}
+                onChange={(e) => setNewAccountName(e.target.value)}
+                placeholder="Company name"
+                className="col-span-3"
+                data-testid="input-account-name"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="account-description" className="text-right">
+                Description
+              </Label>
+              <Input
+                id="account-description"
+                value={newAccountDescription}
+                onChange={(e) => setNewAccountDescription(e.target.value)}
+                placeholder="Brief description (optional)"
+                className="col-span-3"
+                data-testid="input-account-description"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowCreateAccountDialog(false)}
+              data-testid="button-cancel-create-account"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleCreateAccount}
+              disabled={!newAccountName.trim() || createAccountMutation.isPending}
+              data-testid="button-create-account"
+            >
+              {createAccountMutation.isPending ? "Creating..." : "Create Account"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 
