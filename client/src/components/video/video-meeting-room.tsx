@@ -196,7 +196,8 @@ export default function VideoMeetingRoom({
     try {
       if (!isScreenSharing) {
         // Start screen sharing
-        const screenTrack = await AgoraRTC.createScreenVideoTrack({}, "auto");
+        const screenTracks = await AgoraRTC.createScreenVideoTrack({}, "auto");
+        const screenTrack = Array.isArray(screenTracks) ? screenTracks[0] : screenTracks;
         
         // Unpublish camera video
         await client.unpublish(localVideoTrack);
@@ -250,10 +251,7 @@ export default function VideoMeetingRoom({
   const leaveChannel = async () => {
     try {
       // Leave meeting on server
-      await apiRequest(`/api/meetings/${meetingId}/leave`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      });
+      await apiRequest("POST", `/api/meetings/${meetingId}/leave`, {});
 
       // Clean up local tracks
       if (localVideoTrack) {

@@ -9,13 +9,19 @@ import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
 import { sendInvitationEmail } from "./email";
-import { RtcTokenBuilder, RtcRole } from "agora-access-token";
+import { RtcTokenBuilder } from "agora-access-token";
 
 const scryptAsync = promisify(scrypt);
 
 // Agora configuration
 const AGORA_APP_ID = "9c8f4f15a299484487cdead2cfbfdec8";
 const AGORA_APP_CERTIFICATE = "f8142c2a6109486090ed12a29903a7e0";
+
+// Agora role constants
+const RtcRole = {
+  PUBLISHER: 1,
+  SUBSCRIBER: 2,
+};
 
 async function hashPassword(password: string) {
   const salt = randomBytes(16).toString("hex");
@@ -24,7 +30,7 @@ async function hashPassword(password: string) {
 }
 
 // Generate Agora RTC token
-function generateAgoraToken(channelName: string, userId: string, role: RtcRole = RtcRole.SUBSCRIBER): string {
+function generateAgoraToken(channelName: string, userId: string, role: number = RtcRole.SUBSCRIBER): string {
   const expirationTimeInSeconds = 3600; // 1 hour
   const currentTimestamp = Math.floor(Date.now() / 1000);
   const privilegeExpiredTs = currentTimestamp + expirationTimeInSeconds;
