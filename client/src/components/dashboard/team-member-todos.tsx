@@ -666,7 +666,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                 <div className="flex items-center gap-1 group/title">
                                   <p 
                                     className={`text-xs font-medium leading-tight line-clamp-1 cursor-pointer hover:underline transition-colors ${
-                                      isOverdue ? 'text-red-300 hover:text-red-200' : 'hover:text-primary'
+                                      isOverdue ? 'text-black hover:text-gray-800' : 'hover:text-primary'
                                     }`}
                                     onClick={() => setLocation(`/todos/${todo.id}`)}
                                     title="Click to view todo details"
@@ -678,12 +678,12 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                 {/* Due Date Display or Add Due Date */}
                                 <div className={`flex items-center gap-2 mt-0.5 ${
                                   dueDate && isOverdue 
-                                    ? 'text-red-400' 
+                                    ? 'text-black' 
                                     : 'text-muted-foreground'
                                 }`}>
                                   <div className="flex items-center gap-1">
                                     <Clock className={`h-2 w-2 ${
-                                      dueDate && isOverdue ? 'text-red-400 animate-pulse' : 'text-muted-foreground/60'
+                                      dueDate && isOverdue ? 'text-black animate-pulse' : 'text-muted-foreground/60'
                                     }`} />
                                     
                                     {editingTodoId === todo.id && isDatePickerOpen ? (
@@ -780,11 +780,11 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                       >
                                         {dueDate ? (
                                           <p className={`text-[10px] font-medium ${
-                                            isOverdue ? 'text-red-300' : 'text-muted-foreground'
+                                            isOverdue ? 'text-black' : 'text-muted-foreground'
                                           }`}>
                                             {format(dueDate, "MMM d, h:mm a")}
                                             {isOverdue && (
-                                              <span className="ml-1 text-red-400 font-bold animate-pulse">⚠</span>
+                                              <span className="ml-1 text-black font-bold animate-pulse">⚠</span>
                                             )}
                                           </p>
                                         ) : (
