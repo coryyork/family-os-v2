@@ -38,6 +38,16 @@ function generateAgoraToken(channelName: string, userId: string, role: number = 
   // Use UID 0 for compatibility (Agora allows this for dynamic assignment)
   const uid = 0;
   
+  console.log('Generating Agora token with:', {
+    appId: AGORA_APP_ID,
+    appCertificate: AGORA_APP_CERTIFICATE ? `${AGORA_APP_CERTIFICATE.substring(0, 8)}...` : 'NOT SET',
+    channelName,
+    uid,
+    role,
+    privilegeExpiredTs,
+    currentTimestamp
+  });
+  
   try {
     const token = RtcTokenBuilder.buildTokenWithUid(
       AGORA_APP_ID,
@@ -48,6 +58,7 @@ function generateAgoraToken(channelName: string, userId: string, role: number = 
       privilegeExpiredTs
     );
     
+    console.log('Generated token:', token.substring(0, 50) + '...');
     return token;
   } catch (error) {
     console.error('Error generating Agora token:', error);
