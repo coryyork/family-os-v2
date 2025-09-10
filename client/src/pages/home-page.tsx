@@ -118,11 +118,11 @@ export default function HomePage() {
             <div className="lg:col-span-2">
               <TeamActivity teamId={selectedTeamId} />
             </div>
-            <RecentGoals teamId={selectedTeamId} />
+            <MyTodos teamId={selectedTeamId} />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <MyTodos teamId={selectedTeamId} />
+            <RecentGoals teamId={selectedTeamId} />
             <CriticalIssues teamId={selectedTeamId} />
           </div>
         </main>
