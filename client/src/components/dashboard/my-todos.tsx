@@ -456,7 +456,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                   isOverdue && "animate-pulse border-red-500 bg-red-50"
                 )} data-testid={`card-todo-${index}`}>
                   <div className="p-4">
-                    <div className="flex items-start justify-between">
+                    <div className="flex items-start justify-between gap-4">
                       {/* Left side: Checkbox and Content */}
                       <div className="flex items-start space-x-3 flex-1 min-w-0">
                         <Checkbox 
@@ -553,7 +553,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       </div>
 
                       {/* Right side: Quick Actions */}
-                      <div className="flex items-center space-x-1 ml-2">
+                      <div className="flex items-center space-x-1 ml-4 flex-shrink-0">
                         <Button 
                           variant="ghost" 
                           size="sm" 
