@@ -1,10 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { Target } from "lucide-react";
-import { Goal } from "@shared/schema";
+import { Target, CheckCircle2, Circle } from "lucide-react";
+import { Goal, GoalMilestone } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
+import { format } from "date-fns";
+import { cn } from "@/lib/utils";
+
+interface GoalWithMilestones extends Goal {
+  milestones?: GoalMilestone[];
+}
 
 interface RecentGoalsProps {
   teamId: string;
@@ -13,7 +19,7 @@ interface RecentGoalsProps {
 export default function RecentGoals({ teamId }: RecentGoalsProps) {
   const { user } = useAuth();
   
-  const { data: goals, isLoading } = useQuery<Goal[]>({
+  const { data: goals, isLoading } = useQuery<GoalWithMilestones[]>({
     queryKey: ["/api/users", user?.id, "goals"],
     enabled: !!user?.id,
   });
@@ -61,7 +67,8 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
             </div>
           ) : (
             recentGoals.map((goal, index) => (
-              <div key={goal.id} className="p-4 bg-muted rounded-lg" data-testid={`card-goal-${index}`}>
+              <div key={goal.id} className="p-4 bg-muted rounded-lg space-y-4" data-testid={`card-goal-${index}`}>
+                {/* Goal Header */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-4">
                     <div className="w-12 h-12 bg-blue-500 bg-opacity-10 rounded-lg flex items-center justify-center">
@@ -83,6 +90,61 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
                     </span>
                   </div>
                 </div>
+
+                {/* Milestones Timeline */}
+                {goal.milestones && goal.milestones.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>
+                        {goal.milestones.filter(m => m.completed).length} of {goal.milestones.length} Complete
+                      </span>
+                      <span>
+                        {goal.milestones.length - goal.milestones.filter(m => m.completed).length} remaining
+                      </span>
+                    </div>
+                    
+                    {/* Milestone Indicators */}
+                    <div className="flex items-center gap-2 overflow-x-auto pb-2">
+                      {goal.milestones
+                        .slice()
+                        .sort((a, b) => {
+                          if (!a.dueDate && !b.dueDate) return 0;
+                          if (!a.dueDate) return 1;
+                          if (!b.dueDate) return -1;
+                          return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+                        })
+                        .map((milestone, mIndex) => (
+                          <div key={milestone.id} className="flex flex-col items-center min-w-0 flex-shrink-0">
+                            <div 
+                              className={cn(
+                                "w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all",
+                                milestone.completed 
+                                  ? "bg-green-500 border-green-500 text-white" 
+                                  : "bg-background border-gray-300 text-gray-400"
+                              )}
+                              title={milestone.title}
+                            >
+                              {milestone.completed ? (
+                                <CheckCircle2 className="h-3 w-3" />
+                              ) : (
+                                <Circle className="h-2 w-2" />
+                              )}
+                            </div>
+                            <div className="text-[10px] text-center mt-1 max-w-12">
+                              <div className="truncate font-medium text-muted-foreground">
+                                {milestone.title}
+                              </div>
+                              {milestone.dueDate && (
+                                <div className="text-[9px] text-muted-foreground">
+                                  {format(new Date(milestone.dueDate), 'MMM d')}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
               </div>
             ))
           )}
