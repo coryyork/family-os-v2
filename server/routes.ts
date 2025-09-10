@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
@@ -1899,6 +1899,61 @@ export function registerRoutes(app: Express): Server {
     try {
       const { id } = req.params;
       await storage.deleteScorecardEntry(id);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Headlines routes
+  app.get("/api/headlines", requireAuth, async (req, res, next) => {
+    try {
+      const { teams } = req.query;
+      const userId = req.user!.id;
+      
+      if (teams) {
+        // Get headlines for specific teams
+        const teamIds = Array.isArray(teams) ? teams : [teams];
+        const headlines = await storage.getHeadlines(teamIds as string[]);
+        res.json(headlines);
+      } else {
+        // Get headlines created by current user
+        const headlines = await storage.getHeadlinesByUser(userId);
+        res.json(headlines);
+      }
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/headlines", requireAuth, async (req, res, next) => {
+    try {
+      const validatedData = insertHeadlineSchema.parse(req.body);
+      const headline = await storage.createHeadline({
+        ...validatedData,
+        createdBy: req.user!.id,
+      });
+      res.status(201).json(headline);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/headlines/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      const headline = await storage.updateHeadline(id, updates);
+      res.json(headline);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/headlines/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      await storage.deleteHeadline(id);
       res.status(204).send();
     } catch (error) {
       next(error);
