@@ -9,7 +9,7 @@ import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
 import { sendInvitationEmail } from "./email";
-import { RtcTokenBuilder } from "agora-access-token";
+import { RtcTokenBuilder, RtcRole } from "agora-access-token";
 
 const scryptAsync = promisify(scrypt);
 
@@ -17,10 +17,10 @@ const scryptAsync = promisify(scrypt);
 const AGORA_APP_ID = process.env.AGORA_APP_ID || "9c8f4f15a299484487cdead2cfbfdec8";
 const AGORA_APP_CERTIFICATE = process.env.AGORA_APP_CERTIFICATE || "b4a2a839139c4cd9b494aaa07f3c7b59";
 
-// Agora role constants
-const RtcRole = {
-  PUBLISHER: 1,
-  SUBSCRIBER: 2,
+// Agora role constants  
+const AgoraRole = {
+  PUBLISHER: RtcRole.PUBLISHER,
+  SUBSCRIBER: RtcRole.SUBSCRIBER,
 };
 
 async function hashPassword(password: string) {
@@ -30,8 +30,8 @@ async function hashPassword(password: string) {
 }
 
 // Generate Agora RTC token
-function generateAgoraToken(channelName: string, userId: string, role: number = RtcRole.SUBSCRIBER): string {
-  const expirationTimeInSeconds = 3600; // 1 hour
+function generateAgoraToken(channelName: string, userId: string, role: number = AgoraRole.SUBSCRIBER): string {
+  const expirationTimeInSeconds = 86400; // 24 hours (longer expiration)
   const currentTimestamp = Math.floor(Date.now() / 1000);
   const privilegeExpiredTs = currentTimestamp + expirationTimeInSeconds;
   
@@ -44,7 +44,10 @@ function generateAgoraToken(channelName: string, userId: string, role: number = 
   // Ensure it's positive
   numericUid = Math.abs(numericUid) % 1000000000; // Keep it under 1 billion
   
-  return RtcTokenBuilder.buildTokenWithUid(
+  console.log(`[AGORA TOKEN] Generating token for channel: ${channelName}, user: ${userId}, uid: ${numericUid}`);
+  console.log(`[AGORA TOKEN] App ID: ${AGORA_APP_ID}, Certificate: ${AGORA_APP_CERTIFICATE ? 'SET' : 'NOT SET'}`);
+  
+  const token = RtcTokenBuilder.buildTokenWithUid(
     AGORA_APP_ID,
     AGORA_APP_CERTIFICATE,
     channelName,
@@ -52,6 +55,9 @@ function generateAgoraToken(channelName: string, userId: string, role: number = 
     role,
     privilegeExpiredTs
   );
+  
+  console.log(`[AGORA TOKEN] Generated token: ${token.substring(0, 20)}...`);
+  return token;
 }
 
 export function registerRoutes(app: Express): Server {
@@ -1987,7 +1993,7 @@ export function registerRoutes(app: Express): Server {
       const meeting = await storage.joinMeeting(id, userId);
       
       // Generate Agora token using the helper function
-      const token = generateAgoraToken(meeting.channelName, userId, RtcRole.PUBLISHER);
+      const token = generateAgoraToken(meeting.channelName, userId, AgoraRole.PUBLISHER);
       
       // Generate numeric UID (for client compatibility)
       let numericUid = 0;
@@ -2041,7 +2047,7 @@ export function registerRoutes(app: Express): Server {
         return res.status(404).json({ error: "Meeting not found" });
       }
       
-      const token = generateAgoraToken(meeting.channelName, userId, RtcRole.PUBLISHER);
+      const token = generateAgoraToken(meeting.channelName, userId, AgoraRole.PUBLISHER);
       
       res.json({
         agoraToken: token,
