@@ -36,10 +36,16 @@ export class MilestoneReminderScheduler {
   private isRunning = false;
 
   constructor() {
-    this.initialize();
+    // Scheduler will be initialized explicitly when server starts
   }
 
-  private initialize() {
+  public initialize() {
+    // Return early if already initialized (idempotent)
+    if (this.cronJob) {
+      console.log('📅 Milestone reminder scheduler already initialized');
+      return;
+    }
+
     // Schedule to run at 6:00 AM daily
     this.cronJob = cron.schedule('0 6 * * *', async () => {
       try {
@@ -58,10 +64,23 @@ export class MilestoneReminderScheduler {
         this.isRunning = false;
       }
     }, {
+      scheduled: false, // Don't start immediately - will be started explicitly
       timezone: 'UTC' // Use UTC to be consistent across timezones
     });
 
     console.log('📅 Milestone reminder scheduler initialized');
+  }
+
+  /**
+   * Stop the scheduler (graceful shutdown)
+   */
+  public stop(): void {
+    if (this.cronJob) {
+      this.cronJob.stop();
+      this.cronJob.destroy();
+      this.cronJob = undefined;
+      console.log('📅 Milestone reminder scheduler stopped');
+    }
   }
 
   /**
@@ -74,15 +93,6 @@ export class MilestoneReminderScheduler {
     }
   }
 
-  /**
-   * Stop the scheduler
-   */
-  stop() {
-    if (this.cronJob) {
-      this.cronJob.stop();
-      console.log('⏹️ Milestone reminder scheduler stopped');
-    }
-  }
 
   /**
    * Process milestones that are due in the next 24 hours

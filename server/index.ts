@@ -1,6 +1,7 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
+import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 
 // Validate required environment variables before starting
 function validateEnvironment() {
@@ -17,12 +18,27 @@ function validateEnvironment() {
 // Set up global error handlers
 process.on('uncaughtException', (error) => {
   console.error('Uncaught Exception:', error);
+  milestoneReminderScheduler.stop();
   process.exit(1);
 });
 
 process.on('unhandledRejection', (reason, promise) => {
   console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+  milestoneReminderScheduler.stop();
   process.exit(1);
+});
+
+// Graceful shutdown handlers
+process.on('SIGINT', () => {
+  console.log('Received SIGINT, shutting down gracefully...');
+  milestoneReminderScheduler.stop();
+  process.exit(0);
+});
+
+process.on('SIGTERM', () => {
+  console.log('Received SIGTERM, shutting down gracefully...');
+  milestoneReminderScheduler.stop();
+  process.exit(0);
 });
 
 const app = express();
@@ -108,6 +124,17 @@ async function startServer() {
         } else {
           log(`✅ Server successfully started on port ${port}`);
           log(`🌐 Application ready at http://0.0.0.0:${port}`);
+          
+          // Initialize and start milestone reminder scheduler
+          try {
+            milestoneReminderScheduler.initialize();
+            milestoneReminderScheduler.start();
+            log('📅 Milestone reminder scheduler initialized and started successfully');
+          } catch (error) {
+            console.error('❌ Failed to initialize milestone reminder scheduler:', error);
+            // Don't fail the server startup for scheduler issues
+          }
+          
           resolve();
         }
       });
