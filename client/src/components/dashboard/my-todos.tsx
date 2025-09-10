@@ -106,7 +106,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
       teamId: teamId,
       assigneeId: user.id,
       priority: "3",
-      status: "todo",
+      status: "not_started",
       dueDate,
     });
   };
