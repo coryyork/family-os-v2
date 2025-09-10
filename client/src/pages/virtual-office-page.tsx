@@ -20,7 +20,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
-const createMeetingSchema = insertMeetingSchema.extend({
+const createMeetingSchema = insertMeetingSchema.omit({ channelName: true }).extend({
   scheduledStartTime: z.union([z.string(), z.date()]).transform(val => {
     return typeof val === 'string' ? new Date(val) : val;
   }),
@@ -135,8 +135,6 @@ export default function VirtualOfficePage() {
   });
 
   const onSubmit = (data: CreateMeetingData) => {
-    console.log("Form submission triggered with data:", data);
-    console.log("Form errors:", form.formState.errors);
     createMeetingMutation.mutate(data);
   };
 
@@ -486,12 +484,6 @@ export default function VirtualOfficePage() {
                     type="submit"
                     disabled={createMeetingMutation.isPending}
                     data-testid="button-submit-create-meeting"
-                    onClick={() => {
-                      console.log("Button clicked");
-                      console.log("Form values:", form.getValues());
-                      console.log("Form errors:", form.formState.errors);
-                      console.log("Form is valid:", form.formState.isValid);
-                    }}
                   >
                     {createMeetingMutation.isPending ? "Creating..." : "Create Meeting"}
                   </Button>
