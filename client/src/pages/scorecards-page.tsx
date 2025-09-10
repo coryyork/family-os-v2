@@ -202,11 +202,9 @@ export default function ScorecardsPage() {
         saveEntryMutation.mutate({
           scorecardId,
           lineItemId, 
-          periodDateKey, // Pass the exact date key we're updating
           periodStart: bounds.start.toISOString(),
           periodEnd: bounds.end.toISOString(),
-          value: value.trim(),
-          createdBy: user?.id
+          value: value.trim()
         });
       }
     }, 1000); // Save after 1 second of no typing
