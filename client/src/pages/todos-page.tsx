@@ -371,7 +371,15 @@ export default function TodosPage() {
                                 <Avatar className="h-12 w-12 border-2 border-primary/20 group-hover:border-primary/40 transition-colors">
                                   <AvatarImage 
                                     src={`/api/avatar/${todo.assigneeId}`} 
-                                    alt={getAssigneeName(todo.assigneeId)} 
+                                    alt={getAssigneeName(todo.assigneeId)}
+                                    className="object-cover"
+                                    onError={(e) => {
+                                      console.log('Avatar failed to load for user:', todo.assigneeId);
+                                      e.currentTarget.style.display = 'none';
+                                    }}
+                                    onLoad={() => {
+                                      console.log('Avatar loaded for user:', todo.assigneeId);
+                                    }}
                                   />
                                   <AvatarFallback className="text-sm font-semibold bg-gradient-to-br from-primary/20 to-primary/10">
                                     {getAssigneeName(todo.assigneeId) === "Unknown User" ? "?" : 
