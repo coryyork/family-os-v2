@@ -31,6 +31,7 @@ interface VideoMeetingRoomProps {
   channelName: string;
   agoraToken: string;
   appId: string;
+  uid: number;
   userName: string;
   onLeave: () => void;
 }
@@ -45,6 +46,7 @@ export default function VideoMeetingRoom({
   channelName,
   agoraToken,
   appId,
+  uid,
   userName,
   onLeave
 }: VideoMeetingRoomProps) {
@@ -66,7 +68,7 @@ export default function VideoMeetingRoom({
     return () => {
       leaveChannel();
     };
-  }, []);
+  }, [uid]); // Add uid as dependency to ensure we have the right UID
 
   const initializeAgora = async () => {
     try {
@@ -83,9 +85,9 @@ export default function VideoMeetingRoom({
 
       setClient(agoraClient);
 
-      // Join channel
-      const uid = await agoraClient.join(appId, channelName, agoraToken, null);
-      console.log("Joined channel with UID:", uid);
+      // Join channel with the numeric UID from server (use the uid prop)
+      const joinedUid = await agoraClient.join(appId, channelName, agoraToken, uid);
+      console.log("Joined channel with UID:", joinedUid);
 
       // Create and publish local tracks
       const [videoTrack, audioTrack] = await Promise.all([

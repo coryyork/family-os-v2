@@ -40,6 +40,7 @@ export default function VirtualOfficePage() {
     channelName: string;
     agoraToken: string;
     appId: string;
+    uid: number;
   } | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -113,12 +114,13 @@ export default function VirtualOfficePage() {
       queryClient.invalidateQueries({ queryKey: ["/api/meetings/active"] });
       
       // Set the active meeting data to show the video room
-      if (data.agoraToken && data.channelName && data.appId) {
+      if (data.agoraToken && data.channelName && data.appId && data.uid !== undefined) {
         setActiveMeetingData({
           meetingId: data.meeting.id,
           channelName: data.channelName,
           agoraToken: data.agoraToken,
           appId: data.appId,
+          uid: data.uid,
         });
       } else {
         toast({
@@ -201,6 +203,7 @@ export default function VirtualOfficePage() {
         channelName={activeMeetingData.channelName}
         agoraToken={activeMeetingData.agoraToken}
         appId={activeMeetingData.appId}
+        uid={activeMeetingData.uid}
         userName={user?.name || "Anonymous"}
         onLeave={handleLeaveMeeting}
       />

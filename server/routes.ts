@@ -35,11 +35,20 @@ function generateAgoraToken(channelName: string, userId: string, role: number = 
   const currentTimestamp = Math.floor(Date.now() / 1000);
   const privilegeExpiredTs = currentTimestamp + expirationTimeInSeconds;
   
+  // Generate a simple numeric UID from the user ID (using hash code)
+  let numericUid = 0;
+  for (let i = 0; i < userId.length; i++) {
+    numericUid = ((numericUid << 5) - numericUid) + userId.charCodeAt(i);
+    numericUid = numericUid & numericUid; // Convert to 32-bit integer
+  }
+  // Ensure it's positive
+  numericUid = Math.abs(numericUid) % 1000000000; // Keep it under 1 billion
+  
   return RtcTokenBuilder.buildTokenWithUid(
     AGORA_APP_ID,
     AGORA_APP_CERTIFICATE,
     channelName,
-    parseInt(userId.replace(/\D/g, '')) || 0, // Convert user ID to number, default to 0
+    numericUid,
     role,
     privilegeExpiredTs
   );
@@ -1977,14 +1986,34 @@ export function registerRoutes(app: Express): Server {
       
       const meeting = await storage.joinMeeting(id, userId);
       
-      // Generate Agora token for the user to join the meeting
-      const token = generateAgoraToken(meeting.channelName, userId, RtcRole.PUBLISHER);
+      // Generate numeric UID from the user ID (must match what's used in token generation)
+      let numericUid = 0;
+      for (let i = 0; i < userId.length; i++) {
+        numericUid = ((numericUid << 5) - numericUid) + userId.charCodeAt(i);
+        numericUid = numericUid & numericUid; // Convert to 32-bit integer
+      }
+      numericUid = Math.abs(numericUid) % 1000000000; // Keep it under 1 billion
+      
+      // Generate Agora token with the numeric UID
+      const expirationTimeInSeconds = 3600; // 1 hour
+      const currentTimestamp = Math.floor(Date.now() / 1000);
+      const privilegeExpiredTs = currentTimestamp + expirationTimeInSeconds;
+      
+      const token = RtcTokenBuilder.buildTokenWithUid(
+        AGORA_APP_ID,
+        AGORA_APP_CERTIFICATE,
+        meeting.channelName,
+        numericUid, // Use the same numeric UID for token generation
+        RtcRole.PUBLISHER,
+        privilegeExpiredTs
+      );
       
       res.json({
         meeting,
         agoraToken: token,
         channelName: meeting.channelName,
         appId: AGORA_APP_ID,
+        uid: numericUid, // Send the numeric UID to the client
       });
     } catch (error) {
       next(error);
