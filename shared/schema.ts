@@ -21,6 +21,7 @@ export const recurrenceTypeEnum = pgEnum("recurrence_type", ["none", "daily", "w
 export const scorecardPeriodEnum = pgEnum("scorecard_period", ["daily", "weekly", "monthly", "quarterly", "annual"]);
 export const unitTypeEnum = pgEnum("unit_type", ["number", "currency", "percentage", "yes_no", "time", "total"]);
 export const orientationRuleEnum = pgEnum("orientation_rule", ["greater_than_or_equal", "less_than_or_equal", "equal_to"]);
+export const meetingStatusEnum = pgEnum("meeting_status", ["scheduled", "active", "ended", "cancelled"]);
 
 // Companies table
 export const companies = pgTable("companies", {
@@ -337,10 +338,32 @@ export const headlines = pgTable("headlines", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Meetings table for video conferencing
+export const meetings = pgTable("meetings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(),
+  description: text("description"),
+  channelName: varchar("channel_name").notNull().unique(), // Agora channel name
+  status: meetingStatusEnum("status").default("scheduled"),
+  hostId: varchar("host_id").references(() => users.id).notNull(),
+  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  companyId: varchar("company_id").references(() => companies.id).notNull(),
+  scheduledStartTime: timestamp("scheduled_start_time").notNull(),
+  scheduledEndTime: timestamp("scheduled_end_time"),
+  actualStartTime: timestamp("actual_start_time"),
+  actualEndTime: timestamp("actual_end_time"),
+  maxParticipants: integer("max_participants").default(50),
+  recordingEnabled: boolean("recording_enabled").default(false),
+  participantIds: text("participant_ids").array().default([]), // Array of user IDs currently in the meeting
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Relations
 export const companiesRelations = relations(companies, ({ many }) => ({
   users: many(users),
   teams: many(teams),
+  meetings: many(meetings),
 }));
 
 export const usersRelations = relations(users, ({ one, many }) => ({
@@ -364,6 +387,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   ownedScorecards: many(scorecards),
   scorecardEntries: many(scorecardEntries),
   createdHeadlines: many(headlines),
+  hostedMeetings: many(meetings),
 }));
 
 export const teamsRelations = relations(teams, ({ one, many }) => ({
@@ -381,6 +405,7 @@ export const teamsRelations = relations(teams, ({ one, many }) => ({
   issues: many(issues),
   activities: many(teamActivities),
   scorecards: many(scorecards),
+  meetings: many(meetings),
 }));
 
 export const teamMembersRelations = relations(teamMembers, ({ one }) => ({
@@ -579,6 +604,21 @@ export const headlinesRelations = relations(headlines, ({ one }) => ({
   }),
 }));
 
+export const meetingsRelations = relations(meetings, ({ one }) => ({
+  host: one(users, {
+    fields: [meetings.hostId],
+    references: [users.id],
+  }),
+  team: one(teams, {
+    fields: [meetings.teamId],
+    references: [teams.id],
+  }),
+  company: one(companies, {
+    fields: [meetings.companyId],
+    references: [companies.id],
+  }),
+}));
+
 export const issueActivitiesRelations = relations(issueActivities, ({ one }) => ({
   issue: one(issues, {
     fields: [issueActivities.issueId],
@@ -662,6 +702,25 @@ export const insertHeadlineSchema = createInsertSchema(headlines).omit({
   createdBy: true, // We'll set this server-side
 });
 
+export const insertMeetingSchema = createInsertSchema(meetings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  hostId: true, // We'll set this server-side
+  companyId: true, // We'll set this server-side
+  actualStartTime: true,
+  actualEndTime: true,
+  participantIds: true, // Managed server-side
+}).extend({
+  scheduledStartTime: z.union([z.string(), z.date()]).transform(val => {
+    return typeof val === 'string' ? new Date(val) : val;
+  }),
+  scheduledEndTime: z.union([z.string(), z.date()]).optional().nullable().transform(val => {
+    if (!val) return null;
+    return typeof val === 'string' ? new Date(val) : val;
+  }),
+});
+
 export const insertIssueActivitySchema = createInsertSchema(issueActivities).omit({
   id: true,
   createdAt: true,
@@ -694,6 +753,8 @@ export type UserWorldClock = typeof userWorldClocks.$inferSelect;
 export type InsertUserWorldClock = z.infer<typeof insertUserWorldClockSchema>;
 export type Headline = typeof headlines.$inferSelect;
 export type InsertHeadline = z.infer<typeof insertHeadlineSchema>;
+export type Meeting = typeof meetings.$inferSelect;
+export type InsertMeeting = z.infer<typeof insertMeetingSchema>;
 export type IssueActivity = typeof issueActivities.$inferSelect;
 export type InsertIssueActivity = z.infer<typeof insertIssueActivitySchema>;
 export type IssueComment = typeof issueComments.$inferSelect;
