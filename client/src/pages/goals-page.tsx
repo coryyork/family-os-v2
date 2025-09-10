@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Goal, User, Team, GoalMilestone } from "../../../shared/schema";
@@ -619,32 +620,94 @@ export default function GoalsPage() {
                         )}
                       </div>
 
-                      {/* Assignee Inline Edit */}
-                      <div className="flex items-center space-x-2">
-                        <UserIcon className="h-4 w-4 text-muted-foreground" />
-                        {!showArchived ? (
-                          <Select 
-                            value={goal.assigneeId || "unassigned"}
-                            onValueChange={(value) => updateGoalAssigneeMutation.mutate({ 
-                              goalId: goal.id, 
-                              assigneeId: value === "unassigned" ? null : value 
-                            })}
-                          >
-                            <SelectTrigger className="h-7 text-xs border-none shadow-none p-1 hover:bg-muted" data-testid={`select-goal-assignee-${goal.id}`}>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="unassigned">Unassigned</SelectItem>
-                              {teamMembers?.map(member => (
-                                <SelectItem key={member.id} value={member.id}>
-                                  {member.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <span className="text-muted-foreground">{getAssigneeName(goal.assigneeId)}</span>
-                        )}
+                      {/* Goal Owner - Prominent Display */}
+                      <div className="flex items-center space-x-3 bg-gradient-to-r from-blue-50 to-cyan-50 dark:from-blue-950/30 dark:to-cyan-950/30 px-4 py-3 rounded-lg border border-blue-200/50 dark:border-blue-800/50">
+                        <div className="flex items-center space-x-3">
+                          {goal.assigneeId ? (
+                            <>
+                              <Avatar className="h-10 w-10 ring-2 ring-blue-200 dark:ring-blue-800">
+                                <AvatarImage 
+                                  src={`/api/avatar/${goal.assigneeId}`} 
+                                  alt={getAssigneeName(goal.assigneeId)} 
+                                  data-testid={`img-avatar-${goal.assigneeId}`}
+                                />
+                                <AvatarFallback className="bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 font-semibold">
+                                  {getAssigneeName(goal.assigneeId)?.substring(0, 2).toUpperCase() || 'UN'}
+                                </AvatarFallback>
+                              </Avatar>
+                              <div className="flex-1 min-w-0">
+                                <div className="text-sm font-semibold text-blue-900 dark:text-blue-100" data-testid={`text-goal-owner-${goal.id}`}>
+                                  Goal Owner
+                                </div>
+                                {!showArchived ? (
+                                  <Select 
+                                    value={goal.assigneeId || "unassigned"}
+                                    onValueChange={(value) => updateGoalAssigneeMutation.mutate({ 
+                                      goalId: goal.id, 
+                                      assigneeId: value === "unassigned" ? null : value 
+                                    })}
+                                  >
+                                    <SelectTrigger className="h-auto min-h-0 p-0 border-none shadow-none bg-transparent hover:bg-blue-100/50 dark:hover:bg-blue-900/50 font-medium text-blue-800 dark:text-blue-200" data-testid={`select-goal-assignee-${goal.id}`}>
+                                      <div className="text-left min-w-0">
+                                        <div className="font-medium truncate">{getAssigneeName(goal.assigneeId)}</div>
+                                      </div>
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="unassigned">Unassigned</SelectItem>
+                                      {teamMembers?.map(member => (
+                                        <SelectItem key={member.id} value={member.id}>
+                                          {member.name}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                ) : (
+                                  <div className="font-medium text-blue-800 dark:text-blue-200">
+                                    {getAssigneeName(goal.assigneeId)}
+                                  </div>
+                                )}
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div className="h-10 w-10 rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center" data-testid="img-avatar-unassigned">
+                                <UserIcon className="h-5 w-5 text-gray-400" />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="text-sm font-semibold text-gray-700 dark:text-gray-300" data-testid={`text-goal-owner-${goal.id}`}>
+                                  Goal Owner
+                                </div>
+                                {!showArchived ? (
+                                  <Select 
+                                    value="unassigned"
+                                    onValueChange={(value) => updateGoalAssigneeMutation.mutate({ 
+                                      goalId: goal.id, 
+                                      assigneeId: value === "unassigned" ? null : value 
+                                    })}
+                                  >
+                                    <SelectTrigger className="h-auto min-h-0 p-0 border-none shadow-none bg-transparent hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400" data-testid={`select-goal-assignee-${goal.id}`}>
+                                      <div className="text-left italic">
+                                        Unassigned
+                                      </div>
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="unassigned">Unassigned</SelectItem>
+                                      {teamMembers?.map(member => (
+                                        <SelectItem key={member.id} value={member.id}>
+                                          {member.name}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                ) : (
+                                  <div className="text-gray-600 dark:text-gray-400 italic">
+                                    Unassigned
+                                  </div>
+                                )}
+                              </div>
+                            </>
+                          )}
+                        </div>
                       </div>
 
                       {/* Target Date Inline Edit */}
