@@ -1,6 +1,6 @@
 import { 
   companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
-  goalComments, goalTodos, goalIssues, goalMilestones, teamActivities, userWorldClocks,
+  goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, teamActivities, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
@@ -22,7 +22,8 @@ import {
   type ScorecardLineItem, type InsertScorecardLineItem,
   type ScorecardLineItemAssignment, type InsertScorecardLineItemAssignment,
   type ScorecardEntry, type InsertScorecardEntry,
-  type Headline, type InsertHeadline
+  type Headline, type InsertHeadline,
+  type GoalFile, type InsertGoalFile
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, count, isNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -71,6 +72,7 @@ export interface IStorage {
   deleteTeam(teamId: string): Promise<void>;
   
   // Goal methods
+  getGoal(id: string): Promise<Goal | undefined>;
   getGoalsByTeam(teamId: string): Promise<Goal[]>;
   getGoalsByUser(userId: string): Promise<Goal[]>;
   getGoalsByAllTeams(userId: string): Promise<Goal[]>;
@@ -78,6 +80,12 @@ export interface IStorage {
   updateGoal(id: string, updates: Partial<Goal>): Promise<Goal>;
   deleteGoal(id: string): Promise<void>;
   getGoalWithDetails(goalId: string): Promise<any>;
+  
+  // Goal files methods
+  createGoalFile(file: any): Promise<any>;
+  getGoalFiles(goalId: string): Promise<any[]>;
+  getGoalFile(fileId: string): Promise<any>;
+  deleteGoalFile(fileId: string): Promise<void>;
   
   // Goal comments methods
   createGoalComment(comment: any): Promise<any>;
@@ -705,6 +713,54 @@ export class DatabaseStorage implements IStorage {
       .where(eq(goalMilestones.id, milestoneId))
       .returning();
     return milestone;
+  }
+
+  async getGoal(id: string): Promise<Goal | undefined> {
+    const [goal] = await db
+      .select()
+      .from(goals)
+      .where(eq(goals.id, id));
+    return goal;
+  }
+
+  // Goal Files methods
+  async createGoalFile(file: InsertGoalFile): Promise<GoalFile> {
+    const [newFile] = await db
+      .insert(goalFiles)
+      .values(file)
+      .returning();
+    return newFile;
+  }
+
+  async getGoalFiles(goalId: string): Promise<(GoalFile & { uploadedBy: User })[]> {
+    const filesData = await db
+      .select({
+        file: goalFiles,
+        uploadedBy: users
+      })
+      .from(goalFiles)
+      .leftJoin(users, eq(goalFiles.uploadedBy, users.id))
+      .where(eq(goalFiles.goalId, goalId))
+      .orderBy(desc(goalFiles.createdAt));
+
+    return filesData.map(f => ({
+      ...f.file,
+      uploadedBy: f.uploadedBy!
+    }));
+  }
+
+  async getGoalFile(fileId: string): Promise<GoalFile | undefined> {
+    const [file] = await db
+      .select()
+      .from(goalFiles)
+      .where(eq(goalFiles.id, fileId));
+    return file;
+  }
+
+  async deleteGoalFile(fileId: string): Promise<void> {
+    await db
+      .delete(goalFiles)
+      .where(eq(goalFiles.id, fileId));
   }
 
   async getTodo(id: string): Promise<Todo | undefined> {

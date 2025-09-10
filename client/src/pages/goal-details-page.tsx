@@ -41,8 +41,9 @@ import {
   X
 } from "lucide-react";
 import { format } from "date-fns";
-import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, Todo, Issue, User, Team } from "@shared/schema";
+import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, GoalFile, Todo, Issue, User, Team } from "@shared/schema";
 import GoalActivityFeed from "@/components/goal-activity-feed";
+import { ObjectUploader } from "@/components/ObjectUploader";
 
 interface GoalWithDetails extends Goal {
   assignee?: User;
@@ -94,7 +95,8 @@ export default function GoalDetailsPage() {
   const [editedMilestoneTitle, setEditedMilestoneTitle] = useState("");
   const [editingMilestoneAssignee, setEditingMilestoneAssignee] = useState<string | null>(null);
   
-
+  // File upload state
+  const [isUploadingFile, setIsUploadingFile] = useState(false);
 
   // Fetch goal details
   const { data: goal, isLoading, error } = useQuery<GoalWithDetails>({
@@ -125,6 +127,50 @@ export default function GoalDetailsPage() {
 
   // Get the current team
   const currentTeam = teams?.find(team => team.id === goal?.teamId);
+
+  // Fetch goal files
+  const { data: goalFiles } = useQuery<(GoalFile & { uploadedBy: User })[]>({
+    queryKey: [`/api/goals/${goalId}/files`],
+    enabled: !!goalId,
+  });
+
+  // File upload mutation
+  const uploadFileMutation = useMutation({
+    mutationFn: async (fileData: { fileUrl: string; fileName: string; fileSize: number; mimeType: string }) => {
+      return apiRequest('POST', `/api/goals/${goalId}/files`, fileData);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/files`] });
+      toast({ title: "File uploaded successfully" });
+    },
+    onError: (error: any) => {
+      console.error('File upload error:', error);
+      toast({ 
+        title: "Upload failed", 
+        description: error.message || "Failed to save file information",
+        variant: "destructive" 
+      });
+    },
+  });
+
+  // Delete file mutation
+  const deleteFileMutation = useMutation({
+    mutationFn: async (fileId: string) => {
+      return apiRequest('DELETE', `/api/goals/${goalId}/files/${fileId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/files`] });
+      toast({ title: "File deleted successfully" });
+    },
+    onError: (error: any) => {
+      console.error('File delete error:', error);
+      toast({ 
+        title: "Delete failed", 
+        description: error.message || "Failed to delete file",
+        variant: "destructive" 
+      });
+    },
+  });
 
   // Toggle todo status
   const toggleTodoStatusMutation = useMutation({
@@ -158,6 +204,31 @@ export default function GoalDetailsPage() {
 
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  };
+
+  // Helper functions for file upload
+  const getUploadParameters = async () => {
+    const response = await fetch(`/api/goals/${goalId}/files/upload-url`, {
+      method: 'POST',
+      credentials: 'include',
+    });
+    if (!response.ok) {
+      throw new Error('Failed to get upload URL');
+    }
+    const data = await response.json();
+    return {
+      method: 'PUT' as const,
+      url: data.uploadURL,
+    };
+  };
+
+  const handleFileUploadComplete = (result: { url: string; fileName: string; fileSize: number; mimeType: string }) => {
+    uploadFileMutation.mutate({
+      fileUrl: result.url,
+      fileName: result.fileName,
+      fileSize: result.fileSize,
+      mimeType: result.mimeType,
+    });
   };
 
   // Update todo due date mutation
