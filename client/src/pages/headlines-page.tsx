@@ -1,0 +1,387 @@
+import { useState } from "react";
+import { useAuth } from "@/hooks/use-auth";
+import { useTeam } from "@/contexts/team-context";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useToast } from "@/hooks/use-toast";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { Headline, Team } from "../../../shared/schema";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
+import { Newspaper, Plus, Trash2, Edit2, Users } from "lucide-react";
+import { format } from "date-fns";
+
+export default function HeadlinesPage() {
+  const { user } = useAuth();
+  const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
+  const { toast } = useToast();
+  
+  // Form states
+  const [newHeadlineTitle, setNewHeadlineTitle] = useState("");
+  const [newHeadlineDescription, setNewHeadlineDescription] = useState("");
+  const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+
+  // Get headlines created by current user
+  const { data: userHeadlines, isLoading: userHeadlinesLoading } = useQuery<(Headline & { createdBy: { id: string; name: string } })[]>({
+    queryKey: ["/api/headlines"],
+    enabled: !!user,
+  });
+
+  // Get headlines for selected teams
+  const { data: teamHeadlines, isLoading: teamHeadlinesLoading } = useQuery<(Headline & { createdBy: { id: string; name: string } })[]>({
+    queryKey: ["/api/headlines", { teams: selectedTeamId }],
+    enabled: !!selectedTeamId && selectedTeamId !== "ALL",
+  });
+
+  // Create headline mutation
+  const createHeadlineMutation = useMutation({
+    mutationFn: async (data: { title: string; description: string; teamIds: string[] }) => {
+      return apiRequest("POST", "/api/headlines", data);
+    },
+    onSuccess: () => {
+      toast({
+        title: "Success",
+        description: "Headline created successfully",
+      });
+      setNewHeadlineTitle("");
+      setNewHeadlineDescription("");
+      setSelectedTeams([]);
+      setIsFormOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/headlines"] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create headline",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete headline mutation
+  const deleteHeadlineMutation = useMutation({
+    mutationFn: async (headlineId: string) => {
+      return apiRequest("DELETE", `/api/headlines/${headlineId}`);
+    },
+    onSuccess: () => {
+      toast({
+        title: "Success",
+        description: "Headline deleted successfully",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/headlines"] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete headline",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleCreateHeadline = () => {
+    if (!newHeadlineTitle.trim()) {
+      toast({
+        title: "Error",
+        description: "Please enter a headline title",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (selectedTeams.length === 0) {
+      toast({
+        title: "Error", 
+        description: "Please select at least one team",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    createHeadlineMutation.mutate({
+      title: newHeadlineTitle,
+      description: newHeadlineDescription,
+      teamIds: selectedTeams,
+    });
+  };
+
+  const handleTeamSelection = (teamId: string, checked: boolean) => {
+    if (checked) {
+      setSelectedTeams(prev => [...prev, teamId]);
+    } else {
+      setSelectedTeams(prev => prev.filter(id => id !== teamId));
+    }
+  };
+
+  const getTeamNames = (teamIds: string[]) => {
+    return teamIds.map(id => {
+      const team = teams?.find(t => t.id === id);
+      return team?.name || "Unknown Team";
+    }).join(", ");
+  };
+
+  if (teamsLoading) {
+    return (
+      <div className="flex h-screen bg-background">
+        <Sidebar user={user} teams={[]} selectedTeamId="" onTeamChange={() => {}} />
+        <div className="flex-1 flex flex-col">
+          <Header onNewItem={() => {}} />
+          <main className="flex-1 p-6">
+            <div className="flex items-center justify-center h-64">
+              <div className="text-center">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
+                <p className="mt-2 text-muted-foreground">Loading...</p>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-screen bg-background">
+      <Sidebar 
+        user={user} 
+        teams={teams || []} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={handleTeamChange} 
+      />
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <Header onNewItem={() => {}} />
+        <main className="flex-1 overflow-auto p-4 md:p-6">
+          <div className="max-w-7xl mx-auto space-y-6">
+            {/* Page Header */}
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2 bg-primary/10 rounded-lg">
+                  <Newspaper className="w-6 h-6 text-primary" />
+                </div>
+                <div>
+                  <h1 className="text-2xl font-bold text-card-foreground" data-testid="text-page-title">
+                    Headlines
+                  </h1>
+                  <p className="text-muted-foreground">
+                    Create and manage team announcements and updates
+                  </p>
+                </div>
+              </div>
+              <Button 
+                onClick={() => setIsFormOpen(!isFormOpen)} 
+                data-testid="button-create-headline"
+                className="self-start md:self-auto"
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                Create Headline
+              </Button>
+            </div>
+
+            {/* Create Headline Form */}
+            {isFormOpen && (
+              <Card data-testid="card-create-headline-form">
+                <CardHeader>
+                  <CardTitle>Create New Headline</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div>
+                    <label className="text-sm font-medium text-card-foreground mb-2 block">
+                      Title
+                    </label>
+                    <Input
+                      value={newHeadlineTitle}
+                      onChange={(e) => setNewHeadlineTitle(e.target.value)}
+                      placeholder="Enter headline title"
+                      data-testid="input-headline-title"
+                    />
+                  </div>
+                  
+                  <div>
+                    <label className="text-sm font-medium text-card-foreground mb-2 block">
+                      Description (Optional)
+                    </label>
+                    <Textarea
+                      value={newHeadlineDescription}
+                      onChange={(e) => setNewHeadlineDescription(e.target.value)}
+                      placeholder="Enter headline description"
+                      rows={3}
+                      data-testid="textarea-headline-description"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium text-card-foreground mb-3 block">
+                      Select Teams
+                    </label>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {teams?.map((team) => (
+                        <div key={team.id} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={`team-${team.id}`}
+                            checked={selectedTeams.includes(team.id)}
+                            onCheckedChange={(checked) => handleTeamSelection(team.id, checked as boolean)}
+                            data-testid={`checkbox-team-${team.id}`}
+                          />
+                          <label 
+                            htmlFor={`team-${team.id}`} 
+                            className="text-sm text-card-foreground cursor-pointer"
+                          >
+                            {team.name}
+                          </label>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <Button
+                      onClick={handleCreateHeadline}
+                      disabled={createHeadlineMutation.isPending}
+                      data-testid="button-submit-headline"
+                    >
+                      {createHeadlineMutation.isPending ? "Creating..." : "Create Headline"}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() => setIsFormOpen(false)}
+                      data-testid="button-cancel-headline"
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Headlines for Current Team */}
+            {selectedTeamId && selectedTeamId !== "ALL" && (
+              <div>
+                <h2 className="text-lg font-semibold text-card-foreground mb-4 flex items-center gap-2">
+                  <Users className="w-5 h-5" />
+                  Team Headlines
+                </h2>
+                {teamHeadlinesLoading ? (
+                  <div className="flex items-center justify-center h-32">
+                    <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
+                  </div>
+                ) : (
+                  <div className="grid gap-4">
+                    {teamHeadlines && teamHeadlines.length > 0 ? (
+                      teamHeadlines.map((headline) => (
+                        <Card key={headline.id} data-testid={`card-headline-${headline.id}`}>
+                          <CardContent className="p-4">
+                            <div className="flex items-start justify-between">
+                              <div className="flex-1 min-w-0">
+                                <h3 className="font-semibold text-card-foreground mb-2" data-testid={`text-headline-title-${headline.id}`}>
+                                  {headline.title}
+                                </h3>
+                                {headline.description && (
+                                  <p className="text-muted-foreground mb-3" data-testid={`text-headline-description-${headline.id}`}>
+                                    {headline.description}
+                                  </p>
+                                )}
+                                <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                                  <span data-testid={`text-headline-author-${headline.id}`}>
+                                    By {headline.createdBy.name}
+                                  </span>
+                                  <span data-testid={`text-headline-date-${headline.id}`}>
+                                    {headline.createdAt ? format(new Date(headline.createdAt), "MMM dd, yyyy") : "Unknown date"}
+                                  </span>
+                                  <Badge variant="secondary" data-testid={`badge-headline-teams-${headline.id}`}>
+                                    {getTeamNames(headline.teamIds)}
+                                  </Badge>
+                                </div>
+                              </div>
+                            </div>
+                          </CardContent>
+                        </Card>
+                      ))
+                    ) : (
+                      <Card>
+                        <CardContent className="p-8 text-center">
+                          <Newspaper className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+                          <p className="text-muted-foreground">No headlines for this team yet.</p>
+                        </CardContent>
+                      </Card>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* My Headlines */}
+            <div>
+              <h2 className="text-lg font-semibold text-card-foreground mb-4">My Headlines</h2>
+              {userHeadlinesLoading ? (
+                <div className="flex items-center justify-center h-32">
+                  <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
+                </div>
+              ) : (
+                <div className="grid gap-4">
+                  {userHeadlines && userHeadlines.length > 0 ? (
+                    userHeadlines.map((headline) => (
+                      <Card key={headline.id} data-testid={`card-my-headline-${headline.id}`}>
+                        <CardContent className="p-4">
+                          <div className="flex items-start justify-between">
+                            <div className="flex-1 min-w-0">
+                              <h3 className="font-semibold text-card-foreground mb-2" data-testid={`text-my-headline-title-${headline.id}`}>
+                                {headline.title}
+                              </h3>
+                              {headline.description && (
+                                <p className="text-muted-foreground mb-3" data-testid={`text-my-headline-description-${headline.id}`}>
+                                  {headline.description}
+                                </p>
+                              )}
+                              <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                                <span data-testid={`text-my-headline-date-${headline.id}`}>
+                                  {headline.createdAt ? format(new Date(headline.createdAt), "MMM dd, yyyy") : "Unknown date"}
+                                </span>
+                                <Badge variant="secondary" data-testid={`badge-my-headline-teams-${headline.id}`}>
+                                  {getTeamNames(headline.teamIds)}
+                                </Badge>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 ml-4">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => deleteHeadlineMutation.mutate(headline.id)}
+                                disabled={deleteHeadlineMutation.isPending}
+                                data-testid={`button-delete-headline-${headline.id}`}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))
+                  ) : (
+                    <Card>
+                      <CardContent className="p-8 text-center">
+                        <Newspaper className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+                        <p className="text-muted-foreground">You haven't created any headlines yet.</p>
+                        <Button 
+                          onClick={() => setIsFormOpen(true)} 
+                          className="mt-4"
+                          data-testid="button-create-first-headline"
+                        >
+                          Create Your First Headline
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
