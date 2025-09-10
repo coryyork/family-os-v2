@@ -867,6 +867,7 @@ export const insertScorecardLineItemAssignmentSchema = createInsertSchema(scorec
 
 export const insertScorecardEntrySchema = createInsertSchema(scorecardEntries).omit({
   id: true,
+  createdBy: true,
   createdAt: true,
   updatedAt: true,
 }).extend({
