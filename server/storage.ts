@@ -1,7 +1,7 @@
 import { 
   companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
   goalComments, goalTodos, goalIssues, goalMilestones, teamActivities, userWorldClocks,
-  todoActivities, todoComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries,
+  todoActivities, todoComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -19,7 +19,8 @@ import {
   type Scorecard, type InsertScorecard,
   type ScorecardLineItem, type InsertScorecardLineItem,
   type ScorecardLineItemAssignment, type InsertScorecardLineItemAssignment,
-  type ScorecardEntry, type InsertScorecardEntry
+  type ScorecardEntry, type InsertScorecardEntry,
+  type Headline, type InsertHeadline
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, count, isNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -187,6 +188,13 @@ export interface IStorage {
   createScorecardEntry(entry: InsertScorecardEntry): Promise<ScorecardEntry>;
   updateScorecardEntry(id: string, updates: Partial<ScorecardEntry>): Promise<ScorecardEntry>;
   deleteScorecardEntry(id: string): Promise<void>;
+
+  // Headline methods
+  getHeadlines(teamIds: string[]): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]>;
+  getHeadlinesByUser(userId: string): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]>;
+  createHeadline(headline: InsertHeadline): Promise<Headline>;
+  updateHeadline(id: string, updates: Partial<Headline>): Promise<Headline>;
+  deleteHeadline(id: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1927,6 +1935,70 @@ export class DatabaseStorage implements IStorage {
         .returning();
       return newEntry;
     }
+  }
+
+  // Headline methods
+  async getHeadlines(teamIds: string[]): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]> {
+    if (teamIds.length === 0) return [];
+    
+    const result = await db
+      .select({
+        headline: headlines,
+        createdBy: { id: users.id, name: users.name }
+      })
+      .from(headlines)
+      .innerJoin(users, eq(headlines.createdBy, users.id))
+      .where(sql`EXISTS (
+        SELECT 1 FROM unnest(${headlines.teamIds}) AS team_id
+        WHERE team_id = ANY(${teamIds})
+      )`)
+      .orderBy(desc(headlines.createdAt));
+
+    return result.map(r => ({
+      ...r.headline,
+      createdBy: r.createdBy
+    }));
+  }
+
+  async getHeadlinesByUser(userId: string): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]> {
+    const result = await db
+      .select({
+        headline: headlines,
+        createdBy: { id: users.id, name: users.name }
+      })
+      .from(headlines)
+      .innerJoin(users, eq(headlines.createdBy, users.id))
+      .where(eq(headlines.createdBy, userId))
+      .orderBy(desc(headlines.createdAt));
+
+    return result.map(r => ({
+      ...r.headline,
+      createdBy: r.createdBy
+    }));
+  }
+
+  async createHeadline(headline: InsertHeadline): Promise<Headline> {
+    const [newHeadline] = await db
+      .insert(headlines)
+      .values(headline)
+      .returning();
+    return newHeadline;
+  }
+
+  async updateHeadline(id: string, updates: Partial<Headline>): Promise<Headline> {
+    const [updatedHeadline] = await db
+      .update(headlines)
+      .set({
+        ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(headlines.id, id))
+      .returning();
+    return updatedHeadline;
+  }
+
+  async deleteHeadline(id: string): Promise<void> {
+    await db.delete(headlines).where(eq(headlines.id, id));
   }
 }
 

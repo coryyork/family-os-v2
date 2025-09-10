@@ -303,6 +303,17 @@ export const scorecardEntries = pgTable("scorecard_entries", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Headlines table
+export const headlines = pgTable("headlines", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(),
+  description: text("description"),
+  teamIds: text("team_ids").array().notNull(), // Array of team IDs that can see this headline
+  createdBy: varchar("created_by").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Relations
 export const companiesRelations = relations(companies, ({ many }) => ({
   users: many(users),
@@ -329,6 +340,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   ownedScorecardLineItems: many(scorecardLineItems),
   ownedScorecards: many(scorecards),
   scorecardEntries: many(scorecardEntries),
+  createdHeadlines: many(headlines),
 }));
 
 export const teamsRelations = relations(teams, ({ one, many }) => ({
@@ -530,6 +542,13 @@ export const scorecardEntriesRelations = relations(scorecardEntries, ({ one }) =
   }),
 }));
 
+export const headlinesRelations = relations(headlines, ({ one }) => ({
+  createdBy: one(users, {
+    fields: [headlines.createdBy],
+    references: [users.id],
+  }),
+}));
+
 // Insert schemas
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
@@ -584,6 +603,13 @@ export const insertUserWorldClockSchema = createInsertSchema(userWorldClocks).om
   userId: true, // We'll set this server-side
 });
 
+export const insertHeadlineSchema = createInsertSchema(headlines).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  createdBy: true, // We'll set this server-side
+});
+
 // Types
 export type Company = typeof companies.$inferSelect;
 export type InsertCompany = z.infer<typeof insertCompanySchema>;
@@ -603,6 +629,8 @@ export type DashboardPreferences = typeof dashboardPreferences.$inferSelect;
 export type InsertDashboardPreferences = z.infer<typeof insertDashboardPreferencesSchema>;
 export type UserWorldClock = typeof userWorldClocks.$inferSelect;
 export type InsertUserWorldClock = z.infer<typeof insertUserWorldClockSchema>;
+export type Headline = typeof headlines.$inferSelect;
+export type InsertHeadline = z.infer<typeof insertHeadlineSchema>;
 
 // Notifications relations
 export const notificationsRelations = relations(notifications, ({ one }) => ({
