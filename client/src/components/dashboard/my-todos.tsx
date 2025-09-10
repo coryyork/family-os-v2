@@ -59,7 +59,11 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const queryClient = useQueryClient();
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newTodoTitle, setNewTodoTitle] = useState("");
-  const [selectedDate, setSelectedDate] = useState<Date>();
+  const [selectedDate, setSelectedDate] = useState<Date>(() => {
+    const today = new Date();
+    today.setHours(17, 0, 0, 0); // Set to 5:00 PM today
+    return today;
+  });
   const [selectedTime, setSelectedTime] = useState({ hours: "17", minutes: "00" });
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [editingDueDate, setEditingDueDate] = useState<string | null>(null);
@@ -75,7 +79,9 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/todos`] });
       setNewTodoTitle("");
-      setSelectedDate(undefined);
+      const today = new Date();
+      today.setHours(17, 0, 0, 0);
+      setSelectedDate(today);
       setSelectedTime({ hours: "17", minutes: "00" });
       setShowCreateForm(false);
     },
@@ -314,7 +320,9 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                   onClick={() => {
                     setShowCreateForm(false);
                     setNewTodoTitle("");
-                    setSelectedDate(undefined);
+                    const today = new Date();
+                    today.setHours(17, 0, 0, 0);
+                    setSelectedDate(today);
                     setSelectedTime({ hours: "17", minutes: "00" });
                   }}
                   data-testid="button-cancel-create-todo"
