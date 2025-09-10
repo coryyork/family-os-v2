@@ -12,6 +12,7 @@ interface MilestoneForReminder {
   teamId: string;
   assigneeName: string;
   goalTitle: string;
+  goalPriority: "company" | "team" | "personal";
 }
 
 interface MilestoneQueryResult {
@@ -23,12 +24,14 @@ interface MilestoneQueryResult {
   teamId: string;
   assigneeName: string;
   goalTitle: string;
+  goalPriority: "company" | "team" | "personal" | null;
 }
 
 /**
  * Milestone Reminder Scheduler Service
  * 
- * Automatically creates high-priority reminder todos for milestones due in 24 hours.
+ * Automatically creates reminder todos for milestones due in 24 hours.
+ * Priority is set based on goal level: Company (critical), Team (high), Personal (low).
  * Runs daily at 6:00 AM to ensure users don't miss important milestones.
  */
 export class MilestoneReminderScheduler {
@@ -37,6 +40,25 @@ export class MilestoneReminderScheduler {
 
   constructor() {
     // Scheduler will be initialized explicitly when server starts
+  }
+
+  /**
+   * Map goal priority to todo priority
+   * - Personal level → Low priority (5)
+   * - Team level → High priority (2)  
+   * - Company level → Critical priority (1)
+   */
+  private mapGoalPriorityToTodoPriority(goalPriority: "company" | "team" | "personal"): "1" | "2" | "3" | "4" | "5" {
+    switch (goalPriority) {
+      case "company":
+        return "1"; // Critical priority
+      case "team":
+        return "2"; // High priority
+      case "personal":
+        return "5"; // Low priority
+      default:
+        return "3"; // Default medium priority
+    }
   }
 
   public initialize() {
@@ -114,6 +136,7 @@ export class MilestoneReminderScheduler {
           teamId: goals.teamId,
           assigneeName: users.name,
           goalTitle: goals.title,
+          goalPriority: goals.priority,
         })
         .from(goalMilestones)
         .innerJoin(goals, eq(goalMilestones.goalId, goals.id))
@@ -146,14 +169,15 @@ export class MilestoneReminderScheduler {
       for (const milestone of upcomingMilestones) {
         try {
           // Type guard to ensure required fields are not null
-          if (!milestone.dueDate || !milestone.assigneeId) {
-            console.warn(`⚠️ Skipping milestone ${milestone.id} - missing due date or assignee`);
+          if (!milestone.dueDate || !milestone.assigneeId || !milestone.goalPriority) {
+            console.warn(`⚠️ Skipping milestone ${milestone.id} - missing due date, assignee, or goal priority`);
             continue;
           }
           await this.createReminderTodo({
             ...milestone,
             dueDate: milestone.dueDate,
-            assigneeId: milestone.assigneeId
+            assigneeId: milestone.assigneeId,
+            goalPriority: milestone.goalPriority
           });
           createdCount++;
         } catch (error) {
@@ -169,10 +193,15 @@ export class MilestoneReminderScheduler {
   }
 
   /**
-   * Create a high-priority reminder todo for a milestone
+   * Create a reminder todo for a milestone with priority based on goal level
    */
   private async createReminderTodo(milestone: MilestoneForReminder): Promise<void> {
     try {
+      // Determine priority based on goal priority level
+      const todoPriority = this.mapGoalPriorityToTodoPriority(milestone.goalPriority);
+      const priorityLabel = milestone.goalPriority === "company" ? "critical" : 
+                           milestone.goalPriority === "team" ? "high" : "low";
+
       // Create the reminder todo
       const [reminderTodo] = await db
         .insert(todos)
@@ -183,7 +212,7 @@ export class MilestoneReminderScheduler {
           createdBy: milestone.assigneeId, // Set the assignee as the creator
           teamId: milestone.teamId,
           dueDate: milestone.dueDate,
-          priority: '1', // High priority
+          priority: todoPriority,
           status: 'not_started',
         })
         .returning({ id: todos.id });
@@ -198,7 +227,7 @@ export class MilestoneReminderScheduler {
         .set({ reminderTodoId: reminderTodo.id })
         .where(eq(goalMilestones.id, milestone.id));
 
-      console.log(`✅ Created reminder todo for milestone "${milestone.title}" (assigned to ${milestone.assigneeName})`);
+      console.log(`✅ Created ${priorityLabel} priority reminder todo for milestone "${milestone.title}" (assigned to ${milestone.assigneeName})`);
     } catch (error) {
       console.error(`❌ Error creating reminder todo for milestone ${milestone.id}:`, error);
       throw error;
