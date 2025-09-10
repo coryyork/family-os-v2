@@ -364,10 +364,34 @@ export const headlines = pgTable("headlines", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Organizational Chart Seats table
+export const orgChartSeats = pgTable("org_chart_seats", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(),
+  assignedUserId: varchar("assigned_user_id").references(() => users.id),
+  parentSeatId: varchar("parent_seat_id"), // Self-reference handled in relations
+  companyId: varchar("company_id").references(() => companies.id).notNull(),
+  sortOrder: integer("sort_order").default(0), // For ordering child seats
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Organizational Chart Roles and Responsibilities table
+export const orgChartRoles = pgTable("org_chart_roles", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  seatId: varchar("seat_id").references(() => orgChartSeats.id).notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  sortOrder: integer("sort_order").default(0), // For ordering roles within a seat
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Relations
 export const companiesRelations = relations(companies, ({ many }) => ({
   users: many(users),
   teams: many(teams),
+  orgChartSeats: many(orgChartSeats),
 }));
 
 export const usersRelations = relations(users, ({ one, many }) => ({
@@ -391,6 +415,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   ownedScorecards: many(scorecards),
   scorecardEntries: many(scorecardEntries),
   createdHeadlines: many(headlines),
+  assignedSeats: many(orgChartSeats),
 }));
 
 export const teamsRelations = relations(teams, ({ one, many }) => ({
@@ -812,6 +837,35 @@ export const teamActivitiesRelations = relations(teamActivities, ({ one }) => ({
   }),
 }));
 
+// Organizational Chart Seats relations
+export const orgChartSeatsRelations = relations(orgChartSeats, ({ one, many }) => ({
+  company: one(companies, {
+    fields: [orgChartSeats.companyId],
+    references: [companies.id],
+  }),
+  assignedUser: one(users, {
+    fields: [orgChartSeats.assignedUserId],
+    references: [users.id],
+  }),
+  parentSeat: one(orgChartSeats, {
+    fields: [orgChartSeats.parentSeatId],
+    references: [orgChartSeats.id],
+    relationName: "parentChild",
+  }),
+  childSeats: many(orgChartSeats, {
+    relationName: "parentChild",
+  }),
+  roles: many(orgChartRoles),
+}));
+
+// Organizational Chart Roles relations
+export const orgChartRolesRelations = relations(orgChartRoles, ({ one }) => ({
+  seat: one(orgChartSeats, {
+    fields: [orgChartRoles.seatId],
+    references: [orgChartSeats.id],
+  }),
+}));
+
 // Team Activities schema and types
 export const insertTeamActivitySchema = createInsertSchema(teamActivities).omit({ 
   id: true, 
@@ -820,6 +874,26 @@ export const insertTeamActivitySchema = createInsertSchema(teamActivities).omit(
 
 export type TeamActivity = typeof teamActivities.$inferSelect;
 export type InsertTeamActivity = z.infer<typeof insertTeamActivitySchema>;
+
+// Organizational Chart Seats schema and types
+export const insertOrgChartSeatSchema = createInsertSchema(orgChartSeats).omit({ 
+  id: true, 
+  createdAt: true,
+  updatedAt: true
+});
+
+export type OrgChartSeat = typeof orgChartSeats.$inferSelect;
+export type InsertOrgChartSeat = z.infer<typeof insertOrgChartSeatSchema>;
+
+// Organizational Chart Roles schema and types
+export const insertOrgChartRoleSchema = createInsertSchema(orgChartRoles).omit({ 
+  id: true, 
+  createdAt: true,
+  updatedAt: true
+});
+
+export type OrgChartRole = typeof orgChartRoles.$inferSelect;
+export type InsertOrgChartRole = z.infer<typeof insertOrgChartRoleSchema>;
 
 export type TodoActivity = typeof todoActivities.$inferSelect;
 export type InsertTodoActivity = z.infer<typeof insertTodoActivitySchema>;
