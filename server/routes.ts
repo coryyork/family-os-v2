@@ -9,7 +9,7 @@ import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
 import { sendInvitationEmail } from "./email";
-import { RtcTokenBuilder, RtcRole } from "agora-token";
+import { RtcTokenBuilder, RtcRole } from "agora-access-token";
 
 const scryptAsync = promisify(scrypt);
 

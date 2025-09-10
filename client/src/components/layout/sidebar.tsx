@@ -19,7 +19,8 @@ import {
   Clock,
   ClipboardList,
   Newspaper,
-  Plus
+  Plus,
+  Video
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,7 @@ const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 
   { name: "Goals", icon: Target, href: "/goals", count: null },
   { name: "Todos", icon: CheckSquare, href: "/todos", count: overdueTodosCount > 0 ? overdueTodosCount : null, variant: overdueTodosCount > 0 ? "destructive" as const : "secondary" as const },
   { name: "Issues", icon: Bug, href: "/issues", count: openIssuesCount > 0 ? openIssuesCount : null, variant: "destructive" as const },
+  { name: "Virtual Office", icon: Video, href: "/virtual-office", count: null },
   { name: "Scorecards", icon: ClipboardList, href: "/scorecards", count: null },
   { name: "Headlines", icon: Newspaper, href: "/headlines", count: null },
 ];
