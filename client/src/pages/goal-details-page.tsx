@@ -1569,6 +1569,170 @@ export default function GoalDetailsPage() {
                   </CardContent>
                 </Card>
 
+                {/* Related Issues */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <AlertCircle className="h-5 w-5 text-red-400" />
+                      Related Issues ({goal.goalIssues?.length || 0})
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-4">
+                      {/* Quick Issue Creation */}
+                      <div className="border-b pb-4">
+                        <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
+                          <Plus className="h-4 w-4" />
+                          Quick Add Issue
+                        </h4>
+                        <div className="space-y-3">
+                          <div className="flex gap-2">
+                            <Input
+                              placeholder="Enter issue title and press Enter..."
+                              value={quickIssueTitle}
+                              onChange={(e) => setQuickIssueTitle(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && quickIssueTitle.trim()) {
+                                  quickCreateIssueMutation.mutate(quickIssueTitle.trim());
+                                }
+                              }}
+                              disabled={quickCreateIssueMutation.isPending}
+                              className="flex-1"
+                              data-testid="input-quick-issue-goal"
+                            />
+                            <Button
+                              onClick={() => quickCreateIssueMutation.mutate(quickIssueTitle.trim())}
+                              disabled={!quickIssueTitle.trim() || quickCreateIssueMutation.isPending}
+                              size="sm"
+                              className="bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600"
+                              data-testid="button-save-quick-issue-goal"
+                            >
+                              {quickCreateIssueMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
+                            </Button>
+                          </div>
+                          <div className="flex gap-2">
+                            <Select value={quickIssueAssignee} onValueChange={setQuickIssueAssignee}>
+                              <SelectTrigger className="w-40" data-testid="select-quick-issue-assignee-goal">
+                                <SelectValue placeholder="Assignee" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="unassigned">Unassigned</SelectItem>
+                                {teamMembers?.map((member) => (
+                                  <SelectItem key={member.id} value={member.id}>
+                                    {member.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <Select value={quickIssuePriority} onValueChange={setQuickIssuePriority}>
+                              <SelectTrigger className="w-40" data-testid="select-quick-issue-priority-goal">
+                                <SelectValue placeholder="Level" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="1">Level 1 (Lowest)</SelectItem>
+                                <SelectItem value="2">Level 2</SelectItem>
+                                <SelectItem value="3">Level 3</SelectItem>
+                                <SelectItem value="4">Level 4</SelectItem>
+                                <SelectItem value="5">Level 5 (Highest)</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Related Issues List */}
+                      {goal.goalIssues && goal.goalIssues.length > 0 ? (
+                        <div className="space-y-2">
+                          {goal.goalIssues.map((gi) => (
+                            <div 
+                              key={gi.id} 
+                              className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors group"
+                              data-testid={`related-issue-${gi.issue.id}`}
+                            >
+                              <div className="flex items-center gap-3 flex-1">
+                                <AlertCircle className={cn(
+                                  "h-4 w-4 shrink-0",
+                                  gi.issue.status === 'resolved' ? "text-green-500" :
+                                  gi.issue.status === 'cancelled' ? "text-gray-400" :
+                                  gi.issue.priority === '1' ? "text-red-500" :
+                                  gi.issue.priority === '2' ? "text-orange-500" :
+                                  "text-yellow-500"
+                                )} />
+                                
+                                <div 
+                                  className="flex-1 cursor-pointer"
+                                  onClick={() => setLocation(`/issues?highlight=${gi.issue.id}`)}
+                                >
+                                  <h5 className={cn(
+                                    "font-medium text-sm",
+                                    gi.issue.status === 'resolved' || gi.issue.status === 'cancelled'
+                                      ? "line-through text-gray-500 dark:text-gray-400" 
+                                      : "text-gray-900 dark:text-gray-100"
+                                  )}>
+                                    {gi.issue.title}
+                                  </h5>
+                                  {gi.issue.description && (
+                                    <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
+                                      {gi.issue.description}
+                                    </p>
+                                  )}
+                                  <div className="flex items-center gap-4 mt-2 text-xs text-gray-500 dark:text-gray-400">
+                                    <span className={cn(
+                                      "capitalize px-2 py-0.5 rounded-full text-xs",
+                                      gi.issue.status === 'open' ? "bg-red-100 text-red-700 dark:bg-red-900/20 dark:text-red-300" :
+                                      gi.issue.status === 'in_progress' ? "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-300" :
+                                      gi.issue.status === 'resolved' ? "bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-300" :
+                                      "bg-gray-100 text-gray-700 dark:bg-gray-900/20 dark:text-gray-300"
+                                    )}>
+                                      {gi.issue.status?.replace('_', ' ') || 'Open'}
+                                    </span>
+                                    {gi.issue.assigneeId && (
+                                      <span className="flex items-center gap-1">
+                                        <UserIcon className="h-3 w-3" />
+                                        {teamMembers?.find(m => m.id === gi.issue.assigneeId)?.name || 'Unknown'}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-6 w-6 p-0"
+                                      data-testid={`button-issue-menu-${gi.issue.id}`}
+                                    >
+                                      <MoreVertical className="h-3 w-3" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    <DropdownMenuItem 
+                                      onClick={() => setLocation(`/issues?highlight=${gi.issue.id}`)}
+                                      data-testid={`menu-view-issue-${gi.issue.id}`}
+                                    >
+                                      <Eye className="mr-2 h-4 w-4" />
+                                      View Details
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-center text-gray-500 dark:text-gray-400 py-8" data-testid="text-no-issues">
+                          <AlertCircle className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                          <p className="text-sm">No issues linked to this goal yet.</p>
+                          <p className="text-xs mt-1">Use the quick add above to create your first issue!</p>
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+
                 {/* Related Todos */}
                 <Card>
                   <CardHeader>
@@ -2000,170 +2164,6 @@ export default function GoalDetailsPage() {
                           <Target className="h-8 w-8 mx-auto mb-2 opacity-50" />
                           <p className="text-sm">No todos linked to this goal yet.</p>
                           <p className="text-xs mt-1">Use the quick add above to create your first todo!</p>
-                        </div>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-
-                {/* Related Issues */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <AlertCircle className="h-5 w-5 text-red-400" />
-                      Related Issues ({goal.goalIssues?.length || 0})
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-4">
-                      {/* Quick Issue Creation */}
-                      <div className="border-b pb-4">
-                        <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-                          <Plus className="h-4 w-4" />
-                          Quick Add Issue
-                        </h4>
-                        <div className="space-y-3">
-                          <div className="flex gap-2">
-                            <Input
-                              placeholder="Enter issue title and press Enter..."
-                              value={quickIssueTitle}
-                              onChange={(e) => setQuickIssueTitle(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && quickIssueTitle.trim()) {
-                                  quickCreateIssueMutation.mutate(quickIssueTitle.trim());
-                                }
-                              }}
-                              disabled={quickCreateIssueMutation.isPending}
-                              className="flex-1"
-                              data-testid="input-quick-issue-goal"
-                            />
-                            <Button
-                              onClick={() => quickCreateIssueMutation.mutate(quickIssueTitle.trim())}
-                              disabled={!quickIssueTitle.trim() || quickCreateIssueMutation.isPending}
-                              size="sm"
-                              className="bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600"
-                              data-testid="button-save-quick-issue-goal"
-                            >
-                              {quickCreateIssueMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
-                            </Button>
-                          </div>
-                          <div className="flex gap-2">
-                            <Select value={quickIssueAssignee} onValueChange={setQuickIssueAssignee}>
-                              <SelectTrigger className="w-40" data-testid="select-quick-issue-assignee-goal">
-                                <SelectValue placeholder="Assignee" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="unassigned">Unassigned</SelectItem>
-                                {teamMembers?.map((member) => (
-                                  <SelectItem key={member.id} value={member.id}>
-                                    {member.name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <Select value={quickIssuePriority} onValueChange={setQuickIssuePriority}>
-                              <SelectTrigger className="w-40" data-testid="select-quick-issue-priority-goal">
-                                <SelectValue placeholder="Level" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="1">Level 1 (Lowest)</SelectItem>
-                                <SelectItem value="2">Level 2</SelectItem>
-                                <SelectItem value="3">Level 3</SelectItem>
-                                <SelectItem value="4">Level 4</SelectItem>
-                                <SelectItem value="5">Level 5 (Highest)</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Related Issues List */}
-                      {goal.goalIssues && goal.goalIssues.length > 0 ? (
-                        <div className="space-y-2">
-                          {goal.goalIssues.map((gi) => (
-                            <div 
-                              key={gi.id} 
-                              className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors group"
-                              data-testid={`related-issue-${gi.issue.id}`}
-                            >
-                              <div className="flex items-center gap-3 flex-1">
-                                <AlertCircle className={cn(
-                                  "h-4 w-4 shrink-0",
-                                  gi.issue.status === 'resolved' ? "text-green-500" :
-                                  gi.issue.status === 'cancelled' ? "text-gray-400" :
-                                  gi.issue.priority === '1' ? "text-red-500" :
-                                  gi.issue.priority === '2' ? "text-orange-500" :
-                                  "text-yellow-500"
-                                )} />
-                                
-                                <div 
-                                  className="flex-1 cursor-pointer"
-                                  onClick={() => setLocation(`/issues?highlight=${gi.issue.id}`)}
-                                >
-                                  <h5 className={cn(
-                                    "font-medium text-sm",
-                                    gi.issue.status === 'resolved' || gi.issue.status === 'cancelled'
-                                      ? "line-through text-gray-500 dark:text-gray-400" 
-                                      : "text-gray-900 dark:text-gray-100"
-                                  )}>
-                                    {gi.issue.title}
-                                  </h5>
-                                  {gi.issue.description && (
-                                    <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
-                                      {gi.issue.description}
-                                    </p>
-                                  )}
-                                  <div className="flex items-center gap-4 mt-2 text-xs text-gray-500 dark:text-gray-400">
-                                    <span className={cn(
-                                      "capitalize px-2 py-0.5 rounded-full text-xs",
-                                      gi.issue.status === 'open' ? "bg-red-100 text-red-700 dark:bg-red-900/20 dark:text-red-300" :
-                                      gi.issue.status === 'in_progress' ? "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-300" :
-                                      gi.issue.status === 'resolved' ? "bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-300" :
-                                      "bg-gray-100 text-gray-700 dark:bg-gray-900/20 dark:text-gray-300"
-                                    )}>
-                                      {gi.issue.status?.replace('_', ' ') || 'Open'}
-                                    </span>
-                                    {gi.issue.assigneeId && (
-                                      <span className="flex items-center gap-1">
-                                        <UserIcon className="h-3 w-3" />
-                                        {teamMembers?.find(m => m.id === gi.issue.assigneeId)?.name || 'Unknown'}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                <DropdownMenu>
-                                  <DropdownMenuTrigger asChild>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      className="h-6 w-6 p-0"
-                                      data-testid={`button-issue-menu-${gi.issue.id}`}
-                                    >
-                                      <MoreVertical className="h-3 w-3" />
-                                    </Button>
-                                  </DropdownMenuTrigger>
-                                  <DropdownMenuContent align="end">
-                                    <DropdownMenuItem 
-                                      onClick={() => setLocation(`/issues?highlight=${gi.issue.id}`)}
-                                      data-testid={`menu-view-issue-${gi.issue.id}`}
-                                    >
-                                      <Eye className="mr-2 h-4 w-4" />
-                                      View Details
-                                    </DropdownMenuItem>
-                                  </DropdownMenuContent>
-                                </DropdownMenu>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="text-center text-gray-500 dark:text-gray-400 py-8" data-testid="text-no-issues">
-                          <AlertCircle className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                          <p className="text-sm">No issues linked to this goal yet.</p>
-                          <p className="text-xs mt-1">Use the quick add above to create your first issue!</p>
                         </div>
                       )}
                     </div>
