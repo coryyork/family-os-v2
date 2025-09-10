@@ -190,10 +190,11 @@ export interface IStorage {
   deleteScorecardEntry(id: string): Promise<void>;
 
   // Headline methods
-  getHeadlines(teamIds: string[]): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]>;
-  getHeadlinesByUser(userId: string): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]>;
+  getHeadlines(teamIds: string[], includeArchived?: boolean): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]>;
+  getHeadlinesByUser(userId: string, includeArchived?: boolean): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]>;
   createHeadline(headline: InsertHeadline): Promise<Headline>;
   updateHeadline(id: string, updates: Partial<Headline>): Promise<Headline>;
+  updateHeadlineStatus(id: string, status: 'active' | 'done' | 'archived'): Promise<Headline>;
   deleteHeadline(id: string): Promise<void>;
 }
 
@@ -1938,8 +1939,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Headline methods
-  async getHeadlines(teamIds: string[]): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]> {
+  async getHeadlines(teamIds: string[], includeArchived: boolean = false): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]> {
     if (teamIds.length === 0) return [];
+    
+    const statusFilter = includeArchived 
+      ? sql`1=1` 
+      : sql`${headlines.status} != 'archived'`;
     
     const result = await db
       .select({
@@ -1948,10 +1953,13 @@ export class DatabaseStorage implements IStorage {
       })
       .from(headlines)
       .innerJoin(users, eq(headlines.createdBy, users.id))
-      .where(sql`EXISTS (
-        SELECT 1 FROM unnest(${headlines.teamIds}) AS team_id
-        WHERE team_id = ANY(${teamIds})
-      )`)
+      .where(and(
+        sql`EXISTS (
+          SELECT 1 FROM unnest(${headlines.teamIds}) AS team_id
+          WHERE team_id = ANY(${teamIds})
+        )`,
+        statusFilter
+      ))
       .orderBy(desc(headlines.createdAt));
 
     return result.map(r => ({
@@ -1960,7 +1968,11 @@ export class DatabaseStorage implements IStorage {
     }));
   }
 
-  async getHeadlinesByUser(userId: string): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]> {
+  async getHeadlinesByUser(userId: string, includeArchived: boolean = false): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]> {
+    const statusFilter = includeArchived 
+      ? sql`1=1` 
+      : sql`${headlines.status} != 'archived'`;
+    
     const result = await db
       .select({
         headline: headlines,
@@ -1968,7 +1980,7 @@ export class DatabaseStorage implements IStorage {
       })
       .from(headlines)
       .innerJoin(users, eq(headlines.createdBy, users.id))
-      .where(eq(headlines.createdBy, userId))
+      .where(and(eq(headlines.createdBy, userId), statusFilter))
       .orderBy(desc(headlines.createdAt));
 
     return result.map(r => ({
@@ -1990,6 +2002,18 @@ export class DatabaseStorage implements IStorage {
       .update(headlines)
       .set({
         ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(headlines.id, id))
+      .returning();
+    return updatedHeadline;
+  }
+
+  async updateHeadlineStatus(id: string, status: 'active' | 'done' | 'archived'): Promise<Headline> {
+    const [updatedHeadline] = await db
+      .update(headlines)
+      .set({
+        status,
         updatedAt: new Date()
       })
       .where(eq(headlines.id, id))
