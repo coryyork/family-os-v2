@@ -668,7 +668,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                     className={`text-xs font-medium leading-tight line-clamp-1 cursor-pointer hover:underline transition-colors ${
                                       isOverdue ? 'text-red-300 hover:text-red-200' : 'hover:text-primary'
                                     }`}
-                                    onClick={() => setLocation(`/todos?highlight=${todo.id}`)}
+                                    onClick={() => setLocation(`/todos/${todo.id}`)}
                                     title="Click to view todo details"
                                   >
                                     {todo.title}
