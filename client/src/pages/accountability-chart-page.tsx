@@ -202,7 +202,7 @@ export default function AccountabilityChartPage() {
     setEditingSeat(seat);
     setEditSeatForm({
       title: seat.title,
-      assignedUserId: seat.assignedUserId || "",
+      assignedUserId: seat.assignedUserId || "unassigned",
     });
   };
 
@@ -457,24 +457,6 @@ export default function AccountabilityChartPage() {
           ) : (
             <div className="flex flex-col items-center space-y-8 py-8">
               {hierarchicalSeats.map((seat, index) => renderSeatCard(seat, 0, index === hierarchicalSeats.length - 1))}
-              
-              {isEditMode && (
-                <div className="pt-4">
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setParentSeatForNew(null);
-                      setIsAddingSeat(true);
-                      setEditSeatForm({ title: "", assignedUserId: "" });
-                    }}
-                    className="min-w-[200px]"
-                    data-testid="button-add-root-seat"
-                  >
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add Root Level Seat
-                  </Button>
-                </div>
-              )}
             </div>
           )}
         </main>
