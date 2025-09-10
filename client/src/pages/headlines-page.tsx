@@ -13,7 +13,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Headline, Team } from "../../../shared/schema";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Newspaper, Plus, Trash2, Edit2, Users } from "lucide-react";
+import { Newspaper, Plus, Trash2, Edit2, Users, Check, Archive, RotateCcw, Filter } from "lucide-react";
 import { format } from "date-fns";
 
 export default function HeadlinesPage() {
@@ -26,16 +26,17 @@ export default function HeadlinesPage() {
   const [newHeadlineDescription, setNewHeadlineDescription] = useState("");
   const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
 
   // Get headlines created by current user
   const { data: userHeadlines, isLoading: userHeadlinesLoading } = useQuery<(Headline & { createdBy: { id: string; name: string } })[]>({
-    queryKey: ["/api/headlines"],
+    queryKey: ["/api/headlines", { includeArchived: showArchived }],
     enabled: !!user,
   });
 
   // Get headlines for selected teams
   const { data: teamHeadlines, isLoading: teamHeadlinesLoading } = useQuery<(Headline & { createdBy: { id: string; name: string } })[]>({
-    queryKey: ["/api/headlines", { teams: selectedTeamId }],
+    queryKey: ["/api/headlines", { teams: selectedTeamId, includeArchived: showArchived }],
     enabled: !!selectedTeamId && selectedTeamId !== "ALL",
   });
 
@@ -85,6 +86,27 @@ export default function HeadlinesPage() {
     },
   });
 
+  // Update headline status mutation
+  const updateStatusMutation = useMutation({
+    mutationFn: async ({ headlineId, status }: { headlineId: string; status: 'active' | 'done' | 'archived' }) => {
+      return apiRequest("PATCH", `/api/headlines/${headlineId}/status`, { status });
+    },
+    onSuccess: (_, { status }) => {
+      toast({
+        title: "Success",
+        description: `Headline marked as ${status}`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/headlines"] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update headline status",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleCreateHeadline = () => {
     if (!newHeadlineTitle.trim()) {
       toast({
@@ -124,6 +146,21 @@ export default function HeadlinesPage() {
       const team = teams?.find(t => t.id === id);
       return team?.name || "Unknown Team";
     }).join(", ");
+  };
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'done':
+        return { variant: 'default' as const, text: 'Done', color: 'bg-green-500' };
+      case 'archived':
+        return { variant: 'secondary' as const, text: 'Archived', color: 'bg-gray-500' };
+      default:
+        return { variant: 'outline' as const, text: 'Active', color: 'bg-blue-500' };
+    }
+  };
+
+  const handleStatusUpdate = (headlineId: string, status: 'active' | 'done' | 'archived') => {
+    updateStatusMutation.mutate({ headlineId, status });
   };
 
   if (teamsLoading) {
@@ -172,14 +209,25 @@ export default function HeadlinesPage() {
                   </p>
                 </div>
               </div>
-              <Button 
-                onClick={() => setIsFormOpen(!isFormOpen)} 
-                data-testid="button-create-headline"
-                className="self-start md:self-auto"
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Create Headline
-              </Button>
+              <div className="flex items-center gap-3 self-start md:self-auto">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowArchived(!showArchived)}
+                  data-testid="button-toggle-archived"
+                  className="flex items-center gap-2"
+                >
+                  <Filter className="w-4 h-4" />
+                  {showArchived ? 'Hide Archived' : 'Show Archived'}
+                </Button>
+                <Button 
+                  onClick={() => setIsFormOpen(!isFormOpen)} 
+                  data-testid="button-create-headline"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Create Headline
+                </Button>
+              </div>
             </div>
 
             {/* Create Headline Form */}
@@ -295,8 +343,54 @@ export default function HeadlinesPage() {
                                   <Badge variant="secondary" data-testid={`badge-headline-teams-${headline.id}`}>
                                     {getTeamNames(headline.teamIds)}
                                   </Badge>
+                                  <Badge 
+                                    variant={getStatusBadge(headline.status || 'active').variant}
+                                    data-testid={`badge-headline-status-${headline.id}`}
+                                  >
+                                    {getStatusBadge(headline.status || 'active').text}
+                                  </Badge>
                                 </div>
                               </div>
+                              {user?.id === headline.createdBy.id && (
+                                <div className="flex items-center gap-2 ml-4">
+                                  {headline.status !== 'done' && headline.status !== 'archived' && (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => handleStatusUpdate(headline.id, 'done')}
+                                      disabled={updateStatusMutation.isPending}
+                                      data-testid={`button-mark-done-${headline.id}`}
+                                      title="Mark as done"
+                                    >
+                                      <Check className="w-4 h-4" />
+                                    </Button>
+                                  )}
+                                  {headline.status !== 'archived' && (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => handleStatusUpdate(headline.id, 'archived')}
+                                      disabled={updateStatusMutation.isPending}
+                                      data-testid={`button-archive-${headline.id}`}
+                                      title="Archive"
+                                    >
+                                      <Archive className="w-4 h-4" />
+                                    </Button>
+                                  )}
+                                  {headline.status === 'archived' && (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => handleStatusUpdate(headline.id, 'active')}
+                                      disabled={updateStatusMutation.isPending}
+                                      data-testid={`button-restore-${headline.id}`}
+                                      title="Restore to active"
+                                    >
+                                      <RotateCcw className="w-4 h-4" />
+                                    </Button>
+                                  )}
+                                </div>
+                              )}
                             </div>
                           </CardContent>
                         </Card>
@@ -344,15 +438,58 @@ export default function HeadlinesPage() {
                                 <Badge variant="secondary" data-testid={`badge-my-headline-teams-${headline.id}`}>
                                   {getTeamNames(headline.teamIds)}
                                 </Badge>
+                                <Badge 
+                                  variant={getStatusBadge(headline.status || 'active').variant}
+                                  data-testid={`badge-my-headline-status-${headline.id}`}
+                                >
+                                  {getStatusBadge(headline.status || 'active').text}
+                                </Badge>
                               </div>
                             </div>
                             <div className="flex items-center gap-2 ml-4">
+                              {headline.status !== 'done' && headline.status !== 'archived' && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => handleStatusUpdate(headline.id, 'done')}
+                                  disabled={updateStatusMutation.isPending}
+                                  data-testid={`button-mark-done-my-${headline.id}`}
+                                  title="Mark as done"
+                                >
+                                  <Check className="w-4 h-4" />
+                                </Button>
+                              )}
+                              {headline.status !== 'archived' && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => handleStatusUpdate(headline.id, 'archived')}
+                                  disabled={updateStatusMutation.isPending}
+                                  data-testid={`button-archive-my-${headline.id}`}
+                                  title="Archive"
+                                >
+                                  <Archive className="w-4 h-4" />
+                                </Button>
+                              )}
+                              {headline.status === 'archived' && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => handleStatusUpdate(headline.id, 'active')}
+                                  disabled={updateStatusMutation.isPending}
+                                  data-testid={`button-restore-my-${headline.id}`}
+                                  title="Restore to active"
+                                >
+                                  <RotateCcw className="w-4 h-4" />
+                                </Button>
+                              )}
                               <Button
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => deleteHeadlineMutation.mutate(headline.id)}
                                 disabled={deleteHeadlineMutation.isPending}
                                 data-testid={`button-delete-headline-${headline.id}`}
+                                title="Delete"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </Button>
