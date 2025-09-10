@@ -35,6 +35,7 @@ import {
   Plus,
   Save, 
   Target, 
+  Trash2,
   User as UserIcon,
   Users,
   X
@@ -409,6 +410,27 @@ export default function GoalDetailsPage() {
     },
     onError: () => {
       toast({ title: "Failed to update milestone assignee", variant: "destructive" });
+    },
+  });
+
+  // Delete milestone mutation
+  const deleteMilestoneMutation = useMutation({
+    mutationFn: async (milestoneId: string) => {
+      return apiRequest('DELETE', `/api/milestones/${milestoneId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      toast({ 
+        title: "Milestone deleted successfully",
+        description: "The milestone has been removed from this goal."
+      });
+    },
+    onError: () => {
+      toast({ 
+        title: "Failed to delete milestone", 
+        description: "Please try again later.",
+        variant: "destructive" 
+      });
     },
   });
 
@@ -1258,20 +1280,38 @@ export default function GoalDetailsPage() {
                                             </div>
                                           </div>
                                         ) : (
-                                          <h4 
-                                            className={`font-medium text-sm leading-tight cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 rounded px-2 py-1 transition-colors ${
-                                              milestone.completed 
-                                                ? 'text-green-700 dark:text-green-300' 
-                                                : 'text-gray-900 dark:text-gray-100'
-                                            }`}
-                                            onClick={() => {
-                                              setEditingMilestoneTitle(milestone.id);
-                                              setEditedMilestoneTitle(milestone.title);
-                                            }}
-                                            data-testid={`text-milestone-title-${milestone.id}`}
-                                          >
-                                            {milestone.title}
-                                          </h4>
+                                          <div className="group relative">
+                                            <h4 
+                                              className={`font-medium text-sm leading-tight cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 rounded px-2 py-1 transition-colors ${
+                                                milestone.completed 
+                                                  ? 'text-green-700 dark:text-green-300' 
+                                                  : 'text-gray-900 dark:text-gray-100'
+                                              }`}
+                                              onClick={() => {
+                                                setEditingMilestoneTitle(milestone.id);
+                                                setEditedMilestoneTitle(milestone.title);
+                                              }}
+                                              data-testid={`text-milestone-title-${milestone.id}`}
+                                            >
+                                              {milestone.title}
+                                            </h4>
+                                            {/* Delete Button - Shows on hover */}
+                                            <Button
+                                              size="sm"
+                                              variant="ghost"
+                                              className="absolute -top-1 -right-1 h-5 w-5 p-0 opacity-0 group-hover:opacity-100 bg-red-50 hover:bg-red-100 dark:bg-red-950/50 dark:hover:bg-red-900/50 border border-red-200 dark:border-red-800 transition-all"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (window.confirm(`Are you sure you want to delete the milestone "${milestone.title}"? This action cannot be undone.`)) {
+                                                  deleteMilestoneMutation.mutate(milestone.id);
+                                                }
+                                              }}
+                                              disabled={deleteMilestoneMutation.isPending}
+                                              data-testid={`button-delete-milestone-${milestone.id}`}
+                                            >
+                                              <Trash2 className="h-3 w-3 text-red-600 dark:text-red-400" />
+                                            </Button>
+                                          </div>
                                         )}
                                         {milestone.description && (
                                           <p className="text-xs text-gray-600 dark:text-gray-400 mt-1 leading-tight">
