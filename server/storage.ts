@@ -2,6 +2,7 @@ import {
   companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, teamActivities, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
+  orgChartSeats, orgChartRoles,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -24,7 +25,9 @@ import {
   type ScorecardEntry, type InsertScorecardEntry,
   type Headline, type InsertHeadline,
   type GoalFile, type InsertGoalFile,
-  type IssueFile, type InsertIssueFile
+  type IssueFile, type InsertIssueFile,
+  type OrgChartSeat, type InsertOrgChartSeat,
+  type OrgChartRole, type InsertOrgChartRole
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, count, isNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -223,6 +226,19 @@ export interface IStorage {
   updateHeadline(id: string, updates: Partial<Headline>): Promise<Headline>;
   updateHeadlineStatus(id: string, status: 'active' | 'done' | 'archived'): Promise<Headline>;
   deleteHeadline(id: string): Promise<void>;
+
+  // Organizational Chart methods
+  getOrgChartSeatsByCompany(companyId: string): Promise<(OrgChartSeat & { assignedUser?: Pick<User, 'id' | 'name'>, roles: OrgChartRole[] })[]>;
+  getOrgChartSeat(id: string): Promise<OrgChartSeat | undefined>;
+  createOrgChartSeat(seat: InsertOrgChartSeat): Promise<OrgChartSeat>;
+  updateOrgChartSeat(id: string, updates: Partial<OrgChartSeat>): Promise<OrgChartSeat>;
+  deleteOrgChartSeat(id: string): Promise<void>;
+  deleteOrgChartSeatWithChildren(id: string): Promise<void>;
+  getOrgChartRole(id: string): Promise<OrgChartRole | undefined>;
+  createOrgChartRole(role: InsertOrgChartRole): Promise<OrgChartRole>;
+  updateOrgChartRole(id: string, updates: Partial<OrgChartRole>): Promise<OrgChartRole>;
+  deleteOrgChartRole(id: string): Promise<void>;
+  getOrgChartRolesBySeat(seatId: string): Promise<OrgChartRole[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2231,6 +2247,138 @@ export class DatabaseStorage implements IStorage {
 
   async deleteHeadline(id: string): Promise<void> {
     await db.delete(headlines).where(eq(headlines.id, id));
+  }
+
+  // Organizational Chart Seat methods
+  async getOrgChartSeatsByCompany(companyId: string): Promise<(OrgChartSeat & { assignedUser?: Pick<User, 'id' | 'name'>, roles: OrgChartRole[] })[]> {
+    // Get all seats for the company with their assigned users
+    const seatsResult = await db
+      .select({
+        seat: orgChartSeats,
+        assignedUser: {
+          id: users.id,
+          name: users.name
+        }
+      })
+      .from(orgChartSeats)
+      .leftJoin(users, eq(orgChartSeats.assignedUserId, users.id))
+      .where(eq(orgChartSeats.companyId, companyId))
+      .orderBy(orgChartSeats.sortOrder, orgChartSeats.createdAt);
+
+    // Get all roles for these seats
+    const seatIds = seatsResult.map(r => r.seat.id);
+    const rolesResult = await db
+      .select()
+      .from(orgChartRoles)
+      .where(inArray(orgChartRoles.seatId, seatIds))
+      .orderBy(orgChartRoles.sortOrder, orgChartRoles.createdAt);
+
+    // Group roles by seat ID
+    const rolesBySeatId = new Map<string, OrgChartRole[]>();
+    rolesResult.forEach(role => {
+      const seatRoles = rolesBySeatId.get(role.seatId) || [];
+      seatRoles.push(role);
+      rolesBySeatId.set(role.seatId, seatRoles);
+    });
+
+    // Combine seats with their roles and assigned users
+    return seatsResult.map(r => ({
+      ...r.seat,
+      assignedUser: r.assignedUser?.id ? r.assignedUser : undefined,
+      roles: rolesBySeatId.get(r.seat.id) || []
+    }));
+  }
+
+  async getOrgChartSeat(id: string): Promise<OrgChartSeat | undefined> {
+    const [seat] = await db
+      .select()
+      .from(orgChartSeats)
+      .where(eq(orgChartSeats.id, id));
+    return seat || undefined;
+  }
+
+  async createOrgChartSeat(seat: InsertOrgChartSeat): Promise<OrgChartSeat> {
+    const [newSeat] = await db
+      .insert(orgChartSeats)
+      .values(seat)
+      .returning();
+    return newSeat;
+  }
+
+  async updateOrgChartSeat(id: string, updates: Partial<OrgChartSeat>): Promise<OrgChartSeat> {
+    const [updatedSeat] = await db
+      .update(orgChartSeats)
+      .set({
+        ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(orgChartSeats.id, id))
+      .returning();
+    return updatedSeat;
+  }
+
+  async deleteOrgChartSeat(id: string): Promise<void> {
+    // First delete all roles associated with this seat
+    await db.delete(orgChartRoles).where(eq(orgChartRoles.seatId, id));
+    
+    // Then delete the seat
+    await db.delete(orgChartSeats).where(eq(orgChartSeats.id, id));
+  }
+
+  async deleteOrgChartSeatWithChildren(id: string): Promise<void> {
+    // Recursively delete all child seats first
+    const childSeats = await db
+      .select({ id: orgChartSeats.id })
+      .from(orgChartSeats)
+      .where(eq(orgChartSeats.parentSeatId, id));
+
+    for (const childSeat of childSeats) {
+      await this.deleteOrgChartSeatWithChildren(childSeat.id);
+    }
+
+    // Delete the seat itself (this will also delete its roles)
+    await this.deleteOrgChartSeat(id);
+  }
+
+  // Organizational Chart Role methods
+  async getOrgChartRole(id: string): Promise<OrgChartRole | undefined> {
+    const [role] = await db
+      .select()
+      .from(orgChartRoles)
+      .where(eq(orgChartRoles.id, id));
+    return role || undefined;
+  }
+
+  async createOrgChartRole(role: InsertOrgChartRole): Promise<OrgChartRole> {
+    const [newRole] = await db
+      .insert(orgChartRoles)
+      .values(role)
+      .returning();
+    return newRole;
+  }
+
+  async updateOrgChartRole(id: string, updates: Partial<OrgChartRole>): Promise<OrgChartRole> {
+    const [updatedRole] = await db
+      .update(orgChartRoles)
+      .set({
+        ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(orgChartRoles.id, id))
+      .returning();
+    return updatedRole;
+  }
+
+  async deleteOrgChartRole(id: string): Promise<void> {
+    await db.delete(orgChartRoles).where(eq(orgChartRoles.id, id));
+  }
+
+  async getOrgChartRolesBySeat(seatId: string): Promise<OrgChartRole[]> {
+    return await db
+      .select()
+      .from(orgChartRoles)
+      .where(eq(orgChartRoles.seatId, seatId))
+      .orderBy(orgChartRoles.sortOrder, orgChartRoles.createdAt);
   }
 }
 

@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
@@ -2474,6 +2474,244 @@ export function registerRoutes(app: Express): Server {
       }
 
       await storage.deleteIssueFile(fileId);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ========================================
+  // Organizational Chart API Routes
+  // ========================================
+  
+  // 1. GET /api/org-chart/:companyId - Get all seats for a company
+  app.get("/api/org-chart/:companyId", requireAuth, async (req, res, next) => {
+    try {
+      const { companyId } = req.params;
+      const userId = req.user!.id;
+      
+      // Verify user has access to this company
+      const userCompanies = await storage.getUserCompanies(userId);
+      const hasAccess = userCompanies.some(company => company.id === companyId);
+      
+      if (!hasAccess) {
+        return res.status(403).json({ message: "Access denied to this company" });
+      }
+      
+      const orgChartSeats = await storage.getOrgChartSeatsByCompany(companyId);
+      res.json(orgChartSeats);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // 2. POST /api/org-chart/seats - Create a new seat
+  app.post("/api/org-chart/seats", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Validate input data
+      const validatedData = insertOrgChartSeatSchema.parse({
+        ...req.body,
+        companyId: userCompanyId, // Ensure seat is created in user's company
+      });
+      
+      // If parentSeatId is provided, verify it belongs to the same company
+      if (validatedData.parentSeatId) {
+        const parentSeat = await storage.getOrgChartSeat(validatedData.parentSeatId);
+        if (!parentSeat || parentSeat.companyId !== userCompanyId) {
+          return res.status(400).json({ message: "Invalid parent seat" });
+        }
+      }
+      
+      // If assignedUserId is provided, verify user belongs to same company
+      if (validatedData.assignedUserId) {
+        const assignedUser = await storage.getUser(validatedData.assignedUserId);
+        if (!assignedUser || assignedUser.companyId !== userCompanyId) {
+          return res.status(400).json({ message: "Cannot assign user from different company" });
+        }
+      }
+      
+      const seat = await storage.createOrgChartSeat(validatedData);
+      res.status(201).json(seat);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid input data", errors: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  // 3. PATCH /api/org-chart/seats/:seatId - Update seat details
+  app.patch("/api/org-chart/seats/:seatId", requireAuth, async (req, res, next) => {
+    try {
+      const { seatId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Verify seat exists and user has access
+      const existingSeat = await storage.getOrgChartSeat(seatId);
+      if (!existingSeat) {
+        return res.status(404).json({ message: "Seat not found" });
+      }
+      
+      if (existingSeat.companyId !== userCompanyId) {
+        return res.status(403).json({ message: "Access denied to this seat" });
+      }
+      
+      // Validate allowed update fields
+      const allowedUpdates = ['title', 'assignedUserId', 'parentSeatId', 'sortOrder'];
+      const updates = Object.keys(req.body).reduce((acc, key) => {
+        if (allowedUpdates.includes(key)) {
+          acc[key] = req.body[key];
+        }
+        return acc;
+      }, {} as any);
+      
+      // If parentSeatId is being updated, verify it belongs to the same company
+      if (updates.parentSeatId) {
+        if (updates.parentSeatId === seatId) {
+          return res.status(400).json({ message: "Seat cannot be its own parent" });
+        }
+        const parentSeat = await storage.getOrgChartSeat(updates.parentSeatId);
+        if (!parentSeat || parentSeat.companyId !== userCompanyId) {
+          return res.status(400).json({ message: "Invalid parent seat" });
+        }
+      }
+      
+      // If assignedUserId is being updated, verify user belongs to same company
+      if (updates.assignedUserId) {
+        const assignedUser = await storage.getUser(updates.assignedUserId);
+        if (!assignedUser || assignedUser.companyId !== userCompanyId) {
+          return res.status(400).json({ message: "Cannot assign user from different company" });
+        }
+      }
+      
+      const updatedSeat = await storage.updateOrgChartSeat(seatId, updates);
+      res.json(updatedSeat);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // 4. DELETE /api/org-chart/seats/:seatId - Delete a seat and all its child seats
+  app.delete("/api/org-chart/seats/:seatId", requireAuth, async (req, res, next) => {
+    try {
+      const { seatId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Verify seat exists and user has access
+      const existingSeat = await storage.getOrgChartSeat(seatId);
+      if (!existingSeat) {
+        return res.status(404).json({ message: "Seat not found" });
+      }
+      
+      if (existingSeat.companyId !== userCompanyId) {
+        return res.status(403).json({ message: "Access denied to this seat" });
+      }
+      
+      // Delete seat and all its child seats (cascade delete)
+      await storage.deleteOrgChartSeatWithChildren(seatId);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // 5. POST /api/org-chart/seats/:seatId/roles - Add a new role/responsibility to a seat
+  app.post("/api/org-chart/seats/:seatId/roles", requireAuth, async (req, res, next) => {
+    try {
+      const { seatId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Verify seat exists and user has access
+      const existingSeat = await storage.getOrgChartSeat(seatId);
+      if (!existingSeat) {
+        return res.status(404).json({ message: "Seat not found" });
+      }
+      
+      if (existingSeat.companyId !== userCompanyId) {
+        return res.status(403).json({ message: "Access denied to this seat" });
+      }
+      
+      // Validate input data
+      const validatedData = insertOrgChartRoleSchema.parse({
+        ...req.body,
+        seatId, // Ensure role is created for the correct seat
+      });
+      
+      const role = await storage.createOrgChartRole(validatedData);
+      res.status(201).json(role);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid input data", errors: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  // 6. PATCH /api/org-chart/roles/:roleId - Update a role/responsibility
+  app.patch("/api/org-chart/roles/:roleId", requireAuth, async (req, res, next) => {
+    try {
+      const { roleId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Verify role exists and user has access
+      const existingRole = await storage.getOrgChartRole(roleId);
+      if (!existingRole) {
+        return res.status(404).json({ message: "Role not found" });
+      }
+      
+      // Get the seat to verify company access
+      const seat = await storage.getOrgChartSeat(existingRole.seatId);
+      if (!seat || seat.companyId !== userCompanyId) {
+        return res.status(403).json({ message: "Access denied to this role" });
+      }
+      
+      // Validate allowed update fields
+      const allowedUpdates = ['title', 'description', 'sortOrder'];
+      const updates = Object.keys(req.body).reduce((acc, key) => {
+        if (allowedUpdates.includes(key)) {
+          acc[key] = req.body[key];
+        }
+        return acc;
+      }, {} as any);
+      
+      if (Object.keys(updates).length === 0) {
+        return res.status(400).json({ message: "No valid updates provided" });
+      }
+      
+      const updatedRole = await storage.updateOrgChartRole(roleId, updates);
+      res.json(updatedRole);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // 7. DELETE /api/org-chart/roles/:roleId - Delete a role/responsibility
+  app.delete("/api/org-chart/roles/:roleId", requireAuth, async (req, res, next) => {
+    try {
+      const { roleId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Verify role exists and user has access
+      const existingRole = await storage.getOrgChartRole(roleId);
+      if (!existingRole) {
+        return res.status(404).json({ message: "Role not found" });
+      }
+      
+      // Get the seat to verify company access
+      const seat = await storage.getOrgChartSeat(existingRole.seatId);
+      if (!seat || seat.companyId !== userCompanyId) {
+        return res.status(403).json({ message: "Access denied to this role" });
+      }
+      
+      await storage.deleteOrgChartRole(roleId);
       res.status(204).send();
     } catch (error) {
       next(error);
