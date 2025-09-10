@@ -264,7 +264,7 @@ export default function AccountabilityChartPage() {
         )}
         
         {/* Seat Card */}
-        <Card className={`w-80 shadow-sm border-border ${isEditMode ? 'hover:shadow-md cursor-pointer transition-all duration-200' : ''} mb-8`}>
+        <Card className={`relative w-80 shadow-sm border-border ${isEditMode ? 'hover:shadow-md cursor-pointer transition-all duration-200' : ''} mb-8`}>
           {/* Edit/Menu Icons */}
           {isEditMode && (
             <div className="absolute top-3 right-3 flex space-x-1 z-10">
