@@ -673,7 +673,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                   >
                                     {todo.title}
                                   </p>
-                                  <ExternalLink className="h-2 w-2 text-muted-foreground/50 opacity-0 group-hover/title:opacity-100 transition-opacity flex-shrink-0" />
+                                  <ExternalLink className="h-2 w-2 text-muted-foreground/50 flex-shrink-0" />
                                 </div>
                                 {/* Due Date Display or Add Due Date */}
                                 <div className={`flex items-center gap-2 mt-0.5 ${
