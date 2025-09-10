@@ -68,11 +68,7 @@ export default function VirtualOfficePage() {
 
   const createMeetingMutation = useMutation({
     mutationFn: async (data: CreateMeetingData) => {
-      return await apiRequest("/api/meetings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
+      return await apiRequest("POST", "/api/meetings", data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/meetings"] });
@@ -95,9 +91,7 @@ export default function VirtualOfficePage() {
 
   const joinMeetingMutation = useMutation({
     mutationFn: async (meetingId: string) => {
-      return await apiRequest(`/api/meetings/${meetingId}/join`, {
-        method: "POST",
-      });
+      return await apiRequest("POST", `/api/meetings/${meetingId}/join`);
     },
     onSuccess: (data) => {
       // Handle successful join - this will include Agora token
@@ -121,9 +115,7 @@ export default function VirtualOfficePage() {
 
   const startMeetingMutation = useMutation({
     mutationFn: async (meetingId: string) => {
-      return await apiRequest(`/api/meetings/${meetingId}/start`, {
-        method: "POST",
-      });
+      return await apiRequest("POST", `/api/meetings/${meetingId}/start`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/meetings"] });
@@ -210,7 +202,7 @@ export default function VirtualOfficePage() {
                       <h3 className="font-semibold truncate" title={meeting.title}>
                         {meeting.title}
                       </h3>
-                      {getStatusBadge(meeting.status)}
+                      {meeting.status && getStatusBadge(meeting.status)}
                     </div>
                     {meeting.description && (
                       <p className="text-sm text-muted-foreground mb-3 line-clamp-2">
@@ -276,7 +268,7 @@ export default function VirtualOfficePage() {
                       <div className="flex-1">
                         <div className="flex items-center gap-3 mb-2">
                           <h3 className="font-semibold">{meeting.title}</h3>
-                          {getStatusBadge(meeting.status)}
+                          {meeting.status && getStatusBadge(meeting.status)}
                         </div>
                         {meeting.description && (
                           <p className="text-muted-foreground mb-3">{meeting.description}</p>
@@ -402,7 +394,8 @@ export default function VirtualOfficePage() {
                       <FormControl>
                         <Textarea 
                           placeholder="Meeting agenda and details..." 
-                          {...field} 
+                          {...field}
+                          value={field.value || ""}
                           data-testid="textarea-meeting-description"
                         />
                       </FormControl>
@@ -466,8 +459,9 @@ export default function VirtualOfficePage() {
                             type="number" 
                             min="2" 
                             max="100" 
-                            {...field} 
-                            onChange={(e) => field.onChange(parseInt(e.target.value))}
+                            {...field}
+                            value={field.value || 50}
+                            onChange={(e) => field.onChange(parseInt(e.target.value) || 50)}
                             data-testid="input-max-participants"
                           />
                         </FormControl>
