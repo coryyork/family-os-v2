@@ -257,6 +257,19 @@ export const goalFiles = pgTable("goal_files", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Issue Files table for file attachments
+export const issueFiles = pgTable("issue_files", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  issueId: varchar("issue_id").references(() => issues.id).notNull(),
+  fileName: text("file_name").notNull(),
+  originalFileName: text("original_file_name").notNull(),
+  fileSize: integer("file_size").notNull(), // Size in bytes
+  mimeType: text("mime_type").notNull(),
+  objectPath: text("object_path").notNull(), // Path in object storage (e.g., "/objects/uploads/uuid")
+  uploadedBy: varchar("uploaded_by").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Team Activities table
 export const teamActivities = pgTable("team_activities", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -450,6 +463,17 @@ export const goalFilesRelations = relations(goalFiles, ({ one }) => ({
   }),
 }));
 
+export const issueFilesRelations = relations(issueFiles, ({ one }) => ({
+  issue: one(issues, {
+    fields: [issueFiles.issueId],
+    references: [issues.id],
+  }),
+  uploadedBy: one(users, {
+    fields: [issueFiles.uploadedBy],
+    references: [users.id],
+  }),
+}));
+
 export const todosRelations = relations(todos, ({ one, many }) => ({
   team: one(teams, {
     fields: [todos.teamId],
@@ -503,6 +527,7 @@ export const issuesRelations = relations(issues, ({ one, many }) => ({
   }),
   activities: many(issueActivities),
   comments: many(issueComments),
+  files: many(issueFiles),
   relatedTodos: many(todos), // Todos created from this issue
 }));
 
@@ -751,6 +776,7 @@ export const insertGoalTodoSchema = createInsertSchema(goalTodos).omit({ id: tru
 export const insertGoalIssueSchema = createInsertSchema(goalIssues).omit({ id: true, createdAt: true });
 export const insertGoalMilestoneSchema = createInsertSchema(goalMilestones).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertGoalFileSchema = createInsertSchema(goalFiles).omit({ id: true, createdAt: true });
+export const insertIssueFileSchema = createInsertSchema(issueFiles).omit({ id: true, createdAt: true });
 
 export type Notification = typeof notifications.$inferSelect;
 export type InsertNotification = z.infer<typeof insertNotificationSchema>;
@@ -770,6 +796,9 @@ export type InsertGoalMilestone = z.infer<typeof insertGoalMilestoneSchema>;
 
 export type GoalFile = typeof goalFiles.$inferSelect;
 export type InsertGoalFile = z.infer<typeof insertGoalFileSchema>;
+
+export type IssueFile = typeof issueFiles.$inferSelect;
+export type InsertIssueFile = z.infer<typeof insertIssueFileSchema>;
 
 // Team Activities relations
 export const teamActivitiesRelations = relations(teamActivities, ({ one }) => ({

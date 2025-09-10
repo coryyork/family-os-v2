@@ -1,6 +1,6 @@
 import { 
   companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
-  goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, teamActivities, userWorldClocks,
+  goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, teamActivities, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
@@ -23,7 +23,8 @@ import {
   type ScorecardLineItemAssignment, type InsertScorecardLineItemAssignment,
   type ScorecardEntry, type InsertScorecardEntry,
   type Headline, type InsertHeadline,
-  type GoalFile, type InsertGoalFile
+  type GoalFile, type InsertGoalFile,
+  type IssueFile, type InsertIssueFile
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, count, isNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -127,6 +128,12 @@ export interface IStorage {
   // Issue comment methods
   createIssueComment(comment: InsertIssueComment): Promise<IssueComment>;
   getIssueComments(issueId: string): Promise<(IssueComment & { user: User })[]>;
+  
+  // Issue files methods
+  createIssueFile(file: InsertIssueFile): Promise<IssueFile>;
+  getIssueFiles(issueId: string): Promise<(IssueFile & { uploadedBy: User })[]>;
+  getIssueFile(fileId: string): Promise<(IssueFile & { uploadedBy: User }) | undefined>;
+  deleteIssueFile(fileId: string): Promise<void>;
   
   // Dashboard methods
   getDashboardStats(teamId: string): Promise<{
@@ -762,6 +769,56 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(goalFiles)
       .where(eq(goalFiles.id, fileId));
+  }
+
+  // Issue Files methods
+  async createIssueFile(file: InsertIssueFile): Promise<IssueFile> {
+    const [newFile] = await db
+      .insert(issueFiles)
+      .values(file)
+      .returning();
+    return newFile;
+  }
+
+  async getIssueFiles(issueId: string): Promise<(IssueFile & { uploadedBy: User })[]> {
+    const filesData = await db
+      .select({
+        file: issueFiles,
+        uploadedBy: users
+      })
+      .from(issueFiles)
+      .leftJoin(users, eq(issueFiles.uploadedBy, users.id))
+      .where(eq(issueFiles.issueId, issueId))
+      .orderBy(desc(issueFiles.createdAt));
+
+    return filesData.map(row => ({
+      ...row.file,
+      uploadedBy: row.uploadedBy!
+    }));
+  }
+
+  async getIssueFile(fileId: string): Promise<(IssueFile & { uploadedBy: User }) | undefined> {
+    const [file] = await db
+      .select({
+        file: issueFiles,
+        uploadedBy: users
+      })
+      .from(issueFiles)
+      .leftJoin(users, eq(issueFiles.uploadedBy, users.id))
+      .where(eq(issueFiles.id, fileId));
+    
+    if (!file) return undefined;
+    
+    return {
+      ...file.file,
+      uploadedBy: file.uploadedBy!
+    };
+  }
+
+  async deleteIssueFile(fileId: string): Promise<void> {
+    await db
+      .delete(issueFiles)
+      .where(eq(issueFiles.id, fileId));
   }
 
   async getTodo(id: string): Promise<Todo | undefined> {

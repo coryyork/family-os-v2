@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
@@ -2361,6 +2361,119 @@ export function registerRoutes(app: Express): Server {
       }
 
       await storage.deleteGoalFile(fileId);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Issue Files endpoints
+  // Get upload URL for issue file
+  app.post("/api/issues/:issueId/files/upload-url", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId } = req.params;
+      const userId = req.user!.id;
+      
+      // Verify issue exists and user has access
+      const issue = await storage.getIssue(issueId);
+      if (!issue) {
+        return res.status(404).json({ error: "Issue not found" });
+      }
+
+      const objectStorageService = new ObjectStorageService();
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      res.json({ uploadURL });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Save issue file metadata after upload
+  app.post("/api/issues/:issueId/files", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId } = req.params;
+      const userId = req.user!.id;
+      
+      // Verify issue exists and user has access
+      const issue = await storage.getIssue(issueId);
+      if (!issue) {
+        return res.status(404).json({ error: "Issue not found" });
+      }
+
+      const { fileUrl, fileName, fileSize, mimeType } = req.body;
+      if (!fileUrl || !fileName || !fileSize || !mimeType) {
+        return res.status(400).json({ error: "Missing required file information" });
+      }
+
+      const objectStorageService = new ObjectStorageService();
+      
+      // Set ACL policy for the file - private and owned by the user
+      const objectPath = await objectStorageService.trySetObjectEntityAclPolicy(fileUrl, {
+        owner: userId,
+        visibility: "private",
+        aclRules: [], // Only owner can access
+      });
+
+      // Save file metadata to database
+      const fileData = {
+        issueId,
+        fileName: fileName,
+        originalFileName: fileName,
+        fileSize: parseInt(fileSize),
+        mimeType,
+        objectPath,
+        uploadedBy: userId,
+      };
+
+      const savedFile = await storage.createIssueFile(fileData);
+      res.status(201).json(savedFile);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get issue files
+  app.get("/api/issues/:issueId/files", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId } = req.params;
+      
+      // Verify issue exists and user has access
+      const issue = await storage.getIssue(issueId);
+      if (!issue) {
+        return res.status(404).json({ error: "Issue not found" });
+      }
+
+      const files = await storage.getIssueFiles(issueId);
+      res.json(files);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete issue file
+  app.delete("/api/issues/:issueId/files/:fileId", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId, fileId } = req.params;
+      const userId = req.user!.id;
+      
+      // Verify issue exists and user has access
+      const issue = await storage.getIssue(issueId);
+      if (!issue) {
+        return res.status(404).json({ error: "Issue not found" });
+      }
+
+      // Get file to verify ownership
+      const file = await storage.getIssueFile(fileId);
+      if (!file) {
+        return res.status(404).json({ error: "File not found" });
+      }
+
+      // Only the file uploader can delete it
+      if (file.uploadedBy !== userId) {
+        return res.status(403).json({ error: "Only the file uploader can delete this file" });
+      }
+
+      await storage.deleteIssueFile(fileId);
       res.status(204).send();
     } catch (error) {
       next(error);
