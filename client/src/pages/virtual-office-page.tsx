@@ -20,6 +20,7 @@ import { insertMeetingSchema, type Meeting } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { useTeam } from "@/contexts/team-context";
 
 const createMeetingSchema = insertMeetingSchema.omit({ channelName: true }).extend({
   scheduledStartTime: z.union([z.string(), z.date()]).transform(val => {
@@ -45,6 +46,9 @@ export default function VirtualOfficePage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   
+  // Get current team context
+  const { selectedTeamId, teams } = useTeam();
+  
   // Get current user data
   const { data: user } = useQuery<any>({
     queryKey: ["/api/user"],
@@ -55,7 +59,7 @@ export default function VirtualOfficePage() {
     defaultValues: {
       title: "",
       description: "",
-      teamId: "",
+      teamId: selectedTeamId || "",
       scheduledStartTime: new Date(),
       scheduledEndTime: null,
       maxParticipants: 50,
@@ -74,10 +78,6 @@ export default function VirtualOfficePage() {
     refetchInterval: 10000, // Refresh every 10 seconds
   });
 
-  // Get user teams for meeting creation
-  const { data: teams } = useQuery<any[]>({
-    queryKey: ["/api/teams"],
-  });
 
   const createMeetingMutation = useMutation({
     mutationFn: async (data: CreateMeetingData) => {
