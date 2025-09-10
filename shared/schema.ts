@@ -98,6 +98,7 @@ export const todos = pgTable("todos", {
   assigneeId: varchar("assignee_id").references(() => users.id),
   createdBy: varchar("created_by").references(() => users.id).notNull(),
   goalId: varchar("goal_id").references(() => goals.id),
+  issueId: varchar("issue_id").references(() => issues.id), // For todos created from issues
   priority: priorityEnum("priority").default("3"),
   // Recurrence fields
   recurrenceType: recurrenceTypeEnum("recurrence_type").default("none"),
@@ -148,6 +149,27 @@ export const todoActivities = pgTable("todo_activities", {
 export const todoComments = pgTable("todo_comments", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   todoId: varchar("todo_id").references(() => todos.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  content: text("content").notNull(),
+  mentionedUserIds: text("mentioned_user_ids").array().default([]), // Array of user IDs mentioned in the comment
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Issue Activities table for tracking changes
+export const issueActivities = pgTable("issue_activities", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  issueId: varchar("issue_id").references(() => issues.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  action: text("action").notNull(), // 'created', 'updated', 'assigned', 'priority_changed', 'status_changed', 'description_updated', etc.
+  changes: text("changes"), // JSON string of what changed (e.g., {"assignee": {"from": "user1", "to": "user2"}})
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Issue Comments table
+export const issueComments = pgTable("issue_comments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  issueId: varchar("issue_id").references(() => issues.id).notNull(),
   userId: varchar("user_id").references(() => users.id).notNull(),
   content: text("content").notNull(),
   mentionedUserIds: text("mentioned_user_ids").array().default([]), // Array of user IDs mentioned in the comment
@@ -416,6 +438,10 @@ export const todosRelations = relations(todos, ({ one, many }) => ({
     fields: [todos.goalId],
     references: [goals.id],
   }),
+  issue: one(issues, {
+    fields: [todos.issueId],
+    references: [issues.id],
+  }),
   parentTodo: one(todos, {
     fields: [todos.parentTodoId],
     references: [todos.id],
@@ -427,7 +453,7 @@ export const todosRelations = relations(todos, ({ one, many }) => ({
   timeEntries: many(timeEntries),
 }));
 
-export const issuesRelations = relations(issues, ({ one }) => ({
+export const issuesRelations = relations(issues, ({ one, many }) => ({
   team: one(teams, {
     fields: [issues.teamId],
     references: [teams.id],
@@ -445,6 +471,9 @@ export const issuesRelations = relations(issues, ({ one }) => ({
     fields: [issues.goalId],
     references: [goals.id],
   }),
+  activities: many(issueActivities),
+  comments: many(issueComments),
+  relatedTodos: many(todos), // Todos created from this issue
 }));
 
 export const goalTodosRelations = relations(goalTodos, ({ one }) => ({
@@ -550,6 +579,28 @@ export const headlinesRelations = relations(headlines, ({ one }) => ({
   }),
 }));
 
+export const issueActivitiesRelations = relations(issueActivities, ({ one }) => ({
+  issue: one(issues, {
+    fields: [issueActivities.issueId],
+    references: [issues.id],
+  }),
+  user: one(users, {
+    fields: [issueActivities.userId],
+    references: [users.id],
+  }),
+}));
+
+export const issueCommentsRelations = relations(issueComments, ({ one }) => ({
+  issue: one(issues, {
+    fields: [issueComments.issueId],
+    references: [issues.id],
+  }),
+  user: one(users, {
+    fields: [issueComments.userId],
+    references: [users.id],
+  }),
+}));
+
 // Insert schemas
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
@@ -611,6 +662,17 @@ export const insertHeadlineSchema = createInsertSchema(headlines).omit({
   createdBy: true, // We'll set this server-side
 });
 
+export const insertIssueActivitySchema = createInsertSchema(issueActivities).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertIssueCommentSchema = createInsertSchema(issueComments).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 // Types
 export type Company = typeof companies.$inferSelect;
 export type InsertCompany = z.infer<typeof insertCompanySchema>;
@@ -632,6 +694,10 @@ export type UserWorldClock = typeof userWorldClocks.$inferSelect;
 export type InsertUserWorldClock = z.infer<typeof insertUserWorldClockSchema>;
 export type Headline = typeof headlines.$inferSelect;
 export type InsertHeadline = z.infer<typeof insertHeadlineSchema>;
+export type IssueActivity = typeof issueActivities.$inferSelect;
+export type InsertIssueActivity = z.infer<typeof insertIssueActivitySchema>;
+export type IssueComment = typeof issueComments.$inferSelect;
+export type InsertIssueComment = z.infer<typeof insertIssueCommentSchema>;
 
 // Notifications relations
 export const notificationsRelations = relations(notifications, ({ one }) => ({
