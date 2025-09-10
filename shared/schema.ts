@@ -885,6 +885,12 @@ export const insertOrgChartSeatSchema = createInsertSchema(orgChartSeats).omit({
 export type OrgChartSeat = typeof orgChartSeats.$inferSelect;
 export type InsertOrgChartSeat = z.infer<typeof insertOrgChartSeatSchema>;
 
+// Organizational Chart Seats update schema (partial for PATCH operations)
+export const updateOrgChartSeatSchema = insertOrgChartSeatSchema.partial().omit({ 
+  companyId: true // Prevent updating companyId
+});
+export type UpdateOrgChartSeat = z.infer<typeof updateOrgChartSeatSchema>;
+
 // Organizational Chart Roles schema and types
 export const insertOrgChartRoleSchema = createInsertSchema(orgChartRoles).omit({ 
   id: true, 
@@ -894,6 +900,12 @@ export const insertOrgChartRoleSchema = createInsertSchema(orgChartRoles).omit({
 
 export type OrgChartRole = typeof orgChartRoles.$inferSelect;
 export type InsertOrgChartRole = z.infer<typeof insertOrgChartRoleSchema>;
+
+// Organizational Chart Roles update schema (partial for PATCH operations)
+export const updateOrgChartRoleSchema = insertOrgChartRoleSchema.partial().omit({ 
+  seatId: true // Prevent updating seatId
+});
+export type UpdateOrgChartRole = z.infer<typeof updateOrgChartRoleSchema>;
 
 export type TodoActivity = typeof todoActivities.$inferSelect;
 export type InsertTodoActivity = z.infer<typeof insertTodoActivitySchema>;

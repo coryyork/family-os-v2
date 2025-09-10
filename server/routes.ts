@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
@@ -2498,7 +2498,34 @@ export function registerRoutes(app: Express): Server {
         return res.status(403).json({ message: "Access denied to this company" });
       }
       
-      const orgChartSeats = await storage.getOrgChartSeatsByCompany(companyId);
+      let orgChartSeats = await storage.getOrgChartSeatsByCompany(companyId);
+      
+      // If company has no org chart seats, create default "Visionary" and "Integrator" seats
+      if (orgChartSeats.length === 0) {
+        console.log(`Creating default org chart seats for company ${companyId}`);
+        
+        // Create Visionary seat (top level, no parent)
+        const visionarySeat = await storage.createOrgChartSeat({
+          title: "Visionary",
+          companyId,
+          parentSeatId: null,
+          assignedUserId: null,
+          sortOrder: 0,
+        });
+        
+        // Create Integrator seat (under Visionary)
+        const integratorSeat = await storage.createOrgChartSeat({
+          title: "Integrator", 
+          companyId,
+          parentSeatId: visionarySeat.id,
+          assignedUserId: null,
+          sortOrder: 1,
+        });
+        
+        // Fetch updated seats to return
+        orgChartSeats = await storage.getOrgChartSeatsByCompany(companyId);
+      }
+      
       res.json(orgChartSeats);
     } catch (error) {
       next(error);
@@ -2560,37 +2587,34 @@ export function registerRoutes(app: Express): Server {
         return res.status(403).json({ message: "Access denied to this seat" });
       }
       
-      // Validate allowed update fields
-      const allowedUpdates = ['title', 'assignedUserId', 'parentSeatId', 'sortOrder'];
-      const updates = Object.keys(req.body).reduce((acc, key) => {
-        if (allowedUpdates.includes(key)) {
-          acc[key] = req.body[key];
-        }
-        return acc;
-      }, {} as any);
+      // Validate input data using Zod schema
+      const validatedUpdates = updateOrgChartSeatSchema.parse(req.body);
       
       // If parentSeatId is being updated, verify it belongs to the same company
-      if (updates.parentSeatId) {
-        if (updates.parentSeatId === seatId) {
+      if (validatedUpdates.parentSeatId) {
+        if (validatedUpdates.parentSeatId === seatId) {
           return res.status(400).json({ message: "Seat cannot be its own parent" });
         }
-        const parentSeat = await storage.getOrgChartSeat(updates.parentSeatId);
+        const parentSeat = await storage.getOrgChartSeat(validatedUpdates.parentSeatId);
         if (!parentSeat || parentSeat.companyId !== userCompanyId) {
           return res.status(400).json({ message: "Invalid parent seat" });
         }
       }
       
       // If assignedUserId is being updated, verify user belongs to same company
-      if (updates.assignedUserId) {
-        const assignedUser = await storage.getUser(updates.assignedUserId);
+      if (validatedUpdates.assignedUserId) {
+        const assignedUser = await storage.getUser(validatedUpdates.assignedUserId);
         if (!assignedUser || assignedUser.companyId !== userCompanyId) {
           return res.status(400).json({ message: "Cannot assign user from different company" });
         }
       }
       
-      const updatedSeat = await storage.updateOrgChartSeat(seatId, updates);
+      const updatedSeat = await storage.updateOrgChartSeat(seatId, validatedUpdates);
       res.json(updatedSeat);
     } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid input data", errors: error.errors });
+      }
       next(error);
     }
   });
@@ -2672,22 +2696,19 @@ export function registerRoutes(app: Express): Server {
         return res.status(403).json({ message: "Access denied to this role" });
       }
       
-      // Validate allowed update fields
-      const allowedUpdates = ['title', 'description', 'sortOrder'];
-      const updates = Object.keys(req.body).reduce((acc, key) => {
-        if (allowedUpdates.includes(key)) {
-          acc[key] = req.body[key];
-        }
-        return acc;
-      }, {} as any);
+      // Validate input data using Zod schema
+      const validatedUpdates = updateOrgChartRoleSchema.parse(req.body);
       
-      if (Object.keys(updates).length === 0) {
+      if (Object.keys(validatedUpdates).length === 0) {
         return res.status(400).json({ message: "No valid updates provided" });
       }
       
-      const updatedRole = await storage.updateOrgChartRole(roleId, updates);
+      const updatedRole = await storage.updateOrgChartRole(roleId, validatedUpdates);
       res.json(updatedRole);
     } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid input data", errors: error.errors });
+      }
       next(error);
     }
   });

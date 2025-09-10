@@ -51,6 +51,7 @@ const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 
 const management = [
   { name: "Teams", icon: Users, href: "/teams" },
   { name: "Directory", icon: Users, href: "/directory" },
+  { name: "Accountability Chart", icon: Users, href: "/accountability-chart" },
   { name: "Timesheets", icon: Clock, href: "/timesheets" },
   { name: "Reports", icon: BarChart3, href: "#" },
   { name: "Settings", icon: Settings, href: "/settings" },

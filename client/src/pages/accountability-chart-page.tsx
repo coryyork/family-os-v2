@@ -1,0 +1,640 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useAuth } from "@/hooks/use-auth";
+import { useTeam } from "@/contexts/team-context";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { useToast } from "@/hooks/use-toast";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
+import { Edit, Plus, Trash2, Users, Eye, Save, X, UserPlus } from "lucide-react";
+import type { OrgChartSeat, OrgChartRole, User, Company, InsertOrgChartSeat, InsertOrgChartRole } from "@shared/schema";
+
+// Extended seat interface with relations
+interface SeatWithDetails extends OrgChartSeat {
+  assignedUser?: User;
+  roles?: OrgChartRole[];
+  childSeats?: SeatWithDetails[];
+}
+
+export default function AccountabilityChartPage() {
+  const { user } = useAuth();
+  const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
+  const { toast } = useToast();
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [editingSeat, setEditingSeat] = useState<SeatWithDetails | null>(null);
+  const [isAddingSeat, setIsAddingSeat] = useState(false);
+  const [parentSeatForNew, setParentSeatForNew] = useState<string | null>(null);
+  const [editSeatForm, setEditSeatForm] = useState({ title: "", assignedUserId: "" });
+  const [newRoleForm, setNewRoleForm] = useState({ title: "", description: "" });
+  const [isAddingRole, setIsAddingRole] = useState(false);
+
+  // Fetch org chart data for current user's company
+  const { data: orgChart, isLoading } = useQuery<SeatWithDetails[]>({
+    queryKey: ["/api/org-chart", user?.companyId],
+    enabled: !!user?.companyId,
+  });
+
+  // Fetch company users for assignee selection  
+  const { data: companyUsers } = useQuery<User[]>({
+    queryKey: ["/api/companies", user?.companyId, "users"],
+    enabled: !!user?.companyId,
+  });
+
+  // Create seat mutation
+  const createSeatMutation = useMutation({
+    mutationFn: async (seatData: InsertOrgChartSeat) => {
+      const res = await apiRequest("POST", "/api/org-chart/seats", seatData);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/org-chart", user?.companyId] });
+      setIsAddingSeat(false);
+      setEditSeatForm({ title: "", assignedUserId: "" });
+      setParentSeatForNew(null);
+      toast({ title: "Seat created successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to create seat", variant: "destructive" });
+    },
+  });
+
+  // Update seat mutation
+  const updateSeatMutation = useMutation({
+    mutationFn: async ({ seatId, data }: { seatId: string; data: Partial<InsertOrgChartSeat> }) => {
+      const res = await apiRequest("PATCH", `/api/org-chart/seats/${seatId}`, data);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/org-chart", user?.companyId] });
+      setEditingSeat(null);
+      setEditSeatForm({ title: "", assignedUserId: "" });
+      toast({ title: "Seat updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update seat", variant: "destructive" });
+    },
+  });
+
+  // Delete seat mutation
+  const deleteSeatMutation = useMutation({
+    mutationFn: async (seatId: string) => {
+      const res = await apiRequest("DELETE", `/api/org-chart/seats/${seatId}`);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/org-chart", user?.companyId] });
+      toast({ title: "Seat deleted successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to delete seat", variant: "destructive" });
+    },
+  });
+
+  // Add role mutation
+  const addRoleMutation = useMutation({
+    mutationFn: async ({ seatId, roleData }: { seatId: string; roleData: InsertOrgChartRole }) => {
+      const res = await apiRequest("POST", `/api/org-chart/seats/${seatId}/roles`, roleData);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/org-chart", user?.companyId] });
+      setIsAddingRole(false);
+      setNewRoleForm({ title: "", description: "" });
+      toast({ title: "Role added successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to add role", variant: "destructive" });
+    },
+  });
+
+  // Delete role mutation
+  const deleteRoleMutation = useMutation({
+    mutationFn: async (roleId: string) => {
+      const res = await apiRequest("DELETE", `/api/org-chart/roles/${roleId}`);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/org-chart", user?.companyId] });
+      toast({ title: "Role deleted successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to delete role", variant: "destructive" });
+    },
+  });
+
+  // Helper function to get user initials
+  const getUserInitials = (name: string) => {
+    return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  };
+
+  // Helper function to get assigned user for a seat
+  const getAssignedUser = (seat: SeatWithDetails) => {
+    return companyUsers?.find(user => user.id === seat.assignedUserId);
+  };
+
+  // Helper function to build hierarchical structure
+  const buildHierarchy = (seats: SeatWithDetails[]): SeatWithDetails[] => {
+    const seatMap = new Map<string, SeatWithDetails>();
+    const rootSeats: SeatWithDetails[] = [];
+
+    // First pass: create map and initialize childSeats arrays
+    seats.forEach(seat => {
+      seatMap.set(seat.id, { ...seat, childSeats: [] });
+    });
+
+    // Second pass: build hierarchy
+    seats.forEach(seat => {
+      if (seat.parentSeatId) {
+        const parent = seatMap.get(seat.parentSeatId);
+        const child = seatMap.get(seat.id);
+        if (parent && child) {
+          parent.childSeats!.push(child);
+        }
+      } else {
+        const rootSeat = seatMap.get(seat.id);
+        if (rootSeat) {
+          rootSeats.push(rootSeat);
+        }
+      }
+    });
+
+    return rootSeats;
+  };
+
+  // Handle create default seats if none exist
+  const handleCreateDefaultSeats = () => {
+    const visionaryData: InsertOrgChartSeat = {
+      title: "Visionary",
+      companyId: user!.companyId,
+      assignedUserId: null,
+      parentSeatId: null,
+      sortOrder: 0,
+    };
+    
+    createSeatMutation.mutate(visionaryData);
+    
+    // Create integrator seat as a separate call
+    setTimeout(() => {
+      const integratorData: InsertOrgChartSeat = {
+        title: "Integrator",
+        companyId: user!.companyId,
+        assignedUserId: null,
+        parentSeatId: null,
+        sortOrder: 1,
+      };
+      createSeatMutation.mutate(integratorData);
+    }, 1000);
+  };
+
+  // Handle edit seat
+  const handleEditSeat = (seat: SeatWithDetails) => {
+    setEditingSeat(seat);
+    setEditSeatForm({
+      title: seat.title,
+      assignedUserId: seat.assignedUserId || "",
+    });
+  };
+
+  // Handle save seat
+  const handleSaveSeat = () => {
+    if (!editingSeat) return;
+    
+    updateSeatMutation.mutate({
+      seatId: editingSeat.id,
+      data: {
+        title: editSeatForm.title,
+        assignedUserId: editSeatForm.assignedUserId || null,
+      },
+    });
+  };
+
+  // Handle add new seat
+  const handleAddSeat = () => {
+    if (!editSeatForm.title) return;
+    
+    createSeatMutation.mutate({
+      title: editSeatForm.title,
+      companyId: user!.companyId,
+      assignedUserId: editSeatForm.assignedUserId || null,
+      parentSeatId: parentSeatForNew,
+      sortOrder: 0,
+    });
+  };
+
+  // Handle add role
+  const handleAddRole = () => {
+    if (!editingSeat || !newRoleForm.title) return;
+    
+    addRoleMutation.mutate({
+      seatId: editingSeat.id,
+      roleData: {
+        seatId: editingSeat.id,
+        title: newRoleForm.title,
+        description: newRoleForm.description,
+        sortOrder: 0,
+      },
+    });
+  };
+
+  // Render seat card component
+  const renderSeatCard = (seat: SeatWithDetails, level: number = 0) => {
+    const assignedUser = getAssignedUser(seat);
+    
+    return (
+      <div key={seat.id} className="mb-8">
+        <Card className={`relative ${isEditMode ? 'hover:shadow-lg cursor-pointer transition-shadow' : ''}`}>
+          <CardHeader className="pb-3">
+            <div className="flex items-start justify-between">
+              <div className="flex items-center space-x-3">
+                <Avatar className="h-12 w-12">
+                  <AvatarImage src={assignedUser?.profilePhotoPath || undefined} />
+                  <AvatarFallback>
+                    {assignedUser ? getUserInitials(assignedUser.name) : <Users className="h-6 w-6" />}
+                  </AvatarFallback>
+                </Avatar>
+                <div>
+                  <CardTitle className="text-lg font-semibold">{seat.title}</CardTitle>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    {assignedUser ? assignedUser.name : "Unassigned"}
+                  </p>
+                </div>
+              </div>
+              
+              {isEditMode && (
+                <div className="flex space-x-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleEditSeat(seat)}
+                    data-testid={`button-edit-seat-${seat.id}`}
+                  >
+                    <Edit className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setParentSeatForNew(seat.id);
+                      setIsAddingSeat(true);
+                      setEditSeatForm({ title: "", assignedUserId: "" });
+                    }}
+                    data-testid={`button-add-child-seat-${seat.id}`}
+                  >
+                    <Plus className="h-4 w-4" />
+                  </Button>
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button variant="outline" size="sm" data-testid={`button-delete-seat-${seat.id}`}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Delete Seat</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          Are you sure you want to delete this seat? This will also delete all child seats and cannot be undone.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={() => deleteSeatMutation.mutate(seat.id)}>
+                          Delete
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                </div>
+              )}
+            </div>
+          </CardHeader>
+          
+          <CardContent>
+            {seat.roles && seat.roles.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-sm font-medium text-muted-foreground">Roles & Responsibilities</h4>
+                <div className="space-y-1">
+                  {seat.roles.map((role) => (
+                    <div key={role.id} className="flex items-start justify-between group">
+                      <div className="flex-1">
+                        <Badge variant="secondary" className="mb-1">{role.title}</Badge>
+                        {role.description && (
+                          <p className="text-sm text-muted-foreground">{role.description}</p>
+                        )}
+                      </div>
+                      {isEditMode && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="opacity-0 group-hover:opacity-100 transition-opacity"
+                          onClick={() => deleteRoleMutation.mutate(role.id)}
+                          data-testid={`button-delete-role-${role.id}`}
+                        >
+                          <X className="h-3 w-3" />
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            
+            {(!seat.roles || seat.roles.length === 0) && (
+              <p className="text-sm text-muted-foreground">No roles defined</p>
+            )}
+          </CardContent>
+        </Card>
+        
+        {/* Render child seats with indentation */}
+        {seat.childSeats && seat.childSeats.length > 0 && (
+          <div className="ml-8 mt-4 space-y-4">
+            {seat.childSeats.map((childSeat) => renderSeatCard(childSeat, level + 1))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex h-screen overflow-hidden bg-background">
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
+            <p>Loading org chart...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const hierarchicalSeats = orgChart ? buildHierarchy(orgChart) : [];
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-background">
+      <Sidebar 
+        user={user} 
+        teams={teams || []} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={handleTeamChange}
+      />
+      
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <Header onNewItem={() => {}} />
+        
+        <div className="px-6 py-4 border-b border-border">
+          <div className="flex items-center justify-between">
+            <h1 className="text-2xl font-bold tracking-tight" data-testid="text-page-title">
+              Accountability Chart
+            </h1>
+            <div className="flex items-center space-x-3">
+              <Button
+                variant={isEditMode ? "default" : "outline"}
+                onClick={() => setIsEditMode(!isEditMode)}
+                data-testid="button-toggle-edit-mode"
+              >
+                {isEditMode ? (
+                  <>
+                    <Eye className="h-4 w-4 mr-2" />
+                    View Mode
+                  </>
+                ) : (
+                  <>
+                    <Edit className="h-4 w-4 mr-2" />
+                    Edit Mode
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        </div>
+        
+        <main className="flex-1 overflow-auto p-6">
+          {hierarchicalSeats.length === 0 ? (
+            <div className="flex flex-col items-center justify-center min-h-[50vh] text-center">
+              <Users className="h-16 w-16 text-muted-foreground mb-4" />
+              <h3 className="text-lg font-medium mb-2">No Organization Chart</h3>
+              <p className="text-muted-foreground mb-6 max-w-md">
+                Start building your accountability chart by creating the foundational seats: Visionary and Integrator.
+              </p>
+              <Button onClick={handleCreateDefaultSeats} data-testid="button-create-default-seats">
+                <Plus className="h-4 w-4 mr-2" />
+                Create Default Seats
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {hierarchicalSeats.map((seat) => renderSeatCard(seat))}
+              
+              {isEditMode && (
+                <div className="pt-4">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setParentSeatForNew(null);
+                      setIsAddingSeat(true);
+                      setEditSeatForm({ title: "", assignedUserId: "" });
+                    }}
+                    className="w-full"
+                    data-testid="button-add-root-seat"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Root Level Seat
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
+      
+      {/* Edit Seat Dialog */}
+      <Dialog open={!!editingSeat} onOpenChange={() => setEditingSeat(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Seat</DialogTitle>
+            <DialogDescription>
+              Update the seat details and manage roles and responsibilities.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="seat-title">Seat Title</Label>
+              <Input
+                id="seat-title"
+                value={editSeatForm.title}
+                onChange={(e) => setEditSeatForm(prev => ({ ...prev, title: e.target.value }))}
+                placeholder="Enter seat title"
+                data-testid="input-seat-title"
+              />
+            </div>
+            
+            <div>
+              <Label htmlFor="assigned-user">Assigned User</Label>
+              <Select
+                value={editSeatForm.assignedUserId || ""}
+                onValueChange={(value) => setEditSeatForm(prev => ({ ...prev, assignedUserId: value || "" }))}
+              >
+                <SelectTrigger data-testid="select-assigned-user">
+                  <SelectValue placeholder="Select user" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">Unassigned</SelectItem>
+                  {companyUsers?.map((user) => (
+                    <SelectItem key={user.id} value={user.id}>
+                      {user.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            
+            {editingSeat && (
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <Label>Roles & Responsibilities</Label>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsAddingRole(true)}
+                    data-testid="button-add-role"
+                  >
+                    <Plus className="h-4 w-4 mr-1" />
+                    Add Role
+                  </Button>
+                </div>
+                
+                {isAddingRole && (
+                  <div className="space-y-2 p-3 border rounded-lg mb-3">
+                    <Input
+                      placeholder="Role title"
+                      value={newRoleForm.title}
+                      onChange={(e) => setNewRoleForm(prev => ({ ...prev, title: e.target.value }))}
+                      data-testid="input-role-title"
+                    />
+                    <Textarea
+                      placeholder="Role description (optional)"
+                      value={newRoleForm.description}
+                      onChange={(e) => setNewRoleForm(prev => ({ ...prev, description: e.target.value }))}
+                      data-testid="textarea-role-description"
+                    />
+                    <div className="flex space-x-2">
+                      <Button size="sm" onClick={handleAddRole} data-testid="button-save-role">
+                        Save
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setIsAddingRole(false);
+                          setNewRoleForm({ title: "", description: "" });
+                        }}
+                        data-testid="button-cancel-role"
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                
+                <div className="space-y-2 max-h-40 overflow-y-auto">
+                  {editingSeat.roles?.map((role) => (
+                    <div key={role.id} className="flex items-start justify-between p-2 border rounded">
+                      <div className="flex-1">
+                        <p className="font-medium text-sm">{role.title}</p>
+                        {role.description && (
+                          <p className="text-xs text-muted-foreground">{role.description}</p>
+                        )}
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => deleteRoleMutation.mutate(role.id)}
+                        data-testid={`button-delete-role-${role.id}`}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingSeat(null)}>
+              Cancel
+            </Button>
+            <Button onClick={handleSaveSeat} data-testid="button-save-seat">
+              Save Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
+      {/* Add Seat Dialog */}
+      <Dialog open={isAddingSeat} onOpenChange={() => setIsAddingSeat(false)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add New Seat</DialogTitle>
+            <DialogDescription>
+              Create a new seat in the organizational chart.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="new-seat-title">Seat Title</Label>
+              <Input
+                id="new-seat-title"
+                value={editSeatForm.title}
+                onChange={(e) => setEditSeatForm(prev => ({ ...prev, title: e.target.value }))}
+                placeholder="Enter seat title"
+                data-testid="input-new-seat-title"
+              />
+            </div>
+            
+            <div>
+              <Label htmlFor="new-assigned-user">Assigned User</Label>
+              <Select
+                value={editSeatForm.assignedUserId || ""}
+                onValueChange={(value) => setEditSeatForm(prev => ({ ...prev, assignedUserId: value || "" }))}
+              >
+                <SelectTrigger data-testid="select-new-assigned-user">
+                  <SelectValue placeholder="Select user" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">Unassigned</SelectItem>
+                  {companyUsers?.map((user) => (
+                    <SelectItem key={user.id} value={user.id}>
+                      {user.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsAddingSeat(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleAddSeat} data-testid="button-create-seat">
+              Create Seat
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
