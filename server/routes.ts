@@ -1991,27 +1991,16 @@ export function registerRoutes(app: Express): Server {
       
       const meeting = await storage.joinMeeting(id, userId);
       
-      // Generate numeric UID from the user ID (must match what's used in token generation)
+      // Generate Agora token using the helper function
+      const token = generateAgoraToken(meeting.channelName, userId, RtcRole.PUBLISHER);
+      
+      // Generate numeric UID (for client compatibility)
       let numericUid = 0;
       for (let i = 0; i < userId.length; i++) {
         numericUid = ((numericUid << 5) - numericUid) + userId.charCodeAt(i);
         numericUid = numericUid & numericUid; // Convert to 32-bit integer
       }
       numericUid = Math.abs(numericUid) % 1000000000; // Keep it under 1 billion
-      
-      // Generate Agora token with the numeric UID
-      const expirationTimeInSeconds = 3600; // 1 hour
-      const currentTimestamp = Math.floor(Date.now() / 1000);
-      const privilegeExpiredTs = currentTimestamp + expirationTimeInSeconds;
-      
-      const token = RtcTokenBuilder.buildTokenWithUid(
-        AGORA_APP_ID,
-        AGORA_APP_CERTIFICATE,
-        meeting.channelName,
-        numericUid, // Use the same numeric UID for token generation
-        RtcRole.PUBLISHER,
-        privilegeExpiredTs
-      );
       
       res.json({
         meeting,
