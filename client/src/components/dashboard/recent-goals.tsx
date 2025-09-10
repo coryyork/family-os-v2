@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Target, CheckCircle2, Circle } from "lucide-react";
 import { Goal, GoalMilestone } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,7 +29,7 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Recent Goals</CardTitle>
+          <CardTitle>Active Goals</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
@@ -45,28 +46,34 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
     );
   }
 
-  const recentGoals = goals?.slice(0, 3) || [];
+  // Filter to show only active goals (exclude completed, cancelled, and archived)
+  const activeGoals = goals?.filter(goal => 
+    goal.status !== "completed" && 
+    goal.status !== "cancelled" && 
+    !goal.archived
+  ) || [];
 
   return (
     <Card>
       <CardHeader className="border-b border-border">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-lg font-semibold text-card-foreground">My Goals</CardTitle>
+          <CardTitle className="text-lg font-semibold text-card-foreground">Active Goals</CardTitle>
           <a href="/goals" className="text-primary hover:underline text-sm" data-testid="link-view-all-goals">
             View all
           </a>
         </div>
       </CardHeader>
       <CardContent className="p-6">
-        <div className="space-y-4">
-          {recentGoals.length === 0 ? (
-            <div className="text-center py-8">
-              <Target className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-              <p className="text-muted-foreground">No goals assigned to you</p>
-              <p className="text-xs text-muted-foreground mt-2">Create goals or ask your team leader to assign you goals</p>
-            </div>
-          ) : (
-            recentGoals.map((goal, index) => (
+        {activeGoals.length === 0 ? (
+          <div className="text-center py-8">
+            <Target className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+            <p className="text-muted-foreground">No active goals</p>
+            <p className="text-xs text-muted-foreground mt-2">All your goals are completed or you haven't been assigned any goals yet</p>
+          </div>
+        ) : (
+          <ScrollArea className="h-[600px] w-full">
+            <div className="space-y-4 pr-4">
+              {activeGoals.map((goal, index) => (
               <div key={goal.id} className="p-4 bg-muted rounded-lg space-y-4" data-testid={`card-goal-${index}`}>
                 {/* Goal Header */}
                 <div className="flex items-center justify-between">
@@ -145,10 +152,11 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
                     </div>
                   </div>
                 )}
-              </div>
-            ))
-          )}
-        </div>
+                </div>
+              ))}
+            </div>
+          </ScrollArea>
+        )}
       </CardContent>
     </Card>
   );
