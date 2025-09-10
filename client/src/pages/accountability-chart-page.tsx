@@ -13,10 +13,11 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Edit, Plus, Trash2, Users, Eye, Save, X, UserPlus } from "lucide-react";
+import { Edit, Plus, Trash2, Users, Eye, Save, X, UserPlus, MoreHorizontal } from "lucide-react";
 import type { OrgChartSeat, OrgChartRole, User, Company, InsertOrgChartSeat, InsertOrgChartRole } from "@shared/schema";
 
 // Extended seat interface with relations
@@ -246,118 +247,140 @@ export default function AccountabilityChartPage() {
     });
   };
 
-  // Render seat card component
-  const renderSeatCard = (seat: SeatWithDetails, level: number = 0) => {
+  // Render seat card component with hierarchy connections
+  const renderSeatCard = (seat: SeatWithDetails, level: number = 0, isLast: boolean = false) => {
     const assignedUser = getAssignedUser(seat);
     
     return (
-      <div key={seat.id} className="mb-8">
-        <Card className={`relative ${isEditMode ? 'hover:shadow-lg cursor-pointer transition-shadow' : ''}`}>
-          <CardHeader className="pb-3">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center space-x-3">
-                <Avatar className="h-12 w-12">
-                  <AvatarImage src={assignedUser?.profilePhotoPath || undefined} />
-                  <AvatarFallback>
-                    {assignedUser ? getUserInitials(assignedUser.name) : <Users className="h-6 w-6" />}
-                  </AvatarFallback>
-                </Avatar>
-                <div>
-                  <CardTitle className="text-lg font-semibold">{seat.title}</CardTitle>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    {assignedUser ? assignedUser.name : "Unassigned"}
-                  </p>
-                </div>
-              </div>
-              
-              {isEditMode && (
-                <div className="flex space-x-2">
+      <div key={seat.id} className="flex flex-col items-center">
+        {/* Connection line from parent (except for root seats) */}
+        {level > 0 && (
+          <div className="flex flex-col items-center">
+            <div className="w-px h-12 bg-border"></div>
+            <div className="w-4 h-4 border border-border rounded-full bg-background flex items-center justify-center mb-4">
+              <div className="w-2 h-2 bg-primary rounded-full"></div>
+            </div>
+          </div>
+        )}
+        
+        {/* Seat Card */}
+        <Card className={`w-80 shadow-sm border-border ${isEditMode ? 'hover:shadow-md cursor-pointer transition-all duration-200' : ''} mb-8`}>
+          {/* Edit/Menu Icons */}
+          {isEditMode && (
+            <div className="absolute top-3 right-3 flex space-x-1 z-10">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 w-8 p-0 hover:bg-muted"
+                onClick={() => handleEditSeat(seat)}
+                data-testid={`button-edit-seat-${seat.id}`}
+              >
+                <Edit className="h-4 w-4" />
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
                   <Button
-                    variant="outline"
+                    variant="ghost"
                     size="sm"
-                    onClick={() => handleEditSeat(seat)}
-                    data-testid={`button-edit-seat-${seat.id}`}
+                    className="h-8 w-8 p-0 hover:bg-muted"
+                    data-testid={`button-menu-seat-${seat.id}`}
                   >
-                    <Edit className="h-4 w-4" />
+                    <MoreHorizontal className="h-4 w-4" />
                   </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
                     onClick={() => {
                       setParentSeatForNew(seat.id);
                       setIsAddingSeat(true);
                       setEditSeatForm({ title: "", assignedUserId: "" });
                     }}
-                    data-testid={`button-add-child-seat-${seat.id}`}
+                    data-testid={`menu-add-child-seat-${seat.id}`}
                   >
-                    <Plus className="h-4 w-4" />
-                  </Button>
-                  <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                      <Button variant="outline" size="sm" data-testid={`button-delete-seat-${seat.id}`}>
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Delete Seat</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          Are you sure you want to delete this seat? This will also delete all child seats and cannot be undone.
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => deleteSeatMutation.mutate(seat.id)}>
-                          Delete
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-                </div>
-              )}
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Child Seat
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className="text-destructive"
+                    onClick={() => deleteSeatMutation.mutate(seat.id)}
+                    data-testid={`menu-delete-seat-${seat.id}`}
+                  >
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Delete Seat
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
-          </CardHeader>
+          )}
           
-          <CardContent>
-            {seat.roles && seat.roles.length > 0 && (
-              <div className="space-y-2">
-                <h4 className="text-sm font-medium text-muted-foreground">Roles & Responsibilities</h4>
-                <div className="space-y-1">
+          <CardContent className="pt-8 pb-6">
+            {/* Profile Photo */}
+            <div className="flex justify-center mb-4">
+              <Avatar className="h-16 w-16">
+                <AvatarImage src={assignedUser?.profilePhotoPath || undefined} />
+                <AvatarFallback className="text-lg font-medium">
+                  {assignedUser ? getUserInitials(assignedUser.name) : <Users className="h-8 w-8" />}
+                </AvatarFallback>
+              </Avatar>
+            </div>
+            
+            {/* Name and Title */}
+            <div className="text-center mb-6">
+              <h3 className="font-semibold text-lg text-foreground">
+                {assignedUser ? assignedUser.name : "Unassigned"}
+              </h3>
+              <p className="text-sm text-muted-foreground font-medium">{seat.title}</p>
+            </div>
+            
+            {/* Roles and Responsibilities */}
+            <div>
+              <h4 className="text-sm font-semibold text-foreground mb-3">Roles and Responsibilities</h4>
+              {seat.roles && seat.roles.length > 0 ? (
+                <ul className="space-y-2">
                   {seat.roles.map((role) => (
-                    <div key={role.id} className="flex items-start justify-between group">
+                    <li key={role.id} className="flex items-start group">
+                      <div className="w-1.5 h-1.5 bg-foreground rounded-full mt-2 mr-3 flex-shrink-0"></div>
                       <div className="flex-1">
-                        <Badge variant="secondary" className="mb-1">{role.title}</Badge>
+                        <span className="text-sm text-foreground">{role.title}</span>
                         {role.description && (
-                          <p className="text-sm text-muted-foreground">{role.description}</p>
+                          <p className="text-xs text-muted-foreground mt-0.5">{role.description}</p>
+                        )}
+                        {isEditMode && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 w-6 p-0 ml-2 opacity-0 group-hover:opacity-100 transition-opacity"
+                            onClick={() => deleteRoleMutation.mutate(role.id)}
+                            data-testid={`button-delete-role-${role.id}`}
+                          >
+                            <X className="h-3 w-3" />
+                          </Button>
                         )}
                       </div>
-                      {isEditMode && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="opacity-0 group-hover:opacity-100 transition-opacity"
-                          onClick={() => deleteRoleMutation.mutate(role.id)}
-                          data-testid={`button-delete-role-${role.id}`}
-                        >
-                          <X className="h-3 w-3" />
-                        </Button>
-                      )}
-                    </div>
+                    </li>
                   ))}
-                </div>
-              </div>
-            )}
-            
-            {(!seat.roles || seat.roles.length === 0) && (
-              <p className="text-sm text-muted-foreground">No roles defined</p>
-            )}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground italic">No roles defined</p>
+              )}
+            </div>
           </CardContent>
         </Card>
         
-        {/* Render child seats with indentation */}
+        {/* Child seats with connecting lines */}
         {seat.childSeats && seat.childSeats.length > 0 && (
-          <div className="ml-8 mt-4 space-y-4">
-            {seat.childSeats.map((childSeat) => renderSeatCard(childSeat, level + 1))}
+          <div className="flex flex-col items-center">
+            {/* Downward connection line */}
+            <div className="w-px h-8 bg-border"></div>
+            
+            {/* Child seats container */}
+            <div className="flex flex-wrap gap-8 justify-center">
+              {seat.childSeats.map((childSeat, index) => (
+                <div key={childSeat.id} className="flex flex-col items-center">
+                  {renderSeatCard(childSeat, level + 1, index === seat.childSeats!.length - 1)}
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -432,8 +455,8 @@ export default function AccountabilityChartPage() {
               </Button>
             </div>
           ) : (
-            <div className="space-y-6">
-              {hierarchicalSeats.map((seat) => renderSeatCard(seat))}
+            <div className="flex flex-col items-center space-y-8 py-8">
+              {hierarchicalSeats.map((seat, index) => renderSeatCard(seat, 0, index === hierarchicalSeats.length - 1))}
               
               {isEditMode && (
                 <div className="pt-4">
@@ -444,7 +467,7 @@ export default function AccountabilityChartPage() {
                       setIsAddingSeat(true);
                       setEditSeatForm({ title: "", assignedUserId: "" });
                     }}
-                    className="w-full"
+                    className="min-w-[200px]"
                     data-testid="button-add-root-seat"
                   >
                     <Plus className="h-4 w-4 mr-2" />
@@ -482,14 +505,14 @@ export default function AccountabilityChartPage() {
             <div>
               <Label htmlFor="assigned-user">Assigned User</Label>
               <Select
-                value={editSeatForm.assignedUserId || ""}
-                onValueChange={(value) => setEditSeatForm(prev => ({ ...prev, assignedUserId: value || "" }))}
+                value={editSeatForm.assignedUserId || "unassigned"}
+                onValueChange={(value) => setEditSeatForm(prev => ({ ...prev, assignedUserId: value === "unassigned" ? "" : value }))}
               >
                 <SelectTrigger data-testid="select-assigned-user">
                   <SelectValue placeholder="Select user" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Unassigned</SelectItem>
+                  <SelectItem value="unassigned">Unassigned</SelectItem>
                   {companyUsers?.map((user) => (
                     <SelectItem key={user.id} value={user.id}>
                       {user.name}
@@ -607,14 +630,14 @@ export default function AccountabilityChartPage() {
             <div>
               <Label htmlFor="new-assigned-user">Assigned User</Label>
               <Select
-                value={editSeatForm.assignedUserId || ""}
-                onValueChange={(value) => setEditSeatForm(prev => ({ ...prev, assignedUserId: value || "" }))}
+                value={editSeatForm.assignedUserId || "unassigned"}
+                onValueChange={(value) => setEditSeatForm(prev => ({ ...prev, assignedUserId: value === "unassigned" ? "" : value }))}
               >
                 <SelectTrigger data-testid="select-new-assigned-user">
                   <SelectValue placeholder="Select user" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Unassigned</SelectItem>
+                  <SelectItem value="unassigned">Unassigned</SelectItem>
                   {companyUsers?.map((user) => (
                     <SelectItem key={user.id} value={user.id}>
                       {user.name}
