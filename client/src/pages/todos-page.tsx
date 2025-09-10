@@ -368,25 +368,30 @@ export default function TodosPage() {
                               data-testid={`assignee-${todo.id}`}
                             >
                               {todo.assigneeId && getAssignee(todo.assigneeId) ? (
-                                <Avatar className="h-12 w-12 border-2 border-primary/20 group-hover:border-primary/40 transition-colors">
-                                  <AvatarImage 
+                                <div className="relative h-12 w-12 rounded-full border-2 border-primary/20 group-hover:border-primary/40 transition-colors overflow-hidden bg-gradient-to-br from-primary/20 to-primary/10">
+                                  <img 
                                     src={`/api/avatar/${todo.assigneeId}`} 
                                     alt={getAssigneeName(todo.assigneeId)}
-                                    className="object-cover"
+                                    className="w-full h-full object-cover rounded-full"
                                     onError={(e) => {
-                                      console.log('Avatar failed to load for user:', todo.assigneeId);
+                                      // Hide the image and show fallback
                                       e.currentTarget.style.display = 'none';
+                                      const fallback = e.currentTarget.nextElementSibling as HTMLElement;
+                                      if (fallback) fallback.style.display = 'flex';
                                     }}
-                                    onLoad={() => {
-                                      console.log('Avatar loaded for user:', todo.assigneeId);
+                                    onLoad={(e) => {
+                                      // Show the image and hide fallback
+                                      e.currentTarget.style.display = 'block';
+                                      const fallback = e.currentTarget.nextElementSibling as HTMLElement;
+                                      if (fallback) fallback.style.display = 'none';
                                     }}
                                   />
-                                  <AvatarFallback className="text-sm font-semibold bg-gradient-to-br from-primary/20 to-primary/10">
+                                  <div className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-foreground" style={{ display: 'none' }}>
                                     {getAssigneeName(todo.assigneeId) === "Unknown User" ? "?" : 
                                      getAssigneeName(todo.assigneeId) === "Loading..." ? "..." :
                                      getUserInitials(getAssigneeName(todo.assigneeId))}
-                                  </AvatarFallback>
-                                </Avatar>
+                                  </div>
+                                </div>
                               ) : (
                                 <div className="h-12 w-12 rounded-full border-2 border-dashed border-muted-foreground/50 flex items-center justify-center bg-muted/30 group-hover:border-primary/40 transition-colors">
                                   <UserIcon className="h-6 w-6 text-muted-foreground" />
