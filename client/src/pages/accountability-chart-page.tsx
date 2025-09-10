@@ -17,7 +17,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Edit, Plus, Trash2, Users, Eye, Save, X, UserPlus, MoreHorizontal, ZoomIn, ZoomOut, RotateCcw, Move } from "lucide-react";
+import { Edit, Plus, Trash2, Users, Eye, Save, X, UserPlus, MoreHorizontal, ZoomIn, ZoomOut, RotateCcw, Move, ChevronDown, ChevronUp } from "lucide-react";
 import type { OrgChartSeat, OrgChartRole, User, Company, InsertOrgChartSeat, InsertOrgChartRole } from "@shared/schema";
 
 // Extended seat interface with relations
@@ -41,6 +41,7 @@ export default function AccountabilityChartPage() {
   const [zoomLevel, setZoomLevel] = useState(1);
   const [movingSeat, setMovingSeat] = useState<SeatWithDetails | null>(null);
   const [newParentId, setNewParentId] = useState<string>("");
+  const [collapsedSeats, setCollapsedSeats] = useState<Set<string>>(new Set());
 
   // Fetch org chart data for current user's company
   const { data: orgChart, isLoading } = useQuery<SeatWithDetails[]>({
@@ -312,6 +313,21 @@ export default function AccountabilityChartPage() {
     );
   };
 
+  // Handle collapse/expand seat
+  const toggleSeatCollapse = (seatId: string) => {
+    setCollapsedSeats(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(seatId)) {
+        newSet.delete(seatId);
+      } else {
+        newSet.add(seatId);
+      }
+      return newSet;
+    });
+  };
+
+  const isSeatCollapsed = (seatId: string) => collapsedSeats.has(seatId);
+
   // Render seat card component with hierarchy connections
   const renderSeatCard = (seat: SeatWithDetails, level: number = 0, isLast: boolean = false) => {
     const assignedUser = getAssignedUser(seat);
@@ -438,6 +454,25 @@ export default function AccountabilityChartPage() {
                 <p className="text-sm text-muted-foreground italic">No roles defined</p>
               )}
             </div>
+            
+            {/* Collapse/Expand Button for seats with children */}
+            {seat.childSeats && seat.childSeats.length > 0 && (
+              <div className="flex justify-center mt-4">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 w-8 p-0 rounded-full hover:bg-muted"
+                  onClick={() => toggleSeatCollapse(seat.id)}
+                  data-testid={`button-toggle-collapse-${seat.id}`}
+                >
+                  {isSeatCollapsed(seat.id) ? (
+                    <ChevronDown className="h-4 w-4" />
+                  ) : (
+                    <ChevronUp className="h-4 w-4" />
+                  )}
+                </Button>
+              </div>
+            )}
           </CardContent>
         </Card>
         
@@ -461,8 +496,8 @@ export default function AccountabilityChartPage() {
         )}
         
         {/* Child seats with connecting lines */}
-        {seat.childSeats && seat.childSeats.length > 0 && (
-          <div className="flex flex-col items-center">
+        {seat.childSeats && seat.childSeats.length > 0 && !isSeatCollapsed(seat.id) && (
+          <div className="flex flex-col items-center animate-in slide-in-from-top-2 duration-300">
             {/* Downward connection line */}
             <div className="w-px h-8 bg-border"></div>
             
