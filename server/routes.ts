@@ -31,6 +31,11 @@ async function hashPassword(password: string) {
 
 // Generate Agora RTC token
 function generateAgoraToken(channelName: string, userId: string, role: number = RtcRole.SUBSCRIBER): string {
+  console.log('🔧 Generating Agora token with:');
+  console.log('📱 APP_ID:', AGORA_APP_ID);
+  console.log('🔑 APP_CERTIFICATE:', AGORA_APP_CERTIFICATE ? `${AGORA_APP_CERTIFICATE.substring(0, 8)}...` : 'undefined');
+  console.log('📺 Channel:', channelName);
+  
   const expirationTimeInSeconds = 3600; // 1 hour
   const currentTimestamp = Math.floor(Date.now() / 1000);
   const privilegeExpiredTs = currentTimestamp + expirationTimeInSeconds;
