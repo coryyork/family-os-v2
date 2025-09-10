@@ -68,13 +68,13 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     today.setHours(17, 0, 0, 0); // Set to 5:00 PM today
     return today;
   });
-  const [selectedTime, setSelectedTime] = useState({ hours: "17", minutes: "00" });
+  const [selectedTime, setSelectedTime] = useState({ hours: "5", minutes: "00", period: "PM" });
   const [selectedTeamId, setSelectedTeamId] = useState<string>("");
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [editingDueDate, setEditingDueDate] = useState<string | null>(null);
   const [editingPriority, setEditingPriority] = useState<string | null>(null);
   const [rescheduleLoading, setRescheduleLoading] = useState<{ [todoId: string]: string }>({});
-  const [editingTime, setEditingTime] = useState({ hours: "17", minutes: "00" });
+  const [editingTime, setEditingTime] = useState({ hours: "5", minutes: "00", period: "PM" });
   const [tempSelectedDate, setTempSelectedDate] = useState<Date | undefined>(undefined);
 
   const { data: userTodos, isLoading } = useQuery<Todo[]>({
@@ -106,7 +106,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
       const today = new Date();
       today.setHours(17, 0, 0, 0);
       setSelectedDate(today);
-      setSelectedTime({ hours: "17", minutes: "00" });
+      setSelectedTime({ hours: "5", minutes: "00", period: "PM" });
       // Reset to user's private team
       if (userTeams && userTeams.length > 0) {
         const privateTeam = userTeams.find((team: any) => team.name?.includes("Private") || team.isPrivate);
@@ -134,7 +134,13 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     if (selectedDate) {
       // Combine date and time
       const combinedDateTime = new Date(selectedDate);
-      combinedDateTime.setHours(parseInt(selectedTime.hours), parseInt(selectedTime.minutes), 0, 0);
+      let hours = parseInt(selectedTime.hours);
+      if (selectedTime.period === "PM" && hours !== 12) {
+        hours += 12;
+      } else if (selectedTime.period === "AM" && hours === 12) {
+        hours = 0;
+      }
+      combinedDateTime.setHours(hours, parseInt(selectedTime.minutes), 0, 0);
       dueDate = combinedDateTime.toISOString();
     }
 
@@ -243,7 +249,13 @@ export default function MyTodos({ teamId }: MyTodosProps) {
 
     // Combine the selected date with the selected time
     const combinedDateTime = new Date(newDate);
-    combinedDateTime.setHours(parseInt(editingTime.hours), parseInt(editingTime.minutes), 0, 0);
+    let hours = parseInt(editingTime.hours);
+    if (editingTime.period === "PM" && hours !== 12) {
+      hours += 12;
+    } else if (editingTime.period === "AM" && hours === 12) {
+      hours = 0;
+    }
+    combinedDateTime.setHours(hours, parseInt(editingTime.minutes), 0, 0);
     
     updateTodoMutation.mutate({
       todoId: todo.id,
@@ -257,15 +269,20 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     if (todo.dueDate) {
       const currentDate = new Date(todo.dueDate);
       setTempSelectedDate(currentDate);
+      const hours24 = currentDate.getHours();
+      const period = hours24 >= 12 ? "PM" : "AM";
+      let hours12 = hours24 % 12;
+      if (hours12 === 0) hours12 = 12;
       setEditingTime({
-        hours: currentDate.getHours().toString().padStart(2, '0'),
-        minutes: currentDate.getMinutes().toString().padStart(2, '0')
+        hours: hours12.toString(),
+        minutes: currentDate.getMinutes().toString().padStart(2, '0'),
+        period: period
       });
     } else {
       const today = new Date();
       today.setHours(17, 0, 0, 0);
       setTempSelectedDate(today);
-      setEditingTime({ hours: "17", minutes: "00" });
+      setEditingTime({ hours: "5", minutes: "00", period: "PM" });
     }
   };
 
@@ -451,7 +468,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       const today = new Date();
                       today.setHours(17, 0, 0, 0);
                       setSelectedDate(today);
-                      setSelectedTime({ hours: "17", minutes: "00" });
+                      setSelectedTime({ hours: "5", minutes: "00", period: "PM" });
                       // Reset to user's private team
                       if (userTeams && userTeams.length > 0) {
                         const privateTeam = userTeams.find((team: any) => team.name?.includes("Private") || team.isPrivate);
@@ -539,20 +556,20 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                       <div className="text-sm font-medium text-gray-600 dark:text-gray-400">Time</div>
                                       <div className="flex items-center space-x-2">
                                         <Select value={editingTime.hours} onValueChange={(value) => setEditingTime({...editingTime, hours: value})}>
-                                          <SelectTrigger className="w-20">
+                                          <SelectTrigger className="w-16">
                                             <SelectValue />
                                           </SelectTrigger>
                                           <SelectContent>
-                                            {Array.from({ length: 24 }, (_, i) => (
-                                              <SelectItem key={i} value={i.toString().padStart(2, '0')}>
-                                                {i.toString().padStart(2, '0')}
+                                            {Array.from({ length: 12 }, (_, i) => (
+                                              <SelectItem key={i + 1} value={(i + 1).toString()}>
+                                                {(i + 1).toString()}
                                               </SelectItem>
                                             ))}
                                           </SelectContent>
                                         </Select>
                                         <span className="text-gray-400">:</span>
                                         <Select value={editingTime.minutes} onValueChange={(value) => setEditingTime({...editingTime, minutes: value})}>
-                                          <SelectTrigger className="w-20">
+                                          <SelectTrigger className="w-16">
                                             <SelectValue />
                                           </SelectTrigger>
                                           <SelectContent>
@@ -561,6 +578,15 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                                 {minute}
                                               </SelectItem>
                                             ))}
+                                          </SelectContent>
+                                        </Select>
+                                        <Select value={editingTime.period} onValueChange={(value) => setEditingTime({...editingTime, period: value})}>
+                                          <SelectTrigger className="w-16">
+                                            <SelectValue />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            <SelectItem value="AM">AM</SelectItem>
+                                            <SelectItem value="PM">PM</SelectItem>
                                           </SelectContent>
                                         </Select>
                                       </div>
