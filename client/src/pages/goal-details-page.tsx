@@ -1537,7 +1537,7 @@ export default function GoalDetailsPage() {
                               
                               <div 
                                 className="flex-1 cursor-pointer"
-                                onClick={() => setLocation(`/todos?highlight=${gt.todo.id}`)}
+                                onClick={() => setLocation(`/todos/${gt.todo.id}`)}
                               >
                                 <h5 className={cn(
                                   "font-medium text-sm",
@@ -1855,7 +1855,7 @@ export default function GoalDetailsPage() {
                                   </DropdownMenuTrigger>
                                   <DropdownMenuContent align="end">
                                     <DropdownMenuItem 
-                                      onClick={() => setLocation(`/todos?highlight=${gt.todo.id}`)}
+                                      onClick={() => setLocation(`/todos/${gt.todo.id}`)}
                                       data-testid={`menu-view-todo-${gt.todo.id}`}
                                     >
                                       <Eye className="mr-2 h-4 w-4" />
