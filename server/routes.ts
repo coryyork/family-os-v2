@@ -1294,6 +1294,37 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Bulk archive completed todos for a team
+  app.post("/api/teams/:teamId/todos/archive-completed", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      
+      // Archive all completed todos for the team
+      const result = await storage.archiveCompletedTodos(teamId);
+      
+      // Create team activity entry for bulk archive
+      if (result.count > 0) {
+        try {
+          await storage.createTeamActivity({
+            teamId,
+            userId: req.user!.id,
+            action: 'archived_todos',
+            entityType: 'todo',
+            entityId: null,
+            entityTitle: `${result.count} completed todos`,
+            details: `Archived ${result.count} completed todos`,
+          });
+        } catch (activityError) {
+          console.error('Failed to create activity entry:', activityError);
+        }
+      }
+      
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Time Tracking Routes
   // Get time entries for a specific todo
   app.get("/api/todos/:todoId/time-entries", requireAuth, async (req, res, next) => {

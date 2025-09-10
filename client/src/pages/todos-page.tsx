@@ -17,7 +17,8 @@ import {
   MoreVertical,
   Pencil,
   Trash2,
-  Repeat
+  Repeat,
+  Archive
 } from "lucide-react";
 
 import { useAuth } from "@/hooks/use-auth";
@@ -188,6 +189,32 @@ export default function TodosPage() {
     },
   });
 
+  // Bulk archive completed todos mutation
+  const archiveCompletedTodosMutation = useMutation({
+    mutationFn: async () => {
+      if (!selectedTeamId) {
+        throw new Error("No team selected");
+      }
+      
+      const res = await apiRequest("POST", `/api/teams/${selectedTeamId}/todos/archive-completed`);
+      return await res.json();
+    },
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
+      toast({
+        title: "Success",
+        description: `Archived ${result.count} completed todo${result.count !== 1 ? 's' : ''}`,
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to archive completed todos",
+        variant: "destructive",
+      });
+    },
+  });
+
   const filteredTodos = todos?.filter(todo => {
     const matchesSearch = todo.title.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesStatus = statusFilter === "all" || 
@@ -313,15 +340,35 @@ export default function TodosPage() {
                   </Button>
                 </div>
 
-                {/* Search */}
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search todos..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-10"
-                  />
+                {/* Search and Archive Actions */}
+                <div className="space-y-3">
+                  {/* Search */}
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      placeholder="Search todos..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-10"
+                    />
+                  </div>
+
+                  {/* Archive Completed Todos Button */}
+                  {!showArchived && filteredTodos.some(todo => todo.status === 'completed') && (
+                    <div className="flex justify-end">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => archiveCompletedTodosMutation.mutate()}
+                        disabled={archiveCompletedTodosMutation.isPending}
+                        className="text-orange-600 hover:text-orange-700 border-orange-200 hover:border-orange-300"
+                        data-testid="button-archive-completed-todos"
+                      >
+                        <Archive className="h-4 w-4 mr-2" />
+                        {archiveCompletedTodosMutation.isPending ? "Archiving..." : "Archive Completed"}
+                      </Button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Compact Todos List */}

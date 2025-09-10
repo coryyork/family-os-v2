@@ -95,6 +95,7 @@ export interface IStorage {
   generateRecurringTodos(parentTodoId: string): Promise<Todo[]>;
   getRecurringTodoInstances(parentTodoId: string): Promise<Todo[]>;
   deleteTodo(id: string): Promise<void>;
+  archiveCompletedTodos(teamId: string): Promise<{ count: number }>;
   
   // Todo activity methods
   createTodoActivity(activity: InsertTodoActivity): Promise<TodoActivity>;
@@ -836,6 +837,20 @@ export class DatabaseStorage implements IStorage {
 
   async deleteTodo(id: string): Promise<void> {
     await db.delete(todos).where(eq(todos.id, id));
+  }
+
+  async archiveCompletedTodos(teamId: string): Promise<{ count: number }> {
+    const result = await db
+      .update(todos)
+      .set({ archived: true })
+      .where(and(
+        eq(todos.teamId, teamId),
+        eq(todos.status, "completed"),
+        eq(todos.archived, false)
+      ))
+      .returning({ id: todos.id });
+    
+    return { count: result.length };
   }
 
   async createTodoActivity(activity: InsertTodoActivity): Promise<TodoActivity> {
