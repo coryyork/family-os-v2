@@ -98,8 +98,9 @@ export default function VideoMeetingRoom({
       setLocalVideoTrack(videoTrack);
       setLocalAudioTrack(audioTrack);
 
-      // Ensure video is enabled by default
+      // Ensure video and audio are enabled by default
       await videoTrack.setEnabled(true);
+      await audioTrack.setEnabled(true);
       
       // Play local video
       if (localVideoRef.current) {
@@ -183,7 +184,7 @@ export default function VideoMeetingRoom({
 
   const toggleMute = async () => {
     if (localAudioTrack) {
-      await localAudioTrack.setEnabled(isMuted);
+      await localAudioTrack.setEnabled(!isMuted);
       setIsMuted(!isMuted);
     }
   };
