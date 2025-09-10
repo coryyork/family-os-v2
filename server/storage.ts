@@ -1,7 +1,7 @@
 import { 
   companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
   goalComments, goalTodos, goalIssues, goalMilestones, teamActivities, userWorldClocks,
-  todoActivities, todoComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
+  todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -15,6 +15,8 @@ import {
   type UserWorldClock, type InsertUserWorldClock,
   type TodoActivity, type InsertTodoActivity,
   type TodoComment, type InsertTodoComment,
+  type IssueActivity, type InsertIssueActivity,
+  type IssueComment, type InsertIssueComment,
   type TimeEntry, type InsertTimeEntry,
   type Scorecard, type InsertScorecard,
   type ScorecardLineItem, type InsertScorecardLineItem,
@@ -107,6 +109,14 @@ export interface IStorage {
   getIssue(id: string): Promise<Issue | undefined>;
   createIssue(issue: InsertIssue): Promise<Issue>;
   updateIssue(id: string, updates: Partial<Issue>): Promise<Issue>;
+  
+  // Issue activity methods
+  createIssueActivity(activity: InsertIssueActivity): Promise<IssueActivity>;
+  getIssueActivities(issueId: string): Promise<(IssueActivity & { user: User })[]>;
+  
+  // Issue comment methods
+  createIssueComment(comment: InsertIssueComment): Promise<IssueComment>;
+  getIssueComments(issueId: string): Promise<(IssueComment & { user: User })[]>;
   
   // Dashboard methods
   getDashboardStats(teamId: string): Promise<{
@@ -902,6 +912,56 @@ export class DatabaseStorage implements IStorage {
       .where(eq(issues.id, id))
       .returning();
     return issue;
+  }
+
+  async createIssueActivity(activity: InsertIssueActivity): Promise<IssueActivity> {
+    const [issueActivity] = await db
+      .insert(issueActivities)
+      .values(activity)
+      .returning();
+    return issueActivity;
+  }
+
+  async getIssueActivities(issueId: string): Promise<(IssueActivity & { user: User })[]> {
+    const results = await db
+      .select({
+        activity: issueActivities,
+        user: users
+      })
+      .from(issueActivities)
+      .innerJoin(users, eq(issueActivities.userId, users.id))
+      .where(eq(issueActivities.issueId, issueId))
+      .orderBy(desc(issueActivities.createdAt));
+    
+    return results.map(r => ({
+      ...r.activity,
+      user: r.user
+    }));
+  }
+
+  async createIssueComment(comment: InsertIssueComment): Promise<IssueComment> {
+    const [issueComment] = await db
+      .insert(issueComments)
+      .values(comment)
+      .returning();
+    return issueComment;
+  }
+
+  async getIssueComments(issueId: string): Promise<(IssueComment & { user: User })[]> {
+    const results = await db
+      .select({
+        comment: issueComments,
+        user: users
+      })
+      .from(issueComments)
+      .innerJoin(users, eq(issueComments.userId, users.id))
+      .where(eq(issueComments.issueId, issueId))
+      .orderBy(desc(issueComments.createdAt));
+    
+    return results.map(r => ({
+      ...r.comment,
+      user: r.user
+    }));
   }
 
   async getDashboardStats(teamId: string) {

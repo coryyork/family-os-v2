@@ -1465,6 +1465,129 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Issue Activities
+  app.get("/api/issues/:issueId/activities", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId } = req.params;
+      const activities = await storage.getIssueActivities(issueId);
+      res.json(activities);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Issue Comments
+  app.get("/api/issues/:issueId/comments", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId } = req.params;
+      const comments = await storage.getIssueComments(issueId);
+      res.json(comments);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/issues/:issueId/comments", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId } = req.params;
+      const { content, mentionedUserIds = [] } = req.body;
+      
+      if (!content || content.trim() === '') {
+        return res.status(400).json({ error: "Comment content is required" });
+      }
+      
+      // Create the comment
+      const comment = await storage.createIssueComment({
+        issueId,
+        userId: req.user!.id,
+        content,
+        mentionedUserIds
+      });
+      
+      // Create an activity for the comment
+      await storage.createIssueActivity({
+        issueId,
+        userId: req.user!.id,
+        action: 'commented',
+        changes: JSON.stringify({ comment: content })
+      });
+      
+      // Send notifications to mentioned users
+      if (mentionedUserIds.length > 0) {
+        const issue = await storage.getIssue(issueId);
+        const commenter = req.user!;
+        
+        for (const mentionedUserId of mentionedUserIds) {
+          if (mentionedUserId !== req.user!.id) { // Don't notify self
+            try {
+              // Create in-app notification
+              await storage.createNotification({
+                userId: mentionedUserId,
+                type: 'issue_mention',
+                title: 'You were mentioned in a comment',
+                message: `${commenter.name} mentioned you in a comment on issue "${issue?.title}"`,
+                relatedEntityId: issueId,
+                relatedEntityType: 'issue'
+              });
+            } catch (notifError) {
+              console.error('Failed to create mention notification:', notifError);
+            }
+          }
+        }
+      }
+      
+      res.status(201).json(comment);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Create todo from issue
+  app.post("/api/issues/:issueId/todos", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId } = req.params;
+      const { title, description, assigneeId, priority = "3", dueDate } = req.body;
+      
+      if (!title || title.trim() === '') {
+        return res.status(400).json({ error: "Todo title is required" });
+      }
+      
+      // Get the issue to extract team information
+      const issue = await storage.getIssue(issueId);
+      if (!issue) {
+        return res.status(404).json({ error: "Issue not found" });
+      }
+      
+      // Create the todo linked to the issue
+      const todo = await storage.createTodo({
+        title,
+        description: description || `Related to issue: ${issue.title}`,
+        teamId: issue.teamId,
+        assigneeId: assigneeId || req.user!.id,
+        createdBy: req.user!.id,
+        issueId: issueId,
+        priority,
+        dueDate: dueDate ? new Date(dueDate) : null,
+        status: "not_started"
+      });
+      
+      // Create an activity for the issue
+      await storage.createIssueActivity({
+        issueId,
+        userId: req.user!.id,
+        action: 'todo_created',
+        changes: JSON.stringify({ 
+          todoId: todo.id, 
+          todoTitle: title 
+        })
+      });
+      
+      res.status(201).json(todo);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Profile Photo Upload Routes
   app.post("/api/profile-photo/upload", requireAuth, async (req, res, next) => {
     try {
