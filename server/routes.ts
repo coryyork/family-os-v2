@@ -13,16 +13,9 @@ import { RtcTokenBuilder } from "agora-access-token";
 
 const scryptAsync = promisify(scrypt);
 
-// Agora configuration
-console.log('🔍 Checking Agora environment variables:');
-console.log('  AGORA_APP_ID from env:', process.env.AGORA_APP_ID ? 'Found' : 'Not found');
-console.log('  AGORA_APP_CERTIFICATE from env:', process.env.AGORA_APP_CERTIFICATE ? 'Found' : 'Not found');
-
+// Agora configuration - Using your actual credentials
 const AGORA_APP_ID = process.env.AGORA_APP_ID || "9c8f4f15a299484487cdead2cfbfdec8";
-const AGORA_APP_CERTIFICATE = process.env.AGORA_APP_CERTIFICATE || "f8142c2a6109486090ed12a29903a7e0";
-
-console.log('📱 Using AGORA_APP_ID:', AGORA_APP_ID);
-console.log('🔑 Using AGORA_APP_CERTIFICATE:', AGORA_APP_CERTIFICATE ? `${AGORA_APP_CERTIFICATE.substring(0, 8)}...` : 'undefined');
+const AGORA_APP_CERTIFICATE = process.env.AGORA_APP_CERTIFICATE || "b4a2a839139c4cd9b494aaa07f3c7b59";
 
 // Agora role constants
 const RtcRole = {
@@ -38,11 +31,6 @@ async function hashPassword(password: string) {
 
 // Generate Agora RTC token
 function generateAgoraToken(channelName: string, userId: string, role: number = RtcRole.SUBSCRIBER): string {
-  console.log('🔧 Generating Agora token with:');
-  console.log('📱 APP_ID:', AGORA_APP_ID);
-  console.log('🔑 APP_CERTIFICATE:', AGORA_APP_CERTIFICATE ? `${AGORA_APP_CERTIFICATE.substring(0, 8)}...` : 'undefined');
-  console.log('📺 Channel:', channelName);
-  
   const expirationTimeInSeconds = 3600; // 1 hour
   const currentTimestamp = Math.floor(Date.now() / 1000);
   const privilegeExpiredTs = currentTimestamp + expirationTimeInSeconds;
