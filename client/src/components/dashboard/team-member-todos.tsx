@@ -666,7 +666,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                 <div className="flex items-center gap-2 group/title pr-12">
                                   <p 
                                     className={`text-xs font-medium leading-tight line-clamp-1 cursor-pointer hover:underline transition-colors flex-1 mr-2 ${
-                                      isOverdue ? 'text-red-300 hover:text-red-200 drop-shadow-[0_0_2px_rgba(248,113,113,0.6)]' : 'hover:text-primary'
+                                      isOverdue ? 'text-red-400 hover:text-red-300 font-semibold' : 'hover:text-primary'
                                     }`}
                                     onClick={() => setLocation(`/todos/${todo.id}`)}
                                     title="Click to view todo details"
