@@ -15,7 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { ArrowLeft, Bug, AlertCircle, CheckCircle, Clock, CheckCheck, User as UserIcon, Edit, Save, X, MessageCircle, Plus } from "lucide-react";
+import { ArrowLeft, Bug, AlertCircle, CheckCircle, Clock, CheckCheck, User as UserIcon, Edit, Save, X, MessageCircle, Plus, CheckCircle2 } from "lucide-react";
+import IssueActivityFeed from "@/components/issue-activity-feed";
 
 export default function IssueDetailsPage() {
   const { user } = useAuth();
@@ -31,6 +32,12 @@ export default function IssueDetailsPage() {
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [editedDescription, setEditedDescription] = useState("");
   const [newComment, setNewComment] = useState("");
+  
+  // Todo creation states
+  const [showCreateTodo, setShowCreateTodo] = useState(false);
+  const [todoTitle, setTodoTitle] = useState("");
+  const [todoDescription, setTodoDescription] = useState("");
+  const [todoAssigneeId, setTodoAssigneeId] = useState("");
 
   // Fetch user's teams for sidebar
   const { data: teams } = useQuery<Team[]>({
@@ -215,6 +222,32 @@ export default function IssueDetailsPage() {
   };
 
 
+  // Create todo from issue mutation
+  const createTodoMutation = useMutation({
+    mutationFn: async (todoData: { title: string; description?: string; assigneeId?: string }) => {
+      const res = await apiRequest("POST", `/api/issues/${issueId}/todos`, todoData);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/issues/${issueId}/activities`] });
+      setShowCreateTodo(false);
+      setTodoTitle("");
+      setTodoDescription("");
+      setTodoAssigneeId("");
+      toast({
+        title: "Success",
+        description: "Todo created successfully from this issue",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create todo",
+        variant: "destructive",
+      });
+    },
+  });
+
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
   };
@@ -385,49 +418,8 @@ export default function IssueDetailsPage() {
                   </CardContent>
                 </Card>
 
-                {/* Comments Section */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <MessageCircle className="h-5 w-5 text-blue-400" />
-                      Comments
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    {/* Add Comment */}
-                    <div className="space-y-2">
-                      <Textarea
-                        value={newComment}
-                        onChange={(e) => setNewComment(e.target.value)}
-                        placeholder="Add a comment..."
-                        className="min-h-20"
-                        data-testid="textarea-new-comment"
-                      />
-                      <div className="flex justify-end">
-                        <Button
-                          onClick={() => {
-                            if (newComment.trim()) {
-                              // TODO: Add comment mutation
-                              setNewComment("");
-                              toast({ title: "Comment functionality coming soon" });
-                            }
-                          }}
-                          disabled={!newComment.trim()}
-                          size="sm"
-                          data-testid="button-add-comment"
-                        >
-                          <Plus className="h-4 w-4 mr-2" />
-                          Add Comment
-                        </Button>
-                      </div>
-                    </div>
-                    
-                    {/* Comments placeholder */}
-                    <div className="text-center py-8 text-muted-foreground">
-                      No comments yet. Be the first to comment!
-                    </div>
-                  </CardContent>
-                </Card>
+                {/* Activity Timeline */}
+                <IssueActivityFeed issueId={issueId!} />
               </div>
 
               {/* Sidebar */}
@@ -507,6 +499,114 @@ export default function IssueDetailsPage() {
                           ))}
                         </SelectContent>
                       </Select>
+                    </div>
+
+                    <Separator />
+
+                    {/* Create Todo */}
+                    <div>
+                      <h3 className="font-medium text-foreground mb-2">Actions</h3>
+                      {!showCreateTodo ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setShowCreateTodo(true)}
+                          className="w-full"
+                          data-testid="button-create-todo"
+                        >
+                          <CheckCircle2 className="h-4 w-4 mr-2" />
+                          Create Todo from Issue
+                        </Button>
+                      ) : (
+                        <div className="space-y-3 p-3 border rounded-lg">
+                          <div>
+                            <label className="text-sm font-medium mb-1 block">Todo Title</label>
+                            <Textarea
+                              value={todoTitle}
+                              onChange={(e) => setTodoTitle(e.target.value)}
+                              placeholder="Enter todo title..."
+                              className="min-h-[60px]"
+                              data-testid="input-todo-title"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-sm font-medium mb-1 block">Description (Optional)</label>
+                            <Textarea
+                              value={todoDescription}
+                              onChange={(e) => setTodoDescription(e.target.value)}
+                              placeholder="Enter todo description..."
+                              className="min-h-[60px]"
+                              data-testid="input-todo-description"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-sm font-medium mb-1 block">Assignee</label>
+                            <Select 
+                              value={todoAssigneeId || user?.id || ""}
+                              onValueChange={setTodoAssigneeId}
+                            >
+                              <SelectTrigger data-testid="select-todo-assignee">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value={user?.id || ""}>
+                                  <div className="flex items-center gap-2">
+                                    <Avatar className="h-5 w-5">
+                                      <AvatarFallback className="text-xs">
+                                        {getUserInitials(user?.name || "Me")}
+                                      </AvatarFallback>
+                                    </Avatar>
+                                    {user?.name} (Me)
+                                  </div>
+                                </SelectItem>
+                                {teamMembers?.filter(member => member.id !== user?.id).map(member => (
+                                  <SelectItem key={member.id} value={member.id}>
+                                    <div className="flex items-center gap-2">
+                                      <Avatar className="h-5 w-5">
+                                        <AvatarFallback className="text-xs">
+                                          {getUserInitials(member.name)}
+                                        </AvatarFallback>
+                                      </Avatar>
+                                      {member.name}
+                                    </div>
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="flex gap-2">
+                            <Button
+                              onClick={() => {
+                                if (todoTitle.trim()) {
+                                  createTodoMutation.mutate({
+                                    title: todoTitle,
+                                    description: todoDescription || undefined,
+                                    assigneeId: todoAssigneeId || user?.id
+                                  });
+                                }
+                              }}
+                              disabled={!todoTitle.trim() || createTodoMutation.isPending}
+                              size="sm"
+                              data-testid="button-submit-todo"
+                            >
+                              {createTodoMutation.isPending ? "Creating..." : "Create Todo"}
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setShowCreateTodo(false);
+                                setTodoTitle("");
+                                setTodoDescription("");
+                                setTodoAssigneeId("");
+                              }}
+                              data-testid="button-cancel-todo"
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     <Separator />
