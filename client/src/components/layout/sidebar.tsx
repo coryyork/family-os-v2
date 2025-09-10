@@ -148,20 +148,22 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
       </div>
 
       {/* Desktop Sidebar */}
-      <div className="hidden md:flex w-64 bg-card border-r border-border flex-col">
-        <SidebarContent 
-          user={user}
-          teams={teams}
-          companies={companies}
-          selectedTeam={selectedTeam}
-          selectedTeamId={selectedTeamId}
-          onTeamChange={onTeamChange}
-          navigation={navigation}
-          getUserInitials={getUserInitials}
-          handleCompanyChange={handleCompanyChange}
-          logoutMutation={logoutMutation}
-          closeMobileMenu={closeMobileMenu}
-        />
+      <div className="hidden md:flex w-64 bg-card border-r border-border flex-col h-screen overflow-hidden">
+        <div className="flex-1 overflow-auto">
+          <SidebarContent 
+            user={user}
+            teams={teams}
+            companies={companies}
+            selectedTeam={selectedTeam}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={onTeamChange}
+            navigation={navigation}
+            getUserInitials={getUserInitials}
+            handleCompanyChange={handleCompanyChange}
+            logoutMutation={logoutMutation}
+            closeMobileMenu={closeMobileMenu}
+          />
+        </div>
       </div>
 
       {/* Mobile Sidebar Overlay */}
