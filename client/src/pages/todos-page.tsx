@@ -369,24 +369,26 @@ export default function TodosPage() {
                             >
                               {todo.assigneeId && getAssignee(todo.assigneeId) ? (
                                 <div className="relative h-12 w-12 rounded-full border-2 border-primary/20 group-hover:border-primary/40 transition-colors overflow-hidden bg-gradient-to-br from-primary/20 to-primary/10">
-                                  <img 
-                                    src={`/api/avatar/${todo.assigneeId}`} 
-                                    alt={getAssigneeName(todo.assigneeId)}
-                                    className="w-full h-full object-cover rounded-full"
-                                    onError={(e) => {
-                                      // Hide the image and show fallback
-                                      e.currentTarget.style.display = 'none';
-                                      const fallback = e.currentTarget.nextElementSibling as HTMLElement;
-                                      if (fallback) fallback.style.display = 'flex';
-                                    }}
-                                    onLoad={(e) => {
-                                      // Show the image and hide fallback
-                                      e.currentTarget.style.display = 'block';
-                                      const fallback = e.currentTarget.nextElementSibling as HTMLElement;
-                                      if (fallback) fallback.style.display = 'none';
-                                    }}
-                                  />
-                                  <div className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-foreground" style={{ display: 'none' }}>
+                                  {getAssignee(todo.assigneeId)?.profilePhotoPath ? (
+                                    <img 
+                                      src={getAssignee(todo.assigneeId)?.profilePhotoPath} 
+                                      alt={getAssigneeName(todo.assigneeId)}
+                                      className="w-full h-full object-cover rounded-full"
+                                      onError={(e) => {
+                                        // Hide the image and show fallback
+                                        e.currentTarget.style.display = 'none';
+                                        const fallback = e.currentTarget.nextElementSibling as HTMLElement;
+                                        if (fallback) fallback.style.display = 'flex';
+                                      }}
+                                      onLoad={(e) => {
+                                        // Show the image and hide fallback
+                                        e.currentTarget.style.display = 'block';
+                                        const fallback = e.currentTarget.nextElementSibling as HTMLElement;
+                                        if (fallback) fallback.style.display = 'none';
+                                      }}
+                                    />
+                                  ) : null}
+                                  <div className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-foreground" style={{ display: getAssignee(todo.assigneeId)?.profilePhotoPath ? 'none' : 'flex' }}>
                                     {getAssigneeName(todo.assigneeId) === "Unknown User" ? "?" : 
                                      getAssigneeName(todo.assigneeId) === "Loading..." ? "..." :
                                      getUserInitials(getAssigneeName(todo.assigneeId))}
