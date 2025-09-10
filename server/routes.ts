@@ -1907,7 +1907,8 @@ export function registerRoutes(app: Express): Server {
 
   app.post("/api/meetings", requireAuth, async (req, res, next) => {
     try {
-      const validatedData = insertMeetingSchema.parse(req.body);
+      // Validate the request body without channelName (it will be generated here)
+      const validatedData = insertMeetingSchema.omit({ channelName: true }).parse(req.body);
       
       // Generate unique channel name
       const channelName = `meeting_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
