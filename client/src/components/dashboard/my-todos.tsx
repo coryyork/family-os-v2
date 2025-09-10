@@ -379,7 +379,14 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       variant="outline" 
                       size="sm" 
                       className="h-8 w-8 p-0 text-sm font-bold text-blue-600 border-blue-200 bg-blue-50 hover:bg-blue-100 active:bg-blue-200 touch-manipulation"
-                      onClick={() => handleReschedule(todo, getQuickRescheduleDate('today'))}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        console.log('Today button clicked for todo:', todo.title);
+                        const newDate = getQuickRescheduleDate('today');
+                        console.log('New date:', newDate);
+                        handleReschedule(todo, newDate);
+                      }}
                       data-testid={`button-reschedule-today-${index}`}
                       title="Reschedule to Today 5PM"
                     >
@@ -391,7 +398,14 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       variant="outline" 
                       size="sm" 
                       className="h-8 w-8 p-0 text-sm font-bold text-green-600 border-green-200 bg-green-50 hover:bg-green-100 active:bg-green-200 touch-manipulation"
-                      onClick={() => handleReschedule(todo, getQuickRescheduleDate('nextMonday'))}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        console.log('Monday button clicked for todo:', todo.title);
+                        const newDate = getQuickRescheduleDate('nextMonday');
+                        console.log('New date:', newDate);
+                        handleReschedule(todo, newDate);
+                      }}
                       data-testid={`button-reschedule-monday-${index}`}
                       title="Reschedule to Next Monday 5PM"
                     >
@@ -403,7 +417,14 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       variant="outline" 
                       size="sm" 
                       className="h-8 w-8 p-0 text-sm font-bold text-purple-600 border-purple-200 bg-purple-50 hover:bg-purple-100 active:bg-purple-200 touch-manipulation"
-                      onClick={() => handleReschedule(todo, getQuickRescheduleDate('nextWeek'))}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        console.log('Week button clicked for todo:', todo.title);
+                        const newDate = getQuickRescheduleDate('nextWeek');
+                        console.log('New date:', newDate);
+                        handleReschedule(todo, newDate);
+                      }}
                       data-testid={`button-reschedule-week-${index}`}
                       title="Reschedule to 1 Week Later 5PM"
                     >
