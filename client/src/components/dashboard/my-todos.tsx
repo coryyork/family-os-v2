@@ -66,7 +66,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   });
 
   const createTodoMutation = useMutation({
-    mutationFn: (todoData: any) => apiRequest("/api/todos", "POST", todoData),
+    mutationFn: (todoData: any) => apiRequest("POST", "/api/todos", todoData),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/todos`] });
       setNewTodoTitle("");
@@ -77,7 +77,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
 
   const updateTodoMutation = useMutation({
     mutationFn: ({ todoId, updates }: { todoId: string; updates: any }) => 
-      apiRequest(`/api/todos/${todoId}`, "PATCH", updates),
+      apiRequest("PATCH", `/api/todos/${todoId}`, updates),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/todos`] });
     },
@@ -382,9 +382,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       onClick={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
-                        console.log('Today button clicked for todo:', todo.title);
                         const newDate = getQuickRescheduleDate('today');
-                        console.log('New date:', newDate);
                         handleReschedule(todo, newDate);
                       }}
                       data-testid={`button-reschedule-today-${index}`}
@@ -401,9 +399,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       onClick={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
-                        console.log('Monday button clicked for todo:', todo.title);
                         const newDate = getQuickRescheduleDate('nextMonday');
-                        console.log('New date:', newDate);
                         handleReschedule(todo, newDate);
                       }}
                       data-testid={`button-reschedule-monday-${index}`}
@@ -420,9 +416,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       onClick={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
-                        console.log('Week button clicked for todo:', todo.title);
                         const newDate = getQuickRescheduleDate('nextWeek');
-                        console.log('New date:', newDate);
                         handleReschedule(todo, newDate);
                       }}
                       data-testid={`button-reschedule-week-${index}`}
