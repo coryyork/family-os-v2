@@ -307,14 +307,14 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                         />
                         <div className="flex-1 min-w-0 space-y-2">
                           {/* Title and Link */}
-                          <div className="flex items-center space-x-2">
+                          <div className="flex items-start space-x-2">
                             <p className={cn(
-                              "text-sm font-medium truncate",
+                              "text-sm font-medium leading-tight flex-1",
                               todo.status === "completed" ? "line-through text-muted-foreground" : "text-card-foreground"
                             )} data-testid={`text-todo-title-${index}`}>
                               {todo.title}
                             </p>
-                            <Link href={`/todos/${todo.id}`}>
+                            <Link href={`/todos/${todo.id}`} className="flex-shrink-0">
                               <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 transition-opacity h-5 w-5 p-0" data-testid={`link-todo-details-${index}`}>
                                 <ExternalLink className="h-3 w-3" />
                               </Button>
