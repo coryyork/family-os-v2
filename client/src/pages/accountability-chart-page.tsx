@@ -94,6 +94,10 @@ export default function AccountabilityChartPage() {
   const deleteSeatMutation = useMutation({
     mutationFn: async (seatId: string) => {
       const res = await apiRequest("DELETE", `/api/org-chart/seats/${seatId}`);
+      // 204 No Content responses don't have a body to parse
+      if (res.status === 204) {
+        return { success: true };
+      }
       return await res.json();
     },
     onSuccess: () => {
