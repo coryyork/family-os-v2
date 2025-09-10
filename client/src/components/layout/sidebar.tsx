@@ -112,7 +112,162 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
     // Handle other company selections here if needed
   };
 
-  const SidebarContent = () => (
+  return (
+    <>
+      {/* Mobile Menu Button */}
+      <div className="md:hidden fixed top-[18px] left-4 z-[60]">
+        <Button 
+          variant="ghost" 
+          size="icon"
+          onClick={() => setIsMobileMenuOpen(true)}
+          data-testid="button-mobile-menu"
+          className="h-8 w-8 text-card-foreground hover:bg-muted/50"
+        >
+          <Menu className="h-4 w-4" />
+        </Button>
+      </div>
+
+      {/* Desktop Sidebar */}
+      <div className="hidden md:flex w-64 bg-card border-r border-border flex-col">
+        <SidebarContent 
+          user={user}
+          teams={teams}
+          selectedTeam={selectedTeam}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={onTeamChange}
+          navigation={navigation}
+          getUserInitials={getUserInitials}
+          handleCompanyChange={handleCompanyChange}
+          logoutMutation={logoutMutation}
+          closeMobileMenu={closeMobileMenu}
+        />
+      </div>
+
+      {/* Mobile Sidebar Overlay */}
+      {isMobileMenuOpen && (
+        <div className="md:hidden fixed inset-0 z-[70] bg-black/50" onClick={closeMobileMenu}>
+          <div 
+            className="fixed left-0 top-0 h-full w-72 max-w-[85vw] bg-card border-r border-border flex flex-col overflow-hidden shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Mobile Close Button */}
+            <div className="flex justify-end p-3 border-b border-border flex-shrink-0">
+              <Button 
+                variant="ghost" 
+                size="icon"
+                onClick={closeMobileMenu}
+                data-testid="button-close-mobile-menu"
+                className="h-8 w-8"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            <div className="flex-1 overflow-auto">
+              <SidebarContent 
+                user={user}
+                teams={teams}
+                selectedTeam={selectedTeam}
+                selectedTeamId={selectedTeamId}
+                onTeamChange={onTeamChange}
+                navigation={navigation}
+                getUserInitials={getUserInitials}
+                handleCompanyChange={handleCompanyChange}
+                logoutMutation={logoutMutation}
+                closeMobileMenu={closeMobileMenu}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create New Account Dialog */}
+      <Dialog open={showCreateAccountDialog} onOpenChange={setShowCreateAccountDialog}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Create New Account</DialogTitle>
+            <DialogDescription>
+              Start a new organization account. You'll be the admin of this account.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="account-name" className="text-right">
+                Name
+              </Label>
+              <Input
+                id="account-name"
+                value={newAccountName}
+                onChange={(e) => setNewAccountName(e.target.value)}
+                placeholder="Company name"
+                className="col-span-3"
+                data-testid="input-account-name"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="account-description" className="text-right">
+                Description
+              </Label>
+              <Input
+                id="account-description"
+                value={newAccountDescription}
+                onChange={(e) => setNewAccountDescription(e.target.value)}
+                placeholder="Brief description (optional)"
+                className="col-span-3"
+                data-testid="input-account-description"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowCreateAccountDialog(false)}
+              data-testid="button-cancel-create-account"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleCreateAccount}
+              disabled={!newAccountName.trim() || createAccountMutation.isPending}
+              data-testid="button-create-account"
+            >
+              {createAccountMutation.isPending ? "Creating..." : "Create Account"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+// Move SidebarContent outside as a separate component to prevent re-creation
+function SidebarContent({
+  user,
+  teams,
+  selectedTeam,
+  selectedTeamId,
+  onTeamChange,
+  navigation,
+  getUserInitials,
+  handleCompanyChange,
+  logoutMutation,
+  closeMobileMenu
+}: {
+  user: any;
+  teams: any[];
+  selectedTeam: any;
+  selectedTeamId: string;
+  onTeamChange: (teamId: string) => void;
+  navigation: any[];
+  getUserInitials: (name: string) => string;
+  handleCompanyChange: (value: string) => void;
+  logoutMutation: any;
+  closeMobileMenu: () => void;
+}) {
+  const [location] = useLocation();
+
+  return (
     <div className="flex flex-col h-full">
       {/* Company Header */}
       <div className="p-3 sm:p-4 border-b border-border">
@@ -283,112 +438,6 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
           </DropdownMenu>
         </div>
       </div>
-
-      {/* Create New Account Dialog */}
-      <Dialog open={showCreateAccountDialog} onOpenChange={setShowCreateAccountDialog}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle>Create New Account</DialogTitle>
-            <DialogDescription>
-              Start a new organization account. You'll be the admin of this account.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="account-name" className="text-right">
-                Name
-              </Label>
-              <Input
-                id="account-name"
-                value={newAccountName}
-                onChange={(e) => setNewAccountName(e.target.value)}
-                placeholder="Company name"
-                className="col-span-3"
-                data-testid="input-account-name"
-              />
-            </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="account-description" className="text-right">
-                Description
-              </Label>
-              <Input
-                id="account-description"
-                value={newAccountDescription}
-                onChange={(e) => setNewAccountDescription(e.target.value)}
-                placeholder="Brief description (optional)"
-                className="col-span-3"
-                data-testid="input-account-description"
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setShowCreateAccountDialog(false)}
-              data-testid="button-cancel-create-account"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              onClick={handleCreateAccount}
-              disabled={!newAccountName.trim() || createAccountMutation.isPending}
-              data-testid="button-create-account"
-            >
-              {createAccountMutation.isPending ? "Creating..." : "Create Account"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
-  );
-
-  return (
-    <>
-      {/* Mobile Menu Button */}
-      <div className="md:hidden fixed top-[18px] left-4 z-[60]">
-        <Button 
-          variant="ghost" 
-          size="icon"
-          onClick={() => setIsMobileMenuOpen(true)}
-          data-testid="button-mobile-menu"
-          className="h-8 w-8 text-card-foreground hover:bg-muted/50"
-        >
-          <Menu className="h-4 w-4" />
-        </Button>
-      </div>
-
-      {/* Desktop Sidebar */}
-      <div className="hidden md:flex w-64 bg-card border-r border-border flex-col">
-        <SidebarContent />
-      </div>
-
-      {/* Mobile Sidebar Overlay */}
-      {isMobileMenuOpen && (
-        <div className="md:hidden fixed inset-0 z-[70] bg-black/50" onClick={closeMobileMenu}>
-          <div 
-            className="fixed left-0 top-0 h-full w-72 max-w-[85vw] bg-card border-r border-border flex flex-col overflow-hidden shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Mobile Close Button */}
-            <div className="flex justify-end p-3 border-b border-border flex-shrink-0">
-              <Button 
-                variant="ghost" 
-                size="icon"
-                onClick={closeMobileMenu}
-                data-testid="button-close-mobile-menu"
-                className="h-8 w-8"
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-            <div className="flex-1 overflow-auto">
-              <SidebarContent />
-            </div>
-          </div>
-        </div>
-      )}
-    </>
   );
 }
