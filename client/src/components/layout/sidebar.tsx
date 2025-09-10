@@ -72,6 +72,11 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
     enabled: !!selectedTeamId,
   });
 
+  // Fetch all companies that the user has access to
+  const { data: companies = [] } = useQuery({
+    queryKey: ["/api/companies"],
+  }) as { data: any[] };
+
   const navigation = getNavigation(
     (dashboardStats as any)?.overdueTodos || 0,
     (dashboardStats as any)?.openIssues || 0
@@ -90,10 +95,14 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
     onSuccess: (newCompany) => {
       queryClient.invalidateQueries({ queryKey: ["/api/user"] });
       queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/companies"] });
       setShowCreateAccountDialog(false);
       setNewAccountName("");
       setNewAccountDescription("");
-      // Optionally redirect to the new company
+      // Optionally switch to the new company
+      if (newCompany && typeof newCompany === 'object' && 'id' in newCompany) {
+        handleCompanySwitch((newCompany as any).id);
+      }
     },
   });
 
@@ -105,11 +114,22 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
     });
   };
 
+  const handleCompanySwitch = async (companyId: string) => {
+    try {
+      await apiRequest("POST", "/api/switch-company", { companyId });
+      // Invalidate all queries to refresh data for new company
+      queryClient.invalidateQueries();
+    } catch (error) {
+      console.error('Failed to switch company:', error);
+    }
+  };
+
   const handleCompanyChange = (value: string) => {
     if (value === "create-new") {
       setShowCreateAccountDialog(true);
+    } else if (value !== user?.companyId) {
+      handleCompanySwitch(value);
     }
-    // Handle other company selections here if needed
   };
 
   return (
@@ -132,6 +152,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
         <SidebarContent 
           user={user}
           teams={teams}
+          companies={companies}
           selectedTeam={selectedTeam}
           selectedTeamId={selectedTeamId}
           onTeamChange={onTeamChange}
@@ -166,6 +187,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
               <SidebarContent 
                 user={user}
                 teams={teams}
+                companies={companies}
                 selectedTeam={selectedTeam}
                 selectedTeamId={selectedTeamId}
                 onTeamChange={onTeamChange}
@@ -245,6 +267,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
 function SidebarContent({
   user,
   teams,
+  companies,
   selectedTeam,
   selectedTeamId,
   onTeamChange,
@@ -256,6 +279,7 @@ function SidebarContent({
 }: {
   user: any;
   teams: any[];
+  companies: any[];
   selectedTeam: any;
   selectedTeamId: string;
   onTeamChange: (teamId: string) => void;
@@ -287,9 +311,11 @@ function SidebarContent({
               <SelectValue placeholder="Select company" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={user?.companyId || "default"}>
-                {(user as any)?.company?.name || "Current Company"}
-              </SelectItem>
+              {companies.map((company) => (
+                <SelectItem key={company.id} value={company.id}>
+                  {company.name}
+                </SelectItem>
+              ))}
               <SelectItem value="create-new" className="text-blue-600 font-medium" data-testid="create-new-account">
                 <div className="flex items-center space-x-2">
                   <Plus className="h-4 w-4" />

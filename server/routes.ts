@@ -69,6 +69,30 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  app.post("/api/switch-company", requireAuth, async (req, res, next) => {
+    try {
+      const { companyId } = req.body;
+      const userId = req.user!.id;
+      
+      // Verify user has access to this company
+      const companies = await storage.getUserCompanies(userId);
+      const hasAccess = companies.some(company => company.id === companyId);
+      
+      if (!hasAccess) {
+        return res.status(403).json({ message: "Access denied to this company" });
+      }
+      
+      // Update user's current company
+      await storage.updateUser(userId, { companyId });
+      
+      // Get updated user data
+      const updatedUser = await storage.getUser(userId);
+      res.json(updatedUser);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Teams
   app.get("/api/teams", requireAuth, async (req, res, next) => {
     try {
