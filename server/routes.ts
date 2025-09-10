@@ -1908,17 +1908,18 @@ export function registerRoutes(app: Express): Server {
   // Headlines routes
   app.get("/api/headlines", requireAuth, async (req, res, next) => {
     try {
-      const { teams } = req.query;
+      const { teams, includeArchived } = req.query;
       const userId = req.user!.id;
+      const includeArchivedBool = includeArchived === 'true';
       
       if (teams) {
         // Get headlines for specific teams
         const teamIds = Array.isArray(teams) ? teams : [teams];
-        const headlines = await storage.getHeadlines(teamIds as string[]);
+        const headlines = await storage.getHeadlines(teamIds as string[], includeArchivedBool);
         res.json(headlines);
       } else {
         // Get headlines created by current user
-        const headlines = await storage.getHeadlinesByUser(userId);
+        const headlines = await storage.getHeadlinesByUser(userId, includeArchivedBool);
         res.json(headlines);
       }
     } catch (error) {
@@ -1944,6 +1945,23 @@ export function registerRoutes(app: Express): Server {
       const { id } = req.params;
       const updates = req.body;
       const headline = await storage.updateHeadline(id, updates);
+      res.json(headline);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/headlines/:id/status", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const { status } = req.body;
+      
+      // Validate status
+      if (!['active', 'done', 'archived'].includes(status)) {
+        return res.status(400).json({ error: 'Invalid status. Must be active, done, or archived.' });
+      }
+      
+      const headline = await storage.updateHeadlineStatus(id, status);
       res.json(headline);
     } catch (error) {
       next(error);
