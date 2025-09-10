@@ -12,6 +12,7 @@ import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
@@ -26,16 +27,20 @@ import {
   Calendar,
   CheckCircle2,
   Circle,
+  Download,
   Edit, 
   Eye,
+  FileText,
   Folder,
   MessageCircle, 
   MoreVertical,
+  Paperclip,
   Pencil,
   Plus,
   Save, 
   Target, 
   Trash2,
+  Upload,
   User as UserIcon,
   Users,
   X
@@ -222,13 +227,18 @@ export default function GoalDetailsPage() {
     };
   };
 
-  const handleFileUploadComplete = (result: { url: string; fileName: string; fileSize: number; mimeType: string }) => {
-    uploadFileMutation.mutate({
-      fileUrl: result.url,
-      fileName: result.fileName,
-      fileSize: result.fileSize,
-      mimeType: result.mimeType,
-    });
+  const handleFileUploadComplete = (result: any) => {
+    // Handle Uppy result format
+    if (result.successful && result.successful.length > 0) {
+      result.successful.forEach((file: any) => {
+        uploadFileMutation.mutate({
+          fileUrl: file.uploadURL || file.response?.uploadURL,
+          fileName: file.name,
+          fileSize: file.size,
+          mimeType: file.type,
+        });
+      });
+    }
   };
 
   // Update todo due date mutation
@@ -2154,6 +2164,128 @@ export default function GoalDetailsPage() {
                           <AlertCircle className="h-8 w-8 mx-auto mb-2 opacity-50" />
                           <p className="text-sm">No issues linked to this goal yet.</p>
                           <p className="text-xs mt-1">Use the quick add above to create your first issue!</p>
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Goal Files */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <Paperclip className="h-5 w-5 text-blue-400" />
+                      Files & Attachments ({goalFiles?.length || 0})
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-4">
+                      {/* File Upload Section */}
+                      <div className="border-b pb-4">
+                        <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
+                          <Upload className="h-4 w-4" />
+                          Upload Files
+                        </h4>
+                        <ObjectUploader
+                          onComplete={handleFileUploadComplete}
+                          onGetUploadParameters={getUploadParameters}
+                          maxNumberOfFiles={5}
+                          maxFileSize={50 * 1024 * 1024} // 50MB
+                          buttonClassName="w-full"
+                        >
+                          <Upload className="h-4 w-4 mr-2" />
+                          Upload Files
+                        </ObjectUploader>
+                        {uploadFileMutation.isPending && (
+                          <div className="mt-2 text-sm text-blue-600 dark:text-blue-400">
+                            Saving file information...
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Files List */}
+                      {goalFiles && goalFiles.length > 0 ? (
+                        <div className="space-y-2">
+                          {goalFiles.map((file) => (
+                            <div 
+                              key={file.id} 
+                              className="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors group"
+                              data-testid={`goal-file-${file.id}`}
+                            >
+                              <div className="flex items-center gap-3 flex-1">
+                                <FileText className="h-4 w-4 shrink-0 text-blue-500" />
+                                
+                                <div className="flex-1">
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <h5 className="font-medium text-sm text-gray-900 dark:text-gray-100">
+                                      {file.fileName}
+                                    </h5>
+                                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                                      ({Math.round(file.fileSize / 1024)} KB)
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-4 text-xs text-gray-500 dark:text-gray-400">
+                                    <span className="flex items-center gap-1">
+                                      <UserIcon className="h-3 w-3" />
+                                      {file.uploadedBy?.name || 'Unknown'}
+                                    </span>
+                                    <span className="flex items-center gap-1">
+                                      <Calendar className="h-3 w-3" />
+                                      {format(new Date(file.uploadedAt), 'MMM d, yyyy h:mm a')}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-6 w-6 p-0"
+                                  onClick={() => window.open(file.fileUrl, '_blank')}
+                                  data-testid={`button-download-file-${file.id}`}
+                                >
+                                  <Download className="h-3 w-3" />
+                                </Button>
+                                <AlertDialog>
+                                  <AlertDialogTrigger asChild>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-6 w-6 p-0 text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950"
+                                      data-testid={`button-delete-file-${file.id}`}
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                    </Button>
+                                  </AlertDialogTrigger>
+                                  <AlertDialogContent>
+                                    <AlertDialogHeader>
+                                      <AlertDialogTitle>Delete File</AlertDialogTitle>
+                                      <AlertDialogDescription>
+                                        Are you sure you want to delete "{file.fileName}"? This action cannot be undone.
+                                      </AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter>
+                                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                      <AlertDialogAction
+                                        onClick={() => deleteFileMutation.mutate(file.id)}
+                                        className="bg-red-600 hover:bg-red-700"
+                                        data-testid={`button-confirm-delete-file-${file.id}`}
+                                      >
+                                        Delete
+                                      </AlertDialogAction>
+                                    </AlertDialogFooter>
+                                  </AlertDialogContent>
+                                </AlertDialog>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-center text-gray-500 dark:text-gray-400 py-8" data-testid="text-no-files">
+                          <FileText className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                          <p className="text-sm">No files attached to this goal yet.</p>
+                          <p className="text-xs mt-1">Upload files to share documents, images, or other resources!</p>
                         </div>
                       )}
                     </div>

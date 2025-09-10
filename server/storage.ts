@@ -82,9 +82,9 @@ export interface IStorage {
   getGoalWithDetails(goalId: string): Promise<any>;
   
   // Goal files methods
-  createGoalFile(file: any): Promise<any>;
-  getGoalFiles(goalId: string): Promise<any[]>;
-  getGoalFile(fileId: string): Promise<any>;
+  createGoalFile(file: InsertGoalFile): Promise<GoalFile>;
+  getGoalFiles(goalId: string): Promise<(GoalFile & { uploadedBy: User })[]>;
+  getGoalFile(fileId: string): Promise<(GoalFile & { uploadedBy: User }) | undefined>;
   deleteGoalFile(fileId: string): Promise<void>;
   
   // Goal comments methods
@@ -93,6 +93,7 @@ export interface IStorage {
   // Goal milestones methods  
   createGoalMilestone(milestone: any): Promise<any>;
   updateGoalMilestone(milestoneId: string, updates: any): Promise<any>;
+  deleteGoalMilestone(milestoneId: string): Promise<void>;
   
   
   // Todo methods
