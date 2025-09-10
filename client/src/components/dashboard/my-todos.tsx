@@ -17,6 +17,7 @@ import { Link } from "wouter";
 import { format, addDays, addWeeks, setHours, setMinutes, nextMonday } from "date-fns";
 import { cn } from "@/lib/utils";
 import { apiRequest } from "@/lib/queryClient";
+// @ts-ignore
 import confetti from "canvas-confetti";
 
 interface MyTodosProps {
@@ -160,6 +161,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   };
 
   const handleReschedule = (todo: Todo, newDate: Date) => {
+    console.log('handleReschedule called for todo:', todo.id, 'with date:', newDate);
     updateTodoMutation.mutate({
       todoId: todo.id,
       updates: { dueDate: newDate.toISOString() },
@@ -168,16 +170,28 @@ export default function MyTodos({ teamId }: MyTodosProps) {
 
   const getQuickRescheduleDate = (type: 'today' | 'tomorrow' | 'nextMonday' | 'nextWeek') => {
     const baseDate = new Date();
+    console.log('getQuickRescheduleDate called with type:', type);
+    
+    let newDate: Date;
     switch (type) {
       case 'today':
-        return setMinutes(setHours(baseDate, 17), 0); // Today 5 PM
+        newDate = setMinutes(setHours(baseDate, 17), 0); // Today 5 PM
+        break;
       case 'tomorrow':
-        return setMinutes(setHours(addDays(baseDate, 1), 17), 0); // Tomorrow 5 PM
+        newDate = setMinutes(setHours(addDays(baseDate, 1), 17), 0); // Tomorrow 5 PM
+        break;
       case 'nextMonday':
-        return setMinutes(setHours(nextMonday(baseDate), 17), 0); // Next Monday 5 PM
+        newDate = setMinutes(setHours(nextMonday(baseDate), 17), 0); // Next Monday 5 PM
+        break;
       case 'nextWeek':
-        return setMinutes(setHours(addWeeks(baseDate, 1), 17), 0); // 1 week later 5 PM
+        newDate = setMinutes(setHours(addWeeks(baseDate, 1), 17), 0); // 1 week later 5 PM
+        break;
+      default:
+        newDate = setMinutes(setHours(baseDate, 17), 0);
     }
+    
+    console.log('Generated date:', newDate);
+    return newDate;
   };
 
   const handleUpdatePriority = (todo: Todo, newPriority: string) => {
