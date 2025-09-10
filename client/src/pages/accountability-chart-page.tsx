@@ -17,7 +17,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Edit, Plus, Trash2, Users, Eye, Save, X, UserPlus, MoreHorizontal, ZoomIn, ZoomOut, RotateCcw } from "lucide-react";
+import { Edit, Plus, Trash2, Users, Eye, Save, X, UserPlus, MoreHorizontal, ZoomIn, ZoomOut, RotateCcw, Move } from "lucide-react";
 import type { OrgChartSeat, OrgChartRole, User, Company, InsertOrgChartSeat, InsertOrgChartRole } from "@shared/schema";
 
 // Extended seat interface with relations
@@ -39,6 +39,8 @@ export default function AccountabilityChartPage() {
   const [newRoleForm, setNewRoleForm] = useState({ title: "", description: "" });
   const [isAddingRole, setIsAddingRole] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
+  const [movingSeat, setMovingSeat] = useState<SeatWithDetails | null>(null);
+  const [newParentId, setNewParentId] = useState<string>("");
 
   // Fetch org chart data for current user's company
   const { data: orgChart, isLoading } = useQuery<SeatWithDetails[]>({
@@ -261,6 +263,55 @@ export default function AccountabilityChartPage() {
     setZoomLevel(1); // Reset to 100%
   };
 
+  // Handle move seat (change parent)
+  const handleMoveSeat = (seat: SeatWithDetails) => {
+    setMovingSeat(seat);
+    setNewParentId(seat.parentSeatId || "root");
+  };
+
+  // Handle save seat move
+  const handleSaveSeatMove = () => {
+    if (!movingSeat) return;
+    
+    updateSeatMutation.mutate({
+      seatId: movingSeat.id,
+      data: {
+        parentSeatId: newParentId === "root" ? null : newParentId,
+      },
+    });
+    
+    setMovingSeat(null);
+    setNewParentId("");
+  };
+
+  // Get available parent seats (exclude current seat and its descendants)
+  const getAvailableParentSeats = (currentSeat: SeatWithDetails): SeatWithDetails[] => {
+    if (!orgChart) return [];
+    
+    const isDescendant = (seat: SeatWithDetails, ancestorId: string): boolean => {
+      if (seat.id === ancestorId) return true;
+      if (seat.childSeats) {
+        return seat.childSeats.some(child => isDescendant(child, ancestorId));
+      }
+      return false;
+    };
+    
+    const flattenSeats = (seats: SeatWithDetails[]): SeatWithDetails[] => {
+      const result: SeatWithDetails[] = [];
+      for (const seat of seats) {
+        result.push(seat);
+        if (seat.childSeats) {
+          result.push(...flattenSeats(seat.childSeats));
+        }
+      }
+      return result;
+    };
+    
+    return flattenSeats(orgChart).filter(seat => 
+      seat.id !== currentSeat.id && !isDescendant(seat, currentSeat.id)
+    );
+  };
+
   // Render seat card component with hierarchy connections
   const renderSeatCard = (seat: SeatWithDetails, level: number = 0, isLast: boolean = false) => {
     const assignedUser = getAssignedUser(seat);
@@ -290,6 +341,15 @@ export default function AccountabilityChartPage() {
                 data-testid={`button-edit-seat-${seat.id}`}
               >
                 <Edit className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 w-8 p-0 hover:bg-muted"
+                onClick={() => handleMoveSeat(seat)}
+                data-testid={`button-move-seat-${seat.id}`}
+              >
+                <Move className="h-4 w-4" />
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -708,6 +768,49 @@ export default function AccountabilityChartPage() {
             </Button>
             <Button onClick={handleAddSeat} data-testid="button-create-seat">
               Create Seat
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
+      {/* Move Seat Dialog */}
+      <Dialog open={!!movingSeat} onOpenChange={() => setMovingSeat(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Move Seat</DialogTitle>
+            <DialogDescription>
+              Change the parent seat for "{movingSeat?.title}". Select a new parent seat or choose "Root Level" to make it a top-level seat.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="new-parent">New Parent Seat</Label>
+              <Select
+                value={newParentId}
+                onValueChange={setNewParentId}
+              >
+                <SelectTrigger data-testid="select-new-parent">
+                  <SelectValue placeholder="Select parent seat" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="root">Root Level (No Parent)</SelectItem>
+                  {movingSeat && getAvailableParentSeats(movingSeat).map((seat) => (
+                    <SelectItem key={seat.id} value={seat.id}>
+                      {seat.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMovingSeat(null)}>
+              Cancel
+            </Button>
+            <Button onClick={handleSaveSeatMove} data-testid="button-save-move">
+              Move Seat
             </Button>
           </DialogFooter>
         </DialogContent>
