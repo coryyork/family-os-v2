@@ -17,6 +17,7 @@ import { Link } from "wouter";
 import { format, addDays, addWeeks, setHours, setMinutes, nextMonday } from "date-fns";
 import { cn } from "@/lib/utils";
 import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 // @ts-ignore
 import confetti from "canvas-confetti";
 
@@ -59,6 +60,7 @@ const formatDueDate = (dueDate: string) => {
 export default function MyTodos({ teamId }: MyTodosProps) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const { toast } = useToast();
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newTodoTitle, setNewTodoTitle] = useState("");
   const [selectedDate, setSelectedDate] = useState<Date>(() => {
@@ -71,6 +73,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [editingDueDate, setEditingDueDate] = useState<string | null>(null);
   const [editingPriority, setEditingPriority] = useState<string | null>(null);
+  const [rescheduleLoading, setRescheduleLoading] = useState<{ [todoId: string]: string }>({});
 
   const { data: userTodos, isLoading } = useQuery<Todo[]>({
     queryKey: [`/api/users/${user?.id}/todos`],
@@ -117,6 +120,8 @@ export default function MyTodos({ teamId }: MyTodosProps) {
       apiRequest("PATCH", `/api/todos/${todoId}`, updates),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/todos`] });
+      // Clear loading state for all reschedule operations
+      setRescheduleLoading({});
     },
   });
 
@@ -160,10 +165,35 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     }
   };
 
-  const handleReschedule = (todo: Todo, newDate: Date) => {
+  const handleReschedule = (todo: Todo, newDate: Date, type: string) => {
+    console.log("Rescheduling todo:", todo.title, "to:", newDate.toISOString());
+    
+    // Set loading state
+    setRescheduleLoading(prev => ({ ...prev, [todo.id]: type }));
+    
     updateTodoMutation.mutate({
       todoId: todo.id,
       updates: { dueDate: newDate.toISOString() },
+    });
+    
+    // Show toast notification
+    const formatDate = (date: Date) => {
+      const today = new Date();
+      const tomorrow = addDays(today, 1);
+      
+      if (date.toDateString() === today.toDateString()) {
+        return 'today at 5PM';
+      } else if (date.toDateString() === tomorrow.toDateString()) {
+        return 'tomorrow at 5PM';
+      } else {
+        return format(date, 'MMM d \'at\' h:mm a');
+      }
+    };
+    
+    toast({
+      title: "Todo Rescheduled",
+      description: `"${todo.title}" has been rescheduled to ${formatDate(newDate)}`,
+      duration: 3000,
     });
   };
 
@@ -527,65 +557,85 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                         <Button 
                           variant="ghost" 
                           size="sm" 
-                          className="h-6 w-6 p-0 text-xs font-medium text-blue-600 hover:bg-blue-50"
+                          className={cn(
+                            "h-6 w-6 p-0 text-xs font-medium text-blue-600 hover:bg-blue-50 transition-all",
+                            rescheduleLoading[todo.id] === 'today' && "bg-blue-100 animate-pulse"
+                          )}
                           onClick={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
+                            console.log('Today button clicked for:', todo.title);
                             const newDate = getQuickRescheduleDate('today');
-                            handleReschedule(todo, newDate);
+                            handleReschedule(todo, newDate, 'today');
                           }}
+                          disabled={rescheduleLoading[todo.id] === 'today'}
                           data-testid={`button-reschedule-today-${index}`}
                           title="Reschedule to Today 5PM"
                         >
-                          N
+                          {rescheduleLoading[todo.id] === 'today' ? '⏳' : 'N'}
                         </Button>
                         
                         <Button 
                           variant="ghost" 
                           size="sm" 
-                          className="h-6 w-6 p-0 text-xs font-medium text-orange-600 hover:bg-orange-50"
+                          className={cn(
+                            "h-6 w-6 p-0 text-xs font-medium text-orange-600 hover:bg-orange-50 transition-all",
+                            rescheduleLoading[todo.id] === 'tomorrow' && "bg-orange-100 animate-pulse"
+                          )}
                           onClick={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
+                            console.log('Tomorrow button clicked for:', todo.title);
                             const newDate = getQuickRescheduleDate('tomorrow');
-                            handleReschedule(todo, newDate);
+                            handleReschedule(todo, newDate, 'tomorrow');
                           }}
+                          disabled={rescheduleLoading[todo.id] === 'tomorrow'}
                           data-testid={`button-reschedule-tomorrow-${index}`}
                           title="Reschedule to Tomorrow 5PM"
                         >
-                          T
+                          {rescheduleLoading[todo.id] === 'tomorrow' ? '⏳' : 'T'}
                         </Button>
                         
                         <Button 
                           variant="ghost" 
                           size="sm" 
-                          className="h-6 w-6 p-0 text-xs font-medium text-green-600 hover:bg-green-50"
+                          className={cn(
+                            "h-6 w-6 p-0 text-xs font-medium text-green-600 hover:bg-green-50 transition-all",
+                            rescheduleLoading[todo.id] === 'nextMonday' && "bg-green-100 animate-pulse"
+                          )}
                           onClick={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
+                            console.log('Monday button clicked for:', todo.title);
                             const newDate = getQuickRescheduleDate('nextMonday');
-                            handleReschedule(todo, newDate);
+                            handleReschedule(todo, newDate, 'nextMonday');
                           }}
+                          disabled={rescheduleLoading[todo.id] === 'nextMonday'}
                           data-testid={`button-reschedule-monday-${index}`}
                           title="Reschedule to Next Monday 5PM"
                         >
-                          M
+                          {rescheduleLoading[todo.id] === 'nextMonday' ? '⏳' : 'M'}
                         </Button>
                         
                         <Button 
                           variant="ghost" 
                           size="sm" 
-                          className="h-6 w-6 p-0 text-xs font-medium text-purple-600 hover:bg-purple-50"
+                          className={cn(
+                            "h-6 w-6 p-0 text-xs font-medium text-purple-600 hover:bg-purple-50 transition-all",
+                            rescheduleLoading[todo.id] === 'nextWeek' && "bg-purple-100 animate-pulse"
+                          )}
                           onClick={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
+                            console.log('Week button clicked for:', todo.title);
                             const newDate = getQuickRescheduleDate('nextWeek');
-                            handleReschedule(todo, newDate);
+                            handleReschedule(todo, newDate, 'nextWeek');
                           }}
+                          disabled={rescheduleLoading[todo.id] === 'nextWeek'}
                           data-testid={`button-reschedule-week-${index}`}
                           title="Reschedule to 1 Week Later 5PM"
                         >
-                          W
+                          {rescheduleLoading[todo.id] === 'nextWeek' ? '⏳' : 'W'}
                         </Button>
                       </div>
                     </div>
