@@ -1,6 +1,6 @@
 import { useParams, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
-import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2, Save, X, Hash, List, CheckSquare, Code, Quote, Bold, Italic } from "lucide-react";
+import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2, Save, X } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { apiRequest } from "@/lib/queryClient";
@@ -40,14 +40,6 @@ export default function TodoDetailsPage() {
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [editedDescription, setEditedDescription] = useState("");
   
-  // Slash command state
-  const [showCommandPalette, setShowCommandPalette] = useState(false);
-  const [commandPalettePosition, setCommandPalettePosition] = useState({ x: 0, y: 0 });
-  const [cursorPosition, setCursorPosition] = useState(0);
-  const [selectedCommandIndex, setSelectedCommandIndex] = useState(0);
-  const commandPaletteRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  
   // Date editing state
   const [isEditingDates, setIsEditingDates] = useState(false);
   const [selectedStartDate, setSelectedStartDate] = useState<Date | undefined>();
@@ -67,158 +59,6 @@ export default function TodoDetailsPage() {
     return () => clearInterval(interval);
   }, []);
 
-  // Handle clicks outside command palette
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (commandPaletteRef.current && !commandPaletteRef.current.contains(event.target as Node)) {
-        setShowCommandPalette(false);
-      }
-    };
-
-    if (showCommandPalette) {
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
-    }
-  }, [showCommandPalette]);
-
-  // Command palette commands
-  const commands = [
-    { 
-      id: 'heading1', 
-      label: 'Heading 1', 
-      icon: Hash, 
-      shortcut: '# ',
-      description: 'Large section heading'
-    },
-    { 
-      id: 'heading2', 
-      label: 'Heading 2', 
-      icon: Hash, 
-      shortcut: '## ',
-      description: 'Medium section heading'
-    },
-    { 
-      id: 'heading3', 
-      label: 'Heading 3', 
-      icon: Hash, 
-      shortcut: '### ',
-      description: 'Small section heading'
-    },
-    { 
-      id: 'bullet-list', 
-      label: 'Bullet List', 
-      icon: List, 
-      shortcut: '- ',
-      description: 'Create a bullet list'
-    },
-    { 
-      id: 'numbered-list', 
-      label: 'Numbered List', 
-      icon: List, 
-      shortcut: '1. ',
-      description: 'Create a numbered list'
-    },
-    { 
-      id: 'todo-list', 
-      label: 'Todo List', 
-      icon: CheckSquare, 
-      shortcut: '- [ ] ',
-      description: 'Create a todo checklist'
-    },
-    { 
-      id: 'code-block', 
-      label: 'Code Block', 
-      icon: Code, 
-      shortcut: '```\n\n```',
-      description: 'Insert a code block'
-    },
-    { 
-      id: 'quote', 
-      label: 'Quote', 
-      icon: Quote, 
-      shortcut: '> ',
-      description: 'Insert a quote'
-    },
-    { 
-      id: 'bold', 
-      label: 'Bold Text', 
-      icon: Bold, 
-      shortcut: '**bold text**',
-      description: 'Make text bold'
-    },
-    { 
-      id: 'italic', 
-      label: 'Italic Text', 
-      icon: Italic, 
-      shortcut: '*italic text*',
-      description: 'Make text italic'
-    }
-  ];
-
-  // Handle command insertion
-  const insertCommand = (command: typeof commands[0], textareaRef: HTMLTextAreaElement) => {
-    const start = cursorPosition;
-    const textBefore = editedDescription.substring(0, start - 1); // Remove the "/"
-    const textAfter = editedDescription.substring(start);
-    
-    let newText = textBefore + command.shortcut + textAfter;
-    let newCursorPos = start - 1 + command.shortcut.length;
-    
-    // Special handling for code blocks
-    if (command.id === 'code-block') {
-      newText = textBefore + '```\n\n```' + textAfter;
-      newCursorPos = start - 1 + 4; // Position cursor inside the code block
-    }
-    
-    setEditedDescription(newText);
-    setShowCommandPalette(false);
-    
-    // Set cursor position after state update
-    setTimeout(() => {
-      textareaRef.selectionStart = newCursorPos;
-      textareaRef.selectionEnd = newCursorPos;
-      textareaRef.focus();
-    }, 0);
-  };
-
-  // Handle keyboard events for slash commands
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    const textarea = e.target as HTMLTextAreaElement;
-    
-    if (showCommandPalette) {
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setSelectedCommandIndex(prev => 
-          prev < commands.length - 1 ? prev + 1 : 0
-        );
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setSelectedCommandIndex(prev => 
-          prev > 0 ? prev - 1 : commands.length - 1
-        );
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        insertCommand(commands[selectedCommandIndex], textarea);
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        setShowCommandPalette(false);
-      }
-      return;
-    }
-    
-    if (e.key === '/') {
-      const cursorPos = textarea.selectionStart;
-      const textBefore = editedDescription.substring(0, cursorPos);
-      
-      // Only show command palette if "/" is at start of line or after whitespace
-      if (cursorPos === 0 || /\s$/.test(textBefore)) {
-        setCursorPosition(cursorPos + 1);
-        setSelectedCommandIndex(0);
-        
-        setTimeout(() => setShowCommandPalette(true), 50);
-      }
-    }
-  };
 
   // Early return if no todoId
   if (!todoId) {
@@ -918,64 +758,14 @@ export default function TodoDetailsPage() {
                   {/* Description */}
                   <div className="space-y-4 mt-8">
                     {isEditingDescription ? (
-                      <div className="space-y-3 relative">
+                      <div className="space-y-3">
                         <Textarea
-                          ref={textareaRef}
                           value={editedDescription}
                           onChange={(e) => setEditedDescription(e.target.value)}
-                          onKeyDown={handleKeyDown}
                           placeholder="Write a comment or type '/' for commands"
                           className="min-h-[200px] resize-none border-0 p-0 focus-visible:ring-0 text-base"
                           data-testid="textarea-edit-description"
                         />
-                        
-                        {/* Command Palette */}
-                        {showCommandPalette && (
-                          <div 
-                            ref={commandPaletteRef}
-                            className="absolute z-50 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg max-w-sm w-80 max-h-60 overflow-y-auto"
-                            style={{ 
-                              left: '0px',
-                              top: '100px'
-                            }}
-                          >
-                            <div className="p-2">
-                              <div className="text-xs text-gray-500 dark:text-gray-400 mb-2 px-2">Commands</div>
-                              {commands.map((command, index) => (
-                                <div
-                                  key={command.id}
-                                  className={cn(
-                                    "flex items-center gap-3 p-2 rounded-md cursor-pointer transition-colors",
-                                    index === selectedCommandIndex 
-                                      ? "bg-blue-100 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800" 
-                                      : "hover:bg-gray-100 dark:hover:bg-gray-700"
-                                  )}
-                                  onClick={() => {
-                                    if (textareaRef.current) insertCommand(command, textareaRef.current);
-                                  }}
-                                >
-                                  <command.icon className={cn(
-                                    "h-4 w-4",
-                                    index === selectedCommandIndex 
-                                      ? "text-blue-600 dark:text-blue-400" 
-                                      : "text-gray-500 dark:text-gray-400"
-                                  )} />
-                                  <div className="flex-1">
-                                    <div className={cn(
-                                      "font-medium text-sm",
-                                      index === selectedCommandIndex 
-                                        ? "text-blue-900 dark:text-blue-100" 
-                                        : "text-gray-900 dark:text-gray-100"
-                                    )}>{command.label}</div>
-                                    <div className="text-xs text-gray-500 dark:text-gray-400">{command.description}</div>
-                                  </div>
-                                  <div className="text-xs text-gray-400 font-mono">{command.shortcut.replace('\n', '\\n')}</div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                        
                         <div className="flex justify-end space-x-2">
                           <Button
                             variant="outline"
