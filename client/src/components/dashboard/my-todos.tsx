@@ -453,7 +453,8 @@ export default function MyTodos({ teamId }: MyTodosProps) {
               return (
                 <div key={todo.id} className={cn(
                   "group border border-border/50 bg-card hover:bg-muted/30 rounded-lg transition-all duration-200",
-                  isOverdue && "animate-pulse border-red-500 bg-red-50"
+                  isOverdue && "animate-pulse border-red-500 bg-red-50",
+                  isDueToday && !isOverdue && "border-green-400 bg-green-50 shadow-lg shadow-green-200/50 animate-pulse"
                 )} data-testid={`card-todo-${index}`}>
                   <div className="p-4">
                     <div className="flex items-start justify-between gap-4">
