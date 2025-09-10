@@ -396,7 +396,10 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                 new Date(todo.dueDate).toDateString() === new Date().toDateString();
 
               return (
-                <div key={todo.id} className="group border border-border/50 bg-card hover:bg-muted/30 rounded-lg transition-all duration-200" data-testid={`card-todo-${index}`}>
+                <div key={todo.id} className={cn(
+                  "group border border-border/50 bg-card hover:bg-muted/30 rounded-lg transition-all duration-200",
+                  isOverdue && "animate-pulse border-red-500 bg-red-50"
+                )} data-testid={`card-todo-${index}`}>
                   <div className="p-4">
                     <div className="flex items-start justify-between">
                       {/* Left side: Checkbox and Content */}
