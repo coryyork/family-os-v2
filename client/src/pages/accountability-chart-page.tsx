@@ -367,6 +367,25 @@ export default function AccountabilityChartPage() {
           </CardContent>
         </Card>
         
+        {/* Add Child Seat Button */}
+        {isEditMode && (
+          <div className="flex justify-center mt-4 mb-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 w-8 p-0 rounded-full border-dashed hover:bg-muted"
+              onClick={() => {
+                setParentSeatForNew(seat.id);
+                setIsAddingSeat(true);
+                setEditSeatForm({ title: "", assignedUserId: "" });
+              }}
+              data-testid={`button-add-child-${seat.id}`}
+            >
+              <Plus className="h-4 w-4" />
+            </Button>
+          </div>
+        )}
+        
         {/* Child seats with connecting lines */}
         {seat.childSeats && seat.childSeats.length > 0 && (
           <div className="flex flex-col items-center">
