@@ -161,7 +161,6 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   };
 
   const handleReschedule = (todo: Todo, newDate: Date) => {
-    console.log('handleReschedule called for todo:', todo.id, 'with date:', newDate);
     updateTodoMutation.mutate({
       todoId: todo.id,
       updates: { dueDate: newDate.toISOString() },
@@ -170,7 +169,6 @@ export default function MyTodos({ teamId }: MyTodosProps) {
 
   const getQuickRescheduleDate = (type: 'today' | 'tomorrow' | 'nextMonday' | 'nextWeek') => {
     const baseDate = new Date();
-    console.log('getQuickRescheduleDate called with type:', type);
     
     let newDate: Date;
     switch (type) {
@@ -190,7 +188,6 @@ export default function MyTodos({ teamId }: MyTodosProps) {
         newDate = setMinutes(setHours(baseDate, 17), 0);
     }
     
-    console.log('Generated date:', newDate);
     return newDate;
   };
 
