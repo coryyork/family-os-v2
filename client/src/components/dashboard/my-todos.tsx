@@ -340,7 +340,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   ).length;
 
   return (
-    <Card className="h-full flex flex-col lg:border-l-0 lg:rounded-l-none">
+    <Card className="h-full flex flex-col lg:border-l-0 lg:rounded-l-none shadow-none lg:-ml-px">
       <CardHeader className="border-b border-border">
         <div className="flex items-center justify-between">
           <CardTitle className="text-lg font-semibold text-card-foreground">My Todos</CardTitle>
