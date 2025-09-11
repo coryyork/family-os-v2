@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, memo } from "react";
 import { useParams, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -81,11 +81,7 @@ export default function GoalDetailsPage() {
   const [newMilestone, setNewMilestone] = useState({ title: "", description: "", dueDate: "" });
   const [newMilestoneDate, setNewMilestoneDate] = useState<Date>();
   const [showAddMilestone, setShowAddMilestone] = useState(false);
-  const [quickTodoTitle, setQuickTodoTitle] = useState("");
-  const [quickTodoAssignee, setQuickTodoAssignee] = useState("unassigned");
-  const [quickIssueTitle, setQuickIssueTitle] = useState("");
-  const [quickIssueAssignee, setQuickIssueAssignee] = useState("unassigned");
-  const [quickIssuePriority, setQuickIssuePriority] = useState("3");
+  // Quick add state is now managed inside memoized components to prevent input interruptions
   const [editingMilestoneDueDate, setEditingMilestoneDueDate] = useState<string | null>(null);
   const [selectedMilestoneDate, setSelectedMilestoneDate] = useState<Date>();
   const [editingTodoDueDate, setEditingTodoDueDate] = useState<string | null>(null);
@@ -627,23 +623,16 @@ export default function GoalDetailsPage() {
 
   // Quick todo creation mutation
   const quickCreateTodoMutation = useMutation({
-    mutationFn: async (title: string) => {
-      const todoData = {
-        title,
+    mutationFn: async (todoData: any) => {
+      const res = await apiRequest("POST", "/api/todos", {
+        ...todoData,
         description: "",
-        priority: "3",
-        teamId: goal?.teamId,
-        assigneeId: quickTodoAssignee === "unassigned" ? undefined : quickTodoAssignee,
-        goalId: goal?.id,
-      };
-      const res = await apiRequest("POST", "/api/todos", todoData);
+        priority: "3"
+      });
       return await res.json();
     },
     onSuccess: () => {
       // Don't invalidate goal details to prevent input unmounting
-      // Only clear the input after successful submission
-      setQuickTodoTitle("");
-      setQuickTodoAssignee(user?.id || "unassigned");
       toast({
         title: "Success",
         description: "Todo created and linked to goal successfully",
@@ -660,25 +649,17 @@ export default function GoalDetailsPage() {
 
   // Quick issue creation mutation
   const quickCreateIssueMutation = useMutation({
-    mutationFn: async (title: string) => {
-      const issueData = {
-        title,
+    mutationFn: async (issueData: any) => {
+      const res = await apiRequest("POST", "/api/issues", {
+        ...issueData,
         description: "",
-        priority: quickIssuePriority as "1" | "2" | "3" | "4" | "5",
-        teamId: goal?.teamId,
-        reporterId: user?.id,
-        assigneeId: quickIssueAssignee === "unassigned" ? undefined : quickIssueAssignee,
-        goalId: goal?.id,
-      };
-      const res = await apiRequest("POST", "/api/issues", issueData);
+        priority: issueData.priorityLevel?.toString() as "1" | "2" | "3" | "4" | "5",
+        reporterId: user?.id
+      });
       return await res.json();
     },
     onSuccess: () => {
       // Don't invalidate goal details to prevent input unmounting
-      // Only clear the input after successful submission
-      setQuickIssueTitle("");
-      setQuickIssueAssignee(user?.id || "unassigned");
-      setQuickIssuePriority("3");
       toast({
         title: "Success",
         description: "Issue created and linked to goal successfully",
@@ -1586,76 +1567,22 @@ export default function GoalDetailsPage() {
                   <CardContent>
                     <div className="space-y-4">
                       {/* Quick Issue Creation */}
-                      <div className="border-b pb-4">
-                        <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-                          <Plus className="h-4 w-4" />
-                          Quick Add Issue
-                        </h4>
-                        <div className="space-y-3">
-                          <form onSubmit={(e) => {
-                            e.preventDefault();
-                            if (quickIssueTitle.trim()) {
-                              quickCreateIssueMutation.mutate(quickIssueTitle.trim());
-                            }
-                          }}>
-                            <div className="flex gap-2">
-                              <Input
-                                placeholder="Enter issue title and press Enter..."
-                                value={quickIssueTitle}
-                                onChange={(e) => setQuickIssueTitle(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    if (quickIssueTitle.trim()) {
-                                      quickCreateIssueMutation.mutate(quickIssueTitle.trim());
-                                    }
-                                  }
-                                }}
-                                disabled={quickCreateIssueMutation.isPending}
-                                className="flex-1"
-                                data-testid="input-quick-issue-goal"
-                              />
-                              <Button
-                                type="submit"
-                                disabled={!quickIssueTitle.trim() || quickCreateIssueMutation.isPending}
-                                size="sm"
-                                className="bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600"
-                                data-testid="button-save-quick-issue-goal"
-                              >
-                                {quickCreateIssueMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
-                              </Button>
-                            </div>
-                          </form>
-                          <div className="flex gap-2">
-                            <Select value={quickIssueAssignee} onValueChange={setQuickIssueAssignee}>
-                              <SelectTrigger className="w-40" data-testid="select-quick-issue-assignee-goal">
-                                <SelectValue placeholder="Assignee" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="unassigned">Unassigned</SelectItem>
-                                {teamMembers?.map((member) => (
-                                  <SelectItem key={member.id} value={member.id}>
-                                    {member.name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <Select value={quickIssuePriority} onValueChange={setQuickIssuePriority}>
-                              <SelectTrigger className="w-40" data-testid="select-quick-issue-priority-goal">
-                                <SelectValue placeholder="Level" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="1">Level 1 (Lowest)</SelectItem>
-                                <SelectItem value="2">Level 2</SelectItem>
-                                <SelectItem value="3">Level 3</SelectItem>
-                                <SelectItem value="4">Level 4</SelectItem>
-                                <SelectItem value="5">Level 5 (Highest)</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
-                        </div>
-                      </div>
+                      <QuickAddIssue
+                        onSubmit={(title, assignee, priority) => {
+                          const issueData = {
+                            title,
+                            teamId: goal.teamId,
+                            goalId,
+                            assignedToId: assignee === 'unassigned' ? undefined : assignee,
+                            priorityLevel: parseInt(priority)
+                          };
+                          quickCreateIssueMutation.mutate(issueData);
+                        }}
+                        isPending={quickCreateIssueMutation.isPending}
+                        teamMembers={teamMembers}
+                        defaultAssignee="unassigned"
+                        defaultPriority="3"
+                      />
 
                       {/* Related Issues List */}
                       {goal.goalIssues && goal.goalIssues.length > 0 ? (
@@ -1761,64 +1688,20 @@ export default function GoalDetailsPage() {
                   <CardContent>
                     <div className="space-y-4">
                       {/* Quick Todo Creation */}
-                      <div className="border-b pb-4">
-                        <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-                          <Plus className="h-4 w-4" />
-                          Quick Add Todo
-                        </h4>
-                        <div className="space-y-3">
-                          <form onSubmit={(e) => {
-                            e.preventDefault();
-                            if (quickTodoTitle.trim()) {
-                              quickCreateTodoMutation.mutate(quickTodoTitle.trim());
-                            }
-                          }}>
-                            <div className="flex gap-2">
-                              <Input
-                                placeholder="Enter todo title and press Enter..."
-                                value={quickTodoTitle}
-                                onChange={(e) => setQuickTodoTitle(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    if (quickTodoTitle.trim()) {
-                                      quickCreateTodoMutation.mutate(quickTodoTitle.trim());
-                                    }
-                                  }
-                                }}
-                                disabled={quickCreateTodoMutation.isPending}
-                                className="flex-1"
-                                data-testid="input-quick-todo-goal"
-                              />
-                              <Button
-                                type="submit"
-                                disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
-                                size="sm"
-                                className="bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600"
-                                data-testid="button-save-quick-todo-goal"
-                              >
-                                {quickCreateTodoMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
-                              </Button>
-                            </div>
-                          </form>
-                          <div className="flex gap-2">
-                            <Select value={quickTodoAssignee} onValueChange={setQuickTodoAssignee}>
-                              <SelectTrigger className="w-40" data-testid="select-quick-todo-assignee-goal">
-                                <SelectValue placeholder="Assignee" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="unassigned">Unassigned</SelectItem>
-                                {teamMembers?.map((member) => (
-                                  <SelectItem key={member.id} value={member.id}>
-                                    {member.name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </div>
-                        </div>
-                      </div>
+                      <QuickAddTodo
+                        onSubmit={(title, assignee) => {
+                          const todoData = {
+                            title,
+                            teamId: goal.teamId,
+                            assignedToId: assignee === 'unassigned' ? undefined : assignee,
+                            goalId
+                          };
+                          quickCreateTodoMutation.mutate(todoData);
+                        }}
+                        isPending={quickCreateTodoMutation.isPending}
+                        teamMembers={teamMembers}
+                        defaultAssignee="unassigned"
+                      />
 
                       {/* Related Todos List */}
                       {goal.goalTodos && goal.goalTodos.length > 0 ? (
@@ -2425,3 +2308,176 @@ export default function GoalDetailsPage() {
     </div>
   );
 }
+
+// Memoized Quick Add Issue component to prevent unmounting during parent re-renders
+const QuickAddIssue = memo(({ 
+  onSubmit,
+  isPending,
+  teamMembers,
+  defaultAssignee,
+  defaultPriority
+}: {
+  onSubmit: (title: string, assignee: string, priority: string) => void;
+  isPending: boolean;
+  teamMembers?: any[];
+  defaultAssignee?: string;
+  defaultPriority?: string;
+}) => {
+  // State is now internal to prevent parent re-renders from affecting inputs
+  const [quickIssueTitle, setQuickIssueTitle] = useState("");
+  const [quickIssueAssignee, setQuickIssueAssignee] = useState(defaultAssignee || "unassigned");
+  const [quickIssuePriority, setQuickIssuePriority] = useState(defaultPriority || "3");
+  return (
+    <div className="border-b pb-4">
+      <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
+        <Plus className="h-4 w-4" />
+        Quick Add Issue
+      </h4>
+      <div className="space-y-3">
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          if (quickIssueTitle.trim()) {
+            onSubmit(quickIssueTitle.trim(), quickIssueAssignee, quickIssuePriority);
+            setQuickIssueTitle(""); // Clear after submit
+          }
+        }}>
+          <div className="flex gap-2">
+            <Input
+              placeholder="Enter issue title and press Enter..."
+              value={quickIssueTitle}
+              onChange={(e) => setQuickIssueTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (quickIssueTitle.trim()) {
+                    onSubmit(quickIssueTitle.trim(), quickIssueAssignee, quickIssuePriority);
+                    setQuickIssueTitle(""); // Clear after submit
+                  }
+                }
+              }}
+              disabled={isPending}
+              className="flex-1"
+              data-testid="input-quick-issue-goal"
+            />
+            <Button
+              type="submit"
+              disabled={!quickIssueTitle.trim() || isPending}
+              size="sm"
+              className="bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600"
+              data-testid="button-save-quick-issue-goal"
+            >
+              {isPending ? "Adding..." : <Plus className="h-4 w-4" />}
+            </Button>
+          </div>
+        </form>
+        <div className="flex gap-2">
+          <Select value={quickIssueAssignee} onValueChange={setQuickIssueAssignee}>
+            <SelectTrigger className="w-40" data-testid="select-quick-issue-assignee-goal">
+              <SelectValue placeholder="Assignee" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="unassigned">Unassigned</SelectItem>
+              {teamMembers?.map((member) => (
+                <SelectItem key={member.id} value={member.id}>
+                  {member.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={quickIssuePriority} onValueChange={setQuickIssuePriority}>
+            <SelectTrigger className="w-40" data-testid="select-quick-issue-priority-goal">
+              <SelectValue placeholder="Level" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="1">Level 1 (Lowest)</SelectItem>
+              <SelectItem value="2">Level 2</SelectItem>
+              <SelectItem value="3">Level 3</SelectItem>
+              <SelectItem value="4">Level 4</SelectItem>
+              <SelectItem value="5">Level 5 (Highest)</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+// Memoized Quick Add Todo component to prevent unmounting during parent re-renders  
+const QuickAddTodo = memo(({ 
+  onSubmit,
+  isPending,
+  teamMembers,
+  defaultAssignee
+}: {
+  onSubmit: (title: string, assignee: string) => void;
+  isPending: boolean;
+  teamMembers?: any[];
+  defaultAssignee?: string;
+}) => {
+  // State is now internal to prevent parent re-renders from affecting inputs
+  const [quickTodoTitle, setQuickTodoTitle] = useState("");
+  const [quickTodoAssignee, setQuickTodoAssignee] = useState(defaultAssignee || "unassigned");
+  return (
+    <div className="border-b pb-4">
+      <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
+        <Plus className="h-4 w-4" />
+        Quick Add Todo
+      </h4>
+      <div className="space-y-3">
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          if (quickTodoTitle.trim()) {
+            onSubmit(quickTodoTitle.trim(), quickTodoAssignee);
+            setQuickTodoTitle(""); // Clear after submit
+          }
+        }}>
+          <div className="flex gap-2">
+            <Input
+              placeholder="Enter todo title and press Enter..."
+              value={quickTodoTitle}
+              onChange={(e) => setQuickTodoTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (quickTodoTitle.trim()) {
+                    onSubmit(quickTodoTitle.trim(), quickTodoAssignee);
+                    setQuickTodoTitle(""); // Clear after submit
+                  }
+                }
+              }}
+              disabled={isPending}
+              className="flex-1"
+              data-testid="input-quick-todo-goal"
+            />
+            <Button
+              type="submit"
+              disabled={!quickTodoTitle.trim() || isPending}
+              size="sm"
+              className="bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600"
+              data-testid="button-save-quick-todo-goal"
+            >
+              {isPending ? "Adding..." : <Plus className="h-4 w-4" />}
+            </Button>
+          </div>
+        </form>
+        <div className="flex gap-2">
+          <Select value={quickTodoAssignee} onValueChange={setQuickTodoAssignee}>
+            <SelectTrigger className="w-40" data-testid="select-quick-todo-assignee-goal">
+              <SelectValue placeholder="Assignee" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="unassigned">Unassigned</SelectItem>
+              {teamMembers?.map((member) => (
+                <SelectItem key={member.id} value={member.id}>
+                  {member.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+    </div>
+  );
+});
