@@ -103,7 +103,7 @@ export default function GoalDetailsPage() {
   // File upload state
   const [isUploadingFile, setIsUploadingFile] = useState(false);
 
-  // Fetch goal details
+  // Fetch goal details - with stable settings to prevent unmounting inputs
   const { data: goal, isLoading, error } = useQuery<GoalWithDetails>({
     queryKey: [`/api/goals/${goalId}/details`],
     queryFn: async () => {
@@ -117,6 +117,10 @@ export default function GoalDetailsPage() {
     },
     enabled: !!goalId,
     retry: 1,
+    staleTime: 60000, // Consider data fresh for 60 seconds
+    refetchOnWindowFocus: false, // Don't refetch when window gains focus
+    refetchOnReconnect: false, // Don't refetch on reconnect
+    refetchOnMount: false, // Don't refetch when component mounts
   });
 
   // Fetch team members for @mentions
@@ -636,7 +640,8 @@ export default function GoalDetailsPage() {
       return await res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      // Don't invalidate goal details to prevent input unmounting
+      // Only clear the input after successful submission
       setQuickTodoTitle("");
       setQuickTodoAssignee(user?.id || "unassigned");
       toast({
@@ -669,7 +674,8 @@ export default function GoalDetailsPage() {
       return await res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      // Don't invalidate goal details to prevent input unmounting
+      // Only clear the input after successful submission
       setQuickIssueTitle("");
       setQuickIssueAssignee(user?.id || "unassigned");
       setQuickIssuePriority("3");
