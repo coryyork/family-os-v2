@@ -47,6 +47,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 
 import type { Todo, Team, User, Goal } from "@shared/schema";
+import ManageRecurringDialog from "@/components/manage-recurring-dialog";
 
 // Simple schema for quick todo creation
 const quickTodoSchema = z.object({
@@ -71,6 +72,9 @@ export default function TodosPage() {
   
   // Inline editing state
   const [editingField, setEditingField] = useState<{ todoId: string; field: string } | null>(null);
+  
+  // Manage recurring dialog state
+  const [showManageRecurringDialog, setShowManageRecurringDialog] = useState(false);
   
   // Fetch user's teams for sidebar
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -309,12 +313,28 @@ export default function TodosPage() {
         
         <main className="flex-1 overflow-y-auto p-3 sm:p-6">
           <div className="w-full space-y-3 sm:space-y-6">
-            {/* Title */}
+            {/* Title and Actions */}
             <div className="border-b border-border pb-3">
-              <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Todos</h1>
-              <p className="text-muted-foreground text-sm">
-                {filteredTodos.length} todo{filteredTodos.length !== 1 ? 's' : ''}
-              </p>
+              <div className="flex items-center justify-between">
+                <div>
+                  <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Todos</h1>
+                  <p className="text-muted-foreground text-sm">
+                    {filteredTodos.length} todo{filteredTodos.length !== 1 ? 's' : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowManageRecurringDialog(true)}
+                    data-testid="button-manage-recurring"
+                    className="flex items-center gap-2"
+                  >
+                    <Repeat className="h-4 w-4" />
+                    <span className="hidden sm:inline">Manage Recurring</span>
+                  </Button>
+                </div>
+              </div>
             </div>
 
             {selectedTeamId ? (
@@ -654,6 +674,12 @@ export default function TodosPage() {
           </div>
         </main>
       </div>
+      
+      {/* Manage Recurring Dialog */}
+      <ManageRecurringDialog
+        isOpen={showManageRecurringDialog}
+        onClose={() => setShowManageRecurringDialog(false)}
+      />
     </div>
   );
 }

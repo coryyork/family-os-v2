@@ -120,6 +120,8 @@ export interface IStorage {
   }): Promise<{ todo: Todo; instances?: Todo[] }>;
   generateRecurringTodos(parentTodoId: string): Promise<Todo[]>;
   getRecurringTodoInstances(parentTodoId: string): Promise<Todo[]>;
+  getRecurringTodos(userId: string): Promise<Todo[]>;
+  cancelRecurringTodo(todoId: string): Promise<Todo>;
   deleteTodo(id: string): Promise<void>;
   archiveCompletedTodos(teamId: string): Promise<{ count: number }>;
   
@@ -210,7 +212,7 @@ export interface IStorage {
   // Scorecard methods
   getScorecardsByTeam(teamId: string): Promise<Scorecard[]>;
   getScorecard(id: string): Promise<Scorecard | undefined>;
-  createScorecard(scorecard: InsertScorecard): Promise<Scorecard>;
+  createScorecard(scorecard: InsertScorecard, ownerId: string): Promise<Scorecard>;
   updateScorecard(id: string, updates: Partial<Scorecard>): Promise<Scorecard>;
   deleteScorecard(id: string): Promise<void>;
   
@@ -222,19 +224,19 @@ export interface IStorage {
   
   // Scorecard Line Item methods
   getScorecardLineItemsByOwner(ownerId: string): Promise<ScorecardLineItem[]>;
-  createScorecardLineItem(lineItem: InsertScorecardLineItem): Promise<ScorecardLineItem>;
+  createScorecardLineItem(lineItem: InsertScorecardLineItem, ownerId: string): Promise<ScorecardLineItem>;
   updateScorecardLineItem(id: string, updates: Partial<ScorecardLineItem>): Promise<ScorecardLineItem>;
   deleteScorecardLineItem(id: string): Promise<void>;
   
   // Scorecard Entry methods
   getScorecardEntries(scorecardId: string, lineItemId?: string, startDate?: Date, endDate?: Date): Promise<ScorecardEntry[]>;
-  createScorecardEntry(entry: InsertScorecardEntry): Promise<ScorecardEntry>;
+  createScorecardEntry(entry: InsertScorecardEntry, createdBy: string): Promise<ScorecardEntry>;
   updateScorecardEntry(id: string, updates: Partial<ScorecardEntry>): Promise<ScorecardEntry>;
   deleteScorecardEntry(id: string): Promise<void>;
 
   // Headline methods
-  getHeadlines(teamIds: string[], includeArchived?: boolean): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]>;
-  getHeadlinesByUser(userId: string, includeArchived?: boolean): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]>;
+  getHeadlines(teamIds: string[], includeArchived?: boolean): Promise<(Omit<Headline, 'createdBy'> & { createdBy: Pick<User, 'id' | 'name'> })[]>;
+  getHeadlinesByUser(userId: string, includeArchived?: boolean): Promise<(Omit<Headline, 'createdBy'> & { createdBy: Pick<User, 'id' | 'name'> })[]>;
   createHeadline(headline: InsertHeadline): Promise<Headline>;
   updateHeadline(id: string, updates: Partial<Headline>): Promise<Headline>;
   updateHeadlineStatus(id: string, status: 'active' | 'done' | 'archived'): Promise<Headline>;
@@ -1051,6 +1053,66 @@ export class DatabaseStorage implements IStorage {
       .from(todos)
       .where(eq(todos.parentTodoId, parentTodoId))
       .orderBy(todos.dueDate);
+  }
+
+  async getRecurringTodos(userId: string): Promise<Todo[]> {
+    // Get all teams the user is a member of
+    const userTeamsResult = await db
+      .select({ teamId: teamMembers.teamId })
+      .from(teamMembers)
+      .where(eq(teamMembers.userId, userId));
+    
+    const teamIds = userTeamsResult.map(t => t.teamId);
+    
+    if (teamIds.length === 0) {
+      return [];
+    }
+
+    // Get all recurring parent todos from user's teams
+    return await db
+      .select()
+      .from(todos)
+      .where(and(
+        inArray(todos.teamId, teamIds),
+        ne(todos.recurrenceType, "none"),
+        eq(todos.isRecurringInstance, false)
+      ))
+      .orderBy(desc(todos.createdAt));
+  }
+
+  async cancelRecurringTodo(todoId: string): Promise<Todo> {
+    // First check if todo exists
+    const existingTodo = await this.getTodo(todoId);
+    if (!existingTodo) {
+      throw new Error("Todo not found");
+    }
+    
+    // Check if todo is actually recurring
+    if (!existingTodo.recurrenceType || existingTodo.recurrenceType === "none") {
+      throw new Error("Todo is not recurring");
+    }
+    
+    const [todo] = await db
+      .update(todos)
+      .set({
+        recurrenceType: "none",
+        recurrenceInterval: null,
+        recurrenceEndDate: null,
+        recurrenceDaysOfWeek: null,
+        recurrenceWeekdaysOnly: false,
+        recurrenceCreationStrategy: null,
+        recurrenceStartDate: null,
+        nextRecurrenceDate: null
+      })
+      .where(eq(todos.id, todoId))
+      .returning();
+      
+    // Ensure we got a result back
+    if (!todo) {
+      throw new Error("Failed to cancel recurring todo");
+    }
+    
+    return todo;
   }
 
   async createTodo(insertTodo: InsertTodo): Promise<Todo> {
@@ -2117,10 +2179,10 @@ export class DatabaseStorage implements IStorage {
     return scorecard || undefined;
   }
 
-  async createScorecard(scorecard: InsertScorecard): Promise<Scorecard> {
+  async createScorecard(scorecard: InsertScorecard, ownerId: string): Promise<Scorecard> {
     const [newScorecard] = await db
       .insert(scorecards)
-      .values(scorecard)
+      .values([{ ...scorecard, ownerId }])
       .returning();
     return newScorecard;
   }
@@ -2201,10 +2263,10 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(scorecardLineItems.createdAt));
   }
 
-  async createScorecardLineItem(lineItem: InsertScorecardLineItem): Promise<ScorecardLineItem> {
+  async createScorecardLineItem(lineItem: InsertScorecardLineItem, ownerId: string): Promise<ScorecardLineItem> {
     const [newLineItem] = await db
       .insert(scorecardLineItems)
-      .values(lineItem)
+      .values([{ ...lineItem, ownerId }])
       .returning();
     return newLineItem;
   }
@@ -2251,10 +2313,10 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(scorecardEntries.periodStart));
   }
 
-  async createScorecardEntry(entry: InsertScorecardEntry): Promise<ScorecardEntry> {
+  async createScorecardEntry(entry: InsertScorecardEntry, createdBy: string): Promise<ScorecardEntry> {
     const [newEntry] = await db
       .insert(scorecardEntries)
-      .values(entry)
+      .values([{ ...entry, createdBy }])
       .returning();
     return newEntry;
   }
@@ -2352,7 +2414,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Headline methods
-  async getHeadlines(teamIds: string[], includeArchived: boolean = false): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]> {
+  async getHeadlines(teamIds: string[], includeArchived: boolean = false): Promise<(Omit<Headline, 'createdBy'> & { createdBy: Pick<User, 'id' | 'name'> })[]> {
     if (teamIds.length === 0) return [];
     
     const statusFilter = includeArchived 
@@ -2376,12 +2438,18 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(headlines.createdAt));
 
     return result.map(r => ({
-      ...r.headline,
+      id: r.headline.id,
+      title: r.headline.title,
+      description: r.headline.description,
+      teamIds: r.headline.teamIds,
+      status: r.headline.status,
+      createdAt: r.headline.createdAt,
+      updatedAt: r.headline.updatedAt,
       createdBy: r.createdBy
     }));
   }
 
-  async getHeadlinesByUser(userId: string, includeArchived: boolean = false): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]> {
+  async getHeadlinesByUser(userId: string, includeArchived: boolean = false): Promise<(Omit<Headline, 'createdBy'> & { createdBy: Pick<User, 'id' | 'name'> })[]> {
     const statusFilter = includeArchived 
       ? sql`1=1` 
       : sql`${headlines.status} != 'archived'`;
@@ -2397,7 +2465,13 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(headlines.createdAt));
 
     return result.map(r => ({
-      ...r.headline,
+      id: r.headline.id,
+      title: r.headline.title,
+      description: r.headline.description,
+      teamIds: r.headline.teamIds,
+      status: r.headline.status,
+      createdAt: r.headline.createdAt,
+      updatedAt: r.headline.updatedAt,
       createdBy: r.createdBy
     }));
   }

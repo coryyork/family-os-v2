@@ -1348,6 +1348,78 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get all recurring todos for the current user
+  app.get("/api/recurring-todos", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const recurringTodos = await storage.getRecurringTodos(userId);
+      res.json(recurringTodos);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Cancel recurrence for a recurring todo
+  app.delete("/api/recurring-todos/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      
+      // Check if todo exists
+      const todo = await storage.getTodo(id);
+      if (!todo) {
+        return res.status(404).json({ error: "Todo not found" });
+      }
+      
+      // SECURITY: Verify user is a member of the todo's team
+      const teamMembers = await storage.getTeamMembers(todo.teamId);
+      const hasAccess = teamMembers.some(member => member.id === userId);
+      
+      if (!hasAccess) {
+        return res.status(403).json({ error: "Access denied. You must be a member of the todo's team to cancel its recurrence." });
+      }
+      
+      // Verify todo is actually recurring
+      if (!todo.recurrenceType || todo.recurrenceType === "none") {
+        return res.status(400).json({ error: "Todo is not recurring" });
+      }
+      
+      // Cancel the recurrence
+      const updatedTodo = await storage.cancelRecurringTodo(id);
+      
+      // Create activity for cancelling recurrence
+      try {
+        await storage.createTodoActivity({
+          todoId: id,
+          userId: req.user!.id,
+          action: 'cancelled_recurrence',
+          changes: JSON.stringify({ recurrenceCancelled: true })
+        });
+      } catch (activityError) {
+        console.error('Failed to create todo activity:', activityError);
+      }
+      
+      // Create team activity
+      try {
+        await storage.createTeamActivity({
+          teamId: todo.teamId,
+          userId: req.user!.id,
+          action: 'cancelled_todo_recurrence',
+          entityType: 'todo',
+          entityId: todo.id,
+          entityTitle: todo.title,
+          details: 'Cancelled recurring schedule',
+        });
+      } catch (activityError) {
+        console.error('Failed to create team activity:', activityError);
+      }
+      
+      res.json(updatedTodo);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Delete todo
   app.delete("/api/todos/:id", requireAuth, async (req, res, next) => {
     try {
@@ -2034,7 +2106,7 @@ export function registerRoutes(app: Express): Server {
       const scorecard = await storage.createScorecard({
         ...validatedData,
         ownerId: req.user!.id
-      } as any);
+      } as any, req.user!.id);
       res.status(201).json(scorecard);
     } catch (error) {
       next(error);
@@ -2140,7 +2212,7 @@ export function registerRoutes(app: Express): Server {
       const lineItem = await storage.createScorecardLineItem({
         ...validatedData,
         ownerId: req.user!.id
-      } as any);
+      } as any, req.user!.id);
       res.status(201).json(lineItem);
     } catch (error) {
       next(error);
