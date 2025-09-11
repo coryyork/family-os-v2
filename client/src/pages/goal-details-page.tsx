@@ -174,6 +174,138 @@ const QuickAddTodo = memo(({ goalId, teamMembers, onTodoCreated }: {
 
 QuickAddTodo.displayName = 'QuickAddTodo';
 
+// Memoized QuickAddIssue component to prevent remounting during parent re-renders
+const QuickAddIssue = memo(({ goalId, teamMembers, onIssueCreated }: {
+  goalId: string;
+  teamMembers?: User[];
+  onIssueCreated: () => void;
+}) => {
+  const [quickIssueTitle, setQuickIssueTitle] = useState("");
+  const [quickIssueAssignee, setQuickIssueAssignee] = useState("unassigned");
+  const [quickIssuePriority, setQuickIssuePriority] = useState("3");
+  const { setIsEditingForm } = useUIInteraction();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const { user } = useAuth();
+
+  // Create issue mutation
+  const quickCreateIssueMutation = useMutation({
+    mutationFn: async (title: string) => {
+      const assigneeId = quickIssueAssignee === "unassigned" ? null : quickIssueAssignee;
+      return await apiRequest("POST", "/api/issues", {
+        title,
+        description: "",
+        priority: quickIssuePriority as "1" | "2" | "3" | "4" | "5",
+        reporterId: user?.id,
+        assigneeId,
+        goalId,
+        status: "open"
+      });
+    },
+    onSuccess: () => {
+      setQuickIssueTitle("");
+      setQuickIssueAssignee("unassigned");
+      setQuickIssuePriority("3");
+      // Defer invalidations until after state is cleared
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+        onIssueCreated();
+      }, 0);
+      toast({
+        title: "Issue created",
+        description: "New issue has been added to this goal.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error creating issue",
+        description: error.message || "Failed to create issue. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleSubmit = useCallback(() => {
+    if (quickIssueTitle.trim()) {
+      quickCreateIssueMutation.mutate(quickIssueTitle.trim());
+    }
+  }, [quickIssueTitle, quickCreateIssueMutation]);
+
+  const handleFocus = useCallback(() => {
+    setIsEditingForm(true);
+  }, [setIsEditingForm]);
+
+  const handleBlur = useCallback(() => {
+    setIsEditingForm(false);
+  }, [setIsEditingForm]);
+
+  return (
+    <div className="border-b pb-4">
+      <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
+        <Plus className="h-4 w-4" />
+        Quick Add Issue
+      </h4>
+      <div className="space-y-3">
+        <div className="flex gap-2">
+          <Input
+            placeholder="Enter issue title and press Enter..."
+            value={quickIssueTitle}
+            onChange={(e) => setQuickIssueTitle(e.target.value)}
+            disabled={quickCreateIssueMutation.isPending}
+            className="flex-1"
+            data-testid="input-quick-issue-goal"
+            onFocus={handleFocus}
+            onBlur={handleBlur}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && quickIssueTitle.trim()) {
+                handleSubmit();
+              }
+            }}
+          />
+          <Button
+            onClick={handleSubmit}
+            disabled={!quickIssueTitle.trim() || quickCreateIssueMutation.isPending}
+            size="sm"
+            className="bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600"
+            data-testid="button-save-quick-issue-goal"
+          >
+            {quickCreateIssueMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
+          </Button>
+        </div>
+        <div className="flex gap-2">
+          <Select value={quickIssueAssignee} onValueChange={setQuickIssueAssignee}>
+            <SelectTrigger className="w-40" data-testid="select-quick-issue-assignee-goal">
+              <SelectValue placeholder="Assignee" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="unassigned">Unassigned</SelectItem>
+              {teamMembers?.map((member) => (
+                <SelectItem key={member.id} value={member.id}>
+                  {member.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={quickIssuePriority} onValueChange={setQuickIssuePriority}>
+            <SelectTrigger className="w-40" data-testid="select-quick-issue-priority-goal">
+              <SelectValue placeholder="Level" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="1">Level 1 (Lowest)</SelectItem>
+              <SelectItem value="2">Level 2</SelectItem>
+              <SelectItem value="3">Level 3</SelectItem>
+              <SelectItem value="4">Level 4</SelectItem>
+              <SelectItem value="5">Level 5 (Highest)</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+QuickAddIssue.displayName = 'QuickAddIssue';
+
 export default function GoalDetailsPage() {
   const params = useParams();
   const [location] = useLocation();
@@ -197,9 +329,6 @@ export default function GoalDetailsPage() {
   const [newMilestone, setNewMilestone] = useState({ title: "", description: "", dueDate: "" });
   const [newMilestoneDate, setNewMilestoneDate] = useState<Date>();
   const [showAddMilestone, setShowAddMilestone] = useState(false);
-  const [quickIssueTitle, setQuickIssueTitle] = useState("");
-  const [quickIssueAssignee, setQuickIssueAssignee] = useState("unassigned");
-  const [quickIssuePriority, setQuickIssuePriority] = useState("3");
   const [editingMilestoneDueDate, setEditingMilestoneDueDate] = useState<string | null>(null);
   const [selectedMilestoneDate, setSelectedMilestoneDate] = useState<Date>();
   const [editingTodoDueDate, setEditingTodoDueDate] = useState<string | null>(null);
@@ -748,46 +877,18 @@ export default function GoalDetailsPage() {
     updatePriorityMutation.mutate(priority);
   };
 
-  // Stable callback for QuickAddTodo to prevent re-renders
+  // Stable callbacks to prevent re-renders
   const handleQuickTodoCreated = useCallback(() => {
     // Force refresh of goal details
     queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
   }, [goalId, queryClient]);
 
+  const handleQuickIssueCreated = useCallback(() => {
+    // Force refresh of goal details
+    queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+  }, [goalId, queryClient]);
 
-  // Quick issue creation mutation
-  const quickCreateIssueMutation = useMutation({
-    mutationFn: async (title: string) => {
-      const issueData = {
-        title,
-        description: "",
-        priority: quickIssuePriority as "1" | "2" | "3" | "4" | "5",
-        teamId: goal?.teamId,
-        reporterId: user?.id,
-        assigneeId: quickIssueAssignee === "unassigned" ? undefined : quickIssueAssignee,
-        goalId: goal?.id,
-      };
-      const res = await apiRequest("POST", "/api/issues", issueData);
-      return await res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-      setQuickIssueTitle("");
-      setQuickIssueAssignee(user?.id || "unassigned");
-      setQuickIssuePriority("3");
-      toast({
-        title: "Success",
-        description: "Issue created and linked to goal successfully",
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to create issue",
-        variant: "destructive",
-      });
-    },
-  });
+
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -1685,65 +1786,11 @@ export default function GoalDetailsPage() {
                   <CardContent>
                     <div className="space-y-4">
                       {/* Quick Issue Creation */}
-                      <div className="border-b pb-4">
-                        <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-                          <Plus className="h-4 w-4" />
-                          Quick Add Issue
-                        </h4>
-                        <div className="space-y-3">
-                          <div className="flex gap-2">
-                            <Input
-                              placeholder="Enter issue title and press Enter..."
-                              value={quickIssueTitle}
-                              onChange={(e) => setQuickIssueTitle(e.target.value)}
-                              disabled={quickCreateIssueMutation.isPending}
-                              className="flex-1"
-                              data-testid="input-quick-issue-goal"
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && quickIssueTitle.trim()) {
-                                  quickCreateIssueMutation.mutate(quickIssueTitle.trim());
-                                }
-                              }}
-                            />
-                            <Button
-                              onClick={() => quickCreateIssueMutation.mutate(quickIssueTitle.trim())}
-                              disabled={!quickIssueTitle.trim() || quickCreateIssueMutation.isPending}
-                              size="sm"
-                              className="bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600"
-                              data-testid="button-save-quick-issue-goal"
-                            >
-                              {quickCreateIssueMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
-                            </Button>
-                          </div>
-                          <div className="flex gap-2">
-                            <Select value={quickIssueAssignee} onValueChange={setQuickIssueAssignee}>
-                              <SelectTrigger className="w-40" data-testid="select-quick-issue-assignee-goal">
-                                <SelectValue placeholder="Assignee" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="unassigned">Unassigned</SelectItem>
-                                {teamMembers?.map((member) => (
-                                  <SelectItem key={member.id} value={member.id}>
-                                    {member.name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <Select value={quickIssuePriority} onValueChange={setQuickIssuePriority}>
-                              <SelectTrigger className="w-40" data-testid="select-quick-issue-priority-goal">
-                                <SelectValue placeholder="Level" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="1">Level 1 (Lowest)</SelectItem>
-                                <SelectItem value="2">Level 2</SelectItem>
-                                <SelectItem value="3">Level 3</SelectItem>
-                                <SelectItem value="4">Level 4</SelectItem>
-                                <SelectItem value="5">Level 5 (Highest)</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
-                        </div>
-                      </div>
+                      <QuickAddIssue 
+                        goalId={goalId || ""} 
+                        teamMembers={teamMembers} 
+                        onIssueCreated={handleQuickIssueCreated} 
+                      />
 
                       {/* Related Issues List */}
                       {goal.goalIssues && goal.goalIssues.length > 0 ? (
