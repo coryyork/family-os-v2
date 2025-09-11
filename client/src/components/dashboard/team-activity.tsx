@@ -113,7 +113,7 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
   };
   
   return (
-    <Card className="h-full flex flex-col lg:rounded-r-none lg:border-r-0 shadow-none lg:-mr-px">
+    <Card className="h-full flex flex-col">
       <CardHeader className="border-b border-border">
         <CardTitle className="text-lg font-semibold text-card-foreground">Team Activity</CardTitle>
       </CardHeader>
