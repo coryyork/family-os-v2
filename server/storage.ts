@@ -110,6 +110,14 @@ export interface IStorage {
   getTodosByTeam(teamId: string): Promise<Todo[]>;
   createTodo(todo: InsertTodo): Promise<Todo>;
   updateTodo(id: string, updates: Partial<Todo>): Promise<Todo>;
+  makeRecurringTodo(todoId: string, recurrenceConfig: {
+    creationStrategy: 'all_at_once' | 'spawn_at_due_date';
+    recurrenceType: string;
+    interval: number;
+    endDate?: Date;
+    weekdaysOnly?: boolean;
+    daysOfWeek?: string[];
+  }): Promise<{ todo: Todo; instances?: Todo[] }>;
   generateRecurringTodos(parentTodoId: string): Promise<Todo[]>;
   getRecurringTodoInstances(parentTodoId: string): Promise<Todo[]>;
   deleteTodo(id: string): Promise<void>;
@@ -940,16 +948,28 @@ export class DatabaseStorage implements IStorage {
 
     let currentDate = new Date(startDate);
     let count = 0;
-    const maxInstances = 30; // Limit to prevent too many instances
+    const maxInstances = 100; // Increased limit for minute/hourly recurrence
 
     while (currentDate <= endDate && count < maxInstances) {
       // Calculate next date based on recurrence type
-      if (parentTodo.recurrenceType === 'daily') {
+      if (parentTodo.recurrenceType === 'minute') {
+        currentDate.setMinutes(currentDate.getMinutes() + interval);
+      } else if (parentTodo.recurrenceType === 'hourly') {
+        currentDate.setHours(currentDate.getHours() + interval);
+      } else if (parentTodo.recurrenceType === 'daily') {
         currentDate.setDate(currentDate.getDate() + interval);
+        // Skip weekends if weekdaysOnly is true
+        if (parentTodo.recurrenceWeekdaysOnly) {
+          while (currentDate.getDay() === 0 || currentDate.getDay() === 6) {
+            currentDate.setDate(currentDate.getDate() + 1);
+          }
+        }
       } else if (parentTodo.recurrenceType === 'weekly') {
         currentDate.setDate(currentDate.getDate() + (7 * interval));
       } else if (parentTodo.recurrenceType === 'monthly') {
         currentDate.setMonth(currentDate.getMonth() + interval);
+      } else if (parentTodo.recurrenceType === 'quarterly') {
+        currentDate.setMonth(currentDate.getMonth() + (3 * interval));
       } else if (parentTodo.recurrenceType === 'yearly') {
         currentDate.setFullYear(currentDate.getFullYear() + interval);
       }
@@ -991,6 +1011,38 @@ export class DatabaseStorage implements IStorage {
     }
 
     return generatedTodos;
+  }
+
+  async makeRecurringTodo(
+    todoId: string,
+    recurrenceConfig: {
+      creationStrategy: 'all_at_once' | 'spawn_at_due_date';
+      recurrenceType: string;
+      interval: number;
+      endDate?: Date;
+      weekdaysOnly?: boolean;
+      daysOfWeek?: string[];
+    }
+  ): Promise<{ todo: Todo; instances?: Todo[] }> {
+    // Update the todo with recurrence settings
+    const updatedTodo = await this.updateTodo(todoId, {
+      recurrenceType: recurrenceConfig.recurrenceType as any,
+      recurrenceInterval: recurrenceConfig.interval,
+      recurrenceEndDate: recurrenceConfig.endDate || null,
+      recurrenceWeekdaysOnly: recurrenceConfig.weekdaysOnly || false,
+      recurrenceDaysOfWeek: recurrenceConfig.daysOfWeek || null,
+      recurrenceCreationStrategy: recurrenceConfig.creationStrategy as any,
+      recurrenceStartDate: new Date(),
+    });
+
+    // If creation strategy is all_at_once, generate all instances now
+    if (recurrenceConfig.creationStrategy === 'all_at_once') {
+      const instances = await this.generateRecurringTodos(todoId);
+      return { todo: updatedTodo, instances };
+    }
+
+    // For spawn_at_due_date, just update the todo and return
+    return { todo: updatedTodo };
   }
 
   async getRecurringTodoInstances(parentTodoId: string): Promise<Todo[]> {

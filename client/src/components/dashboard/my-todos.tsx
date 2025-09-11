@@ -11,13 +11,20 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal } from "lucide-react";
+import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal, RefreshCw } from "lucide-react";
 import { Todo } from "@shared/schema";
 import { Link } from "wouter";
 import { format, addDays, addWeeks, setHours, setMinutes, nextMonday } from "date-fns";
 import { cn } from "@/lib/utils";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { RecurringTodoDialog } from "@/components/forms/recurring-todo-dialog";
 // @ts-ignore
 import confetti from "canvas-confetti";
 
@@ -75,6 +82,8 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const [editingPriority, setEditingPriority] = useState<string | null>(null);
   const [rescheduleLoading, setRescheduleLoading] = useState<{ [todoId: string]: string }>({});
   const [editingTime, setEditingTime] = useState({ hours: "5", minutes: "00", period: "PM" });
+  const [recurringDialogOpen, setRecurringDialogOpen] = useState(false);
+  const [selectedTodoForRecurring, setSelectedTodoForRecurring] = useState<Todo | null>(null);
   const [tempSelectedDate, setTempSelectedDate] = useState<Date | undefined>(undefined);
 
   const { data: userTodos, isLoading } = useQuery<Todo[]>({
@@ -529,10 +538,41 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                 <ExternalLink className="h-3 w-3" />
                               </Button>
                             </Link>
+                            {/* More options menu */}
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button 
+                                  variant="ghost" 
+                                  size="sm" 
+                                  className="opacity-0 group-hover:opacity-100 transition-opacity h-5 w-5 p-0"
+                                >
+                                  <MoreHorizontal className="h-3 w-3" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem 
+                                  onClick={() => {
+                                    setSelectedTodoForRecurring(todo);
+                                    setRecurringDialogOpen(true);
+                                  }}
+                                  disabled={!todo.dueDate || (todo.recurrenceType && todo.recurrenceType !== 'none')}
+                                >
+                                  <RefreshCw className="h-4 w-4 mr-2" />
+                                  Make Recurring
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                           </div>
                           
                           {/* Metadata row */}
                           <div className="flex items-center space-x-3 text-xs">
+                            {/* Recurring indicator */}
+                            {todo.recurrenceType && todo.recurrenceType !== 'none' && (
+                              <span className="flex items-center text-blue-600" title={`Recurring ${todo.recurrenceType}`}>
+                                <RefreshCw className="h-3 w-3 mr-1" />
+                                {todo.recurrenceType}
+                              </span>
+                            )}
                             {/* Due Date */}
                             {editingDueDate === todo.id ? (
                               <Popover open={true} onOpenChange={(open) => !open && setEditingDueDate(null)}>
@@ -764,6 +804,18 @@ export default function MyTodos({ teamId }: MyTodosProps) {
               </div>
             )}
           </div>
+        )}
+        
+        {/* Recurring Todo Dialog */}
+        {selectedTodoForRecurring && (
+          <RecurringTodoDialog
+            isOpen={recurringDialogOpen}
+            onClose={() => {
+              setRecurringDialogOpen(false);
+              setSelectedTodoForRecurring(null);
+            }}
+            todo={selectedTodoForRecurring}
+          />
         )}
       </CardContent>
     </Card>

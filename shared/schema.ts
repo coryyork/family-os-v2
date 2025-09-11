@@ -17,7 +17,8 @@ export const goalPriorityEnum = pgEnum("goal_priority", ["company", "team", "per
 export const statusEnum = pgEnum("status", ["on_track", "off_track", "completed", "failed", "cancelled", "archived"]);
 export const goalStatusEnum = pgEnum("goal_status", ["not_started", "in_progress", "completed", "on_hold"]);
 export const issueStatusEnum = pgEnum("issue_status", ["open", "in_progress", "resolved", "cancelled"]);
-export const recurrenceTypeEnum = pgEnum("recurrence_type", ["none", "daily", "weekly", "monthly", "yearly"]);
+export const recurrenceTypeEnum = pgEnum("recurrence_type", ["none", "minute", "hourly", "daily", "weekly", "monthly", "quarterly", "yearly"]);  
+export const recurrenceCreationEnum = pgEnum("recurrence_creation", ["all_at_once", "spawn_at_due_date"]);
 export const scorecardPeriodEnum = pgEnum("scorecard_period", ["daily", "weekly", "monthly", "quarterly", "annual"]);
 export const unitTypeEnum = pgEnum("unit_type", ["number", "currency", "percentage", "yes_no", "time", "total"]);
 export const orientationRuleEnum = pgEnum("orientation_rule", ["greater_than_or_equal", "less_than_or_equal", "equal_to"]);
@@ -105,9 +106,12 @@ export const todos = pgTable("todos", {
   recurrenceInterval: integer("recurrence_interval").default(1), // every X days/weeks/months
   recurrenceEndDate: timestamp("recurrence_end_date"), // when to stop creating recurring instances
   recurrenceDaysOfWeek: text("recurrence_days_of_week").array(), // for weekly recurrence ["monday", "wednesday", "friday"]
+  recurrenceWeekdaysOnly: boolean("recurrence_weekdays_only").default(false), // for daily recurrence, true = weekdays only
+  recurrenceCreationStrategy: recurrenceCreationEnum("recurrence_creation_strategy").default("all_at_once"), // how to create recurring todos
   parentTodoId: varchar("parent_todo_id"), // links recurring instances to their parent
   isRecurringInstance: boolean("is_recurring_instance").default(false), // true if this is a generated instance
   recurrenceStartDate: timestamp("recurrence_start_date"), // original start date for the recurrence
+  nextRecurrenceDate: timestamp("next_recurrence_date"), // for spawn_at_due_date strategy
   createdAt: timestamp("created_at").defaultNow(),
 });
 

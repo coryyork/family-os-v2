@@ -1283,6 +1283,71 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Make todo recurring
+  app.post("/api/todos/:id/make-recurring", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const { creationStrategy, recurrenceType, interval, endDate, weekdaysOnly, daysOfWeek } = req.body;
+      
+      // Check if todo exists and user has access
+      const todo = await storage.getTodo(id);
+      if (!todo) {
+        return res.status(404).json({ error: "Todo not found" });
+      }
+      
+      // Validate todo has a due date
+      if (!todo.dueDate) {
+        return res.status(400).json({ error: "Todo must have a due date to make it recurring" });
+      }
+      
+      // Make the todo recurring
+      const result = await storage.makeRecurringTodo(id, {
+        creationStrategy,
+        recurrenceType,
+        interval,
+        endDate: endDate ? new Date(endDate) : undefined,
+        weekdaysOnly,
+        daysOfWeek,
+      });
+      
+      // Create activity for making recurring
+      try {
+        await storage.createTodoActivity({
+          todoId: id,
+          userId: req.user!.id,
+          action: 'made_recurring',
+          changes: JSON.stringify({
+            recurrenceType,
+            interval,
+            strategy: creationStrategy,
+            instances: result.instances?.length || 0
+          })
+        });
+      } catch (activityError) {
+        console.error('Failed to create todo activity:', activityError);
+      }
+      
+      // Create team activity
+      try {
+        await storage.createTeamActivity({
+          teamId: todo.teamId,
+          userId: req.user!.id,
+          action: 'made_todo_recurring',
+          entityType: 'todo',
+          entityId: todo.id,
+          entityTitle: todo.title,
+          details: `Made recurring: ${recurrenceType} every ${interval} ${recurrenceType}(s)`,
+        });
+      } catch (activityError) {
+        console.error('Failed to create team activity:', activityError);
+      }
+      
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Delete todo
   app.delete("/api/todos/:id", requireAuth, async (req, res, next) => {
     try {
