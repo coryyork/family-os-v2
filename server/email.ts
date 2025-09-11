@@ -170,14 +170,17 @@ export async function sendTodoAssignmentEmail(
   const dueDateText = dueDate ? ` due ${new Date(dueDate).toLocaleDateString()}` : '';
   
   // Construct the direct link to the todo
-  const baseUrl = process.env.REPLIT_DOMAINS 
-    ? `https://${process.env.REPLIT_DOMAINS}` 
-    : process.env.NODE_ENV === 'production' 
-      ? `https://${process.env.REPLIT_DOMAINS || 'your-app.replit.app'}` 
-      : 'http://localhost:5000';
+  const primaryDomain = process.env.REPLIT_DOMAINS 
+    ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
+    : 'your-app.replit.app';
+  
+  const baseUrl = process.env.NODE_ENV === 'production' 
+    ? `https://${primaryDomain}` 
+    : 'http://localhost:5000';
   
   console.log('📍 Email URL Debug:', {
     REPLIT_DOMAINS: process.env.REPLIT_DOMAINS,
+    primaryDomain,
     NODE_ENV: process.env.NODE_ENV,
     baseUrl,
     finalUrl: `${baseUrl}/todos?highlight=${todoId}`
@@ -251,11 +254,13 @@ export async function sendMentionEmail(
   todoId: string
 ): Promise<boolean> {
   // Construct the direct link to the todo
-  const baseUrl = process.env.REPLIT_DOMAINS 
-    ? `https://${process.env.REPLIT_DOMAINS}` 
-    : process.env.NODE_ENV === 'production' 
-      ? `https://${process.env.REPLIT_DOMAINS || 'your-app.replit.app'}` 
-      : 'http://localhost:5000';
+  const primaryDomain = process.env.REPLIT_DOMAINS 
+    ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
+    : 'your-app.replit.app';
+  
+  const baseUrl = process.env.NODE_ENV === 'production' 
+    ? `https://${primaryDomain}` 
+    : 'http://localhost:5000';
   
   const todoUrl = `${baseUrl}/todos/${todoId}`;
   
