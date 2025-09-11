@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import { useQuery } from "@tanstack/react-query";
@@ -13,7 +13,6 @@ import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { 
   Calendar, 
-  CalendarDays, 
   Filter, 
   ChevronLeft, 
   ChevronRight, 
@@ -22,24 +21,65 @@ import {
   Bug,
   Milestone,
   Clock,
-  User as UserIcon
+  MoreHorizontal
 } from "lucide-react";
-import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, addDays, addWeeks, addMonths, addYears, subDays, subWeeks, subMonths, subYears, isSameDay, isSameMonth } from "date-fns";
+import { 
+  format, 
+  startOfWeek, 
+  endOfWeek, 
+  startOfMonth, 
+  endOfMonth, 
+  addDays, 
+  addWeeks, 
+  addMonths, 
+  addYears, 
+  subDays, 
+  subWeeks, 
+  subMonths, 
+  subYears, 
+  isSameDay, 
+  isSameMonth,
+  getWeek,
+  getDaysInMonth,
+  startOfYear,
+  endOfYear,
+  parse,
+  setHours,
+  setMinutes,
+  getHours,
+  getMinutes
+} from "date-fns";
 import { cn } from "@/lib/utils";
 import type { Todo, Goal, Issue, User } from "@shared/schema";
 
-type CalendarView = "day" | "week" | "annual";
+type CalendarView = "day" | "week" | "month" | "year";
 
 interface CalendarEvent {
   id: string;
   title: string;
   type: "todo" | "goal" | "issue" | "milestone";
-  subtype?: "start" | "due"; // For todos and goals that have both start and due dates
+  subtype?: "start" | "due";
   date: Date;
+  startTime?: Date;
+  endTime?: Date;
   priority?: string;
   status?: string;
   assignee?: User;
+  allDay?: boolean;
 }
+
+const TIME_SLOTS = [
+  "8:00", "9:00", "10:00", "11:00", "12:00", "13:00", 
+  "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", 
+  "20:00", "21:00", "22:00", "23:00"
+];
+
+const EVENT_COLORS = {
+  todo: "bg-amber-500",
+  goal: "bg-orange-500", 
+  issue: "bg-red-500",
+  milestone: "bg-purple-500"
+};
 
 export default function CalendarPage() {
   const { user } = useAuth();
@@ -99,13 +139,16 @@ export default function CalendarPage() {
       case "week":
         setCurrentDate(direction === "next" ? addWeeks(currentDate, 1) : subWeeks(currentDate, 1));
         break;
-      case "annual":
+      case "month":
+        setCurrentDate(direction === "next" ? addMonths(currentDate, 1) : subMonths(currentDate, 1));
+        break;
+      case "year":
         setCurrentDate(direction === "next" ? addYears(currentDate, 1) : subYears(currentDate, 1));
         break;
     }
   };
 
-  // Get date range based on current view
+  // Get date range and title based on current view
   const getDateRange = () => {
     switch (currentView) {
       case "day":
@@ -120,18 +163,28 @@ export default function CalendarPage() {
         return {
           start: weekStart,
           end: weekEnd,
-          title: `${format(weekStart, "MMM d")} - ${format(weekEnd, "MMM d, yyyy")}`
+          title: `Week ${getWeek(currentDate)}`
         };
-      case "annual":
+      case "month":
+        const monthStart = startOfMonth(currentDate);
+        const monthEnd = endOfMonth(currentDate);
         return {
-          start: new Date(currentDate.getFullYear(), 0, 1),
-          end: new Date(currentDate.getFullYear(), 11, 31),
+          start: monthStart,
+          end: monthEnd,
+          title: format(currentDate, "MMMM yyyy")
+        };
+      case "year":
+        const yearStart = startOfYear(currentDate);
+        const yearEnd = endOfYear(currentDate);
+        return {
+          start: yearStart,
+          end: yearEnd,
           title: format(currentDate, "yyyy")
         };
     }
   };
 
-  // Convert data to calendar events
+  // Convert data to calendar events with time positioning
   const getCalendarEvents = (): CalendarEvent[] => {
     const events: CalendarEvent[] = [];
 
@@ -141,29 +194,41 @@ export default function CalendarPage() {
       
       // Add start date event if it exists
       if (todo.startDate) {
+        const startDate = new Date(todo.startDate);
+        const startTime = setHours(setMinutes(startDate, 0), getHours(startDate) || 9); // Use existing hour or default to 9 AM
+          
         events.push({
           id: `${todo.id}-start`,
           title: todo.title,
           type: "todo",
           subtype: "start",
-          date: new Date(todo.startDate),
+          date: startDate,
+          startTime,
+          endTime: setHours(setMinutes(startTime, 0), getHours(startTime) + 1), // Default 1 hour duration
           priority: todo.priority || undefined,
           status: todo.status || undefined,
-          assignee
+          assignee,
+          allDay: getHours(startDate) === 0 && getMinutes(startDate) === 0 // All day if no time component
         });
       }
       
-      // Add due date event if it exists
-      if (todo.dueDate) {
+      // Add due date event if it exists and different from start date
+      if (todo.dueDate && (!todo.startDate || !isSameDay(new Date(todo.dueDate), new Date(todo.startDate)))) {
+        const dueDate = new Date(todo.dueDate);
+        const dueTime = setHours(setMinutes(dueDate, 0), getHours(dueDate) || 17); // Use existing hour or default to 5 PM
+          
         events.push({
           id: `${todo.id}-due`,
           title: todo.title,
           type: "todo",
           subtype: "due",
-          date: new Date(todo.dueDate),
+          date: dueDate,
+          startTime: dueTime,
+          endTime: setHours(setMinutes(dueTime, 0), getHours(dueTime) + 1),
           priority: todo.priority || undefined,
           status: todo.status || undefined,
-          assignee
+          assignee,
+          allDay: getHours(dueDate) === 0 && getMinutes(dueDate) === 0
         });
       }
     });
@@ -174,29 +239,41 @@ export default function CalendarPage() {
       
       // Add start date event if it exists
       if (goal.startDate) {
+        const startDate = new Date(goal.startDate);
+        const startTime = setHours(setMinutes(startDate, 0), getHours(startDate) || 9); // Use existing hour or default to 9 AM
+          
         events.push({
           id: `${goal.id}-start`,
           title: goal.title,
           type: "goal",
           subtype: "start",
-          date: new Date(goal.startDate),
+          date: startDate,
+          startTime,
+          endTime: setHours(setMinutes(startTime, 0), getHours(startTime) + 1), // Default 1 hour duration
           priority: goal.priority || undefined,
           status: goal.status || undefined,
-          assignee
+          assignee,
+          allDay: getHours(startDate) === 0 && getMinutes(startDate) === 0
         });
       }
       
-      // Add due date event if it exists
-      if (goal.dueDate) {
+      // Add due date event if it exists and different from start date
+      if (goal.dueDate && (!goal.startDate || !isSameDay(new Date(goal.dueDate), new Date(goal.startDate)))) {
+        const dueDate = new Date(goal.dueDate);
+        const dueTime = setHours(setMinutes(dueDate, 0), getHours(dueDate) || 17); // Use existing hour or default to 5 PM
+          
         events.push({
           id: `${goal.id}-due`,
           title: goal.title,
           type: "goal",
           subtype: "due",
-          date: new Date(goal.dueDate),
+          date: dueDate,
+          startTime: dueTime,
+          endTime: setHours(setMinutes(dueTime, 0), getHours(dueTime) + 1),
           priority: goal.priority || undefined,
           status: goal.status || undefined,
-          assignee
+          assignee,
+          allDay: getHours(dueDate) === 0 && getMinutes(dueDate) === 0
         });
       }
     });
@@ -205,14 +282,20 @@ export default function CalendarPage() {
     issues.forEach(issue => {
       if (issue.dueDate) {
         const assignee = teamMembers?.find(m => m.id === issue.assigneeId);
+        const dueDate = new Date(issue.dueDate);
+        const dueTime = setHours(setMinutes(dueDate, 0), getHours(dueDate) || 17); // Use existing hour or default to 5 PM
+          
         events.push({
           id: issue.id,
           title: issue.title,
           type: "issue",
-          date: new Date(issue.dueDate),
+          date: dueDate,
+          startTime: dueTime,
+          endTime: setHours(setMinutes(dueTime, 0), getHours(dueTime) + 1),
           priority: issue.priority || undefined,
           status: issue.status || undefined,
-          assignee
+          assignee,
+          allDay: getHours(dueDate) === 0 && getMinutes(dueDate) === 0
         });
       }
     });
@@ -221,14 +304,20 @@ export default function CalendarPage() {
     milestones.forEach(milestone => {
       if (milestone.dueDate) {
         const assignee = teamMembers?.find(m => m.id === milestone.assigneeId);
+        const dueDate = new Date(milestone.dueDate);
+        const dueTime = setHours(setMinutes(dueDate, 0), getHours(dueDate) || 17); // Use existing hour or default to 5 PM
+          
         events.push({
           id: milestone.id,
           title: milestone.title,
           type: "milestone",
-          date: new Date(milestone.dueDate),
-          priority: undefined, // milestones don't have priority
+          date: dueDate,
+          startTime: dueTime,
+          endTime: setHours(setMinutes(dueTime, 0), getHours(dueTime) + 1),
+          priority: undefined,
           status: milestone.completed ? "completed" : "pending",
-          assignee
+          assignee,
+          allDay: getHours(dueDate) === 0 && getMinutes(dueDate) === 0
         });
       }
     });
@@ -261,10 +350,28 @@ export default function CalendarPage() {
     });
   };
 
+  // Calculate event position in timeline (0-1 based on hour)
+  const getEventPosition = (time: Date) => {
+    const hour = getHours(time);
+    const minute = getMinutes(time);
+    const startHour = 8; // 8 AM
+    const endHour = 23; // 11 PM
+    
+    if (hour < startHour) return 0;
+    if (hour >= endHour) return 1;
+    
+    return ((hour - startHour) + (minute / 60)) / (endHour - startHour);
+  };
+
+  // Calculate event duration in hours
+  const getEventDuration = (startTime: Date, endTime: Date) => {
+    return (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60);
+  };
+
   // Render event icon
   const getEventIcon = (type: string, subtype?: string) => {
     if (subtype === "start") {
-      return <Clock className="h-3 w-3" />; // Clock icon for start events
+      return <Clock className="h-3 w-3" />;
     }
     
     switch (type) {
@@ -276,66 +383,107 @@ export default function CalendarPage() {
     }
   };
 
-  // Get event color based on type, subtype and priority
-  const getEventColor = (type: string, subtype?: string, priority?: string) => {
-    // Use lighter colors for start events, darker for due events
-    const baseColors = {
-      todo: subtype === "start" ? "bg-blue-300" : "bg-blue-500",
-      goal: subtype === "start" ? "bg-green-300" : "bg-green-500", 
-      issue: "bg-red-500", // Issues only have due dates
-      milestone: "bg-purple-500" // Milestones only have due dates
-    };
-
-    return baseColors[type as keyof typeof baseColors] || "bg-gray-500";
-  };
+  // Render timeline for day/week views
+  const renderTimeline = () => (
+    <div className="flex-1 relative">
+      {/* Time labels */}
+      <div className="absolute left-0 top-0 w-16 h-full">
+        {TIME_SLOTS.map((time, index) => (
+          <div 
+            key={time} 
+            className="absolute text-xs text-muted-foreground text-right pr-2"
+            style={{ top: `${(index / (TIME_SLOTS.length - 1)) * 100}%` }}
+            data-testid={`time-label-${time}`}
+          >
+            {time}
+          </div>
+        ))}
+      </div>
+      
+      {/* Timeline grid */}
+      <div className="ml-16 h-full relative border-l border-border">
+        {TIME_SLOTS.map((_, index) => (
+          <div 
+            key={index}
+            className="absolute w-full border-t border-border/50"
+            style={{ top: `${(index / (TIME_SLOTS.length - 1)) * 100}%` }}
+          />
+        ))}
+      </div>
+    </div>
+  );
 
   // Render day view
   const renderDayView = () => {
     const events = getEventsForRange();
     const { title } = getDateRange();
+    const dayEvents = events.filter(event => isSameDay(event.date, currentDate));
 
     return (
-      <div className="space-y-4">
-        <div className="text-center">
-          <h3 className="text-lg font-semibold" data-testid="text-day-title">{title}</h3>
+      <div className="flex-1 flex flex-col bg-card rounded-lg border">
+        {/* Day header */}
+        <div className="p-4 border-b border-border">
+          <h3 className="text-lg font-semibold text-center" data-testid="text-day-title">{title}</h3>
         </div>
         
-        <div className="space-y-3">
-          {events.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground" data-testid="text-no-events">
-              No events scheduled for this day
-            </div>
-          ) : (
-            events.map(event => (
-              <Card key={event.id} className="p-3" data-testid={`card-event-${event.id}`}>
-                <div className="flex items-center gap-3">
-                  <div className={cn("p-2 rounded-md text-white", getEventColor(event.type, event.subtype))}>
-                    {getEventIcon(event.type, event.subtype)}
-                  </div>
-                  <div className="flex-1">
-                    <h4 className="font-medium" data-testid={`text-event-title-${event.id}`}>
-                      {event.title}
-                    </h4>
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
-                      <Badge variant="outline" className="text-xs" data-testid={`badge-event-type-${event.id}`}>
-                        {event.subtype ? `${event.type} ${event.subtype}` : event.type}
-                      </Badge>
-                      {event.assignee && (
-                        <div className="flex items-center gap-1">
-                          <Avatar className="h-4 w-4">
-                            <AvatarFallback className="text-xs">
-                              {event.assignee.name?.charAt(0)}
-                            </AvatarFallback>
-                          </Avatar>
-                          <span>{event.assignee.name}</span>
-                        </div>
-                      )}
+        {/* Timeline container */}
+        <div className="flex-1 relative min-h-[600px] p-4">
+          {renderTimeline()}
+          
+          {/* Events overlay */}
+          <div className="absolute left-20 top-4 right-4 bottom-4">
+            {dayEvents.map(event => {
+              if (event.allDay) {
+                return (
+                  <div
+                    key={event.id}
+                    className={cn(
+                      "absolute left-0 right-0 p-2 rounded text-white text-sm font-medium shadow-sm",
+                      EVENT_COLORS[event.type]
+                    )}
+                    style={{ top: "0px", height: "30px" }}
+                    data-testid={`event-${event.id}`}
+                  >
+                    <div className="flex items-center gap-2">
+                      {getEventIcon(event.type, event.subtype)}
+                      <span className="truncate">{event.title}</span>
                     </div>
                   </div>
+                );
+              }
+
+              if (!event.startTime || !event.endTime) return null;
+
+              const topPercent = getEventPosition(event.startTime) * 100;
+              const duration = getEventDuration(event.startTime, event.endTime);
+              const heightPercent = (duration / 15) * 100; // 15 hours total (8 AM - 11 PM)
+
+              return (
+                <div
+                  key={event.id}
+                  className={cn(
+                    "absolute left-0 right-0 p-2 rounded text-white text-sm font-medium shadow-sm cursor-pointer hover:shadow-md transition-shadow",
+                    EVENT_COLORS[event.type]
+                  )}
+                  style={{ 
+                    top: `${topPercent}%`, 
+                    height: `${Math.max(heightPercent, 5)}%` 
+                  }}
+                  data-testid={`event-${event.id}`}
+                >
+                  <div className="flex items-center gap-2">
+                    {getEventIcon(event.type, event.subtype)}
+                    <span className="truncate">{event.title}</span>
+                  </div>
+                  {event.startTime && (
+                    <div className="text-xs opacity-75 mt-1">
+                      {format(event.startTime, "HH:mm")}
+                    </div>
+                  )}
                 </div>
-              </Card>
-            ))
-          )}
+              );
+            })}
+          </div>
         </div>
       </div>
     );
@@ -343,7 +491,7 @@ export default function CalendarPage() {
 
   // Render week view
   const renderWeekView = () => {
-    const { start, end, title } = getDateRange();
+    const { start, title } = getDateRange();
     const events = getEventsForRange();
     const weekDays = [];
     
@@ -353,25 +501,163 @@ export default function CalendarPage() {
     }
 
     return (
-      <div className="space-y-4">
-        <div className="text-center">
-          <h3 className="text-lg font-semibold" data-testid="text-week-title">{title}</h3>
+      <div className="flex-1 flex flex-col bg-card rounded-lg border">
+        {/* Week header */}
+        <div className="p-4 border-b border-border">
+          <h3 className="text-lg font-semibold text-center" data-testid="text-week-title">{title}</h3>
         </div>
         
-        <div className="grid grid-cols-7 gap-2">
+        {/* Days header */}
+        <div className="flex border-b border-border">
+          <div className="w-16"></div> {/* Space for time labels */}
           {weekDays.map(day => {
-            const dayEvents = events.filter(event => isSameDay(event.date, day));
             const isToday = isSameDay(day, new Date());
+            return (
+              <div key={day.toISOString()} className="flex-1 p-3 text-center border-r border-border last:border-r-0">
+                <div className={cn("text-sm font-medium", isToday && "text-amber-500")}>
+                  {format(day, "EEE")}
+                </div>
+                <div className={cn("text-lg", isToday && "text-amber-500 font-bold")}>
+                  {format(day, "d")}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        
+        {/* Timeline container */}
+        <div className="flex-1 relative min-h-[600px]">
+          {renderTimeline()}
+          
+          {/* Day columns */}
+          <div className="absolute left-16 top-0 right-0 bottom-0 flex">
+            {weekDays.map((day, dayIndex) => {
+              const dayEvents = events.filter(event => isSameDay(event.date, day));
+              
+              return (
+                <div key={day.toISOString()} className="flex-1 relative border-r border-border last:border-r-0" data-testid={`day-column-${format(day, "yyyy-MM-dd")}`}>
+                  {/* Events for this day */}
+                  {dayEvents.map(event => {
+                    if (event.allDay) {
+                      return (
+                        <div
+                          key={event.id}
+                          className={cn(
+                            "absolute left-1 right-1 p-1 rounded text-white text-xs font-medium shadow-sm",
+                            EVENT_COLORS[event.type]
+                          )}
+                          style={{ top: "8px", height: "24px" }}
+                          data-testid={`event-${event.id}`}
+                        >
+                          <span className="truncate">{event.title}</span>
+                        </div>
+                      );
+                    }
+
+                    if (!event.startTime || !event.endTime) return null;
+
+                    const topPercent = getEventPosition(event.startTime) * 100;
+                    const duration = getEventDuration(event.startTime, event.endTime);
+                    const heightPercent = (duration / 15) * 100;
+
+                    return (
+                      <div
+                        key={event.id}
+                        className={cn(
+                          "absolute left-1 right-1 p-1 rounded text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-md transition-shadow",
+                          EVENT_COLORS[event.type]
+                        )}
+                        style={{ 
+                          top: `${topPercent}%`, 
+                          height: `${Math.max(heightPercent, 4)}%` 
+                        }}
+                        data-testid={`event-${event.id}`}
+                      >
+                        <div className="truncate">{event.title}</div>
+                        {event.startTime && (
+                          <div className="text-xs opacity-75">
+                            {format(event.startTime, "HH:mm")}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // Render month view
+  const renderMonthView = () => {
+    const { start, title } = getDateRange();
+    const events = getEventsForRange();
+    const monthStart = startOfMonth(currentDate);
+    const monthEnd = endOfMonth(currentDate);
+    const calendarStart = startOfWeek(monthStart);
+    const calendarEnd = endOfWeek(monthEnd);
+    
+    const calendarDays = [];
+    let day = calendarStart;
+    
+    while (day <= calendarEnd) {
+      calendarDays.push(day);
+      day = addDays(day, 1);
+    }
+
+    return (
+      <div className="flex-1 flex flex-col bg-card rounded-lg border">
+        {/* Month header */}
+        <div className="p-4 border-b border-border">
+          <h3 className="text-lg font-semibold text-center" data-testid="text-month-title">{title}</h3>
+        </div>
+        
+        {/* Days of week header */}
+        <div className="grid grid-cols-7 border-b border-border">
+          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(day => (
+            <div key={day} className="p-3 text-center text-sm font-medium border-r border-border last:border-r-0">
+              {day}
+            </div>
+          ))}
+        </div>
+        
+        {/* Calendar grid */}
+        <div className="flex-1 grid grid-cols-7 auto-rows-fr">
+          {calendarDays.map(day => {
+            const dayEvents = events.filter(event => isSameDay(event.date, day));
+            const isCurrentMonth = isSameMonth(day, currentDate);
+            const isToday = isSameDay(day, new Date());
+            const weekNumber = getWeek(day);
             
             return (
-              <div key={day.toISOString()} className={cn("border rounded-lg p-2 min-h-[120px]", isToday && "ring-2 ring-primary")} data-testid={`day-cell-${format(day, "yyyy-MM-dd")}`}>
-                <div className={cn("text-sm font-medium mb-2", isToday && "text-primary")}>
-                  {format(day, "EEE d")}
+              <div key={day.toISOString()} className="min-h-[120px] p-2 border-r border-b border-border last:border-r-0" data-testid={`month-day-${format(day, "yyyy-MM-dd")}`}>
+                <div className="flex items-center justify-between mb-2">
+                  <span className={cn(
+                    "text-sm font-medium",
+                    !isCurrentMonth && "text-muted-foreground",
+                    isToday && "text-amber-500 font-bold"
+                  )}>
+                    {format(day, "d")}
+                  </span>
+                  {format(day, "E") === "Sun" && (
+                    <span className="text-xs text-muted-foreground">W{weekNumber}</span>
+                  )}
                 </div>
+                
                 <div className="space-y-1">
                   {dayEvents.slice(0, 3).map(event => (
-                    <div key={event.id} className={cn("text-xs p-1 rounded text-white truncate", getEventColor(event.type, event.subtype))} data-testid={`event-${event.id}`}>
-                      {event.subtype && (event.subtype === "start" ? "▶ " : "🏁 ")}{event.title}
+                    <div
+                      key={event.id}
+                      className={cn(
+                        "text-xs p-1 rounded text-white font-medium truncate cursor-pointer",
+                        EVENT_COLORS[event.type]
+                      )}
+                      data-testid={`month-event-${event.id}`}
+                    >
+                      {event.title}
                     </div>
                   ))}
                   {dayEvents.length > 3 && (
@@ -388,8 +674,8 @@ export default function CalendarPage() {
     );
   };
 
-  // Render annual view
-  const renderAnnualView = () => {
+  // Render year view
+  const renderYearView = () => {
     const { title } = getDateRange();
     const events = getEventsForRange();
     const months = [];
@@ -400,45 +686,65 @@ export default function CalendarPage() {
     }
 
     return (
-      <div className="space-y-4">
-        <div className="text-center">
-          <h3 className="text-lg font-semibold" data-testid="text-annual-title">{title}</h3>
+      <div className="flex-1 flex flex-col bg-card rounded-lg border">
+        {/* Year header */}
+        <div className="p-4 border-b border-border">
+          <h3 className="text-lg font-semibold text-center" data-testid="text-year-title">{title}</h3>
         </div>
         
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {months.map(month => {
-            const monthEvents = events.filter(event => isSameMonth(event.date, month));
-            
-            return (
-              <Card key={month.toISOString()} className="p-3" data-testid={`month-card-${format(month, "yyyy-MM")}`}>
-                <CardHeader className="p-0 pb-2">
-                  <CardTitle className="text-sm font-medium">
-                    {format(month, "MMMM")}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="p-0">
-                  <div className="text-sm text-muted-foreground mb-2" data-testid={`text-month-events-count-${format(month, "yyyy-MM")}`}>
-                    {monthEvents.length} event{monthEvents.length !== 1 ? 's' : ''}
-                  </div>
-                  <div className="space-y-1">
-                    {monthEvents.slice(0, 3).map(event => (
-                      <div key={event.id} className="flex items-center gap-2 text-xs" data-testid={`month-event-${event.id}`}>
-                        {getEventIcon(event.type, event.subtype)}
-                        <span className="truncate">
-                          {event.subtype && (event.subtype === "start" ? "▶ " : "🏁 ")}{event.title}
-                        </span>
-                      </div>
-                    ))}
-                    {monthEvents.length > 3 && (
-                      <div className="text-xs text-muted-foreground" data-testid={`text-more-month-events-${format(month, "yyyy-MM")}`}>
-                        +{monthEvents.length - 3} more
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
+        {/* Year grid */}
+        <div className="flex-1 p-4">
+          <div className="grid grid-cols-3 gap-4 h-full">
+            {months.map(month => {
+              const monthEvents = events.filter(event => isSameMonth(event.date, month));
+              const monthStart = startOfMonth(month);
+              const monthEnd = endOfMonth(month);
+              const daysInMonth = getDaysInMonth(month);
+              
+              return (
+                <Card key={month.toISOString()} className="p-3 bg-card/50" data-testid={`year-month-${format(month, "yyyy-MM")}`}>
+                  <CardHeader className="p-0 pb-2">
+                    <CardTitle className="text-sm font-medium text-center">
+                      {format(month, "MMM")}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="p-0">
+                    {/* Mini calendar grid */}
+                    <div className="grid grid-cols-7 gap-px text-xs">
+                      {["S", "M", "T", "W", "T", "F", "S"].map(day => (
+                        <div key={day} className="text-center text-muted-foreground p-1 font-medium">
+                          {day}
+                        </div>
+                      ))}
+                      
+                      {/* Calendar days */}
+                      {Array.from({ length: monthStart.getDay() }).map((_, i) => (
+                        <div key={`empty-${i}`} className="p-1"></div>
+                      ))}
+                      
+                      {Array.from({ length: daysInMonth }).map((_, i) => {
+                        const day = new Date(month.getFullYear(), month.getMonth(), i + 1);
+                        const dayEvents = monthEvents.filter(event => isSameDay(event.date, day));
+                        const isToday = isSameDay(day, new Date());
+                        
+                        return (
+                          <div key={i + 1} className={cn(
+                            "p-1 text-center relative cursor-pointer hover:bg-muted/50 rounded",
+                            isToday && "bg-amber-500 text-white font-bold"
+                          )}>
+                            {i + 1}
+                            {dayEvents.length > 0 && (
+                              <div className="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-1 h-1 bg-amber-500 rounded-full"></div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
         </div>
       </div>
     );
@@ -465,6 +771,8 @@ export default function CalendarPage() {
     );
   }
 
+  const { title } = getDateRange();
+
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar 
@@ -485,8 +793,8 @@ export default function CalendarPage() {
           user={user || undefined}
         />
         
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
-          <div className="space-y-6">
+        <main className="flex-1 overflow-hidden p-4 sm:p-6">
+          <div className="h-full flex flex-col space-y-6">
             {/* Calendar Header */}
             <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
               <div className="flex items-center gap-4">
@@ -494,95 +802,75 @@ export default function CalendarPage() {
                 <h1 className="text-2xl font-bold" data-testid="text-calendar-title">Calendar</h1>
               </div>
               
-              {/* View Toggle Buttons */}
-              <div className="flex items-center gap-2">
-                <div className="flex rounded-lg border bg-muted p-1" data-testid="view-toggle">
+              {/* View Toggle and Navigation */}
+              <div className="flex items-center gap-4">
+                {/* Navigation */}
+                <div className="flex items-center gap-2">
                   <Button
-                    variant={currentView === "day" ? "default" : "ghost"}
+                    variant="outline"
                     size="sm"
-                    onClick={() => setCurrentView("day")}
-                    data-testid="button-day-view"
-                    className="h-8"
+                    onClick={() => navigateDate("prev")}
+                    data-testid="button-prev-date"
                   >
-                    Day
+                    <ChevronLeft className="h-4 w-4" />
                   </Button>
+                  
                   <Button
-                    variant={currentView === "week" ? "default" : "ghost"}
+                    variant="outline"
                     size="sm"
-                    onClick={() => setCurrentView("week")}
-                    data-testid="button-week-view"
-                    className="h-8"
+                    onClick={() => setCurrentDate(new Date())}
+                    data-testid="button-today"
                   >
-                    Week
+                    Today
                   </Button>
+                  
                   <Button
-                    variant={currentView === "annual" ? "default" : "ghost"}
+                    variant="outline"
                     size="sm"
-                    onClick={() => setCurrentView("annual")}
-                    data-testid="button-annual-view"
-                    className="h-8"
+                    onClick={() => navigateDate("next")}
+                    data-testid="button-next-date"
                   >
-                    Annual
+                    <ChevronRight className="h-4 w-4" />
                   </Button>
                 </div>
+
+                {/* View Selector */}
+                <Select value={currentView} onValueChange={(value: CalendarView) => setCurrentView(value)}>
+                  <SelectTrigger className="w-[120px]" data-testid="select-calendar-view">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="day">Day</SelectItem>
+                    <SelectItem value="week">Week</SelectItem>
+                    <SelectItem value="month">Month</SelectItem>
+                    <SelectItem value="year">Year</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 
-            {/* Navigation and Filters */}
-            <div className="flex flex-col lg:flex-row gap-6">
-              {/* Calendar Navigation */}
-              <div className="lg:flex-1">
-                <Card>
-                  <CardHeader className="pb-3">
-                    <div className="flex items-center justify-between">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => navigateDate("prev")}
-                        data-testid="button-prev-date"
-                      >
-                        <ChevronLeft className="h-4 w-4" />
-                      </Button>
-                      
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setCurrentDate(new Date())}
-                        data-testid="button-today"
-                      >
-                        Today
-                      </Button>
-                      
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => navigateDate("next")}
-                        data-testid="button-next-date"
-                      >
-                        <ChevronRight className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    {dataLoading ? (
-                      <div className="flex items-center justify-center py-8">
-                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
-                        <span className="ml-2 text-sm text-muted-foreground">Loading calendar events...</span>
-                      </div>
-                    ) : (
-                      <>
-                        {currentView === "day" && renderDayView()}
-                        {currentView === "week" && renderWeekView()}
-                        {currentView === "annual" && renderAnnualView()}
-                      </>
-                    )}
-                  </CardContent>
-                </Card>
+            {/* Calendar Content */}
+            <div className="flex-1 flex gap-6 min-h-0">
+              {/* Main Calendar View */}
+              <div className="flex-1 min-w-0">
+                {dataLoading ? (
+                  <div className="flex items-center justify-center h-full">
+                    <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
+                    <span className="ml-2 text-sm text-muted-foreground">Loading calendar events...</span>
+                  </div>
+                ) : (
+                  <>
+                    {currentView === "day" && renderDayView()}
+                    {currentView === "week" && renderWeekView()}
+                    {currentView === "month" && renderMonthView()}
+                    {currentView === "year" && renderYearView()}
+                  </>
+                )}
               </div>
 
               {/* Filter Panel */}
-              <div className="lg:w-72">
-                <Card>
+              <div className="w-72 flex-shrink-0">
+                <Card className="h-full">
                   <CardHeader className="pb-3">
                     <CardTitle className="flex items-center gap-2 text-sm font-medium">
                       <Filter className="h-4 w-4" />
@@ -603,7 +891,7 @@ export default function CalendarPage() {
                             data-testid="checkbox-show-todos"
                           />
                           <label htmlFor="todos" className="text-sm flex items-center gap-2">
-                            <CheckSquare className="h-3 w-3" />
+                            <div className="w-3 h-3 bg-amber-500 rounded"></div>
                             Todos
                           </label>
                         </div>
@@ -616,7 +904,7 @@ export default function CalendarPage() {
                             data-testid="checkbox-show-goals"
                           />
                           <label htmlFor="goals" className="text-sm flex items-center gap-2">
-                            <Target className="h-3 w-3" />
+                            <div className="w-3 h-3 bg-orange-500 rounded"></div>
                             Goals
                           </label>
                         </div>
@@ -629,7 +917,7 @@ export default function CalendarPage() {
                             data-testid="checkbox-show-issues"
                           />
                           <label htmlFor="issues" className="text-sm flex items-center gap-2">
-                            <Bug className="h-3 w-3" />
+                            <div className="w-3 h-3 bg-red-500 rounded"></div>
                             Issues
                           </label>
                         </div>
@@ -642,7 +930,7 @@ export default function CalendarPage() {
                             data-testid="checkbox-show-milestones"
                           />
                           <label htmlFor="milestones" className="text-sm flex items-center gap-2">
-                            <Milestone className="h-3 w-3" />
+                            <div className="w-3 h-3 bg-purple-500 rounded"></div>
                             Milestones
                           </label>
                         </div>
