@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
+import { Link } from "wouter";
 
 interface GoalWithMilestones extends Goal {
   milestones?: GoalMilestone[];
@@ -77,19 +78,19 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
               <div key={goal.id} className="p-4 bg-muted rounded-lg space-y-4" data-testid={`card-goal-${index}`}>
                 {/* Goal Header */}
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-4">
+                  <Link href={`/goals/${goal.id}`} className="flex items-center space-x-4 hover:opacity-80 transition-opacity cursor-pointer flex-1">
                     <div className="w-12 h-12 bg-blue-500 bg-opacity-10 rounded-lg flex items-center justify-center">
                       <Target className="text-blue-500" />
                     </div>
                     <div>
-                      <h4 className="font-medium text-card-foreground" data-testid={`text-goal-title-${index}`}>
+                      <h4 className="font-medium text-card-foreground hover:text-blue-600 transition-colors" data-testid={`text-goal-title-${index}`}>
                         {goal.title}
                       </h4>
                       <p className="text-muted-foreground text-sm">
                         {goal.dueDate ? `Due: ${new Date(goal.dueDate).toLocaleDateString()}` : "No due date"}
                       </p>
                     </div>
-                  </div>
+                  </Link>
                   <div className="flex items-center space-x-3">
                     <Progress value={goal.progress || 0} className="w-20" />
                     <span className="text-sm font-medium text-card-foreground" data-testid={`text-goal-progress-${index}`}>
