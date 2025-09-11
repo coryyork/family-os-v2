@@ -52,7 +52,7 @@ export default function GoalsPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [showArchived, setShowArchived] = useState<boolean>(false);
-  const [sortBy, setSortBy] = useState<string>("none");
+  const [sortBy, setSortBy] = useState<string>("priority");
 
 
   // Get team members for current team
