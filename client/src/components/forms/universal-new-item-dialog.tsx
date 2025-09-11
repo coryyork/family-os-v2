@@ -52,9 +52,7 @@ import {
   type InsertHeadline,
   type Team,
   type User,
-  type Todo,
 } from "@shared/schema";
-import { RecurringTodoDialog } from "./recurring-todo-dialog";
 
 // Component types
 type ItemType = "todo" | "issue" | "headline";
@@ -115,9 +113,6 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
   const [creationStrategy, setCreationStrategy] = useState<"all_at_once" | "spawn_at_due_date">("spawn_at_due_date");
   const [weekdaysOnly, setWeekdaysOnly] = useState(false);
   const [recurringEndDate, setRecurringEndDate] = useState<Date | null>(null);
-  
-  const [recurringDialogOpen, setRecurringDialogOpen] = useState(false);
-  const [selectedTodoForRecurring, setSelectedTodoForRecurring] = useState<Todo | null>(null);
 
   // Fetch teams
   const { data: teams = [], isLoading: teamsLoading } = useQuery<Team[]>({
@@ -230,31 +225,43 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
       const response = await apiRequest("POST", "/api/todos", data);
       return await response.json();
     },
-    onSuccess: (todo) => {
+    onSuccess: async (todo) => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", todo.teamId, "todos"] });
       queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "todos"] });
       
-      // If makeRecurring is checked, open the recurring dialog
+      // If makeRecurring is checked, create the recurring schedule directly
       if (makeRecurring) {
-        setSelectedTodoForRecurring(todo);
-        setRecurringDialogOpen(true);
-        toast({
-          title: "Success",
-          description: "Todo created! Now configure the recurrence pattern.",
-        });
-        onSuccess?.("todo", todo);
-        // Don't close the main dialog yet - let the recurring dialog handle it
-        onClose(); // Close the UniversalNewItemDialog
-        setMakeRecurring(false); // Reset the checkbox
-        form.reset(); // Reset the form
+        try {
+          const recurringData = {
+            recurrenceType: recurringType,
+            interval: recurringInterval,
+            creationStrategy: creationStrategy,
+            weekdaysOnly: recurringType === "day" ? weekdaysOnly : false,
+            endDate: recurringEndDate?.toISOString() || null,
+          };
+          
+          await apiRequest("POST", `/api/todos/${todo.id}/recurring`, recurringData);
+          
+          toast({
+            title: "Success",
+            description: `Todo created with ${recurringType}ly recurrence!`,
+          });
+        } catch (error: any) {
+          toast({
+            title: "Todo Created",
+            description: "Todo created, but failed to set up recurrence. You can configure it later.",
+            variant: "destructive",
+          });
+        }
       } else {
         toast({
           title: "Success",
           description: "Todo created successfully",
         });
-        onSuccess?.("todo", todo);
-        handleClose();
       }
+      
+      onSuccess?.("todo", todo);
+      handleClose();
     },
     onError: (error) => {
       toast({
@@ -315,12 +322,15 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
     form.reset();
     setSelectedTeams([]);
     setMakeRecurring(false);
+    setRecurringType("day");
+    setRecurringInterval(1);
+    setCreationStrategy("spawn_at_due_date");
+    setWeekdaysOnly(false);
+    setRecurringEndDate(null);
     onClose();
   };
 
   const handleSubmit = (data: FormDataMap[ItemType]) => {
-    console.log("Form submitted with data:", data);
-    console.log("Form errors:", form.formState.errors);
     switch (itemType) {
       case "todo":
         createTodoMutation.mutate(data as TodoFormData);
@@ -1006,15 +1016,6 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
                     (itemType === "headline" && selectedTeams.length === 0) ||
                     (makeRecurring && creationStrategy === "all_at_once" && !recurringEndDate)
                   }
-                  onClick={() => {
-                    console.log("Button clicked - disabled?", 
-                      isLoading || 
-                      (itemType === "headline" && selectedTeams.length === 0) ||
-                      (makeRecurring && creationStrategy === "all_at_once" && !recurringEndDate)
-                    );
-                    console.log("Form state:", form.getValues());
-                    console.log("Form errors:", form.formState.errors);
-                  }}
                   data-testid="button-create"
                 >
                   {isLoading ? (
@@ -1032,18 +1033,6 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
         </div>
       </DialogContent>
     </Dialog>
-    
-    {/* Recurring Dialog */}
-    {selectedTodoForRecurring && (
-      <RecurringTodoDialog
-        isOpen={recurringDialogOpen}
-        todo={selectedTodoForRecurring}
-        onClose={() => {
-          setRecurringDialogOpen(false);
-          setSelectedTodoForRecurring(null);
-        }}
-      />
-    )}
     </>
   );
 });
