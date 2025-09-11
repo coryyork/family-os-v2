@@ -233,14 +233,19 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
       if (makeRecurring) {
         try {
           const recurringData = {
-            recurrenceType: recurringType,
+            recurrenceType: recurringType === "day" ? "daily" : 
+                           recurringType === "week" ? "weekly" :
+                           recurringType === "month" ? "monthly" :
+                           recurringType === "quarter" ? "quarterly" :
+                           recurringType === "year" ? "yearly" :
+                           recurringType,
             interval: recurringInterval,
             creationStrategy: creationStrategy,
             weekdaysOnly: recurringType === "day" ? weekdaysOnly : false,
             endDate: recurringEndDate?.toISOString() || null,
           };
           
-          await apiRequest("POST", `/api/todos/${todo.id}/recurring`, recurringData);
+          await apiRequest("POST", `/api/todos/${todo.id}/make-recurring`, recurringData);
           
           toast({
             title: "Success",
