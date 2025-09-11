@@ -1138,7 +1138,7 @@ export default function GoalDetailsPage() {
                           placeholder="Enter goal description..."
                           className="min-h-32"
                           data-testid="textarea-edit-description"
-                          {...editingGuard}
+
                         />
                         <div className="flex gap-2">
                           <Button 
@@ -1194,7 +1194,7 @@ export default function GoalDetailsPage() {
                           onChange={(e) => setNewMilestone(prev => ({ ...prev, title: e.target.value }))}
                           placeholder="Milestone title"
                           data-testid="input-milestone-title"
-                          {...editingGuard}
+
                         />
                         <Textarea
                           value={newMilestone.description}
@@ -1202,7 +1202,7 @@ export default function GoalDetailsPage() {
                           placeholder="Description (optional)"
                           rows={2}
                           data-testid="textarea-milestone-description"
-                          {...editingGuard}
+
                         />
                         <Popover>
                           <PopoverTrigger asChild>
@@ -1898,7 +1898,7 @@ export default function GoalDetailsPage() {
                                               value={selectedTodoStartTime}
                                               onChange={(e) => setSelectedTodoStartTime(e.target.value)}
                                               onClick={(e) => e.stopPropagation()}
-                                              {...editingGuard}
+                    
                                               className="h-7 text-xs"
                                             />
                                           </div>
@@ -1996,7 +1996,7 @@ export default function GoalDetailsPage() {
                                               value={selectedTodoDueTime}
                                               onChange={(e) => setSelectedTodoDueTime(e.target.value)}
                                               onClick={(e) => e.stopPropagation()}
-                                              {...editingGuard}
+                    
                                               className="h-7 text-xs"
                                             />
                                           </div>
