@@ -68,10 +68,14 @@ interface UniversalNewItemDialogProps {
 // Form schemas for each type
 const todoFormSchema = insertTodoSchema.extend({
   dueDate: z.date().optional().nullable(),
+  teamId: z.string().min(1, "Team is required"),
+  assigneeId: z.string().min(1, "Assignee is required"),
 });
 
 const issueFormSchema = insertIssueSchema.extend({
   dueDate: z.date().optional().nullable(),
+  teamId: z.string().min(1, "Team is required"),
+  assigneeId: z.string().min(1, "Assignee is required"),
 });
 
 const headlineFormSchema = insertHeadlineSchema.extend({
@@ -107,10 +111,13 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
     enabled: isOpen,
   });
 
-  // Fetch team members for the selected team
+  // Get current team ID from form or prop
+  const currentTeamId = form.watch("teamId") || selectedTeamId;
+  
+  // Fetch team members for the current team
   const { data: teamMembers = [], isLoading: usersLoading } = useQuery<User[]>({
-    queryKey: ["/api/teams", selectedTeamId, "members"],
-    enabled: isOpen && !!selectedTeamId,
+    queryKey: ["/api/teams", currentTeamId, "members"],
+    enabled: isOpen && !!currentTeamId,
   });
 
   // Form setup based on current type
@@ -182,15 +189,28 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
     }
   }, [itemType]);
 
+  // Update assignee when team changes and ensure current user is selected if they're a team member
+  useEffect(() => {
+    if (currentTeamId && teamMembers.length > 0 && (itemType === "todo" || itemType === "issue")) {
+      const currentAssignee = form.getValues("assigneeId");
+      const isCurrentAssigneeInTeam = teamMembers.some(member => member.id === currentAssignee);
+      
+      if (!isCurrentAssigneeInTeam) {
+        // If current user is in the team, select them, otherwise select first team member
+        const userInTeam = teamMembers.find(member => member.id === user?.id);
+        const defaultAssignee = userInTeam ? user.id : teamMembers[0]?.id;
+        
+        if (defaultAssignee) {
+          form.setValue("assigneeId", defaultAssignee);
+        }
+      }
+    }
+  }, [currentTeamId, teamMembers, itemType, user?.id]);
+
   // Create mutations
   const createTodoMutation = useMutation({
     mutationFn: async (data: TodoFormData) => {
-      // Convert "unassigned" to null for API call
-      const processedData = {
-        ...data,
-        assigneeId: data.assigneeId === "unassigned" ? null : data.assigneeId,
-      };
-      const response = await apiRequest("POST", "/api/todos", processedData);
+      const response = await apiRequest("POST", "/api/todos", data);
       return await response.json();
     },
     onSuccess: (todo) => {
@@ -214,12 +234,7 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
 
   const createIssueMutation = useMutation({
     mutationFn: async (data: IssueFormData) => {
-      // Convert "unassigned" to null for API call
-      const processedData = {
-        ...data,
-        assigneeId: data.assigneeId === "unassigned" ? null : data.assigneeId,
-      };
-      const response = await apiRequest("POST", "/api/issues", processedData);
+      const response = await apiRequest("POST", "/api/issues", data);
       return await response.json();
     },
     onSuccess: (issue) => {
@@ -518,20 +533,15 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
                               Loading users...
                             </SelectItem>
                           ) : (
-                            <>
-                              <SelectItem value="unassigned" data-testid="option-unassigned">
-                                Unassigned
+                            teamMembers.map((teamMember) => (
+                              <SelectItem 
+                                key={teamMember.id} 
+                                value={teamMember.id}
+                                data-testid={`option-user-${teamMember.id}`}
+                              >
+                                {teamMember.name} {teamMember.id === user?.id && "(You)"}
                               </SelectItem>
-                              {teamMembers.map((teamMember) => (
-                                <SelectItem 
-                                  key={teamMember.id} 
-                                  value={teamMember.id}
-                                  data-testid={`option-user-${teamMember.id}`}
-                                >
-                                  {teamMember.name} {teamMember.id === user?.id && "(You)"}
-                                </SelectItem>
-                              ))}
-                            </>
+                            ))
                           )}
                         </SelectContent>
                       </Select>
