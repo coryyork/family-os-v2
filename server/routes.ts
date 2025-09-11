@@ -3084,11 +3084,15 @@ export function registerRoutes(app: Express): Server {
             if (toolCall?.function) {
               try {
                 const functionArgs = JSON.parse(toolCall.function.arguments);
+                console.log(`🔧 AI Tool Execution: ${toolCall.function.name}`, functionArgs);
+                
                 const result = await executeTool(
                   toolCall.function.name,
                   functionArgs,
                   { userId, companyId: user.companyId }
                 );
+                
+                console.log(`✅ Tool Result: ${toolCall.function.name}`, result);
                 
                 toolMessages.push({
                   role: "tool",
@@ -3096,8 +3100,11 @@ export function registerRoutes(app: Express): Server {
                   content: JSON.stringify(result)
                 });
                 
-                // Inform user about the action taken
-                const actionMessage = `\n\n✅ I've executed: ${toolCall.function.name}`;
+                // Inform user about the action taken with more detail
+                let actionMessage = `\n\n✅ Done! I've successfully executed: ${toolCall.function.name}`;
+                if (toolCall.function.name === 'create_todo' && result?.title) {
+                  actionMessage += ` - Created todo: "${result.title}"`;
+                }
                 fullResponse += actionMessage;
                 res.write(`data: ${JSON.stringify({ type: "message", content: actionMessage })}\n\n`);
               } catch (toolError) {
