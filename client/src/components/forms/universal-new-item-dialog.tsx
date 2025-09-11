@@ -138,6 +138,7 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
         return {
           ...commonDefaults,
           assigneeId: user?.id || "",
+          createdBy: user?.id || "",
           priority: "3",
           status: "not_started",
           dueDate: null,
@@ -147,6 +148,7 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
           ...commonDefaults,
           assigneeId: user?.id || "",
           reporterId: user?.id || "",
+          createdBy: user?.id || "",
           priority: "3",
           status: "open",
           dueDate: null,
@@ -156,6 +158,7 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
           title: "",
           description: "",
           teamIds: selectedTeamId ? [selectedTeamId] : [],
+          createdBy: user?.id || "",
           status: "active",
         } as HeadlineFormData;
     }
