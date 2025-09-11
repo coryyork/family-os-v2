@@ -12,8 +12,15 @@ import { sendInvitationEmail } from "./email";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { ObjectPermission } from "./objectAcl";
+import OpenAI from "openai";
+import { getToolDefinitions, executeTool } from "./ai-tools";
 
 const scryptAsync = promisify(scrypt);
+
+// Initialize OpenAI client
+const openai = new OpenAI({
+  apiKey: process.env.OPENAI_API_KEY!,
+});
 
 async function hashPassword(password: string) {
   const salt = randomBytes(16).toString("hex");
@@ -2993,6 +3000,7 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/ai/chat", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
+      const user = req.user!;
       const { message, conversationId, tools } = req.body;
       
       if (!message) {
@@ -3008,7 +3016,7 @@ export function registerRoutes(app: Express): Server {
       
       // Get user's AI settings
       const settings = await storage.getAISettings(userId);
-      const systemPrompt = settings?.systemPrompt || "You are Zero, a helpful AI assistant for the DayZero productivity platform.";
+      const systemPrompt = settings?.systemPrompt || "You are Zero, a helpful AI assistant for the DayZero productivity platform. You can help users manage their goals, todos, issues, time tracking, and team collaboration. When users ask you to perform actions, use the available tools to interact with their data.";
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;
@@ -3021,23 +3029,141 @@ export function registerRoutes(app: Express): Server {
         });
       }
       
-      // Add user message to conversation
-      const messages = [...(conversation.messages as any[]), { role: "user", content: message }];
+      // Prepare conversation messages
+      const conversationMessages = [...(conversation.messages as any[]), { role: "user", content: message }];
       
-      // Here we would normally call OpenAI API with streaming
-      // For now, send a placeholder response
-      const response = "I'm Zero, your AI assistant. The OpenAI integration will be implemented next. How can I help you with your tasks and goals?";
+      // Prepare system message and messages for OpenAI
+      const systemMessage = { role: "system", content: systemPrompt };
+      const openaiMessages = [systemMessage, ...conversationMessages];
       
-      // Stream the response
-      res.write(`data: ${JSON.stringify({ type: "message", content: response })}\n\n`);
+      // Get available tools
+      const availableTools = getToolDefinitions();
       
-      // Update conversation with both messages
-      await storage.updateConversation(conversation.id, {
-        messages: [...messages, { role: "assistant", content: response }]
-      });
+      let fullResponse = "";
+      let toolCalls: any[] = [];
       
-      res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
-      res.end();
+      try {
+        // Make streaming OpenAI API call
+        const stream = await openai.chat.completions.create({
+          model: "gpt-4o", // Using gpt-4o as it's the latest available model with tools support
+          messages: openaiMessages as any,
+          stream: true,
+          tools: availableTools.length > 0 ? availableTools : undefined,
+          temperature: 0.7,
+        });
+        
+        // Stream response to client
+        for await (const chunk of stream) {
+          const delta = chunk.choices[0]?.delta;
+          
+          if (delta?.content) {
+            const content = delta.content;
+            fullResponse += content;
+            res.write(`data: ${JSON.stringify({ type: "message", content })}\n\n`);
+          }
+          
+          // Handle tool calls
+          if (delta?.tool_calls) {
+            for (const toolCall of delta.tool_calls) {
+              if (toolCall.function?.name && toolCall.function?.arguments) {
+                if (!toolCalls[toolCall.index]) {
+                  toolCalls[toolCall.index] = {
+                    id: toolCall.id,
+                    type: 'function',
+                    function: { name: toolCall.function.name, arguments: '' }
+                  };
+                }
+                toolCalls[toolCall.index].function.arguments += toolCall.function.arguments;
+              }
+            }
+          }
+        }
+        
+        // Execute tool calls if any
+        if (toolCalls.length > 0) {
+          const toolMessages = [];
+          
+          for (const toolCall of toolCalls) {
+            if (toolCall?.function) {
+              try {
+                const functionArgs = JSON.parse(toolCall.function.arguments);
+                const result = await executeTool(
+                  toolCall.function.name,
+                  functionArgs,
+                  { userId, companyId: user.companyId }
+                );
+                
+                toolMessages.push({
+                  role: "tool",
+                  tool_call_id: toolCall.id,
+                  content: JSON.stringify(result)
+                });
+                
+                // Inform user about the action taken
+                const actionMessage = `\n\n✅ I've executed: ${toolCall.function.name}`;
+                fullResponse += actionMessage;
+                res.write(`data: ${JSON.stringify({ type: "message", content: actionMessage })}\n\n`);
+              } catch (toolError) {
+                console.error(`Tool execution error:`, toolError);
+                const errorMessage = `\n\n❌ Failed to execute: ${toolCall.function.name}`;
+                fullResponse += errorMessage;
+                res.write(`data: ${JSON.stringify({ type: "message", content: errorMessage })}\n\n`);
+              }
+            }
+          }
+          
+          // If we had tool calls, get another response from OpenAI with tool results
+          if (toolMessages.length > 0) {
+            const followUpMessages = [
+              ...openaiMessages,
+              { role: "assistant", content: fullResponse, tool_calls: toolCalls },
+              ...toolMessages
+            ];
+            
+            const followUpStream = await openai.chat.completions.create({
+              model: "gpt-4o",
+              messages: followUpMessages as any,
+              stream: true,
+              temperature: 0.7,
+            });
+            
+            for await (const chunk of followUpStream) {
+              const content = chunk.choices[0]?.delta?.content || '';
+              if (content) {
+                fullResponse += content;
+                res.write(`data: ${JSON.stringify({ type: "message", content })}\n\n`);
+              }
+            }
+          }
+        }
+        
+        // Update conversation with both user message and assistant response
+        await storage.updateConversation(conversation.id, {
+          messages: [
+            ...conversationMessages,
+            { role: "assistant", content: fullResponse }
+          ]
+        });
+        
+        res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+        res.end();
+        
+      } catch (openaiError) {
+        console.error('OpenAI API error:', openaiError);
+        const errorMessage = "I apologize, but I'm experiencing some technical difficulties. Please try again in a moment.";
+        res.write(`data: ${JSON.stringify({ type: "message", content: errorMessage })}\n\n`);
+        
+        // Still save the user message and error response to conversation
+        await storage.updateConversation(conversation.id, {
+          messages: [
+            ...conversationMessages,
+            { role: "assistant", content: errorMessage }
+          ]
+        });
+        
+        res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+        res.end();
+      }
     } catch (error) {
       console.error('Chat error:', error);
       res.write(`data: ${JSON.stringify({ type: "error", message: "An error occurred" })}\n\n`);
@@ -3048,14 +3174,19 @@ export function registerRoutes(app: Express): Server {
   // Get ephemeral token for Realtime API
   app.post("/api/ai/realtime-token", requireAuth, async (req, res, next) => {
     try {
-      // This would normally generate an ephemeral token from OpenAI
-      // For now, return a placeholder
+      // Generate an ephemeral token from OpenAI for realtime API
+      const response = await openai.beta.realtime.sessions.create({
+        model: "gpt-4o-realtime-preview-2024-10-01",
+        voice: "alloy",
+      });
+      
       res.json({
-        token: "placeholder-token",
-        expires_at: new Date(Date.now() + 60 * 1000).toISOString() // 1 minute from now
+        token: response.client_secret.value,
+        expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString() // 15 minutes from now
       });
     } catch (error) {
-      next(error);
+      console.error('Realtime token error:', error);
+      res.status(500).json({ message: "Failed to generate realtime token" });
     }
   });
 

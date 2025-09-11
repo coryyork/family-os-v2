@@ -410,7 +410,7 @@ export const aiToolFunctions: ToolFunction[] = [
 // Helper function to get tool definitions for OpenAI
 export function getToolDefinitions() {
   return aiToolFunctions.map(tool => ({
-    type: "function",
+    type: "function" as const,
     function: {
       name: tool.name,
       description: tool.description,
