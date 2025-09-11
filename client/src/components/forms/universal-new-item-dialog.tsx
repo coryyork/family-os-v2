@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { CalendarIcon, CheckCircle, Clock, AlertCircle, Bug } from "lucide-react";
+import { CalendarIcon, CheckCircle, Clock, AlertCircle, Bug, RefreshCw } from "lucide-react";
 import { format } from "date-fns";
 import { z } from "zod";
 
@@ -52,7 +52,9 @@ import {
   type InsertHeadline,
   type Team,
   type User,
+  type Todo,
 } from "@shared/schema";
+import { RecurringTodoDialog } from "./recurring-todo-dialog";
 
 // Component types
 type ItemType = "todo" | "issue" | "headline";
@@ -104,6 +106,10 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
   const { toast } = useToast();
   const [itemType, setItemType] = useState<ItemType>(defaultType);
   const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
+  const [selectedTime, setSelectedTime] = useState({ hours: "5", minutes: "00", period: "PM" });
+  const [makeRecurring, setMakeRecurring] = useState(false);
+  const [recurringDialogOpen, setRecurringDialogOpen] = useState(false);
+  const [selectedTodoForRecurring, setSelectedTodoForRecurring] = useState<Todo | null>(null);
 
   // Fetch teams
   const { data: teams = [], isLoading: teamsLoading } = useQuery<Team[]>({
@@ -216,10 +222,22 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
     onSuccess: (todo) => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", todo.teamId, "todos"] });
       queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "todos"] });
-      toast({
-        title: "Success",
-        description: "Todo created successfully",
-      });
+      
+      // If makeRecurring is checked, open the recurring dialog
+      if (makeRecurring) {
+        setSelectedTodoForRecurring(todo);
+        setRecurringDialogOpen(true);
+        toast({
+          title: "Success",
+          description: "Todo created! Now configure the recurrence pattern.",
+        });
+      } else {
+        toast({
+          title: "Success",
+          description: "Todo created successfully",
+        });
+      }
+      
       onSuccess?.("todo", todo);
       handleClose();
     },
@@ -281,6 +299,7 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
   const handleClose = () => {
     form.reset();
     setSelectedTeams([]);
+    setMakeRecurring(false);
     onClose();
   };
 
@@ -340,6 +359,7 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
   };
 
   return (
+    <>
     <Dialog open={isOpen} onOpenChange={handleClose}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" data-testid="dialog-universal-new-item">
         <DialogHeader>
@@ -667,25 +687,125 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
                               data-testid="button-due-date"
                             >
                               {field.value ? (
-                                format(field.value, "PPP")
+                                format(field.value, "PPP p")
                               ) : (
-                                <span>Pick a date</span>
+                                <span>Pick a date and time</span>
                               )}
                               <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
                             </Button>
                           </FormControl>
                         </PopoverTrigger>
                         <PopoverContent className="w-auto p-0" align="start">
-                          <Calendar
-                            mode="single"
-                            selected={field.value || undefined}
-                            onSelect={field.onChange}
-                            disabled={(date) =>
-                              date < new Date(new Date().setHours(0, 0, 0, 0))
-                            }
-                            initialFocus
-                            data-testid="calendar-due-date"
-                          />
+                          <div className="space-y-3">
+                            <Calendar
+                              mode="single"
+                              selected={field.value || undefined}
+                              onSelect={(date) => {
+                                if (date) {
+                                  // Combine date with selected time
+                                  const combinedDateTime = new Date(date);
+                                  let hours = parseInt(selectedTime.hours);
+                                  if (selectedTime.period === "PM" && hours !== 12) {
+                                    hours += 12;
+                                  } else if (selectedTime.period === "AM" && hours === 12) {
+                                    hours = 0;
+                                  }
+                                  combinedDateTime.setHours(hours, parseInt(selectedTime.minutes), 0, 0);
+                                  field.onChange(combinedDateTime);
+                                } else {
+                                  field.onChange(null);
+                                }
+                              }}
+                              disabled={(date) =>
+                                date < new Date(new Date().setHours(0, 0, 0, 0))
+                              }
+                              initialFocus
+                              data-testid="calendar-due-date"
+                            />
+                            
+                            {/* Time Selection */}
+                            <div className="px-3 pb-3 space-y-2 border-t">
+                              <div className="text-sm font-medium">Time</div>
+                              <div className="flex items-center space-x-2">
+                                <Select 
+                                  value={selectedTime.hours} 
+                                  onValueChange={(value) => {
+                                    setSelectedTime({...selectedTime, hours: value});
+                                    if (field.value) {
+                                      const date = new Date(field.value);
+                                      let hours = parseInt(value);
+                                      if (selectedTime.period === "PM" && hours !== 12) {
+                                        hours += 12;
+                                      } else if (selectedTime.period === "AM" && hours === 12) {
+                                        hours = 0;
+                                      }
+                                      date.setHours(hours, parseInt(selectedTime.minutes), 0, 0);
+                                      field.onChange(date);
+                                    }
+                                  }}
+                                >
+                                  <SelectTrigger className="w-16">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {Array.from({ length: 12 }, (_, i) => (
+                                      <SelectItem key={i + 1} value={(i + 1).toString()}>
+                                        {(i + 1).toString()}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                                <span className="text-muted-foreground">:</span>
+                                <Select 
+                                  value={selectedTime.minutes} 
+                                  onValueChange={(value) => {
+                                    setSelectedTime({...selectedTime, minutes: value});
+                                    if (field.value) {
+                                      const date = new Date(field.value);
+                                      date.setMinutes(parseInt(value));
+                                      field.onChange(date);
+                                    }
+                                  }}
+                                >
+                                  <SelectTrigger className="w-16">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {["00", "15", "30", "45"].map((minute) => (
+                                      <SelectItem key={minute} value={minute}>
+                                        {minute}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                                <Select 
+                                  value={selectedTime.period} 
+                                  onValueChange={(value) => {
+                                    setSelectedTime({...selectedTime, period: value});
+                                    if (field.value) {
+                                      const date = new Date(field.value);
+                                      let hours = parseInt(selectedTime.hours);
+                                      if (value === "PM" && hours !== 12) {
+                                        hours += 12;
+                                      } else if (value === "AM" && hours === 12) {
+                                        hours = 0;
+                                      }
+                                      date.setHours(hours);
+                                      field.onChange(date);
+                                    }
+                                  }}
+                                >
+                                  <SelectTrigger className="w-16">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="AM">AM</SelectItem>
+                                    <SelectItem value="PM">PM</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                            </div>
+                          </div>
                         </PopoverContent>
                       </Popover>
                       <FormDescription>
@@ -695,6 +815,24 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
                     </FormItem>
                   )}
                 />
+              )}
+              
+              {/* Make Recurring Checkbox for Todos */}
+              {itemType === "todo" && form.watch("dueDate") && (
+                <div className="flex items-center space-x-2 p-3 bg-muted/50 rounded-lg">
+                  <Checkbox 
+                    id="makeRecurring"
+                    checked={makeRecurring}
+                    onCheckedChange={(checked) => setMakeRecurring(checked as boolean)}
+                  />
+                  <label
+                    htmlFor="makeRecurring"
+                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 flex items-center gap-2 cursor-pointer"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                    Make this todo recurring
+                  </label>
+                </div>
               )}
 
               {/* Footer */}
@@ -728,6 +866,19 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
         </div>
       </DialogContent>
     </Dialog>
+    
+    {/* Recurring Dialog */}
+    {selectedTodoForRecurring && (
+      <RecurringTodoDialog
+        isOpen={recurringDialogOpen}
+        todo={selectedTodoForRecurring}
+        onClose={() => {
+          setRecurringDialogOpen(false);
+          setSelectedTodoForRecurring(null);
+        }}
+      />
+    )}
+    </>
   );
 });
 
