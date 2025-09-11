@@ -170,14 +170,14 @@ export async function sendTodoAssignmentEmail(
   const dueDateText = dueDate ? ` due ${new Date(dueDate).toLocaleDateString()}` : '';
   
   // Construct the direct link to the todo
-  const baseUrl = process.env.REPLIT_DEV_DOMAIN 
-    ? `https://${process.env.REPLIT_DEV_DOMAIN}` 
+  const baseUrl = process.env.REPLIT_DOMAINS 
+    ? `https://${process.env.REPLIT_DOMAINS}` 
     : process.env.NODE_ENV === 'production' 
-      ? 'https://your-production-domain.com' 
+      ? `https://${process.env.REPLIT_DOMAINS || 'your-app.replit.app'}` 
       : 'http://localhost:5000';
   
   console.log('📍 Email URL Debug:', {
-    REPLIT_DEV_DOMAIN: process.env.REPLIT_DEV_DOMAIN,
+    REPLIT_DOMAINS: process.env.REPLIT_DOMAINS,
     NODE_ENV: process.env.NODE_ENV,
     baseUrl,
     finalUrl: `${baseUrl}/todos?highlight=${todoId}`
@@ -251,10 +251,10 @@ export async function sendMentionEmail(
   todoId: string
 ): Promise<boolean> {
   // Construct the direct link to the todo
-  const baseUrl = process.env.REPLIT_DEV_DOMAIN 
-    ? `https://${process.env.REPLIT_DEV_DOMAIN}` 
+  const baseUrl = process.env.REPLIT_DOMAINS 
+    ? `https://${process.env.REPLIT_DOMAINS}` 
     : process.env.NODE_ENV === 'production' 
-      ? 'https://your-production-domain.com' 
+      ? `https://${process.env.REPLIT_DOMAINS || 'your-app.replit.app'}` 
       : 'http://localhost:5000';
   
   const todoUrl = `${baseUrl}/todos/${todoId}`;
