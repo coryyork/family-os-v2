@@ -10,7 +10,7 @@ import Header from "@/components/layout/header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
@@ -915,6 +915,7 @@ export default function IssueDetailsPage() {
                         <label className="font-medium text-gray-600 dark:text-gray-400">Reporter</label>
                         <div className="flex items-center gap-2 mt-1">
                           <Avatar className="h-6 w-6">
+                            <AvatarImage src={issue?.reporter?.id ? `/api/avatar/${issue.reporter.id}` : undefined} alt={issue?.reporter?.name} />
                             <AvatarFallback className="text-xs">
                               {issue?.reporter ? getUserInitials(issue.reporter.name) : 'U'}
                             </AvatarFallback>
