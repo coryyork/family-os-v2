@@ -231,15 +231,19 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
           title: "Success",
           description: "Todo created! Now configure the recurrence pattern.",
         });
+        onSuccess?.("todo", todo);
+        // Don't close the main dialog yet - let the recurring dialog handle it
+        onClose(); // Close the UniversalNewItemDialog
+        setMakeRecurring(false); // Reset the checkbox
+        form.reset(); // Reset the form
       } else {
         toast({
           title: "Success",
           description: "Todo created successfully",
         });
+        onSuccess?.("todo", todo);
+        handleClose();
       }
-      
-      onSuccess?.("todo", todo);
-      handleClose();
     },
     onError: (error) => {
       toast({
