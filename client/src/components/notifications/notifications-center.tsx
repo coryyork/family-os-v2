@@ -23,12 +23,13 @@ export function NotificationsCenter() {
     enabled: isOpen,
   });
 
-  // Fetch unread count - polling for updates
+  // Fetch unread count - polling for updates (fixed aggressive polling)
   const { data: unreadCountData } = useQuery<{ count: number }>({
-    queryKey: ["/api/notifications/unread-count"],
-    refetchInterval: 30000, // Refetch every 30 seconds (much less aggressive)
-    staleTime: 20000, // Consider data fresh for 20 seconds
+    queryKey: ["/api/notifications/unread-count-v2"], // Changed key to break cache
+    refetchInterval: 60000, // Refetch every 60 seconds (very conservative)
+    staleTime: 50000, // Consider data fresh for 50 seconds
     refetchOnWindowFocus: false, // Don't refetch when window gains focus
+    refetchOnMount: false, // Don't refetch when component mounts
   });
 
   const unreadCount = unreadCountData?.count || 0;
@@ -79,7 +80,7 @@ export function NotificationsCenter() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/notifications"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/notifications/unread-count"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/notifications/unread-count-v2"] });
     },
   });
 
@@ -95,7 +96,7 @@ export function NotificationsCenter() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/notifications"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/notifications/unread-count"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/notifications/unread-count-v2"] });
     },
   });
 
