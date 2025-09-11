@@ -23,10 +23,12 @@ export function NotificationsCenter() {
     enabled: isOpen,
   });
 
-  // Fetch unread count - more frequent polling for real-time feel
+  // Fetch unread count - polling for updates
   const { data: unreadCountData } = useQuery<{ count: number }>({
     queryKey: ["/api/notifications/unread-count"],
-    refetchInterval: 2000, // Refetch every 2 seconds for near real-time
+    refetchInterval: 30000, // Refetch every 30 seconds (much less aggressive)
+    staleTime: 20000, // Consider data fresh for 20 seconds
+    refetchOnWindowFocus: false, // Don't refetch when window gains focus
   });
 
   const unreadCount = unreadCountData?.count || 0;
