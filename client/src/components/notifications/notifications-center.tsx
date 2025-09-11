@@ -28,7 +28,13 @@ export function NotificationsCenter() {
   // Fetch unread count - smart polling that respects user interaction
   const { data: unreadCountData, refetch: refetchUnreadCount } = useQuery<{ count: number }>({
     queryKey: ["/api/notifications/unread-count"],
-    refetchInterval: false, // Polling disabled for testing
+    refetchInterval: () => {
+      // Only check isEditingForm to avoid DOM focus interference
+      if (isEditingForm) {
+        return false;
+      }
+      return 15000; // Poll every 15 seconds when not editing
+    },
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
     staleTime: 30000, // Data is fresh for 30 seconds
