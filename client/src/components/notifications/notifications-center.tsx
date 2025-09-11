@@ -11,23 +11,42 @@ import { apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { Notification } from "@shared/schema";
 import { useLocation } from "wouter";
+import { useUIInteraction } from "@/contexts/ui-interaction-context";
 
 export function NotificationsCenter() {
   const [isOpen, setIsOpen] = useState(false);
   const queryClient = useQueryClient();
   const previousCountRef = useRef<number>(0);
+  const { isEditingForm } = useUIInteraction();
 
-  // Fetch notifications
-  const { data: notifications = [], isLoading } = useQuery<Notification[]>({
+  // Fetch notifications - refetch immediately when popover opens
+  const { data: notifications = [], isLoading, refetch: refetchNotifications } = useQuery<Notification[]>({
     queryKey: ["/api/notifications"],
     enabled: isOpen,
   });
 
-  // Fetch unread count - more frequent polling for real-time feel
-  const { data: unreadCountData } = useQuery<{ count: number }>({
+  // Fetch unread count - smart polling that respects user interaction
+  const { data: unreadCountData, refetch: refetchUnreadCount } = useQuery<{ count: number }>({
     queryKey: ["/api/notifications/unread-count"],
-    refetchInterval: 2000, // Refetch every 2 seconds for near real-time
+    refetchInterval: () => {
+      // Don't poll if user is editing forms or if not focused on the page
+      if (isEditingForm || !document.hasFocus()) {
+        return false;
+      }
+      return 15000; // Poll every 15 seconds when idle
+    },
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
+    staleTime: 30000, // Data is fresh for 30 seconds
   });
+
+  // Refetch immediately when popover opens to get latest data
+  useEffect(() => {
+    if (isOpen) {
+      refetchNotifications();
+      refetchUnreadCount();
+    }
+  }, [isOpen, refetchNotifications, refetchUnreadCount]);
 
   const unreadCount = unreadCountData?.count || 0;
 
