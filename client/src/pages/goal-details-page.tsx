@@ -1415,7 +1415,12 @@ export default function GoalDetailsPage() {
                                                       {selectedMilestoneDate ? format(selectedMilestoneDate, 'MMM d') : 'Set date'}
                                                     </Button>
                                                   </PopoverTrigger>
-                                                  <PopoverContent className="w-auto p-0" align="start">
+                                                  <PopoverContent 
+                                                    className="w-auto p-0" 
+                                                    align="start"
+                                                    onOpenAutoFocus={(e) => e.preventDefault()}
+                                                    forceMount
+                                                  >
                                                     <CalendarComponent
                                                       mode="single"
                                                       selected={selectedMilestoneDate}
@@ -1843,7 +1848,7 @@ export default function GoalDetailsPage() {
                                 >
                                   {/* Start Date - Inline Editable */}
                                   {editingTodoStartDate === gt.todo.id ? (
-                                    <Popover open={true} onOpenChange={(open) => {
+                                    <Popover open={editingTodoStartDate === gt.todo.id} onOpenChange={(open) => {
                                       if (!open) {
                                         setEditingTodoStartDate(null);
                                         setSelectedTodoStartDate(undefined);
@@ -1865,6 +1870,8 @@ export default function GoalDetailsPage() {
                                         className="w-auto p-3" 
                                         align="start"
                                         onClick={(e) => e.stopPropagation()}
+                                        onOpenAutoFocus={(e) => e.preventDefault()}
+                                        forceMount
                                       >
                                         <div className="space-y-3">
                                           <CalendarComponent
@@ -1940,7 +1947,7 @@ export default function GoalDetailsPage() {
 
                                   {/* Due Date - Inline Editable */}
                                   {editingTodoDueDate === gt.todo.id ? (
-                                    <Popover open={true} onOpenChange={(open) => {
+                                    <Popover open={editingTodoDueDate === gt.todo.id} onOpenChange={(open) => {
                                       if (!open) {
                                         setEditingTodoDueDate(null);
                                         setSelectedTodoDueDate(undefined);
@@ -1962,6 +1969,8 @@ export default function GoalDetailsPage() {
                                         className="w-auto p-3" 
                                         align="start"
                                         onClick={(e) => e.stopPropagation()}
+                                        onOpenAutoFocus={(e) => e.preventDefault()}
+                                        forceMount
                                       >
                                         <div className="space-y-3">
                                           <CalendarComponent
