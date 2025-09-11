@@ -30,7 +30,14 @@ export function NotificationsCenter() {
     queryKey: ["/api/notifications/unread-count"],
     refetchInterval: () => {
       // Don't poll if user is editing forms or if not focused on the page
-      if (isEditingForm || !document.hasFocus()) {
+      const shouldSkipPolling = isEditingForm || !document.hasFocus();
+      console.log('🔔 Notifications polling check:', { 
+        isEditingForm, 
+        documentHasFocus: document.hasFocus(), 
+        shouldSkipPolling,
+        willPoll: !shouldSkipPolling 
+      });
+      if (shouldSkipPolling) {
         return false;
       }
       return 15000; // Poll every 15 seconds when idle

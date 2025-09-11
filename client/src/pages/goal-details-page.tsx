@@ -1125,6 +1125,7 @@ export default function GoalDetailsPage() {
                           placeholder="Enter goal description..."
                           className="min-h-32"
                           data-testid="textarea-edit-description"
+                          {...editingGuard}
                         />
                         <div className="flex gap-2">
                           <Button 
@@ -1180,6 +1181,7 @@ export default function GoalDetailsPage() {
                           onChange={(e) => setNewMilestone(prev => ({ ...prev, title: e.target.value }))}
                           placeholder="Milestone title"
                           data-testid="input-milestone-title"
+                          {...editingGuard}
                         />
                         <Textarea
                           value={newMilestone.description}
@@ -1187,6 +1189,7 @@ export default function GoalDetailsPage() {
                           placeholder="Description (optional)"
                           rows={2}
                           data-testid="textarea-milestone-description"
+                          {...editingGuard}
                         />
                         <Popover>
                           <PopoverTrigger asChild>
@@ -1330,6 +1333,7 @@ export default function GoalDetailsPage() {
                                               className="text-center text-sm font-medium h-8"
                                               autoFocus
                                               data-testid={`input-milestone-title-${milestone.id}`}
+                                              {...editingGuard}
                                             />
                                             <div className="flex gap-1 justify-center">
                                               <Button
@@ -1593,15 +1597,16 @@ export default function GoalDetailsPage() {
                               placeholder="Enter issue title and press Enter..."
                               value={quickIssueTitle}
                               onChange={(e) => setQuickIssueTitle(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && quickIssueTitle.trim()) {
-                                  quickCreateIssueMutation.mutate(quickIssueTitle.trim());
-                                }
-                              }}
                               disabled={quickCreateIssueMutation.isPending}
                               className="flex-1"
                               data-testid="input-quick-issue-goal"
                               {...editingGuard}
+                              onKeyDown={(e) => {
+                                editingGuard.onKeyDown?.(e);
+                                if (e.key === 'Enter' && quickIssueTitle.trim()) {
+                                  quickCreateIssueMutation.mutate(quickIssueTitle.trim());
+                                }
+                              }}
                             />
                             <Button
                               onClick={() => quickCreateIssueMutation.mutate(quickIssueTitle.trim())}
@@ -1758,15 +1763,16 @@ export default function GoalDetailsPage() {
                               placeholder="Enter todo title and press Enter..."
                               value={quickTodoTitle}
                               onChange={(e) => setQuickTodoTitle(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && quickTodoTitle.trim()) {
-                                  quickCreateTodoMutation.mutate(quickTodoTitle.trim());
-                                }
-                              }}
                               disabled={quickCreateTodoMutation.isPending}
                               className="flex-1"
                               data-testid="input-quick-todo-goal"
                               {...editingGuard}
+                              onKeyDown={(e) => {
+                                editingGuard.onKeyDown?.(e);
+                                if (e.key === 'Enter' && quickTodoTitle.trim()) {
+                                  quickCreateTodoMutation.mutate(quickTodoTitle.trim());
+                                }
+                              }}
                             />
                             <Button
                               onClick={() => quickCreateTodoMutation.mutate(quickTodoTitle.trim())}
@@ -1884,6 +1890,7 @@ export default function GoalDetailsPage() {
                                               value={selectedTodoStartTime}
                                               onChange={(e) => setSelectedTodoStartTime(e.target.value)}
                                               onClick={(e) => e.stopPropagation()}
+                                              {...editingGuard}
                                               className="h-7 text-xs"
                                             />
                                           </div>
@@ -1981,6 +1988,7 @@ export default function GoalDetailsPage() {
                                               value={selectedTodoDueTime}
                                               onChange={(e) => setSelectedTodoDueTime(e.target.value)}
                                               onClick={(e) => e.stopPropagation()}
+                                              {...editingGuard}
                                               className="h-7 text-xs"
                                             />
                                           </div>
