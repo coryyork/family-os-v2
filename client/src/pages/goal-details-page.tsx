@@ -1586,30 +1586,41 @@ export default function GoalDetailsPage() {
                           Quick Add Issue
                         </h4>
                         <div className="space-y-3">
-                          <div className="flex gap-2">
-                            <Input
-                              placeholder="Enter issue title and press Enter..."
-                              value={quickIssueTitle}
-                              onChange={(e) => setQuickIssueTitle(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && quickIssueTitle.trim()) {
-                                  quickCreateIssueMutation.mutate(quickIssueTitle.trim());
-                                }
-                              }}
-                              disabled={quickCreateIssueMutation.isPending}
-                              className="flex-1"
-                              data-testid="input-quick-issue-goal"
-                            />
-                            <Button
-                              onClick={() => quickCreateIssueMutation.mutate(quickIssueTitle.trim())}
-                              disabled={!quickIssueTitle.trim() || quickCreateIssueMutation.isPending}
-                              size="sm"
-                              className="bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600"
-                              data-testid="button-save-quick-issue-goal"
-                            >
-                              {quickCreateIssueMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
-                            </Button>
-                          </div>
+                          <form onSubmit={(e) => {
+                            e.preventDefault();
+                            if (quickIssueTitle.trim()) {
+                              quickCreateIssueMutation.mutate(quickIssueTitle.trim());
+                            }
+                          }}>
+                            <div className="flex gap-2">
+                              <Input
+                                placeholder="Enter issue title and press Enter..."
+                                value={quickIssueTitle}
+                                onChange={(e) => setQuickIssueTitle(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    if (quickIssueTitle.trim()) {
+                                      quickCreateIssueMutation.mutate(quickIssueTitle.trim());
+                                    }
+                                  }
+                                }}
+                                disabled={quickCreateIssueMutation.isPending}
+                                className="flex-1"
+                                data-testid="input-quick-issue-goal"
+                              />
+                              <Button
+                                type="submit"
+                                disabled={!quickIssueTitle.trim() || quickCreateIssueMutation.isPending}
+                                size="sm"
+                                className="bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600"
+                                data-testid="button-save-quick-issue-goal"
+                              >
+                                {quickCreateIssueMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
+                              </Button>
+                            </div>
+                          </form>
                           <div className="flex gap-2">
                             <Select value={quickIssueAssignee} onValueChange={setQuickIssueAssignee}>
                               <SelectTrigger className="w-40" data-testid="select-quick-issue-assignee-goal">
@@ -1750,30 +1761,41 @@ export default function GoalDetailsPage() {
                           Quick Add Todo
                         </h4>
                         <div className="space-y-3">
-                          <div className="flex gap-2">
-                            <Input
-                              placeholder="Enter todo title and press Enter..."
-                              value={quickTodoTitle}
-                              onChange={(e) => setQuickTodoTitle(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && quickTodoTitle.trim()) {
-                                  quickCreateTodoMutation.mutate(quickTodoTitle.trim());
-                                }
-                              }}
-                              disabled={quickCreateTodoMutation.isPending}
-                              className="flex-1"
-                              data-testid="input-quick-todo-goal"
-                            />
-                            <Button
-                              onClick={() => quickCreateTodoMutation.mutate(quickTodoTitle.trim())}
-                              disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
-                              size="sm"
-                              className="bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600"
-                              data-testid="button-save-quick-todo-goal"
-                            >
-                              {quickCreateTodoMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
-                            </Button>
-                          </div>
+                          <form onSubmit={(e) => {
+                            e.preventDefault();
+                            if (quickTodoTitle.trim()) {
+                              quickCreateTodoMutation.mutate(quickTodoTitle.trim());
+                            }
+                          }}>
+                            <div className="flex gap-2">
+                              <Input
+                                placeholder="Enter todo title and press Enter..."
+                                value={quickTodoTitle}
+                                onChange={(e) => setQuickTodoTitle(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    if (quickTodoTitle.trim()) {
+                                      quickCreateTodoMutation.mutate(quickTodoTitle.trim());
+                                    }
+                                  }
+                                }}
+                                disabled={quickCreateTodoMutation.isPending}
+                                className="flex-1"
+                                data-testid="input-quick-todo-goal"
+                              />
+                              <Button
+                                type="submit"
+                                disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
+                                size="sm"
+                                className="bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600"
+                                data-testid="button-save-quick-todo-goal"
+                              >
+                                {quickCreateTodoMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
+                              </Button>
+                            </div>
+                          </form>
                           <div className="flex gap-2">
                             <Select value={quickTodoAssignee} onValueChange={setQuickTodoAssignee}>
                               <SelectTrigger className="w-40" data-testid="select-quick-todo-assignee-goal">
