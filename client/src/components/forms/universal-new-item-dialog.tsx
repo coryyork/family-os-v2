@@ -111,15 +111,6 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
     enabled: isOpen,
   });
 
-  // Get current team ID from form or prop
-  const currentTeamId = form.watch("teamId") || selectedTeamId;
-  
-  // Fetch team members for the current team
-  const { data: teamMembers = [], isLoading: usersLoading } = useQuery<User[]>({
-    queryKey: ["/api/teams", currentTeamId, "members"],
-    enabled: isOpen && !!currentTeamId,
-  });
-
   // Form setup based on current type
   const getDefaultValues = (): FormDataMap[ItemType] => {
     const commonDefaults = {
@@ -168,6 +159,15 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
     defaultValues: getDefaultValues(),
   });
 
+  // Get current team ID from form or prop (after form is initialized)
+  const currentTeamId = form.watch("teamId") || selectedTeamId;
+  
+  // Fetch team members for the current team
+  const { data: teamMembers = [], isLoading: usersLoading } = useQuery<User[]>({
+    queryKey: ["/api/teams", currentTeamId, "members"],
+    enabled: isOpen && !!currentTeamId,
+  });
+
   // Reset form when type changes or dialog opens/closes
   useEffect(() => {
     if (isOpen) {
@@ -198,7 +198,7 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
       if (!isCurrentAssigneeInTeam) {
         // If current user is in the team, select them, otherwise select first team member
         const userInTeam = teamMembers.find(member => member.id === user?.id);
-        const defaultAssignee = userInTeam ? user.id : teamMembers[0]?.id;
+        const defaultAssignee = userInTeam ? user!.id : teamMembers[0]?.id;
         
         if (defaultAssignee) {
           form.setValue("assigneeId", defaultAssignee);
