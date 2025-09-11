@@ -113,7 +113,6 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   const [quickAddTodo, setQuickAddTodo] = useState("");
   const [quickAddDueDate, setQuickAddDueDate] = useState("");
   const [showQuickAddForMember, setShowQuickAddForMember] = useState<string | null>(null);
-  const [isTypingInQuickAdd, setIsTypingInQuickAdd] = useState(false);
   const [todosToShow, setTodosToShow] = useState<Record<string, number>>({});
   const [editingTodoId, setEditingTodoId] = useState<string | null>(null);
   const [editingDueDate, setEditingDueDate] = useState("");
@@ -553,29 +552,26 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                       </Button>
                     </div>
                     
-                    {/* Quick Add Todo Interface - always rendered but hidden when not active to prevent remounting */}
-                    <div className={`space-y-2 mb-3 p-2 bg-gradient-to-r from-blue-500/10 to-cyan-500/10 border border-blue-500/20 rounded-lg transition-all duration-200 ${
-                      showQuickAddForMember === member.id ? 'block' : 'hidden'
-                    }`}>
-                      <Input
-                        placeholder="Type new task..."
-                        value={quickAddTodo}
-                        onChange={(e) => setQuickAddTodo(e.target.value)}
-                        onKeyDown={(e) => {
-                          e.stopPropagation(); // Prevent global shortcuts while typing
-                          if (e.key === 'Enter' && quickAddTodo.trim()) {
-                            handleQuickAddTodo(member.id);
-                          }
-                          if (e.key === 'Escape') {
-                            setShowQuickAddForMember(null);
-                            setQuickAddTodo("");
-                          }
-                        }}
-                        onFocus={() => setIsTypingInQuickAdd(true)}
-                        onBlur={() => setIsTypingInQuickAdd(false)}
-                        className="text-xs h-8"
-                        data-testid={`input-quick-add-todo-${member.id}`}
-                      />
+                    {/* Quick Add Todo Interface - only show for this specific member */}
+                    {showQuickAddForMember === member.id && (
+                      <div className="space-y-2 mb-3 p-2 bg-gradient-to-r from-blue-500/10 to-cyan-500/10 border border-blue-500/20 rounded-lg">
+                        <Input
+                          placeholder="Type new task..."
+                          value={quickAddTodo}
+                          onChange={(e) => setQuickAddTodo(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && quickAddTodo.trim()) {
+                              handleQuickAddTodo(member.id);
+                            }
+                            if (e.key === 'Escape') {
+                              setShowQuickAddForMember(null);
+                              setQuickAddTodo("");
+                            }
+                          }}
+                          className="text-xs h-8"
+                          data-testid={`input-quick-add-todo-${member.id}`}
+                          autoFocus
+                        />
                         <div className="flex gap-2">
                           <Input
                             type="date"
@@ -598,7 +594,8 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                             <Send className="h-3 w-3" />
                           </Button>
                         </div>
-                    </div>
+                      </div>
+                    )}
                     
                     {memberTodos.length === 0 ? (
                       <p className="text-xs text-muted-foreground italic" data-testid={`text-no-todos-${member.id}`}>
