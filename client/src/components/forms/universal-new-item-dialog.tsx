@@ -107,10 +107,10 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
     enabled: isOpen,
   });
 
-  // Fetch company users
-  const { data: companyUsers = [], isLoading: usersLoading } = useQuery<User[]>({
-    queryKey: ["/api/companies", user?.companyId, "users"],
-    enabled: isOpen && !!user?.companyId,
+  // Fetch team members for the selected team
+  const { data: teamMembers = [], isLoading: usersLoading } = useQuery<User[]>({
+    queryKey: ["/api/teams", selectedTeamId, "members"],
+    enabled: isOpen && !!selectedTeamId,
   });
 
   // Form setup based on current type
@@ -522,13 +522,13 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
                               <SelectItem value="unassigned" data-testid="option-unassigned">
                                 Unassigned
                               </SelectItem>
-                              {companyUsers.map((companyUser) => (
+                              {teamMembers.map((teamMember) => (
                                 <SelectItem 
-                                  key={companyUser.id} 
-                                  value={companyUser.id}
-                                  data-testid={`option-user-${companyUser.id}`}
+                                  key={teamMember.id} 
+                                  value={teamMember.id}
+                                  data-testid={`option-user-${teamMember.id}`}
                                 >
-                                  {companyUser.name} {companyUser.id === user?.id && "(You)"}
+                                  {teamMember.name} {teamMember.id === user?.id && "(You)"}
                                 </SelectItem>
                               ))}
                             </>
