@@ -21,6 +21,7 @@ import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { Target, Search, Plus, Calendar, User as UserIcon, CheckCircle2, Circle, Trash2, Eye } from "lucide-react";
 import { format } from "date-fns";
+import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 
 const statusOptions = [
   { value: "on_track", label: "On Track", color: "bg-cyan-500", textColor: "text-cyan-700" },
@@ -53,6 +54,7 @@ export default function GoalsPage() {
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [showArchived, setShowArchived] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<string>("priority");
+  const [showNewItemDialog, setShowNewItemDialog] = useState<boolean>(false);
 
 
   // Get team members for current team
@@ -364,7 +366,7 @@ export default function GoalsPage() {
       
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
-          onNewItem={() => {}} 
+          onNewItem={() => setShowNewItemDialog(true)} 
           teams={teams || []}
           selectedTeamId={selectedTeamId}
           onTeamChange={handleTeamChange}
@@ -944,6 +946,20 @@ export default function GoalsPage() {
           </div>
         </main>
       </div>
+      
+      <UniversalNewItemDialog
+        isOpen={showNewItemDialog}
+        onClose={() => setShowNewItemDialog(false)}
+        selectedTeamId={selectedTeamId}
+        onSuccess={(type, item) => {
+          toast({
+            title: "Success",
+            description: `${type.charAt(0).toUpperCase() + type.slice(1)} created successfully!`,
+          });
+          // Invalidate relevant queries to refresh data
+          queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId] });
+        }}
+      />
     </div>
   );
 }
