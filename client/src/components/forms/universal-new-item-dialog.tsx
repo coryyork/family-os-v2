@@ -1,0 +1,716 @@
+import React, { useState, useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { CalendarIcon, CheckCircle, Clock, AlertCircle, Bug } from "lucide-react";
+import { format } from "date-fns";
+import { z } from "zod";
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
+
+import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { cn } from "@/lib/utils";
+
+import {
+  insertTodoSchema,
+  insertIssueSchema,
+  insertHeadlineSchema,
+  type InsertTodo,
+  type InsertIssue,
+  type InsertHeadline,
+  type Team,
+  type User,
+} from "@shared/schema";
+
+// Component types
+type ItemType = "todo" | "issue" | "headline";
+
+interface UniversalNewItemDialogProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSuccess?: (type: ItemType, item: any) => void;
+  defaultType?: ItemType;
+  selectedTeamId?: string;
+}
+
+// Form schemas for each type
+const todoFormSchema = insertTodoSchema.extend({
+  dueDate: z.date().optional().nullable(),
+});
+
+const issueFormSchema = insertIssueSchema.extend({
+  dueDate: z.date().optional().nullable(),
+});
+
+const headlineFormSchema = insertHeadlineSchema.extend({
+  teamIds: z.array(z.string()).min(1, "At least one team must be selected"),
+});
+
+type TodoFormData = z.infer<typeof todoFormSchema>;
+type IssueFormData = z.infer<typeof issueFormSchema>;
+type HeadlineFormData = z.infer<typeof headlineFormSchema>;
+
+// Type mapping for forms
+type FormDataMap = {
+  todo: TodoFormData;
+  issue: IssueFormData;
+  headline: HeadlineFormData;
+};
+
+const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo(({
+  isOpen,
+  onClose,
+  onSuccess,
+  defaultType = "todo",
+  selectedTeamId,
+}) => {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [itemType, setItemType] = useState<ItemType>(defaultType);
+  const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
+
+  // Fetch teams
+  const { data: teams = [], isLoading: teamsLoading } = useQuery<Team[]>({
+    queryKey: ["/api/teams"],
+    enabled: isOpen,
+  });
+
+  // Fetch company users
+  const { data: companyUsers = [], isLoading: usersLoading } = useQuery<User[]>({
+    queryKey: ["/api/companies", user?.companyId, "users"],
+    enabled: isOpen && !!user?.companyId,
+  });
+
+  // Form setup based on current type
+  const getDefaultValues = (): FormDataMap[ItemType] => {
+    const commonDefaults = {
+      title: "",
+      description: "",
+      teamId: selectedTeamId || "",
+    };
+
+    switch (itemType) {
+      case "todo":
+        return {
+          ...commonDefaults,
+          assigneeId: user?.id || "",
+          priority: "3",
+          status: "not_started",
+          dueDate: null,
+        } as TodoFormData;
+      case "issue":
+        return {
+          ...commonDefaults,
+          assigneeId: user?.id || "",
+          reporterId: user?.id || "",
+          priority: "3",
+          status: "open",
+          dueDate: null,
+        } as IssueFormData;
+      case "headline":
+        return {
+          title: "",
+          description: "",
+          teamIds: selectedTeamId ? [selectedTeamId] : [],
+          status: "active",
+        } as HeadlineFormData;
+    }
+  };
+
+  // Initialize form with proper resolver
+  const form = useForm<FormDataMap[ItemType]>({
+    resolver: zodResolver(
+      itemType === "todo"
+        ? todoFormSchema
+        : itemType === "issue"
+        ? issueFormSchema
+        : headlineFormSchema
+    ),
+    defaultValues: getDefaultValues(),
+  });
+
+  // Reset form when type changes or dialog opens/closes
+  useEffect(() => {
+    if (isOpen) {
+      setItemType(defaultType);
+      form.reset(getDefaultValues());
+      if (itemType === "headline" && selectedTeamId) {
+        setSelectedTeams([selectedTeamId]);
+      }
+    } else {
+      form.reset();
+      setSelectedTeams([]);
+    }
+  }, [isOpen, defaultType, selectedTeamId]);
+
+  useEffect(() => {
+    form.reset(getDefaultValues());
+    if (itemType === "headline") {
+      setSelectedTeams(selectedTeamId ? [selectedTeamId] : []);
+    }
+  }, [itemType]);
+
+  // Create mutations
+  const createTodoMutation = useMutation({
+    mutationFn: async (data: TodoFormData) => {
+      const response = await apiRequest("POST", "/api/todos", data);
+      return await response.json();
+    },
+    onSuccess: (todo) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", todo.teamId, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "todos"] });
+      toast({
+        title: "Success",
+        description: "Todo created successfully",
+      });
+      onSuccess?.("todo", todo);
+      handleClose();
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: `Failed to create todo: ${error.message}`,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const createIssueMutation = useMutation({
+    mutationFn: async (data: IssueFormData) => {
+      const response = await apiRequest("POST", "/api/issues", data);
+      return await response.json();
+    },
+    onSuccess: (issue) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", issue.teamId, "issues"] });
+      toast({
+        title: "Success",
+        description: "Issue created successfully",
+      });
+      onSuccess?.("issue", issue);
+      handleClose();
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: `Failed to create issue: ${error.message}`,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const createHeadlineMutation = useMutation({
+    mutationFn: async (data: HeadlineFormData) => {
+      const response = await apiRequest("POST", "/api/headlines", data);
+      return await response.json();
+    },
+    onSuccess: (headline) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/headlines"] });
+      toast({
+        title: "Success",
+        description: "Headline created successfully",
+      });
+      onSuccess?.("headline", headline);
+      handleClose();
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: `Failed to create headline: ${error.message}`,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleClose = () => {
+    form.reset();
+    setSelectedTeams([]);
+    onClose();
+  };
+
+  const handleSubmit = (data: FormDataMap[ItemType]) => {
+    switch (itemType) {
+      case "todo":
+        createTodoMutation.mutate(data as TodoFormData);
+        break;
+      case "issue":
+        createIssueMutation.mutate(data as IssueFormData);
+        break;
+      case "headline":
+        createHeadlineMutation.mutate({
+          ...data as HeadlineFormData,
+          teamIds: selectedTeams,
+        });
+        break;
+    }
+  };
+
+  const isLoading = 
+    createTodoMutation.isPending || 
+    createIssueMutation.isPending || 
+    createHeadlineMutation.isPending;
+
+  const getTypeIcon = (type: ItemType) => {
+    switch (type) {
+      case "todo":
+        return <CheckCircle className="h-4 w-4" />;
+      case "issue":
+        return <Bug className="h-4 w-4" />;
+      case "headline":
+        return <AlertCircle className="h-4 w-4" />;
+    }
+  };
+
+  const getTypeColor = (type: ItemType) => {
+    switch (type) {
+      case "todo":
+        return "text-green-600";
+      case "issue":
+        return "text-red-600";
+      case "headline":
+        return "text-blue-600";
+    }
+  };
+
+  const getPriorityLabel = (value: string) => {
+    const priorities = {
+      "1": "Critical",
+      "2": "High", 
+      "3": "Medium",
+      "4": "Low",
+      "5": "Lowest",
+    };
+    return priorities[value as keyof typeof priorities] || "Medium";
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={handleClose}>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" data-testid="dialog-universal-new-item">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            {getTypeIcon(itemType)}
+            <span className={getTypeColor(itemType)}>
+              Create New {itemType.charAt(0).toUpperCase() + itemType.slice(1)}
+            </span>
+          </DialogTitle>
+          <DialogDescription>
+            Fill in the details below to create your new {itemType}.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {/* Type Selector */}
+          <div>
+            <label className="text-sm font-medium text-foreground mb-2 block">
+              Item Type
+            </label>
+            <Select value={itemType} onValueChange={(value) => setItemType(value as ItemType)} data-testid="select-item-type">
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todo" data-testid="option-todo">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle className="h-4 w-4 text-green-600" />
+                    Todo
+                  </div>
+                </SelectItem>
+                <SelectItem value="issue" data-testid="option-issue">
+                  <div className="flex items-center gap-2">
+                    <Bug className="h-4 w-4 text-red-600" />
+                    Issue
+                  </div>
+                </SelectItem>
+                <SelectItem value="headline" data-testid="option-headline">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="h-4 w-4 text-blue-600" />
+                    Headline
+                  </div>
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Form */}
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
+              {/* Common Fields */}
+              <FormField
+                control={form.control}
+                name="title"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Title *</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder={`Enter ${itemType} title...`}
+                        data-testid="input-title"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Description</FormLabel>
+                    <FormControl>
+                      <Textarea
+                        placeholder={`Add ${itemType} description...`}
+                        rows={3}
+                        data-testid="textarea-description"
+                        {...field}
+                        value={field.value || ""}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              {/* Team Selection for Todo/Issue */}
+              {(itemType === "todo" || itemType === "issue") && (
+                <FormField
+                  control={form.control}
+                  name="teamId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Team *</FormLabel>
+                      <Select
+                        onValueChange={field.onChange}
+                        value={field.value || ""}
+                        data-testid="select-team"
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select a team..." />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {teamsLoading ? (
+                            <SelectItem value="" disabled>
+                              Loading teams...
+                            </SelectItem>
+                          ) : (
+                            teams.map((team) => (
+                              <SelectItem key={team.id} value={team.id} data-testid={`option-team-${team.id}`}>
+                                {team.name}
+                              </SelectItem>
+                            ))
+                          )}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+
+              {/* Teams Multi-Select for Headlines */}
+              {itemType === "headline" && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-foreground">
+                    Teams *
+                  </label>
+                  <div className="space-y-2">
+                    {teamsLoading ? (
+                      <div className="text-sm text-muted-foreground">Loading teams...</div>
+                    ) : (
+                      teams.map((team) => (
+                        <div key={team.id} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={`team-${team.id}`}
+                            checked={selectedTeams.includes(team.id)}
+                            onCheckedChange={(checked) => {
+                              if (checked) {
+                                setSelectedTeams([...selectedTeams, team.id]);
+                              } else {
+                                setSelectedTeams(selectedTeams.filter(id => id !== team.id));
+                              }
+                            }}
+                            data-testid={`checkbox-team-${team.id}`}
+                          />
+                          <label
+                            htmlFor={`team-${team.id}`}
+                            className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                          >
+                            {team.name}
+                          </label>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  {selectedTeams.length === 0 && (
+                    <p className="text-sm text-destructive">At least one team must be selected</p>
+                  )}
+                </div>
+              )}
+
+              {/* Assignee Selection for Todo/Issue */}
+              {(itemType === "todo" || itemType === "issue") && (
+                <FormField
+                  control={form.control}
+                  name="assigneeId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>
+                        {itemType === "todo" ? "Assignee" : "Assigned To"}
+                      </FormLabel>
+                      <Select
+                        onValueChange={field.onChange}
+                        value={field.value || ""}
+                        data-testid="select-assignee"
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select assignee..." />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {usersLoading ? (
+                            <SelectItem value="" disabled>
+                              Loading users...
+                            </SelectItem>
+                          ) : (
+                            <>
+                              <SelectItem value="" data-testid="option-unassigned">
+                                Unassigned
+                              </SelectItem>
+                              {companyUsers.map((companyUser) => (
+                                <SelectItem 
+                                  key={companyUser.id} 
+                                  value={companyUser.id}
+                                  data-testid={`option-user-${companyUser.id}`}
+                                >
+                                  {companyUser.name} {companyUser.id === user?.id && "(You)"}
+                                </SelectItem>
+                              ))}
+                            </>
+                          )}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+
+              {/* Priority for Todo/Issue */}
+              {(itemType === "todo" || itemType === "issue") && (
+                <FormField
+                  control={form.control}
+                  name="priority"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Priority</FormLabel>
+                      <Select
+                        onValueChange={field.onChange}
+                        value={field.value || "3"}
+                        data-testid="select-priority"
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {["1", "2", "3", "4", "5"].map((priority) => (
+                            <SelectItem 
+                              key={priority} 
+                              value={priority}
+                              data-testid={`option-priority-${priority}`}
+                            >
+                              <div className="flex items-center gap-2">
+                                <Badge
+                                  variant={
+                                    priority === "1" ? "destructive" :
+                                    priority === "2" ? "default" :
+                                    priority === "3" ? "secondary" :
+                                    "outline"
+                                  }
+                                >
+                                  {getPriorityLabel(priority)}
+                                </Badge>
+                              </div>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+
+              {/* Status for Todo/Issue/Headline */}
+              <FormField
+                control={form.control}
+                name="status"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Status</FormLabel>
+                    <Select
+                      onValueChange={field.onChange}
+                      value={field.value || (itemType === "todo" ? "not_started" : itemType === "issue" ? "open" : "active")}
+                      data-testid="select-status"
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {itemType === "todo" && (
+                          <>
+                            <SelectItem value="not_started" data-testid="option-status-not-started">Not Started</SelectItem>
+                            <SelectItem value="in_progress" data-testid="option-status-in-progress">In Progress</SelectItem>
+                            <SelectItem value="completed" data-testid="option-status-completed">Completed</SelectItem>
+                            <SelectItem value="on_hold" data-testid="option-status-on-hold">On Hold</SelectItem>
+                            <SelectItem value="blocked" data-testid="option-status-blocked">Blocked</SelectItem>
+                          </>
+                        )}
+                        {itemType === "issue" && (
+                          <>
+                            <SelectItem value="open" data-testid="option-status-open">Open</SelectItem>
+                            <SelectItem value="in_progress" data-testid="option-status-in-progress">In Progress</SelectItem>
+                            <SelectItem value="resolved" data-testid="option-status-resolved">Resolved</SelectItem>
+                            <SelectItem value="cancelled" data-testid="option-status-cancelled">Cancelled</SelectItem>
+                          </>
+                        )}
+                        {itemType === "headline" && (
+                          <>
+                            <SelectItem value="active" data-testid="option-status-active">Active</SelectItem>
+                            <SelectItem value="done" data-testid="option-status-done">Done</SelectItem>
+                            <SelectItem value="archived" data-testid="option-status-archived">Archived</SelectItem>
+                          </>
+                        )}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              {/* Due Date for Todo/Issue */}
+              {(itemType === "todo" || itemType === "issue") && (
+                <FormField
+                  control={form.control}
+                  name="dueDate"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-col">
+                      <FormLabel>Due Date</FormLabel>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <FormControl>
+                            <Button
+                              variant="outline"
+                              className={cn(
+                                "w-full pl-3 text-left font-normal",
+                                !field.value && "text-muted-foreground"
+                              )}
+                              data-testid="button-due-date"
+                            >
+                              {field.value ? (
+                                format(field.value, "PPP")
+                              ) : (
+                                <span>Pick a date</span>
+                              )}
+                              <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                            </Button>
+                          </FormControl>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                          <Calendar
+                            mode="single"
+                            selected={field.value || undefined}
+                            onSelect={field.onChange}
+                            disabled={(date) =>
+                              date < new Date(new Date().setHours(0, 0, 0, 0))
+                            }
+                            initialFocus
+                            data-testid="calendar-due-date"
+                          />
+                        </PopoverContent>
+                      </Popover>
+                      <FormDescription>
+                        Optional due date for this {itemType}
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+
+              {/* Footer */}
+              <DialogFooter className="flex-col sm:flex-row gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleClose}
+                  disabled={isLoading}
+                  data-testid="button-cancel"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={isLoading || (itemType === "headline" && selectedTeams.length === 0)}
+                  data-testid="button-create"
+                >
+                  {isLoading ? (
+                    <>
+                      <Clock className="mr-2 h-4 w-4 animate-spin" />
+                      Creating...
+                    </>
+                  ) : (
+                    `Create ${itemType.charAt(0).toUpperCase() + itemType.slice(1)}`
+                  )}
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+});
+
+UniversalNewItemDialog.displayName = "UniversalNewItemDialog";
+
+export default UniversalNewItemDialog;
