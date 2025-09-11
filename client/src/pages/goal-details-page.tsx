@@ -1612,9 +1612,7 @@ export default function GoalDetailsPage() {
                               disabled={quickCreateIssueMutation.isPending}
                               className="flex-1"
                               data-testid="input-quick-issue-goal"
-                              {...editingGuard}
                               onKeyDown={(e) => {
-                                editingGuard.onKeyDown?.();
                                 if (e.key === 'Enter' && quickIssueTitle.trim()) {
                                   quickCreateIssueMutation.mutate(quickIssueTitle.trim());
                                 }
@@ -1778,9 +1776,7 @@ export default function GoalDetailsPage() {
                               disabled={quickCreateTodoMutation.isPending}
                               className="flex-1"
                               data-testid="input-quick-todo-goal"
-                              {...editingGuard}
                               onKeyDown={(e) => {
-                                editingGuard.onKeyDown?.();
                                 if (e.key === 'Enter' && quickTodoTitle.trim()) {
                                   quickCreateTodoMutation.mutate(quickTodoTitle.trim());
                                 }
