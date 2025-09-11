@@ -12,6 +12,7 @@ import { sendInvitationEmail } from "./email";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { ObjectPermission } from "./objectAcl";
+import { emailWebhookService } from "./email-webhook-service";
 
 const scryptAsync = promisify(scrypt);
 
@@ -164,6 +165,7 @@ export function registerRoutes(app: Express): Server {
       const newUser = await storage.createUser({
         name,
         username,
+        email: username, // username is the email address
         role,
         companyId,
         password: hashedPassword,
@@ -443,6 +445,7 @@ export function registerRoutes(app: Express): Server {
       const newUser = await storage.createUser({
         name,
         username,
+        email: username, // username is the email address
         role: "team_member",
         companyId,
         password: hashedPassword,
@@ -1959,7 +1962,8 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/scorecards", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardSchema.parse(req.body);
-      const scorecard = await storage.createScorecard(validatedData);
+      const scorecardData = { ...validatedData, ownerId: req.user!.id };
+      const scorecard = await storage.createScorecard(scorecardData);
       res.status(201).json(scorecard);
     } catch (error) {
       next(error);
@@ -2062,7 +2066,8 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/scorecard-line-items", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardLineItemSchema.parse(req.body);
-      const lineItem = await storage.createScorecardLineItem(validatedData);
+      const lineItemData = { ...validatedData, ownerId: req.user!.id };
+      const lineItem = await storage.createScorecardLineItem(lineItemData);
       res.status(201).json(lineItem);
     } catch (error) {
       next(error);
@@ -2164,7 +2169,8 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/headlines", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertHeadlineSchema.parse(req.body);
-      const headline = await storage.createHeadline(validatedData);
+      const headlineData = { ...validatedData, createdBy: req.user!.id };
+      const headline = await storage.createHeadline(headlineData);
       res.status(201).json(headline);
     } catch (error) {
       next(error);
@@ -2351,7 +2357,7 @@ export function registerRoutes(app: Express): Server {
       }
 
       // Only the file uploader can delete it
-      if (file.uploadedBy !== userId) {
+      if (file.uploadedBy.id !== userId) {
         return res.status(403).json({ error: "Only the file uploader can delete this file" });
       }
 
@@ -2464,7 +2470,7 @@ export function registerRoutes(app: Express): Server {
       }
 
       // Only the file uploader can delete it
-      if (file.uploadedBy !== userId) {
+      if (file.uploadedBy.id !== userId) {
         return res.status(403).json({ error: "Only the file uploader can delete this file" });
       }
 
@@ -2731,6 +2737,50 @@ export function registerRoutes(app: Express): Server {
       res.status(204).send();
     } catch (error) {
       next(error);
+    }
+  });
+
+  // Webhook endpoints
+  app.post("/api/webhooks/email", async (req, res, next) => {
+    try {
+      console.log('📧 Received email webhook:', {
+        headers: req.headers,
+        body: typeof req.body === 'object' ? Object.keys(req.body) : 'Not an object'
+      });
+
+      // SendGrid sends form-encoded data, so we expect req.body to have email fields
+      const emailData = emailWebhookService.parseEmailWebhook(req.body);
+      
+      console.log('📧 Parsed email data:', {
+        from: emailData.senderEmail,
+        to: emailData.recipientEmail,
+        subject: emailData.subject,
+        hasText: !!emailData.textBody,
+        hasHtml: !!emailData.htmlBody
+      });
+
+      // Process the email and create a todo
+      const result = await emailWebhookService.processEmailToTodo(emailData);
+      
+      if (result.success) {
+        console.log(`✅ Email webhook processed successfully - Todo created: ${result.todoId}`);
+        res.status(200).json({ 
+          message: "Email processed successfully", 
+          todoId: result.todoId 
+        });
+      } else {
+        console.log(`❌ Email webhook processing failed: ${result.error}`);
+        res.status(400).json({ 
+          message: "Failed to process email", 
+          error: result.error 
+        });
+      }
+    } catch (error) {
+      console.error('❌ Email webhook error:', error);
+      res.status(500).json({ 
+        message: "Internal server error processing email webhook",
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
     }
   });
 
