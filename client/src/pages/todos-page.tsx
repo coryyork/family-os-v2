@@ -18,7 +18,9 @@ import {
   Pencil,
   Trash2,
   Repeat,
-  Archive
+  Archive,
+  Mail,
+  Copy
 } from "lucide-react";
 
 import { useAuth } from "@/hooks/use-auth";
@@ -310,10 +312,47 @@ export default function TodosPage() {
         <main className="flex-1 overflow-y-auto p-3 sm:p-6">
           <div className="w-full space-y-3 sm:space-y-6">
             {/* Title */}
-            <div className="border-b border-border pb-3">
-              <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Todos</h1>
+            <div className="border-b border-border pb-3 space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Todos</h1>
+                {user?.email && (
+                  <div className="flex items-center gap-2 px-3 py-1 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-md">
+                    <Mail className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                    <span className="text-blue-700 dark:text-blue-300 text-sm font-mono" data-testid="user-unique-email">
+                      {user.email}
+                    </span>
+                    <button
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        try {
+                          await navigator.clipboard.writeText(user.email!);
+                          toast({
+                            title: "Email copied!",
+                            description: "Your unique email address has been copied to clipboard.",
+                          });
+                        } catch (error) {
+                          toast({
+                            title: "Copy failed",
+                            description: "Could not copy email to clipboard.",
+                            variant: "destructive",
+                          });
+                        }
+                      }}
+                      className="p-1 hover:bg-blue-100 dark:hover:bg-blue-800/50 rounded transition-colors"
+                      data-testid="button-copy-inbound-email"
+                    >
+                      <Copy className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                    </button>
+                  </div>
+                )}
+              </div>
               <p className="text-muted-foreground text-sm">
                 {filteredTodos.length} todo{filteredTodos.length !== 1 ? 's' : ''}
+                {user?.email && (
+                  <span className="text-muted-foreground ml-2">
+                    • Send emails to your address above to create todos instantly
+                  </span>
+                )}
               </p>
             </div>
 
