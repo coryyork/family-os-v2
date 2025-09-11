@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, memo } from "react";
 import { useParams, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -119,17 +119,27 @@ export default function GoalDetailsPage() {
     },
     enabled: !!goalId,
     retry: 1,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    refetchOnReconnect: false,
+    staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
   // Fetch team members for @mentions
   const { data: teamMembers } = useQuery<User[]>({
     queryKey: ['/api/teams', goal?.teamId, 'members'],
     enabled: !!goal?.teamId && !!goal.teamId,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
   // Fetch team information
   const { data: teams } = useQuery<Team[]>({
     queryKey: ["/api/teams"],
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
   // Get the current team
@@ -139,6 +149,9 @@ export default function GoalDetailsPage() {
   const { data: goalFiles } = useQuery<(GoalFile & { uploadedBy: User })[]>({
     queryKey: [`/api/goals/${goalId}/files`],
     enabled: !!goalId,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
   // File upload mutation

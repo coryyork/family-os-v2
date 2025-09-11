@@ -61,18 +61,27 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
     queryKey: [`/api/goals/${goalId}/activities`],
     enabled: !!goalId,
     retry: false, // Don't retry if endpoint doesn't exist yet
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
   // Fetch comments (reusing existing endpoint from goal details)
   const { data: comments = [], isLoading: commentsLoading } = useQuery<(GoalComment & { user: User })[]>({
     queryKey: [`/api/goals/${goalId}/comments`],
     enabled: !!goalId,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
   // Fetch company users for mentions
   const { data: companyUsers = [] } = useQuery<User[]>({
     queryKey: [`/api/companies/${user?.companyId}/users`],
     enabled: !!user?.companyId,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
   // Create comment mutation (reusing existing endpoint)
