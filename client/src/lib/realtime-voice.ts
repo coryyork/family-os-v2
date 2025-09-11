@@ -1,5 +1,3 @@
-import { EventEmitter } from "events";
-
 interface RealtimeConfig {
   token: string;
   onMessage?: (message: string) => void;
@@ -9,7 +7,44 @@ interface RealtimeConfig {
 
 export type RealtimeStatus = "disconnected" | "connecting" | "connected" | "error";
 
-export class RealtimeVoiceService extends EventEmitter {
+// Browser-compatible event emitter
+class SimpleEventEmitter {
+  private listeners: Map<string, Set<Function>> = new Map();
+
+  on(event: string, listener: Function): void {
+    if (!this.listeners.has(event)) {
+      this.listeners.set(event, new Set());
+    }
+    this.listeners.get(event)!.add(listener);
+  }
+
+  off(event: string, listener: Function): void {
+    const eventListeners = this.listeners.get(event);
+    if (eventListeners) {
+      eventListeners.delete(listener);
+      if (eventListeners.size === 0) {
+        this.listeners.delete(event);
+      }
+    }
+  }
+
+  emit(event: string, ...args: any[]): void {
+    const eventListeners = this.listeners.get(event);
+    if (eventListeners) {
+      eventListeners.forEach(listener => listener(...args));
+    }
+  }
+
+  removeAllListeners(event?: string): void {
+    if (event) {
+      this.listeners.delete(event);
+    } else {
+      this.listeners.clear();
+    }
+  }
+}
+
+export class RealtimeVoiceService extends SimpleEventEmitter {
   private ws: WebSocket | null = null;
   private mediaRecorder: MediaRecorder | null = null;
   private audioContext: AudioContext | null = null;
