@@ -114,11 +114,11 @@ export default function HomePage() {
           
           <ActiveTimers />
           
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
-            <div className="lg:col-span-2 flex">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-y-6 lg:gap-x-0 items-stretch">
+            <div className="lg:col-span-2 flex h-full">
               <TeamActivity teamId={selectedTeamId} />
             </div>
-            <div className="flex">
+            <div className="flex h-full">
               <MyTodos teamId={selectedTeamId} />
             </div>
           </div>
