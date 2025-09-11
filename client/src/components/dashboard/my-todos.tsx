@@ -288,7 +288,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
 
   if (isLoading) {
     return (
-      <Card>
+      <Card className="h-full flex flex-col">
         <CardHeader>
           <CardTitle>My Todos</CardTitle>
         </CardHeader>
@@ -340,7 +340,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   ).length;
 
   return (
-    <Card>
+    <Card className="h-full flex flex-col">
       <CardHeader className="border-b border-border">
         <div className="flex items-center justify-between">
           <CardTitle className="text-lg font-semibold text-card-foreground">My Todos</CardTitle>
@@ -362,7 +362,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
           </div>
         </div>
       </CardHeader>
-      <CardContent className="p-6">
+      <CardContent className="p-6 flex-1">
         {/* Quick Create Form */}
         {showCreateForm && (
           <div className="mb-6 p-4 bg-muted rounded-lg border">
