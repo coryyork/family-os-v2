@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -84,6 +85,7 @@ const EVENT_COLORS = {
 export default function CalendarPage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
+  const [, setLocation] = useLocation();
   
   // Calendar state
   const [currentView, setCurrentView] = useState<CalendarView>("week");
@@ -144,6 +146,30 @@ export default function CalendarPage() {
         break;
       case "year":
         setCurrentDate(direction === "next" ? addYears(currentDate, 1) : subYears(currentDate, 1));
+        break;
+    }
+  };
+
+  // Navigate to event detail page
+  const handleEventClick = (event: CalendarEvent) => {
+    const originalId = event.id.replace(/-start$|-due$/, ''); // Remove subtype suffixes
+    
+    switch (event.type) {
+      case "todo":
+        setLocation(`/todos/${originalId}`);
+        break;
+      case "goal":
+        setLocation(`/goals/${originalId}`);
+        break;
+      case "issue":
+        setLocation(`/issues/${originalId}`);
+        break;
+      case "milestone":
+        // Find the parent goal ID for the milestone
+        const milestone = milestones.find(m => m.id === originalId);
+        if (milestone && milestone.goalId) {
+          setLocation(`/goals/${milestone.goalId}`);
+        }
         break;
     }
   };
@@ -543,10 +569,11 @@ export default function CalendarPage() {
                         <div
                           key={event.id}
                           className={cn(
-                            "absolute left-1 right-1 p-1 rounded text-white text-xs font-medium shadow-sm",
+                            "absolute left-1 right-1 p-1 rounded text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-md transition-shadow",
                             EVENT_COLORS[event.type]
                           )}
                           style={{ top: "8px", height: "24px" }}
+                          onClick={() => handleEventClick(event)}
                           data-testid={`event-${event.id}`}
                         >
                           <span className="truncate">{event.title}</span>
@@ -571,6 +598,7 @@ export default function CalendarPage() {
                           top: `${topPercent}%`, 
                           height: `${Math.max(heightPercent, 4)}%` 
                         }}
+                        onClick={() => handleEventClick(event)}
                         data-testid={`event-${event.id}`}
                       >
                         <div className="truncate">{event.title}</div>
@@ -652,9 +680,10 @@ export default function CalendarPage() {
                     <div
                       key={event.id}
                       className={cn(
-                        "text-xs p-1 rounded text-white font-medium truncate cursor-pointer",
+                        "text-xs p-1 rounded text-white font-medium truncate cursor-pointer hover:shadow-md transition-shadow",
                         EVENT_COLORS[event.type]
                       )}
+                      onClick={() => handleEventClick(event)}
                       data-testid={`month-event-${event.id}`}
                     >
                       {event.title}
