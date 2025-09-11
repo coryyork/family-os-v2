@@ -199,7 +199,7 @@ export function AIChatWidget() {
           </CardHeader>
           
           {/* Messages */}
-          <CardContent className="flex-1 p-0 overflow-hidden">
+          <CardContent className="flex-1 p-0 min-h-0 overflow-hidden">
             <ScrollArea className="h-full px-4 py-2" ref={scrollAreaRef}>
               {isLoading ? (
                 <div className="space-y-4 mt-4">
