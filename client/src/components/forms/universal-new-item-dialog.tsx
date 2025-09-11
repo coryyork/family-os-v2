@@ -108,6 +108,14 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
   const [selectedTeams, setSelectedTeams] = useState<string[]>([]);
   const [selectedTime, setSelectedTime] = useState({ hours: "5", minutes: "00", period: "PM" });
   const [makeRecurring, setMakeRecurring] = useState(false);
+  
+  // Recurring configuration state
+  const [recurringType, setRecurringType] = useState<"minute" | "hour" | "day" | "week" | "month" | "quarter" | "year">("day");
+  const [recurringInterval, setRecurringInterval] = useState(1);
+  const [creationStrategy, setCreationStrategy] = useState<"all_at_once" | "spawn_at_due_date">("spawn_at_due_date");
+  const [weekdaysOnly, setWeekdaysOnly] = useState(false);
+  const [recurringEndDate, setRecurringEndDate] = useState<Date | null>(null);
+  
   const [recurringDialogOpen, setRecurringDialogOpen] = useState(false);
   const [selectedTodoForRecurring, setSelectedTodoForRecurring] = useState<Todo | null>(null);
 
@@ -823,19 +831,148 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
               
               {/* Make Recurring Checkbox for Todos */}
               {itemType === "todo" && form.watch("dueDate") && (
-                <div className="flex items-center space-x-2 p-3 bg-muted/50 rounded-lg">
-                  <Checkbox 
-                    id="makeRecurring"
-                    checked={makeRecurring}
-                    onCheckedChange={(checked) => setMakeRecurring(checked as boolean)}
-                  />
-                  <label
-                    htmlFor="makeRecurring"
-                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 flex items-center gap-2 cursor-pointer"
-                  >
-                    <RefreshCw className="h-4 w-4" />
-                    Make this todo recurring
-                  </label>
+                <div className="space-y-4">
+                  <div className="flex items-center space-x-2 p-3 bg-muted/50 rounded-lg">
+                    <Checkbox 
+                      id="makeRecurring"
+                      checked={makeRecurring}
+                      onCheckedChange={(checked) => setMakeRecurring(checked as boolean)}
+                    />
+                    <label
+                      htmlFor="makeRecurring"
+                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 flex items-center gap-2 cursor-pointer"
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                      Make this todo recurring
+                    </label>
+                  </div>
+                  
+                  {/* Recurring Configuration */}
+                  {makeRecurring && (
+                    <div className="space-y-4 p-4 border rounded-lg bg-background">
+                      <h4 className="font-medium text-sm">Recurrence Configuration</h4>
+                      
+                      {/* Recurrence Type and Interval */}
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-2">
+                          <label className="text-sm font-medium">Repeat every</label>
+                          <div className="flex space-x-2">
+                            <Input
+                              type="number"
+                              min="1"
+                              max="999"
+                              value={recurringInterval}
+                              onChange={(e) => setRecurringInterval(Math.max(1, parseInt(e.target.value) || 1))}
+                              className="w-20"
+                            />
+                            <Select value={recurringType} onValueChange={(value: any) => setRecurringType(value)}>
+                              <SelectTrigger className="flex-1">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="minute">Minute(s)</SelectItem>
+                                <SelectItem value="hour">Hour(s)</SelectItem>
+                                <SelectItem value="day">Day(s)</SelectItem>
+                                <SelectItem value="week">Week(s)</SelectItem>
+                                <SelectItem value="month">Month(s)</SelectItem>
+                                <SelectItem value="quarter">Quarter(s)</SelectItem>
+                                <SelectItem value="year">Year(s)</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+                        
+                        {/* Weekdays Only for Daily */}
+                        {recurringType === "day" && (
+                          <div className="space-y-2">
+                            <label className="text-sm font-medium">Schedule</label>
+                            <div className="flex items-center space-x-2">
+                              <Checkbox 
+                                id="weekdaysOnly"
+                                checked={weekdaysOnly}
+                                onCheckedChange={(checked) => setWeekdaysOnly(checked as boolean)}
+                              />
+                              <label htmlFor="weekdaysOnly" className="text-sm">
+                                Weekdays only
+                              </label>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      
+                      {/* Creation Strategy */}
+                      <div className="space-y-2">
+                        <label className="text-sm font-medium">Creation Strategy</label>
+                        <Select value={creationStrategy} onValueChange={(value: any) => setCreationStrategy(value)}>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="spawn_at_due_date">Generate todos as they become due</SelectItem>
+                            <SelectItem value="all_at_once">Create entire series now</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <p className="text-xs text-muted-foreground">
+                          {creationStrategy === "spawn_at_due_date" 
+                            ? "Todos will be created automatically when they become due"
+                            : "All recurring todos will be created immediately"
+                          }
+                        </p>
+                      </div>
+                      
+                      {/* End Date */}
+                      <div className="space-y-2">
+                        <label className="text-sm font-medium">End Date (Optional)</label>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="outline"
+                              className={cn(
+                                "w-full pl-3 text-left font-normal",
+                                !recurringEndDate && "text-muted-foreground"
+                              )}
+                            >
+                              {recurringEndDate ? (
+                                format(recurringEndDate, "PPP")
+                              ) : (
+                                <span>No end date</span>
+                              )}
+                              <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0" align="start">
+                            <Calendar
+                              mode="single"
+                              selected={recurringEndDate || undefined}
+                              onSelect={(date) => setRecurringEndDate(date || null)}
+                              disabled={(date) => {
+                                const today = new Date();
+                                today.setHours(0, 0, 0, 0);
+                                const dueDate = form.watch("dueDate");
+                                return date < today || (dueDate && date < new Date(dueDate));
+                              }}
+                              initialFocus
+                            />
+                            {recurringEndDate && (
+                              <div className="p-3 border-t">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => setRecurringEndDate(null)}
+                                  className="w-full"
+                                >
+                                  Clear End Date
+                                </Button>
+                              </div>
+                            )}
+                          </PopoverContent>
+                        </Popover>
+                        <p className="text-xs text-muted-foreground">
+                          Leave empty to continue indefinitely
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
