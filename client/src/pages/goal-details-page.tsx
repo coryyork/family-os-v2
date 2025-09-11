@@ -172,6 +172,8 @@ const QuickAddTodo = memo(({ goalId, teamMembers, onTodoCreated }: {
   );
 });
 
+QuickAddTodo.displayName = 'QuickAddTodo';
+
 export default function GoalDetailsPage() {
   const params = useParams();
   const [location] = useLocation();
@@ -745,6 +747,12 @@ export default function GoalDetailsPage() {
   const handlePriorityUpdate = (priority: string) => {
     updatePriorityMutation.mutate(priority);
   };
+
+  // Stable callback for QuickAddTodo to prevent re-renders
+  const handleQuickTodoCreated = useCallback(() => {
+    // Force refresh of goal details
+    queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+  }, [goalId, queryClient]);
 
 
   // Quick issue creation mutation
@@ -1844,10 +1852,7 @@ export default function GoalDetailsPage() {
                       <QuickAddTodo 
                         goalId={goalId || ""} 
                         teamMembers={teamMembers} 
-                        onTodoCreated={() => {
-                          // Force refresh of goal details
-                          queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-                        }} 
+                        onTodoCreated={handleQuickTodoCreated} 
                       />
 
                       {/* Related Todos List */}
