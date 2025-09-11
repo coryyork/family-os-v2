@@ -1066,13 +1066,52 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(issues.createdAt));
   }
 
-  async getIssue(id: string): Promise<Issue | undefined> {
-    const result = await db
-      .select()
+  async getIssue(id: string): Promise<(Issue & { reporter?: User; assignee?: User }) | undefined> {
+    const assigneeUser = users.as('assigneeUser');
+    const results = await db
+      .select({
+        issue: issues,
+        reporter: {
+          id: users.id,
+          name: users.name,
+          username: users.username,
+          companyId: users.companyId,
+          role: users.role,
+          profilePhotoPath: users.profilePhotoPath,
+          phoneNumber: users.phoneNumber,
+          lastLogin: users.lastLogin,
+          isOnline: users.isOnline,
+          lastSeen: users.lastSeen,
+          createdAt: users.createdAt
+        },
+        assignee: {
+          id: assigneeUser.id,
+          name: assigneeUser.name,
+          username: assigneeUser.username,
+          companyId: assigneeUser.companyId,
+          role: assigneeUser.role,
+          profilePhotoPath: assigneeUser.profilePhotoPath,
+          phoneNumber: assigneeUser.phoneNumber,
+          lastLogin: assigneeUser.lastLogin,
+          isOnline: assigneeUser.isOnline,
+          lastSeen: assigneeUser.lastSeen,
+          createdAt: assigneeUser.createdAt
+        }
+      })
       .from(issues)
+      .leftJoin(users, eq(issues.reporterId, users.id))
+      .leftJoin(assigneeUser, eq(issues.assigneeId, assigneeUser.id))
       .where(eq(issues.id, id))
       .limit(1);
-    return result[0];
+    
+    const result = results[0];
+    if (!result) return undefined;
+    
+    return {
+      ...result.issue,
+      reporter: result.reporter.id ? result.reporter : undefined,
+      assignee: result.assignee.id ? result.assignee : undefined
+    };
   }
 
   async createIssue(insertIssue: InsertIssue): Promise<Issue> {
