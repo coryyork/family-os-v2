@@ -14,6 +14,7 @@ import MyAssignedIssues from "@/components/dashboard/critical-issues";
 import TeamMemberTodos from "@/components/dashboard/team-member-todos";
 import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
+import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 import { Loader2 } from "lucide-react";
 import { Team, User } from "@shared/schema";
 
@@ -21,6 +22,7 @@ export default function HomePage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
   const [showPhonePrompt, setShowPhonePrompt] = useState(false);
+  const [showNewItemDialog, setShowNewItemDialog] = useState(false);
   const queryClient = useQueryClient();
 
   const { data: currentUser } = useQuery<User>({
@@ -100,10 +102,7 @@ export default function HomePage() {
       
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
-          onNewItem={() => {
-            console.log("New item clicked from home page");
-            alert("New item button clicked! This will be implemented soon.");
-          }} 
+          onNewItem={() => setShowNewItemDialog(true)} 
           teams={teams}
           selectedTeamId={selectedTeamId}
           onTeamChange={handleTeamChange}
@@ -135,6 +134,26 @@ export default function HomePage() {
       <PhoneNumberPrompt
         isOpen={showPhonePrompt}
         onClose={() => setShowPhonePrompt(false)}
+      />
+
+      {/* Universal New Item Dialog */}
+      <UniversalNewItemDialog
+        isOpen={showNewItemDialog}
+        onClose={() => setShowNewItemDialog(false)}
+        onSuccess={(type: string, item: any) => {
+          // Invalidate relevant queries based on item type
+          if (type === 'todo') {
+            queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/todos`] });
+            queryClient.invalidateQueries({ queryKey: ['/api/dashboard/team-todos'] });
+          } else if (type === 'issue') {
+            queryClient.invalidateQueries({ queryKey: ['/api/teams', selectedTeamId, 'issues'] });
+          } else if (type === 'headline') {
+            queryClient.invalidateQueries({ queryKey: ['/api/headlines'] });
+          }
+          
+          // Refresh dashboard stats
+          queryClient.invalidateQueries({ queryKey: ['/api/dashboard/stats', selectedTeamId] });
+        }}
       />
 
       {/* PWA Install Prompt */}
