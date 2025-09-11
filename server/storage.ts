@@ -1067,50 +1067,42 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getIssue(id: string): Promise<(Issue & { reporter?: User; assignee?: User }) | undefined> {
-    const assigneeUser = users.as('assigneeUser');
-    const results = await db
-      .select({
-        issue: issues,
-        reporter: {
-          id: users.id,
-          name: users.name,
-          username: users.username,
-          companyId: users.companyId,
-          role: users.role,
-          profilePhotoPath: users.profilePhotoPath,
-          phoneNumber: users.phoneNumber,
-          lastLogin: users.lastLogin,
-          isOnline: users.isOnline,
-          lastSeen: users.lastSeen,
-          createdAt: users.createdAt
-        },
-        assignee: {
-          id: assigneeUser.id,
-          name: assigneeUser.name,
-          username: assigneeUser.username,
-          companyId: assigneeUser.companyId,
-          role: assigneeUser.role,
-          profilePhotoPath: assigneeUser.profilePhotoPath,
-          phoneNumber: assigneeUser.phoneNumber,
-          lastLogin: assigneeUser.lastLogin,
-          isOnline: assigneeUser.isOnline,
-          lastSeen: assigneeUser.lastSeen,
-          createdAt: assigneeUser.createdAt
-        }
-      })
+    // First get the basic issue data
+    const issueResult = await db
+      .select()
       .from(issues)
-      .leftJoin(users, eq(issues.reporterId, users.id))
-      .leftJoin(assigneeUser, eq(issues.assigneeId, assigneeUser.id))
       .where(eq(issues.id, id))
       .limit(1);
     
-    const result = results[0];
-    if (!result) return undefined;
+    const issue = issueResult[0];
+    if (!issue) return undefined;
+    
+    // Get reporter information if reporterId exists
+    let reporter: User | undefined;
+    if (issue.reporterId) {
+      const reporterResult = await db
+        .select()
+        .from(users)
+        .where(eq(users.id, issue.reporterId))
+        .limit(1);
+      reporter = reporterResult[0];
+    }
+    
+    // Get assignee information if assigneeId exists  
+    let assignee: User | undefined;
+    if (issue.assigneeId) {
+      const assigneeResult = await db
+        .select()
+        .from(users)
+        .where(eq(users.id, issue.assigneeId))
+        .limit(1);
+      assignee = assigneeResult[0];
+    }
     
     return {
-      ...result.issue,
-      reporter: result.reporter.id ? result.reporter : undefined,
-      assignee: result.assignee.id ? result.assignee : undefined
+      ...issue,
+      reporter,
+      assignee
     };
   }
 
