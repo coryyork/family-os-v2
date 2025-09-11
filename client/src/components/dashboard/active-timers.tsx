@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
+import { useUIInteraction } from "@/contexts/ui-interaction-context";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +25,7 @@ export default function ActiveTimers() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { isEditingForm } = useUIInteraction();
 
   // Update current time every second for live timer display
   useEffect(() => {
@@ -33,11 +35,20 @@ export default function ActiveTimers() {
     return () => clearInterval(interval);
   }, []);
 
-  // Get user's active timers
+  // Get user's active timers with smart polling
   const { data: activeTimers = [], isLoading } = useQuery<ActiveTimer[]>({
     queryKey: [`/api/users/${user?.id}/active-timers`],
     enabled: !!user?.id,
-    refetchInterval: 5000, // Refresh every 5 seconds
+    refetchInterval: () => {
+      // Don't poll if user is editing forms or if not focused on the page
+      if (isEditingForm || !document.hasFocus()) {
+        return false;
+      }
+      return 15000; // Poll every 15 seconds when idle
+    },
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
+    staleTime: 10000, // Data is fresh for 10 seconds
   });
 
   // Stop timer mutation
