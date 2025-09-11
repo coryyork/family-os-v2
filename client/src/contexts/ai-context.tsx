@@ -1,0 +1,242 @@
+import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import type { AISettings, AIConversation } from "@shared/schema";
+
+interface Message {
+  role: "user" | "assistant" | "system";
+  content: string;
+  timestamp?: string;
+}
+
+interface AIContextType {
+  // Chat state
+  isOpen: boolean;
+  setIsOpen: (open: boolean) => void;
+  isMinimized: boolean;
+  setIsMinimized: (minimized: boolean) => void;
+  
+  // Settings
+  settings: AISettings | null;
+  updateSettings: (settings: Partial<AISettings>) => Promise<void>;
+  
+  // Conversation
+  activeConversation: AIConversation | null;
+  messages: Message[];
+  sendMessage: (message: string) => void;
+  clearConversation: () => void;
+  
+  // Voice
+  isVoiceMode: boolean;
+  setIsVoiceMode: (voice: boolean) => void;
+  isListening: boolean;
+  startListening: () => void;
+  stopListening: () => void;
+  
+  // Loading states
+  isLoading: boolean;
+  isSending: boolean;
+}
+
+const AIContext = createContext<AIContextType | undefined>(undefined);
+
+export function AIProvider({ children }: { children: ReactNode }) {
+  const { toast } = useToast();
+  
+  // UI State
+  const [isOpen, setIsOpen] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(false);
+  const [isVoiceMode, setIsVoiceMode] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  
+  // Chat state
+  const [messages, setMessages] = useState<Message[]>([]);
+  
+  // Fetch AI settings
+  const { data: settings, isLoading: settingsLoading } = useQuery({
+    queryKey: ["/api/ai/settings"],
+    enabled: true,
+  });
+  
+  // Fetch active conversation
+  const { data: activeConversation, isLoading: conversationLoading, refetch: refetchConversation } = useQuery({
+    queryKey: ["/api/ai/conversation/active"],
+    enabled: isOpen,
+  });
+  
+  // Update settings mutation
+  const updateSettingsMutation = useMutation({
+    mutationFn: (updates: Partial<AISettings>) =>
+      apiRequest("/api/ai/settings", {
+        method: "PUT",
+        body: JSON.stringify(updates),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/ai/settings"] });
+      toast({
+        title: "Settings updated",
+        description: "Your AI settings have been saved.",
+      });
+    },
+  });
+  
+  // Load messages from active conversation
+  useEffect(() => {
+    if (activeConversation?.messages) {
+      setMessages(activeConversation.messages as Message[]);
+    }
+  }, [activeConversation]);
+  
+  // Send message function
+  const sendMessage = async (message: string) => {
+    if (!message.trim() || isSending) return;
+    
+    setIsSending(true);
+    
+    // Add user message immediately
+    const userMessage: Message = {
+      role: "user",
+      content: message,
+      timestamp: new Date().toISOString(),
+    };
+    setMessages(prev => [...prev, userMessage]);
+    
+    try {
+      // Create an EventSource for SSE
+      const response = await fetch("/api/ai/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          message,
+          conversationId: activeConversation?.id,
+        }),
+      });
+      
+      if (!response.ok) {
+        throw new Error("Failed to send message");
+      }
+      
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+      let assistantMessage = "";
+      
+      if (reader) {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          
+          const chunk = decoder.decode(value);
+          const lines = chunk.split("\n");
+          
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              const data = line.slice(6);
+              if (data) {
+                try {
+                  const parsed = JSON.parse(data);
+                  if (parsed.type === "message") {
+                    assistantMessage = parsed.content;
+                    setMessages(prev => {
+                      const newMessages = [...prev];
+                      const lastMessage = newMessages[newMessages.length - 1];
+                      if (lastMessage?.role === "assistant") {
+                        lastMessage.content = assistantMessage;
+                      } else {
+                        newMessages.push({
+                          role: "assistant",
+                          content: assistantMessage,
+                          timestamp: new Date().toISOString(),
+                        });
+                      }
+                      return newMessages;
+                    });
+                  }
+                } catch (e) {
+                  console.error("Error parsing SSE data:", e);
+                }
+              }
+            }
+          }
+        }
+      }
+      
+      // Refetch conversation to get updated messages
+      refetchConversation();
+    } catch (error) {
+      console.error("Error sending message:", error);
+      toast({
+        title: "Error",
+        description: "Failed to send message. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSending(false);
+    }
+  };
+  
+  // Clear conversation
+  const clearConversation = async () => {
+    setMessages([]);
+    if (activeConversation) {
+      await apiRequest(`/api/ai/conversations/${activeConversation.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ messages: [] }),
+      });
+      refetchConversation();
+    }
+  };
+  
+  // Voice functions (placeholders for now)
+  const startListening = () => {
+    if (!settings?.enableVoice) {
+      toast({
+        title: "Voice disabled",
+        description: "Enable voice in AI settings to use this feature.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setIsListening(true);
+    // Will implement WebRTC/Realtime API connection here
+  };
+  
+  const stopListening = () => {
+    setIsListening(false);
+    // Will implement WebRTC/Realtime API disconnection here
+  };
+  
+  const contextValue: AIContextType = {
+    isOpen,
+    setIsOpen,
+    isMinimized,
+    setIsMinimized,
+    settings: settings || null,
+    updateSettings: updateSettingsMutation.mutateAsync,
+    activeConversation: activeConversation || null,
+    messages,
+    sendMessage,
+    clearConversation,
+    isVoiceMode,
+    setIsVoiceMode,
+    isListening,
+    startListening,
+    stopListening,
+    isLoading: settingsLoading || conversationLoading,
+    isSending,
+  };
+  
+  return <AIContext.Provider value={contextValue}>{children}</AIContext.Provider>;
+}
+
+export function useAI() {
+  const context = useContext(AIContext);
+  if (!context) {
+    throw new Error("useAI must be used within an AIProvider");
+  }
+  return context;
+}

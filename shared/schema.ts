@@ -974,3 +974,97 @@ export type ScorecardLineItemAssignment = typeof scorecardLineItemAssignments.$i
 export type InsertScorecardLineItemAssignment = z.infer<typeof insertScorecardLineItemAssignmentSchema>;
 export type ScorecardEntry = typeof scorecardEntries.$inferSelect;
 export type InsertScorecardEntry = z.infer<typeof insertScorecardEntrySchema>;
+
+// AI Assistant Enums
+export const knowledgeScopeEnum = pgEnum("knowledge_scope", ["company", "team", "private"]);
+export const knowledgeTypeEnum = pgEnum("knowledge_type", ["faq", "document"]);
+
+// AI Knowledge Items table
+export const aiKnowledgeItems = pgTable("ai_knowledge_items", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(),
+  content: text("content").notNull(), // FAQ text or extracted document text
+  scope: knowledgeScopeEnum("scope").notNull(),
+  type: knowledgeTypeEnum("type").notNull(),
+  companyId: varchar("company_id").references(() => companies.id),
+  teamId: varchar("team_id").references(() => teams.id), // nullable
+  userId: varchar("user_id").references(() => users.id), // for private items
+  embedding: text("embedding"), // for vector search later
+  metadata: json("metadata"), // for additional data
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// AI Knowledge Files table
+export const aiKnowledgeFiles = pgTable("ai_knowledge_files", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  knowledgeItemId: varchar("knowledge_item_id").references(() => aiKnowledgeItems.id).notNull(),
+  fileName: text("file_name").notNull(),
+  filePath: text("file_path").notNull(),
+  mimeType: text("mime_type"),
+  fileSize: integer("file_size"),
+  uploadedAt: timestamp("uploaded_at").defaultNow(),
+});
+
+// AI Settings table
+export const aiSettings = pgTable("ai_settings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).unique().notNull(),
+  enableVoice: boolean("enable_voice").default(true),
+  preferredVoice: text("preferred_voice").default("alloy"),
+  systemPrompt: text("system_prompt"),
+  allowZeroWrite: boolean("allow_zero_write").default(true),
+  defaultTeamId: varchar("default_team_id").references(() => teams.id), // nullable
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// AI Conversations table
+export const aiConversations = pgTable("ai_conversations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  title: text("title"),
+  messages: json("messages").default([]), // array of messages
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// AI Knowledge Items schema and types
+export const insertAIKnowledgeItemSchema = createInsertSchema(aiKnowledgeItems).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type AIKnowledgeItem = typeof aiKnowledgeItems.$inferSelect;
+export type InsertAIKnowledgeItem = z.infer<typeof insertAIKnowledgeItemSchema>;
+
+// AI Knowledge Files schema and types
+export const insertAIKnowledgeFileSchema = createInsertSchema(aiKnowledgeFiles).omit({
+  id: true,
+  uploadedAt: true,
+});
+
+export type AIKnowledgeFile = typeof aiKnowledgeFiles.$inferSelect;
+export type InsertAIKnowledgeFile = z.infer<typeof insertAIKnowledgeFileSchema>;
+
+// AI Settings schema and types
+export const insertAISettingsSchema = createInsertSchema(aiSettings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type AISettings = typeof aiSettings.$inferSelect;
+export type InsertAISettings = z.infer<typeof insertAISettingsSchema>;
+
+// AI Conversations schema and types
+export const insertAIConversationSchema = createInsertSchema(aiConversations).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type AIConversation = typeof aiConversations.$inferSelect;
+export type InsertAIConversation = z.infer<typeof insertAIConversationSchema>;

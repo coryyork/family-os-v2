@@ -2,7 +2,7 @@ import {
   companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, teamActivities, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
-  orgChartSeats, orgChartRoles,
+  orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeFiles, aiSettings, aiConversations,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -27,7 +27,11 @@ import {
   type GoalFile, type InsertGoalFile,
   type IssueFile, type InsertIssueFile,
   type OrgChartSeat, type InsertOrgChartSeat,
-  type OrgChartRole, type InsertOrgChartRole
+  type OrgChartRole, type InsertOrgChartRole,
+  type AIKnowledgeItem, type InsertAIKnowledgeItem,
+  type AIKnowledgeFile, type InsertAIKnowledgeFile,
+  type AISettings, type InsertAISettings,
+  type AIConversation, type InsertAIConversation
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, count, isNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -240,6 +244,30 @@ export interface IStorage {
   updateOrgChartRole(id: string, updates: Partial<OrgChartRole>): Promise<OrgChartRole>;
   deleteOrgChartRole(id: string): Promise<void>;
   getOrgChartRolesBySeat(seatId: string): Promise<OrgChartRole[]>;
+
+  // AI Knowledge methods
+  createKnowledgeItem(item: InsertAIKnowledgeItem): Promise<AIKnowledgeItem>;
+  getKnowledgeItem(id: string): Promise<AIKnowledgeItem | undefined>;
+  listKnowledgeItems(filters: { companyId?: string; teamId?: string; userId?: string; scope?: string; }): Promise<AIKnowledgeItem[]>;
+  updateKnowledgeItem(id: string, updates: Partial<AIKnowledgeItem>): Promise<AIKnowledgeItem>;
+  deleteKnowledgeItem(id: string): Promise<void>;
+  searchKnowledge(query: string, filters: { companyId?: string; teamId?: string; userId?: string; }): Promise<AIKnowledgeItem[]>;
+  
+  // AI Knowledge Files methods
+  addKnowledgeFile(file: InsertAIKnowledgeFile): Promise<AIKnowledgeFile>;
+  getKnowledgeFiles(knowledgeItemId: string): Promise<AIKnowledgeFile[]>;
+  deleteKnowledgeFile(id: string): Promise<void>;
+  
+  // AI Settings methods
+  getAISettings(userId: string): Promise<AISettings | undefined>;
+  updateAISettings(userId: string, settings: Partial<AISettings>): Promise<AISettings>;
+  
+  // AI Conversations methods
+  createConversation(conversation: InsertAIConversation): Promise<AIConversation>;
+  getConversation(id: string): Promise<AIConversation | undefined>;
+  listConversations(userId: string): Promise<AIConversation[]>;
+  updateConversation(id: string, updates: Partial<AIConversation>): Promise<AIConversation>;
+  deleteConversation(id: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2472,6 +2500,193 @@ export class DatabaseStorage implements IStorage {
       .from(orgChartRoles)
       .where(eq(orgChartRoles.seatId, seatId))
       .orderBy(orgChartRoles.sortOrder, orgChartRoles.createdAt);
+  }
+
+  // AI Knowledge methods
+  async createKnowledgeItem(item: InsertAIKnowledgeItem): Promise<AIKnowledgeItem> {
+    const [result] = await db
+      .insert(aiKnowledgeItems)
+      .values(item)
+      .returning();
+    return result;
+  }
+
+  async getKnowledgeItem(id: string): Promise<AIKnowledgeItem | undefined> {
+    const [result] = await db
+      .select()
+      .from(aiKnowledgeItems)
+      .where(eq(aiKnowledgeItems.id, id));
+    return result || undefined;
+  }
+
+  async listKnowledgeItems(filters: { companyId?: string; teamId?: string; userId?: string; scope?: string; }): Promise<AIKnowledgeItem[]> {
+    const conditions = [];
+    
+    if (filters.companyId) {
+      conditions.push(eq(aiKnowledgeItems.companyId, filters.companyId));
+    }
+    if (filters.teamId) {
+      conditions.push(eq(aiKnowledgeItems.teamId, filters.teamId));
+    }
+    if (filters.userId) {
+      conditions.push(eq(aiKnowledgeItems.userId, filters.userId));
+    }
+    if (filters.scope) {
+      conditions.push(eq(aiKnowledgeItems.scope, filters.scope as any));
+    }
+
+    const query = conditions.length > 0
+      ? db.select().from(aiKnowledgeItems).where(and(...conditions))
+      : db.select().from(aiKnowledgeItems);
+
+    return await query.orderBy(desc(aiKnowledgeItems.createdAt));
+  }
+
+  async updateKnowledgeItem(id: string, updates: Partial<AIKnowledgeItem>): Promise<AIKnowledgeItem> {
+    const [result] = await db
+      .update(aiKnowledgeItems)
+      .set({
+        ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(aiKnowledgeItems.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteKnowledgeItem(id: string): Promise<void> {
+    // Delete associated files first
+    await db.delete(aiKnowledgeFiles).where(eq(aiKnowledgeFiles.knowledgeItemId, id));
+    // Then delete the knowledge item
+    await db.delete(aiKnowledgeItems).where(eq(aiKnowledgeItems.id, id));
+  }
+
+  async searchKnowledge(query: string, filters: { companyId?: string; teamId?: string; userId?: string; }): Promise<AIKnowledgeItem[]> {
+    const conditions = [];
+    
+    // Add scope filters
+    if (filters.companyId) {
+      conditions.push(eq(aiKnowledgeItems.companyId, filters.companyId));
+    }
+    if (filters.teamId) {
+      conditions.push(eq(aiKnowledgeItems.teamId, filters.teamId));
+    }
+    if (filters.userId) {
+      conditions.push(eq(aiKnowledgeItems.userId, filters.userId));
+    }
+
+    // Simple text search for now
+    const searchCondition = sql`(
+      ${aiKnowledgeItems.title} ILIKE ${'%' + query + '%'} OR 
+      ${aiKnowledgeItems.content} ILIKE ${'%' + query + '%'}
+    )`;
+    
+    conditions.push(searchCondition);
+
+    return await db
+      .select()
+      .from(aiKnowledgeItems)
+      .where(and(...conditions))
+      .orderBy(desc(aiKnowledgeItems.createdAt));
+  }
+
+  // AI Knowledge Files methods
+  async addKnowledgeFile(file: InsertAIKnowledgeFile): Promise<AIKnowledgeFile> {
+    const [result] = await db
+      .insert(aiKnowledgeFiles)
+      .values(file)
+      .returning();
+    return result;
+  }
+
+  async getKnowledgeFiles(knowledgeItemId: string): Promise<AIKnowledgeFile[]> {
+    return await db
+      .select()
+      .from(aiKnowledgeFiles)
+      .where(eq(aiKnowledgeFiles.knowledgeItemId, knowledgeItemId))
+      .orderBy(desc(aiKnowledgeFiles.uploadedAt));
+  }
+
+  async deleteKnowledgeFile(id: string): Promise<void> {
+    await db.delete(aiKnowledgeFiles).where(eq(aiKnowledgeFiles.id, id));
+  }
+
+  // AI Settings methods
+  async getAISettings(userId: string): Promise<AISettings | undefined> {
+    const [result] = await db
+      .select()
+      .from(aiSettings)
+      .where(eq(aiSettings.userId, userId));
+    return result || undefined;
+  }
+
+  async updateAISettings(userId: string, settings: Partial<AISettings>): Promise<AISettings> {
+    // Check if settings exist
+    const existing = await this.getAISettings(userId);
+    
+    if (existing) {
+      // Update existing
+      const [result] = await db
+        .update(aiSettings)
+        .set({
+          ...settings,
+          updatedAt: new Date()
+        })
+        .where(eq(aiSettings.userId, userId))
+        .returning();
+      return result;
+    } else {
+      // Create new
+      const [result] = await db
+        .insert(aiSettings)
+        .values({
+          ...settings,
+          userId
+        })
+        .returning();
+      return result;
+    }
+  }
+
+  // AI Conversations methods
+  async createConversation(conversation: InsertAIConversation): Promise<AIConversation> {
+    const [result] = await db
+      .insert(aiConversations)
+      .values(conversation)
+      .returning();
+    return result;
+  }
+
+  async getConversation(id: string): Promise<AIConversation | undefined> {
+    const [result] = await db
+      .select()
+      .from(aiConversations)
+      .where(eq(aiConversations.id, id));
+    return result || undefined;
+  }
+
+  async listConversations(userId: string): Promise<AIConversation[]> {
+    return await db
+      .select()
+      .from(aiConversations)
+      .where(eq(aiConversations.userId, userId))
+      .orderBy(desc(aiConversations.updatedAt));
+  }
+
+  async updateConversation(id: string, updates: Partial<AIConversation>): Promise<AIConversation> {
+    const [result] = await db
+      .update(aiConversations)
+      .set({
+        ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(aiConversations.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteConversation(id: string): Promise<void> {
+    await db.delete(aiConversations).where(eq(aiConversations.id, id));
   }
 }
 

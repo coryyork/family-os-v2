@@ -1,0 +1,439 @@
+import { storage } from "./storage";
+import type { User, Team, Todo, Goal, Issue, Headline, TimeEntry } from "@shared/schema";
+
+export interface ToolFunction {
+  name: string;
+  description: string;
+  parameters: {
+    type: string;
+    properties: Record<string, any>;
+    required?: string[];
+  };
+  execute: (params: any, context: { userId: string; companyId: string }) => Promise<any>;
+}
+
+export const aiToolFunctions: ToolFunction[] = [
+  // Goals - Read/Write
+  {
+    name: "list_goals",
+    description: "List all goals for the user's teams",
+    parameters: {
+      type: "object",
+      properties: {
+        teamId: { type: "string", description: "Optional team ID to filter goals" }
+      }
+    },
+    execute: async (params, context) => {
+      if (params.teamId) {
+        return await storage.getGoalsByTeam(params.teamId);
+      }
+      return await storage.getGoalsByAllTeams(context.userId);
+    }
+  },
+  
+  {
+    name: "create_goal",
+    description: "Create a new goal",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Goal title" },
+        description: { type: "string", description: "Goal description" },
+        teamId: { type: "string", description: "Team ID for the goal" },
+        dueDate: { type: "string", description: "Due date in ISO format" },
+        priority: { type: "string", enum: ["company", "team", "personal"] }
+      },
+      required: ["title", "teamId"]
+    },
+    execute: async (params, context) => {
+      return await storage.createGoal({
+        title: params.title,
+        description: params.description,
+        teamId: params.teamId,
+        dueDate: params.dueDate ? new Date(params.dueDate) : undefined,
+        priority: params.priority || "personal",
+        assigneeId: context.userId
+      });
+    }
+  },
+  
+  {
+    name: "update_goal",
+    description: "Update an existing goal",
+    parameters: {
+      type: "object",
+      properties: {
+        goalId: { type: "string", description: "Goal ID to update" },
+        updates: {
+          type: "object",
+          properties: {
+            title: { type: "string" },
+            description: { type: "string" },
+            progress: { type: "number", minimum: 0, maximum: 100 },
+            status: { type: "string", enum: ["on_track", "off_track", "completed", "failed", "cancelled", "archived"] }
+          }
+        }
+      },
+      required: ["goalId", "updates"]
+    },
+    execute: async (params, context) => {
+      return await storage.updateGoal(params.goalId, params.updates);
+    }
+  },
+  
+  // Todos - Read/Write
+  {
+    name: "list_todos",
+    description: "List todos for the user or their teams",
+    parameters: {
+      type: "object",
+      properties: {
+        teamId: { type: "string", description: "Optional team ID to filter todos" },
+        assigneeId: { type: "string", description: "Optional assignee ID to filter todos" }
+      }
+    },
+    execute: async (params, context) => {
+      if (params.teamId) {
+        return await storage.getTodosByTeam(params.teamId);
+      }
+      if (params.assigneeId) {
+        return await storage.getUserTodos(params.assigneeId);
+      }
+      return await storage.getUserTodos(context.userId);
+    }
+  },
+  
+  {
+    name: "create_todo",
+    description: "Create a new todo task",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Todo title" },
+        description: { type: "string", description: "Todo description" },
+        teamId: { type: "string", description: "Team ID for the todo" },
+        assigneeId: { type: "string", description: "User ID to assign the todo to" },
+        dueDate: { type: "string", description: "Due date in ISO format" },
+        priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority (1=highest, 5=lowest)" },
+        goalId: { type: "string", description: "Optional associated goal ID" },
+        recurrenceType: { type: "string", enum: ["none", "daily", "weekly", "monthly", "yearly"] }
+      },
+      required: ["title", "teamId"]
+    },
+    execute: async (params, context) => {
+      return await storage.createTodo({
+        title: params.title,
+        description: params.description,
+        teamId: params.teamId,
+        assigneeId: params.assigneeId || context.userId,
+        createdBy: context.userId,
+        dueDate: params.dueDate ? new Date(params.dueDate) : undefined,
+        priority: params.priority || "3",
+        goalId: params.goalId,
+        recurrenceType: params.recurrenceType || "none"
+      });
+    }
+  },
+  
+  {
+    name: "update_todo",
+    description: "Update an existing todo",
+    parameters: {
+      type: "object",
+      properties: {
+        todoId: { type: "string", description: "Todo ID to update" },
+        updates: {
+          type: "object",
+          properties: {
+            title: { type: "string" },
+            description: { type: "string" },
+            status: { type: "string", enum: ["not_started", "in_progress", "completed", "on_hold", "blocked"] },
+            priority: { type: "string", enum: ["1", "2", "3", "4", "5"] },
+            assigneeId: { type: "string" }
+          }
+        }
+      },
+      required: ["todoId", "updates"]
+    },
+    execute: async (params, context) => {
+      return await storage.updateTodo(params.todoId, params.updates);
+    }
+  },
+  
+  // Issues - Read/Write
+  {
+    name: "list_issues",
+    description: "List issues for a team",
+    parameters: {
+      type: "object",
+      properties: {
+        teamId: { type: "string", description: "Team ID to filter issues" }
+      },
+      required: ["teamId"]
+    },
+    execute: async (params, context) => {
+      return await storage.getIssuesByTeam(params.teamId);
+    }
+  },
+  
+  {
+    name: "create_issue",
+    description: "Create a new issue",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Issue title" },
+        description: { type: "string", description: "Issue description" },
+        teamId: { type: "string", description: "Team ID for the issue" },
+        priority: { type: "string", enum: ["1", "2", "3", "4", "5"] },
+        assigneeId: { type: "string", description: "User ID to assign the issue to" }
+      },
+      required: ["title", "teamId"]
+    },
+    execute: async (params, context) => {
+      return await storage.createIssue({
+        title: params.title,
+        description: params.description,
+        teamId: params.teamId,
+        priority: params.priority || "3",
+        assigneeId: params.assigneeId,
+        reporterId: context.userId
+      });
+    }
+  },
+  
+  {
+    name: "update_issue",
+    description: "Update an existing issue",
+    parameters: {
+      type: "object",
+      properties: {
+        issueId: { type: "string", description: "Issue ID to update" },
+        updates: {
+          type: "object",
+          properties: {
+            title: { type: "string" },
+            description: { type: "string" },
+            status: { type: "string", enum: ["open", "in_progress", "resolved", "cancelled"] },
+            priority: { type: "string", enum: ["1", "2", "3", "4", "5"] },
+            assigneeId: { type: "string" }
+          }
+        }
+      },
+      required: ["issueId", "updates"]
+    },
+    execute: async (params, context) => {
+      return await storage.updateIssue(params.issueId, params.updates);
+    }
+  },
+  
+  // Headlines - Read/Write
+  {
+    name: "list_headlines",
+    description: "List headlines for the user's teams",
+    parameters: {
+      type: "object",
+      properties: {
+        includeArchived: { type: "boolean", description: "Include archived headlines" }
+      }
+    },
+    execute: async (params, context) => {
+      const teams = await storage.getUserTeams(context.userId);
+      const teamIds = teams.map(t => t.id);
+      return await storage.getHeadlines(teamIds, params.includeArchived);
+    }
+  },
+  
+  {
+    name: "create_headline",
+    description: "Create a new headline",
+    parameters: {
+      type: "object",
+      properties: {
+        content: { type: "string", description: "Headline content" },
+        teamId: { type: "string", description: "Team ID for the headline" },
+        priority: { type: "string", enum: ["good", "neutral", "bad"] }
+      },
+      required: ["content", "teamId"]
+    },
+    execute: async (params, context) => {
+      return await storage.createHeadline({
+        content: params.content,
+        teamId: params.teamId,
+        priority: params.priority || "neutral",
+        createdBy: context.userId
+      });
+    }
+  },
+  
+  // Time Tracking - Read/Write
+  {
+    name: "start_timer",
+    description: "Start tracking time for a todo",
+    parameters: {
+      type: "object",
+      properties: {
+        todoId: { type: "string", description: "Todo ID to track time for" },
+        description: { type: "string", description: "Optional description of work" }
+      },
+      required: ["todoId"]
+    },
+    execute: async (params, context) => {
+      return await storage.startTimer(context.userId, params.todoId, params.description);
+    }
+  },
+  
+  {
+    name: "stop_timer",
+    description: "Stop tracking time for a todo",
+    parameters: {
+      type: "object",
+      properties: {
+        todoId: { type: "string", description: "Todo ID to stop tracking" }
+      },
+      required: ["todoId"]
+    },
+    execute: async (params, context) => {
+      return await storage.stopTimer(context.userId, params.todoId);
+    }
+  },
+  
+  {
+    name: "list_time_entries",
+    description: "List time entries for the user",
+    parameters: {
+      type: "object",
+      properties: {
+        startDate: { type: "string", description: "Start date in ISO format" },
+        endDate: { type: "string", description: "End date in ISO format" }
+      }
+    },
+    execute: async (params, context) => {
+      return await storage.getAllTimeEntries(context.companyId, {
+        userId: context.userId,
+        startDate: params.startDate,
+        endDate: params.endDate
+      });
+    }
+  },
+  
+  // Teams - Read only
+  {
+    name: "list_teams",
+    description: "List all teams the user belongs to",
+    parameters: {
+      type: "object",
+      properties: {}
+    },
+    execute: async (params, context) => {
+      return await storage.getUserTeams(context.userId);
+    }
+  },
+  
+  {
+    name: "get_team_members",
+    description: "Get members of a specific team",
+    parameters: {
+      type: "object",
+      properties: {
+        teamId: { type: "string", description: "Team ID to get members for" }
+      },
+      required: ["teamId"]
+    },
+    execute: async (params, context) => {
+      return await storage.getTeamMembers(params.teamId);
+    }
+  },
+  
+  // Directory - Read only
+  {
+    name: "list_company_users",
+    description: "List all users in the company",
+    parameters: {
+      type: "object",
+      properties: {}
+    },
+    execute: async (params, context) => {
+      return await storage.getUsersByCompany(context.companyId);
+    }
+  },
+  
+  {
+    name: "get_user_stats",
+    description: "Get statistics for a user",
+    parameters: {
+      type: "object",
+      properties: {
+        userId: { type: "string", description: "User ID to get stats for (defaults to current user)" }
+      }
+    },
+    execute: async (params, context) => {
+      const userId = params.userId || context.userId;
+      return await storage.getUserStats(userId);
+    }
+  },
+  
+  // Accountability Chart - Read only
+  {
+    name: "get_org_chart",
+    description: "Get the organizational chart for the company",
+    parameters: {
+      type: "object",
+      properties: {}
+    },
+    execute: async (params, context) => {
+      return await storage.getOrgChartSeatsByCompany(context.companyId);
+    }
+  },
+  
+  // Dashboard Stats - Read only
+  {
+    name: "get_dashboard_stats",
+    description: "Get dashboard statistics for a team or all teams",
+    parameters: {
+      type: "object",
+      properties: {
+        teamId: { type: "string", description: "Team ID (use 'ALL' for all teams)" }
+      }
+    },
+    execute: async (params, context) => {
+      if (params.teamId === "ALL") {
+        return await storage.getDashboardStatsForAllTeams(context.userId);
+      }
+      const teams = await storage.getUserTeams(context.userId);
+      const teamId = params.teamId || teams[0]?.id;
+      return await storage.getDashboardStats(teamId);
+    }
+  }
+];
+
+// Helper function to get tool definitions for OpenAI
+export function getToolDefinitions() {
+  return aiToolFunctions.map(tool => ({
+    type: "function",
+    function: {
+      name: tool.name,
+      description: tool.description,
+      parameters: tool.parameters
+    }
+  }));
+}
+
+// Helper function to execute a tool
+export async function executeTool(
+  toolName: string,
+  params: any,
+  context: { userId: string; companyId: string }
+) {
+  const tool = aiToolFunctions.find(t => t.name === toolName);
+  if (!tool) {
+    throw new Error(`Tool ${toolName} not found`);
+  }
+  
+  try {
+    return await tool.execute(params, context);
+  } catch (error) {
+    console.error(`Error executing tool ${toolName}:`, error);
+    throw error;
+  }
+}

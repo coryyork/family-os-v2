@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Camera, User, Loader2 } from "lucide-react";
+import { Camera, User, Loader2, Bot } from "lucide-react";
+import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { Team } from "@shared/schema";
 
@@ -284,6 +285,31 @@ export default function SettingsPage() {
                 Contact your administrator to change your email
               </p>
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* AI Assistant Settings */}
+      <Card className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Bot className="h-5 w-5" />
+            AI Assistant
+          </CardTitle>
+          <CardDescription>
+            Configure Zero, your AI assistant, and manage knowledge base
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            <Link href="/settings/ai">
+              <Button className="bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600" data-testid="button-ai-settings">
+                Configure AI Settings
+              </Button>
+            </Link>
+            <p className="text-xs text-muted-foreground">
+              Customize Zero's behavior, enable voice chat, and manage your knowledge base
+            </p>
           </div>
         </CardContent>
       </Card>

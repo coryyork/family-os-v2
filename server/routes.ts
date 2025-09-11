@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes } from "crypto";
 import { promisify } from "util";
@@ -2729,6 +2729,322 @@ export function registerRoutes(app: Express): Server {
       
       await storage.deleteOrgChartRole(roleId);
       res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ========================================
+  // AI Assistant API Routes
+  // ========================================
+
+  // Get AI settings for the current user
+  app.get("/api/ai/settings", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      let settings = await storage.getAISettings(userId);
+      
+      // Create default settings if none exist
+      if (!settings) {
+        settings = await storage.updateAISettings(userId, {
+          enableVoice: true,
+          preferredVoice: "alloy",
+          allowZeroWrite: true,
+        });
+      }
+      
+      res.json(settings);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update AI settings
+  app.put("/api/ai/settings", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const validatedSettings = insertAISettingsSchema.partial().parse(req.body);
+      const updatedSettings = await storage.updateAISettings(userId, validatedSettings);
+      res.json(updatedSettings);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid settings data", errors: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  // List knowledge items with scope filtering
+  app.get("/api/ai/knowledge", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      const { scope, teamId } = req.query;
+      
+      const filters: any = {};
+      
+      if (scope === "company") {
+        filters.companyId = companyId;
+        filters.scope = "company";
+      } else if (scope === "team" && teamId) {
+        filters.teamId = teamId as string;
+        filters.scope = "team";
+      } else if (scope === "private") {
+        filters.userId = userId;
+        filters.scope = "private";
+      } else {
+        // Return all accessible items
+        filters.companyId = companyId;
+      }
+      
+      const items = await storage.listKnowledgeItems(filters);
+      res.json(items);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Create knowledge item
+  app.post("/api/ai/knowledge", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      const validatedItem = insertAIKnowledgeItemSchema.parse(req.body);
+      
+      // Set appropriate IDs based on scope
+      if (validatedItem.scope === "company") {
+        validatedItem.companyId = companyId;
+      } else if (validatedItem.scope === "private") {
+        validatedItem.userId = userId;
+      }
+      
+      const item = await storage.createKnowledgeItem(validatedItem);
+      res.status(201).json(item);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid knowledge item data", errors: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  // Update knowledge item
+  app.patch("/api/ai/knowledge/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      
+      // Verify access
+      const existing = await storage.getKnowledgeItem(id);
+      if (!existing) {
+        return res.status(404).json({ message: "Knowledge item not found" });
+      }
+      
+      // Check permissions
+      if (existing.scope === "private" && existing.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const updates = req.body;
+      const updated = await storage.updateKnowledgeItem(id, updates);
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete knowledge item
+  app.delete("/api/ai/knowledge/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      
+      // Verify access
+      const existing = await storage.getKnowledgeItem(id);
+      if (!existing) {
+        return res.status(404).json({ message: "Knowledge item not found" });
+      }
+      
+      // Check permissions
+      if (existing.scope === "private" && existing.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      await storage.deleteKnowledgeItem(id);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Search knowledge base
+  app.get("/api/ai/knowledge/search", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      const { q } = req.query;
+      
+      if (!q) {
+        return res.status(400).json({ message: "Query parameter 'q' is required" });
+      }
+      
+      const results = await storage.searchKnowledge(q as string, {
+        companyId,
+        userId
+      });
+      
+      res.json(results);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // List conversations
+  app.get("/api/ai/conversations", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const conversations = await storage.listConversations(userId);
+      res.json(conversations);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get or create active conversation
+  app.get("/api/ai/conversation/active", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const conversations = await storage.listConversations(userId);
+      
+      let activeConversation = conversations.find(c => c.isActive);
+      
+      if (!activeConversation) {
+        // Create new conversation
+        activeConversation = await storage.createConversation({
+          userId,
+          title: "New Chat",
+          messages: [],
+          isActive: true
+        });
+      }
+      
+      res.json(activeConversation);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update conversation (add messages, update title, etc.)
+  app.patch("/api/ai/conversations/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      
+      // Verify ownership
+      const existing = await storage.getConversation(id);
+      if (!existing) {
+        return res.status(404).json({ message: "Conversation not found" });
+      }
+      if (existing.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const updates = req.body;
+      const updated = await storage.updateConversation(id, updates);
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete conversation
+  app.delete("/api/ai/conversations/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      
+      // Verify ownership
+      const existing = await storage.getConversation(id);
+      if (!existing) {
+        return res.status(404).json({ message: "Conversation not found" });
+      }
+      if (existing.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      await storage.deleteConversation(id);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // AI Chat endpoint (text-based with streaming)
+  app.post("/api/ai/chat", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { message, conversationId, tools } = req.body;
+      
+      if (!message) {
+        return res.status(400).json({ message: "Message is required" });
+      }
+      
+      // Set up SSE for streaming responses
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        'Connection': 'keep-alive',
+      });
+      
+      // Get user's AI settings
+      const settings = await storage.getAISettings(userId);
+      const systemPrompt = settings?.systemPrompt || "You are Zero, a helpful AI assistant for the DayZero productivity platform.";
+      
+      // Get conversation
+      let conversation = conversationId ? await storage.getConversation(conversationId) : null;
+      if (!conversation) {
+        conversation = await storage.createConversation({
+          userId,
+          title: message.substring(0, 50),
+          messages: [],
+          isActive: true
+        });
+      }
+      
+      // Add user message to conversation
+      const messages = [...(conversation.messages as any[]), { role: "user", content: message }];
+      
+      // Here we would normally call OpenAI API with streaming
+      // For now, send a placeholder response
+      const response = "I'm Zero, your AI assistant. The OpenAI integration will be implemented next. How can I help you with your tasks and goals?";
+      
+      // Stream the response
+      res.write(`data: ${JSON.stringify({ type: "message", content: response })}\n\n`);
+      
+      // Update conversation with both messages
+      await storage.updateConversation(conversation.id, {
+        messages: [...messages, { role: "assistant", content: response }]
+      });
+      
+      res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+      res.end();
+    } catch (error) {
+      console.error('Chat error:', error);
+      res.write(`data: ${JSON.stringify({ type: "error", message: "An error occurred" })}\n\n`);
+      res.end();
+    }
+  });
+
+  // Get ephemeral token for Realtime API
+  app.post("/api/ai/realtime-token", requireAuth, async (req, res, next) => {
+    try {
+      // This would normally generate an ephemeral token from OpenAI
+      // For now, return a placeholder
+      res.json({
+        token: "placeholder-token",
+        expires_at: new Date(Date.now() + 60 * 1000).toISOString() // 1 minute from now
+      });
     } catch (error) {
       next(error);
     }

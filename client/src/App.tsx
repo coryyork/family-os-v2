@@ -3,10 +3,12 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AuthProvider } from "@/hooks/use-auth";
+import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { ProtectedRoute } from "./lib/protected-route";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TeamProvider } from "@/contexts/team-context";
+import { AIProvider } from "@/contexts/ai-context";
+import { AIChatWidget } from "@/components/ai-chat-widget";
 import { useEffect } from "react";
 import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth-page";
@@ -29,33 +31,41 @@ import ScorecardEditPage from "@/pages/scorecard-edit-page";
 import HeadlinesPage from "@/pages/headlines-page";
 import AccountabilityChartPage from "@/pages/accountability-chart-page";
 import CalendarPage from "@/pages/calendar-page";
+import AISettingsPage from "@/pages/ai-settings-page";
 
 function Router() {
+  const { user } = useAuth();
+  
   return (
-    <Switch>
-      <ProtectedRoute path="/" component={HomePage} />
-      <ProtectedRoute path="/teams" component={TeamsPage} />
-      <ProtectedRoute path="/directory" component={DirectoryPage} />
-      <ProtectedRoute path="/issues" component={IssuesPage} />
-      <ProtectedRoute path="/issues/:issueId" component={IssueDetailsPage} />
-      <ProtectedRoute path="/teams/:teamId/issues/:issueId" component={IssueDetailsPage} />
-      <ProtectedRoute path="/todos/:id" component={TodoDetailsPage} />
-      <ProtectedRoute path="/todos" component={TodosPage} />
-      <ProtectedRoute path="/goals" component={GoalsPage} />
-      <ProtectedRoute path="/goals/:goalId" component={GoalDetailsPage} />
-      <ProtectedRoute path="/scorecards" component={ScorecardsPage} />
-      <ProtectedRoute path="/scorecards/line-items" component={ScorecardLineItemsPage} />
-      <ProtectedRoute path="/scorecards/:id/edit" component={ScorecardEditPage} />
-      <ProtectedRoute path="/headlines" component={HeadlinesPage} />
-      <ProtectedRoute path="/accountability-chart" component={AccountabilityChartPage} />
-      <ProtectedRoute path="/calendar" component={CalendarPage} />
-      <ProtectedRoute path="/timesheets" component={TimesheetsPage} />
-      <ProtectedRoute path="/settings" component={SettingsPage} />
-      <ProtectedRoute path="/profile/:userId" component={ProfilePage} />
-      <Route path="/team-invite/:teamId" component={TeamInvitePage} />
-      <Route path="/auth" component={AuthPage} />
-      <Route component={NotFound} />
-    </Switch>
+    <>
+      <Switch>
+        <ProtectedRoute path="/" component={HomePage} />
+        <ProtectedRoute path="/teams" component={TeamsPage} />
+        <ProtectedRoute path="/directory" component={DirectoryPage} />
+        <ProtectedRoute path="/issues" component={IssuesPage} />
+        <ProtectedRoute path="/issues/:issueId" component={IssueDetailsPage} />
+        <ProtectedRoute path="/teams/:teamId/issues/:issueId" component={IssueDetailsPage} />
+        <ProtectedRoute path="/todos/:id" component={TodoDetailsPage} />
+        <ProtectedRoute path="/todos" component={TodosPage} />
+        <ProtectedRoute path="/goals" component={GoalsPage} />
+        <ProtectedRoute path="/goals/:goalId" component={GoalDetailsPage} />
+        <ProtectedRoute path="/scorecards" component={ScorecardsPage} />
+        <ProtectedRoute path="/scorecards/line-items" component={ScorecardLineItemsPage} />
+        <ProtectedRoute path="/scorecards/:id/edit" component={ScorecardEditPage} />
+        <ProtectedRoute path="/headlines" component={HeadlinesPage} />
+        <ProtectedRoute path="/accountability-chart" component={AccountabilityChartPage} />
+        <ProtectedRoute path="/calendar" component={CalendarPage} />
+        <ProtectedRoute path="/timesheets" component={TimesheetsPage} />
+        <ProtectedRoute path="/settings" component={SettingsPage} />
+        <ProtectedRoute path="/settings/ai" component={AISettingsPage} />
+        <ProtectedRoute path="/profile/:userId" component={ProfilePage} />
+        <Route path="/team-invite/:teamId" component={TeamInvitePage} />
+        <Route path="/auth" component={AuthPage} />
+        <Route component={NotFound} />
+      </Switch>
+      {/* AI Chat Widget - only show when authenticated */}
+      {user && <AIChatWidget />}
+    </>
   );
 }
 
@@ -81,8 +91,10 @@ function App() {
         <TooltipProvider>
           <AuthProvider>
             <TeamProvider>
-              <Toaster />
-              <Router />
+              <AIProvider>
+                <Toaster />
+                <Router />
+              </AIProvider>
             </TeamProvider>
           </AuthProvider>
         </TooltipProvider>
