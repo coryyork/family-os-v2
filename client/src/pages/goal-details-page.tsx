@@ -1597,6 +1597,7 @@ export default function GoalDetailsPage() {
                               value={quickIssueTitle}
                               onChange={(e) => setQuickIssueTitle(e.target.value)}
                               onKeyDown={(e) => {
+                                e.stopPropagation(); // Prevent global shortcuts while typing
                                 if (e.key === 'Enter' && quickIssueTitle.trim()) {
                                   quickCreateIssueMutation.mutate(quickIssueTitle.trim());
                                 }
@@ -1761,6 +1762,7 @@ export default function GoalDetailsPage() {
                               value={quickTodoTitle}
                               onChange={(e) => setQuickTodoTitle(e.target.value)}
                               onKeyDown={(e) => {
+                                e.stopPropagation(); // Prevent global shortcuts while typing
                                 if (e.key === 'Enter' && quickTodoTitle.trim()) {
                                   quickCreateTodoMutation.mutate(quickTodoTitle.trim());
                                 }
