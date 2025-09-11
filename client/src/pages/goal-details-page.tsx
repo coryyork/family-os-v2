@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import { useParams, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -686,6 +686,39 @@ export default function GoalDetailsPage() {
       });
     },
   });
+
+  // Memoized event handlers to prevent focus loss
+  const handleQuickTodoChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setQuickTodoTitle(e.target.value);
+  }, []);
+
+  const handleQuickTodoKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && quickTodoTitle.trim()) {
+      quickCreateTodoMutation.mutate(quickTodoTitle.trim());
+    }
+  }, [quickTodoTitle, quickCreateTodoMutation]);
+
+  const handleQuickTodoSubmit = useCallback(() => {
+    if (quickTodoTitle.trim()) {
+      quickCreateTodoMutation.mutate(quickTodoTitle.trim());
+    }
+  }, [quickTodoTitle, quickCreateTodoMutation]);
+
+  const handleQuickIssueChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setQuickIssueTitle(e.target.value);
+  }, []);
+
+  const handleQuickIssueKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && quickIssueTitle.trim()) {
+      quickCreateIssueMutation.mutate(quickIssueTitle.trim());
+    }
+  }, [quickIssueTitle, quickCreateIssueMutation]);
+
+  const handleQuickIssueSubmit = useCallback(() => {
+    if (quickIssueTitle.trim()) {
+      quickCreateIssueMutation.mutate(quickIssueTitle.trim());
+    }
+  }, [quickIssueTitle, quickCreateIssueMutation]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -1590,18 +1623,14 @@ export default function GoalDetailsPage() {
                             <Input
                               placeholder="Enter issue title and press Enter..."
                               value={quickIssueTitle}
-                              onChange={(e) => setQuickIssueTitle(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && quickIssueTitle.trim()) {
-                                  quickCreateIssueMutation.mutate(quickIssueTitle.trim());
-                                }
-                              }}
+                              onChange={handleQuickIssueChange}
+                              onKeyDown={handleQuickIssueKeyDown}
                               disabled={quickCreateIssueMutation.isPending}
                               className="flex-1"
                               data-testid="input-quick-issue-goal"
                             />
                             <Button
-                              onClick={() => quickCreateIssueMutation.mutate(quickIssueTitle.trim())}
+                              onClick={handleQuickIssueSubmit}
                               disabled={!quickIssueTitle.trim() || quickCreateIssueMutation.isPending}
                               size="sm"
                               className="bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600"
@@ -1754,18 +1783,14 @@ export default function GoalDetailsPage() {
                             <Input
                               placeholder="Enter todo title and press Enter..."
                               value={quickTodoTitle}
-                              onChange={(e) => setQuickTodoTitle(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && quickTodoTitle.trim()) {
-                                  quickCreateTodoMutation.mutate(quickTodoTitle.trim());
-                                }
-                              }}
+                              onChange={handleQuickTodoChange}
+                              onKeyDown={handleQuickTodoKeyDown}
                               disabled={quickCreateTodoMutation.isPending}
                               className="flex-1"
                               data-testid="input-quick-todo-goal"
                             />
                             <Button
-                              onClick={() => quickCreateTodoMutation.mutate(quickTodoTitle.trim())}
+                              onClick={handleQuickTodoSubmit}
                               disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
                               size="sm"
                               className="bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600"
