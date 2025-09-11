@@ -774,7 +774,7 @@ export default function CalendarPage() {
   const { title } = getDateRange();
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex min-h-screen bg-background">
       <Sidebar 
         user={user} 
         teams={teams} 
@@ -782,7 +782,7 @@ export default function CalendarPage() {
         onTeamChange={handleTeamChange}
       />
       
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col">
         <Header 
           onNewItem={() => {
             console.log("New item clicked from calendar page");
@@ -793,8 +793,8 @@ export default function CalendarPage() {
           user={user || undefined}
         />
         
-        <main className="flex-1 overflow-hidden p-4 sm:p-6">
-          <div className="h-full flex flex-col space-y-6">
+        <main className="flex-1 p-4 sm:p-6">
+          <div className="flex flex-col space-y-6">
             {/* Calendar Header */}
             <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
               <div className="flex items-center gap-4">
