@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
-import { setupAuth, generateUniqueEmail } from "./auth";
+import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema } from "@shared/schema";
 import { z } from "zod";
@@ -12,7 +12,6 @@ import { sendInvitationEmail } from "./email";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { ObjectPermission } from "./objectAcl";
-import { emailWebhookService } from "./email-webhook-service";
 
 const scryptAsync = promisify(scrypt);
 
@@ -25,20 +24,6 @@ async function hashPassword(password: string) {
 export function registerRoutes(app: Express): Server {
   // Setup authentication routes
   setupAuth(app);
-
-  // Raw body capture middleware for webhook signature validation
-  // This must be applied before any body parsing middleware for the webhook endpoint
-  app.use('/api/webhooks/email', (req: any, res, next) => {
-    let data = '';
-    req.setEncoding('utf8');
-    req.on('data', (chunk: string) => {
-      data += chunk;
-    });
-    req.on('end', () => {
-      req.rawBody = data;
-      next();
-    });
-  });
 
   // Middleware to ensure user is authenticated
   const requireAuth = (req: any, res: any, next: any) => {
@@ -174,15 +159,11 @@ export function registerRoutes(app: Express): Server {
         return res.status(400).json({ message: "User with this email already exists" });
       }
 
-      // Generate unique email for the user
-      const uniqueEmail = await generateUniqueEmail(username);
-      
       // Create the new user
       const hashedPassword = await hashPassword(password);
       const newUser = await storage.createUser({
         name,
         username,
-        email: uniqueEmail, // Use generated unique email instead of username
         role,
         companyId,
         password: hashedPassword,
@@ -457,15 +438,11 @@ export function registerRoutes(app: Express): Server {
         return res.status(400).json({ message: "User with this email already exists" });
       }
 
-      // Generate unique email for the user
-      const uniqueEmail = await generateUniqueEmail(username);
-      
       // Create the new user
       const hashedPassword = await hashPassword(password);
       const newUser = await storage.createUser({
         name,
         username,
-        email: uniqueEmail, // Use generated unique email for email-to-todo functionality
         role: "team_member",
         companyId,
         password: hashedPassword,
@@ -1982,8 +1959,7 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/scorecards", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardSchema.parse(req.body);
-      const scorecardData = { ...validatedData, ownerId: req.user!.id };
-      const scorecard = await storage.createScorecard(scorecardData);
+      const scorecard = await storage.createScorecard(validatedData);
       res.status(201).json(scorecard);
     } catch (error) {
       next(error);
@@ -2086,8 +2062,7 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/scorecard-line-items", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardLineItemSchema.parse(req.body);
-      const lineItemData = { ...validatedData, ownerId: req.user!.id };
-      const lineItem = await storage.createScorecardLineItem(lineItemData);
+      const lineItem = await storage.createScorecardLineItem(validatedData);
       res.status(201).json(lineItem);
     } catch (error) {
       next(error);
@@ -2189,8 +2164,7 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/headlines", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertHeadlineSchema.parse(req.body);
-      const headlineData = { ...validatedData, createdBy: req.user!.id };
-      const headline = await storage.createHeadline(headlineData);
+      const headline = await storage.createHeadline(validatedData);
       res.status(201).json(headline);
     } catch (error) {
       next(error);
@@ -2377,7 +2351,7 @@ export function registerRoutes(app: Express): Server {
       }
 
       // Only the file uploader can delete it
-      if (file.uploadedBy.id !== userId) {
+      if (file.uploadedBy !== userId) {
         return res.status(403).json({ error: "Only the file uploader can delete this file" });
       }
 
@@ -2490,7 +2464,7 @@ export function registerRoutes(app: Express): Server {
       }
 
       // Only the file uploader can delete it
-      if (file.uploadedBy.id !== userId) {
+      if (file.uploadedBy !== userId) {
         return res.status(403).json({ error: "Only the file uploader can delete this file" });
       }
 
@@ -2757,75 +2731,6 @@ export function registerRoutes(app: Express): Server {
       res.status(204).send();
     } catch (error) {
       next(error);
-    }
-  });
-
-  // Webhook endpoints
-  app.post("/api/webhooks/email", async (req, res, next) => {
-    try {
-      console.log('📧 Received email webhook:', {
-        headers: req.headers,
-        body: typeof req.body === 'object' ? Object.keys(req.body) : 'Not an object'
-      });
-
-      // Validate webhook signature for security using raw body
-      const signature = req.headers['x-sendgrid-signature'] as string;
-      const timestamp = req.headers['x-sendgrid-timestamp'] as string;
-      const rawBody = (req as any).rawBody;
-      
-      if (!rawBody) {
-        console.error('❌ Raw body not captured for webhook signature validation');
-        return res.status(400).json({ 
-          message: "Invalid webhook request format" 
-        });
-      }
-      
-      const isValidSignature = emailWebhookService.validateWebhookSignature(
-        rawBody, 
-        signature, 
-        timestamp
-      );
-      
-      if (!isValidSignature) {
-        console.error('❌ Webhook signature validation failed - rejecting request');
-        return res.status(401).json({ 
-          message: "Unauthorized webhook request" 
-        });
-      }
-
-      // SendGrid sends form-encoded data, so we expect req.body to have email fields
-      const emailData = emailWebhookService.parseEmailWebhook(req.body);
-      
-      console.log('📧 Parsed email data:', {
-        from: emailData.senderEmail,
-        to: emailData.recipientEmail,
-        subject: emailData.subject,
-        hasText: !!emailData.textBody,
-        hasHtml: !!emailData.htmlBody
-      });
-
-      // Process the email and create a todo
-      const result = await emailWebhookService.processEmailToTodo(emailData);
-      
-      if (result.success) {
-        console.log(`✅ Email webhook processed successfully - Todo created: ${result.todoId}`);
-        res.status(200).json({ 
-          message: "Email processed successfully", 
-          todoId: result.todoId 
-        });
-      } else {
-        console.log(`❌ Email webhook processing failed: ${result.error}`);
-        res.status(400).json({ 
-          message: "Failed to process email", 
-          error: result.error 
-        });
-      }
-    } catch (error) {
-      console.error('❌ Email webhook error:', error);
-      res.status(500).json({ 
-        message: "Internal server error processing email webhook",
-        error: error instanceof Error ? error.message : 'Unknown error'
-      });
     }
   });
 

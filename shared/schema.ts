@@ -33,7 +33,6 @@ export const companies = pgTable("companies", {
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   username: text("username").notNull().unique(), // email
-  email: text("email").notNull().unique(), // auto-generated unique email
   password: text("password").notNull(),
   name: text("name").notNull(),
   companyId: varchar("company_id").references(() => companies.id).notNull(),
@@ -975,7 +974,3 @@ export type ScorecardLineItemAssignment = typeof scorecardLineItemAssignments.$i
 export type InsertScorecardLineItemAssignment = z.infer<typeof insertScorecardLineItemAssignmentSchema>;
 export type ScorecardEntry = typeof scorecardEntries.$inferSelect;
 export type InsertScorecardEntry = z.infer<typeof insertScorecardEntrySchema>;
-
-// Enriched file types with populated User objects
-export type EnrichedGoalFile = Omit<GoalFile, 'uploadedBy'> & { uploadedBy: User };
-export type EnrichedIssueFile = Omit<IssueFile, 'uploadedBy'> & { uploadedBy: User };

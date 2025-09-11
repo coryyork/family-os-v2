@@ -26,7 +26,6 @@ import {
   type Headline, type InsertHeadline,
   type GoalFile, type InsertGoalFile,
   type IssueFile, type InsertIssueFile,
-  type EnrichedGoalFile, type EnrichedIssueFile,
   type OrgChartSeat, type InsertOrgChartSeat,
   type OrgChartRole, type InsertOrgChartRole
 } from "@shared/schema";
@@ -43,7 +42,6 @@ export interface IStorage {
   // User methods
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
-  getUserByEmail(email: string): Promise<User | undefined>;
   getUsersByUsernames(usernames: string[]): Promise<User[]>;
   createUser(user: InsertUser): Promise<User>;
   updateUser(id: string, updates: Partial<User>): Promise<User>;
@@ -89,8 +87,8 @@ export interface IStorage {
   
   // Goal files methods
   createGoalFile(file: InsertGoalFile): Promise<GoalFile>;
-  getGoalFiles(goalId: string): Promise<EnrichedGoalFile[]>;
-  getGoalFile(fileId: string): Promise<EnrichedGoalFile | undefined>;
+  getGoalFiles(goalId: string): Promise<(GoalFile & { uploadedBy: User })[]>;
+  getGoalFile(fileId: string): Promise<(GoalFile & { uploadedBy: User }) | undefined>;
   deleteGoalFile(fileId: string): Promise<void>;
   
   // Goal comments methods
@@ -137,8 +135,8 @@ export interface IStorage {
   
   // Issue files methods
   createIssueFile(file: InsertIssueFile): Promise<IssueFile>;
-  getIssueFiles(issueId: string): Promise<EnrichedIssueFile[]>;
-  getIssueFile(fileId: string): Promise<EnrichedIssueFile | undefined>;
+  getIssueFiles(issueId: string): Promise<(IssueFile & { uploadedBy: User })[]>;
+  getIssueFile(fileId: string): Promise<(IssueFile & { uploadedBy: User }) | undefined>;
   deleteIssueFile(fileId: string): Promise<void>;
   
   // Dashboard methods
@@ -200,7 +198,7 @@ export interface IStorage {
   // Scorecard methods
   getScorecardsByTeam(teamId: string): Promise<Scorecard[]>;
   getScorecard(id: string): Promise<Scorecard | undefined>;
-  createScorecard(scorecard: InsertScorecard & { ownerId: string }): Promise<Scorecard>;
+  createScorecard(scorecard: InsertScorecard): Promise<Scorecard>;
   updateScorecard(id: string, updates: Partial<Scorecard>): Promise<Scorecard>;
   deleteScorecard(id: string): Promise<void>;
   
@@ -212,20 +210,20 @@ export interface IStorage {
   
   // Scorecard Line Item methods
   getScorecardLineItemsByOwner(ownerId: string): Promise<ScorecardLineItem[]>;
-  createScorecardLineItem(lineItem: InsertScorecardLineItem & { ownerId: string }): Promise<ScorecardLineItem>;
+  createScorecardLineItem(lineItem: InsertScorecardLineItem): Promise<ScorecardLineItem>;
   updateScorecardLineItem(id: string, updates: Partial<ScorecardLineItem>): Promise<ScorecardLineItem>;
   deleteScorecardLineItem(id: string): Promise<void>;
   
   // Scorecard Entry methods
   getScorecardEntries(scorecardId: string, lineItemId?: string, startDate?: Date, endDate?: Date): Promise<ScorecardEntry[]>;
-  createScorecardEntry(entry: InsertScorecardEntry & { createdBy: string }): Promise<ScorecardEntry>;
+  createScorecardEntry(entry: InsertScorecardEntry): Promise<ScorecardEntry>;
   updateScorecardEntry(id: string, updates: Partial<ScorecardEntry>): Promise<ScorecardEntry>;
   deleteScorecardEntry(id: string): Promise<void>;
 
   // Headline methods
   getHeadlines(teamIds: string[], includeArchived?: boolean): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]>;
   getHeadlinesByUser(userId: string, includeArchived?: boolean): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]>;
-  createHeadline(headline: InsertHeadline & { createdBy: string }): Promise<Headline>;
+  createHeadline(headline: InsertHeadline): Promise<Headline>;
   updateHeadline(id: string, updates: Partial<Headline>): Promise<Headline>;
   updateHeadlineStatus(id: string, status: 'active' | 'done' | 'archived'): Promise<Headline>;
   deleteHeadline(id: string): Promise<void>;
@@ -273,11 +271,6 @@ export class DatabaseStorage implements IStorage {
 
   async getUserByUsername(username: string): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.username, username));
-    return user || undefined;
-  }
-
-  async getUserByEmail(email: string): Promise<User | undefined> {
-    const [user] = await db.select().from(users).where(eq(users.email, email));
     return user || undefined;
   }
 
@@ -747,12 +740,6 @@ export class DatabaseStorage implements IStorage {
     return milestone;
   }
 
-  async deleteGoalMilestone(milestoneId: string): Promise<void> {
-    await db
-      .delete(goalMilestones)
-      .where(eq(goalMilestones.id, milestoneId));
-  }
-
   async getTeamMilestones(teamId: string) {
     // Get all milestones for goals that belong to this team
     const milestonesData = await db
@@ -794,7 +781,7 @@ export class DatabaseStorage implements IStorage {
     return newFile;
   }
 
-  async getGoalFiles(goalId: string): Promise<EnrichedGoalFile[]> {
+  async getGoalFiles(goalId: string): Promise<(GoalFile & { uploadedBy: User })[]> {
     const filesData = await db
       .select({
         file: goalFiles,
@@ -811,22 +798,12 @@ export class DatabaseStorage implements IStorage {
     }));
   }
 
-  async getGoalFile(fileId: string): Promise<EnrichedGoalFile | undefined> {
-    const [result] = await db
-      .select({
-        file: goalFiles,
-        uploadedBy: users
-      })
+  async getGoalFile(fileId: string): Promise<GoalFile | undefined> {
+    const [file] = await db
+      .select()
       .from(goalFiles)
-      .leftJoin(users, eq(goalFiles.uploadedBy, users.id))
       .where(eq(goalFiles.id, fileId));
-    
-    if (!result) return undefined;
-    
-    return {
-      ...result.file,
-      uploadedBy: result.uploadedBy!
-    };
+    return file;
   }
 
   async deleteGoalFile(fileId: string): Promise<void> {
@@ -844,7 +821,7 @@ export class DatabaseStorage implements IStorage {
     return newFile;
   }
 
-  async getIssueFiles(issueId: string): Promise<EnrichedIssueFile[]> {
+  async getIssueFiles(issueId: string): Promise<(IssueFile & { uploadedBy: User })[]> {
     const filesData = await db
       .select({
         file: issueFiles,
@@ -861,7 +838,7 @@ export class DatabaseStorage implements IStorage {
     }));
   }
 
-  async getIssueFile(fileId: string): Promise<EnrichedIssueFile | undefined> {
+  async getIssueFile(fileId: string): Promise<(IssueFile & { uploadedBy: User }) | undefined> {
     const [file] = await db
       .select({
         file: issueFiles,
@@ -1686,32 +1663,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAllTimeEntries(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}, sortBy: string = 'startTime', sortOrder: 'asc' | 'desc' = 'desc'): Promise<(TimeEntry & { user: { name: string; } | null; todo: { title: string; } | null; })[]> {
-    const conditions: any[] = [eq(users.companyId, companyId)];
-    
-    if (filters.userId) {
-      conditions.push(eq(timeEntries.userId, filters.userId));
-    }
-    
-    if (filters.startDate) {
-      conditions.push(gte(timeEntries.startTime, new Date(filters.startDate)));
-    }
-    
-    if (filters.endDate) {
-      conditions.push(lte(timeEntries.startTime, new Date(filters.endDate)));
-    }
-    
-    // Apply sorting
-    const orderFunction = sortOrder === 'asc' ? asc : desc;
-    let orderColumn;
-    if (sortBy === 'duration') {
-      orderColumn = orderFunction(timeEntries.duration);
-    } else if (sortBy === 'userName') {
-      orderColumn = orderFunction(users.name);
-    } else {
-      orderColumn = orderFunction(timeEntries.startTime);
-    }
-
-    const results = await db
+    let query = db
       .select({
         timeEntry: timeEntries,
         user: {
@@ -1726,8 +1678,37 @@ export class DatabaseStorage implements IStorage {
       .from(timeEntries)
       .leftJoin(users, eq(timeEntries.userId, users.id))
       .leftJoin(todos, eq(timeEntries.todoId, todos.id))
-      .where(conditions.length > 1 ? and(...conditions) : conditions[0])
-      .orderBy(orderColumn);
+      .where(eq(users.companyId, companyId));
+
+    const conditions: any[] = [eq(users.companyId, companyId)];
+    
+    if (filters.userId) {
+      conditions.push(eq(timeEntries.userId, filters.userId));
+    }
+    
+    if (filters.startDate) {
+      conditions.push(gte(timeEntries.startTime, new Date(filters.startDate)));
+    }
+    
+    if (filters.endDate) {
+      conditions.push(lte(timeEntries.startTime, new Date(filters.endDate)));
+    }
+    
+    query = conditions.length > 1 ? query.where(and(...conditions)) : query.where(conditions[0]);
+    
+    // Apply sorting
+    const orderFunction = sortOrder === 'asc' ? asc : desc;
+    if (sortBy === 'duration') {
+      query = query.orderBy(orderFunction(timeEntries.duration));
+    } else if (sortBy === 'startTime') {
+      query = query.orderBy(orderFunction(timeEntries.startTime));
+    } else if (sortBy === 'userName') {
+      query = query.orderBy(orderFunction(users.name));
+    } else {
+      query = query.orderBy(orderFunction(timeEntries.startTime));
+    }
+    
+    const results = await query;
     
     return results.map(r => ({ 
       ...r.timeEntry, 
@@ -1826,7 +1807,7 @@ export class DatabaseStorage implements IStorage {
       .select({
         id: users.id,
         name: users.name,
-        email: users.email,
+        email: users.username,
       })
       .from(users)
       .where(eq(users.companyId, companyId))
@@ -2009,7 +1990,7 @@ export class DatabaseStorage implements IStorage {
     return scorecard || undefined;
   }
 
-  async createScorecard(scorecard: InsertScorecard & { ownerId: string }): Promise<Scorecard> {
+  async createScorecard(scorecard: InsertScorecard): Promise<Scorecard> {
     const [newScorecard] = await db
       .insert(scorecards)
       .values(scorecard)
@@ -2093,7 +2074,7 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(scorecardLineItems.createdAt));
   }
 
-  async createScorecardLineItem(lineItem: InsertScorecardLineItem & { ownerId: string }): Promise<ScorecardLineItem> {
+  async createScorecardLineItem(lineItem: InsertScorecardLineItem): Promise<ScorecardLineItem> {
     const [newLineItem] = await db
       .insert(scorecardLineItems)
       .values(lineItem)
@@ -2143,7 +2124,7 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(scorecardEntries.periodStart));
   }
 
-  async createScorecardEntry(entry: InsertScorecardEntry & { createdBy: string }): Promise<ScorecardEntry> {
+  async createScorecardEntry(entry: InsertScorecardEntry): Promise<ScorecardEntry> {
     const [newEntry] = await db
       .insert(scorecardEntries)
       .values(entry)
@@ -2270,7 +2251,7 @@ export class DatabaseStorage implements IStorage {
     return result.map(r => ({
       ...r.headline,
       createdBy: r.createdBy
-    } as Headline & { createdBy: Pick<User, 'id' | 'name'> }));
+    }));
   }
 
   async getHeadlinesByUser(userId: string, includeArchived: boolean = false): Promise<(Headline & { createdBy: Pick<User, 'id' | 'name'> })[]> {
@@ -2291,10 +2272,10 @@ export class DatabaseStorage implements IStorage {
     return result.map(r => ({
       ...r.headline,
       createdBy: r.createdBy
-    } as Headline & { createdBy: Pick<User, 'id' | 'name'> }));
+    }));
   }
 
-  async createHeadline(headline: InsertHeadline & { createdBy: string }): Promise<Headline> {
+  async createHeadline(headline: InsertHeadline): Promise<Headline> {
     const [newHeadline] = await db
       .insert(headlines)
       .values(headline)

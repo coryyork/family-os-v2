@@ -21,42 +21,6 @@ async function hashPassword(password: string) {
   return `${buf.toString("hex")}.${salt}`;
 }
 
-export async function generateUniqueEmail(username: string): Promise<string> {
-  // Create a base email from username, removing special characters and making lowercase
-  const cleanUsername = username.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-  const domain = "todomail.com";
-  
-  // Try the clean username first
-  let potentialEmail = `${cleanUsername}@${domain}`;
-  let isUnique = await checkEmailUniqueness(potentialEmail);
-  
-  // If not unique, add a random suffix
-  let counter = 1;
-  while (!isUnique && counter < 1000) {
-    const randomSuffix = randomBytes(3).toString('hex');
-    potentialEmail = `${cleanUsername}_${randomSuffix}@${domain}`;
-    isUnique = await checkEmailUniqueness(potentialEmail);
-    counter++;
-  }
-  
-  // Fallback to UUID-based email if still not unique
-  if (!isUnique) {
-    const randomId = randomBytes(8).toString('hex');
-    potentialEmail = `user_${randomId}@${domain}`;
-  }
-  
-  return potentialEmail;
-}
-
-async function checkEmailUniqueness(email: string): Promise<boolean> {
-  try {
-    const existingUser = await storage.getUserByEmail(email);
-    return !existingUser;
-  } catch (error) {
-    return true; // If error checking, assume it's unique
-  }
-}
-
 async function comparePasswords(supplied: string, stored: string) {
   const [hashed, salt] = stored.split(".");
   const hashedBuf = Buffer.from(hashed, "hex");
@@ -130,14 +94,10 @@ export function setupAuth(app: Express) {
       // Set role: if first user in company or new company, make them admin
       const userRole = (isFirstUser || isNewCompany) ? "company_admin" : (req.body.role || "team_member");
 
-      // Generate unique email address
-      const uniqueEmail = await generateUniqueEmail(req.body.username);
-
       const user = await storage.createUser({
         ...req.body,
         role: userRole,
         companyId: company.id,  // Use the actual company ID
-        email: uniqueEmail,  // Add the generated email
         password: await hashPassword(req.body.password),
       });
 
