@@ -1,4 +1,4 @@
-import React, { useState, memo, useCallback } from "react";
+import React, { useState } from "react";
 import { useParams, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -49,7 +49,6 @@ import { format } from "date-fns";
 import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, GoalFile, Todo, Issue, User, Team } from "@shared/schema";
 import GoalActivityFeed from "@/components/goal-activity-feed";
 import { ObjectUploader } from "@/components/ObjectUploader";
-import { useUIInteraction } from "@/contexts/ui-interaction-context";
 
 interface GoalWithDetails extends Goal {
   assignee?: User;
@@ -59,120 +58,6 @@ interface GoalWithDetails extends Goal {
   milestones?: GoalMilestone[];
 }
 
-// Memoized QuickAddTodo component to prevent remounting during parent re-renders
-const QuickAddTodo = memo(({ goalId, teamMembers, onTodoCreated }: {
-  goalId: string;
-  teamMembers?: User[];
-  onTodoCreated: () => void;
-}) => {
-  const [quickTodoTitle, setQuickTodoTitle] = useState("");
-  const [quickTodoAssignee, setQuickTodoAssignee] = useState("unassigned");
-  const { setIsEditingForm } = useUIInteraction();
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-
-  // Create todo mutation
-  const quickCreateTodoMutation = useMutation({
-    mutationFn: async (title: string) => {
-      const assigneeId = quickTodoAssignee === "unassigned" ? null : quickTodoAssignee;
-      return await apiRequest("POST", "/api/todos", {
-        title,
-        goalId,
-        assigneeId,
-        status: "pending",
-        priority: "3"
-      });
-    },
-    onSuccess: () => {
-      setQuickTodoTitle("");
-      setQuickTodoAssignee("unassigned");
-      // Defer invalidations until after state is cleared
-      setTimeout(() => {
-        queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-        onTodoCreated();
-      }, 0);
-      toast({
-        title: "Todo created",
-        description: "New todo has been added to this goal.",
-      });
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Error creating todo",
-        description: error.message || "Failed to create todo. Please try again.",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const handleSubmit = useCallback(() => {
-    if (quickTodoTitle.trim()) {
-      quickCreateTodoMutation.mutate(quickTodoTitle.trim());
-    }
-  }, [quickTodoTitle, quickCreateTodoMutation]);
-
-  const handleFocus = useCallback(() => {
-    setIsEditingForm(true);
-  }, [setIsEditingForm]);
-
-  const handleBlur = useCallback(() => {
-    setIsEditingForm(false);
-  }, [setIsEditingForm]);
-
-  return (
-    <div className="border-b pb-4">
-      <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
-        <Plus className="h-4 w-4" />
-        Quick Add Todo
-      </h4>
-      <div className="space-y-3">
-        <div className="flex gap-2">
-          <Input
-            placeholder="Enter todo title and press Enter..."
-            value={quickTodoTitle}
-            onChange={(e) => setQuickTodoTitle(e.target.value)}
-            disabled={quickCreateTodoMutation.isPending}
-            className="flex-1"
-            data-testid="input-quick-todo-goal"
-            onFocus={handleFocus}
-            onBlur={handleBlur}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && quickTodoTitle.trim()) {
-                handleSubmit();
-              }
-            }}
-          />
-          <Button
-            onClick={handleSubmit}
-            disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
-            size="sm"
-            className="bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600"
-            data-testid="button-save-quick-todo-goal"
-          >
-            {quickCreateTodoMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
-          </Button>
-        </div>
-        <div className="flex gap-2">
-          <Select value={quickTodoAssignee} onValueChange={setQuickTodoAssignee}>
-            <SelectTrigger className="w-40" data-testid="select-quick-todo-assignee-goal">
-              <SelectValue placeholder="Assignee" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="unassigned">Unassigned</SelectItem>
-              {teamMembers?.map((member) => (
-                <SelectItem key={member.id} value={member.id}>
-                  {member.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-    </div>
-  );
-});
-
-QuickAddTodo.displayName = 'QuickAddTodo';
 
 export default function GoalDetailsPage() {
   const params = useParams();
@@ -197,6 +82,8 @@ export default function GoalDetailsPage() {
   const [newMilestone, setNewMilestone] = useState({ title: "", description: "", dueDate: "" });
   const [newMilestoneDate, setNewMilestoneDate] = useState<Date>();
   const [showAddMilestone, setShowAddMilestone] = useState(false);
+  const [quickTodoTitle, setQuickTodoTitle] = useState("");
+  const [quickTodoAssignee, setQuickTodoAssignee] = useState("unassigned");
   const [quickIssueTitle, setQuickIssueTitle] = useState("");
   const [quickIssueAssignee, setQuickIssueAssignee] = useState("unassigned");
   const [quickIssuePriority, setQuickIssuePriority] = useState("3");
@@ -748,11 +635,35 @@ export default function GoalDetailsPage() {
     updatePriorityMutation.mutate(priority);
   };
 
-  // Stable callback for QuickAddTodo to prevent re-renders
-  const handleQuickTodoCreated = useCallback(() => {
-    // Force refresh of goal details
-    queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-  }, [goalId, queryClient]);
+  // Quick todo creation mutation
+  const quickCreateTodoMutation = useMutation({
+    mutationFn: async (title: string) => {
+      const assigneeId = quickTodoAssignee === "unassigned" ? null : quickTodoAssignee;
+      return await apiRequest("POST", "/api/todos", {
+        title,
+        goalId,
+        assigneeId,
+        status: "pending",
+        priority: "3"
+      });
+    },
+    onSuccess: () => {
+      setQuickTodoTitle("");
+      setQuickTodoAssignee("unassigned");
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      toast({
+        title: "Todo created",
+        description: "New todo has been added to this goal.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error creating todo",
+        description: error.message || "Failed to create todo. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
 
 
   // Quick issue creation mutation
@@ -1849,11 +1760,53 @@ export default function GoalDetailsPage() {
                   <CardContent>
                     <div className="space-y-4">
                       {/* Quick Todo Creation */}
-                      <QuickAddTodo 
-                        goalId={goalId || ""} 
-                        teamMembers={teamMembers} 
-                        onTodoCreated={handleQuickTodoCreated} 
-                      />
+                      <div className="border-b pb-4">
+                        <h4 className="font-medium text-sm text-gray-700 dark:text-gray-300 mb-3 flex items-center gap-2">
+                          <Plus className="h-4 w-4" />
+                          Quick Add Todo
+                        </h4>
+                        <div className="space-y-3">
+                          <div className="flex gap-2">
+                            <Input
+                              placeholder="Enter todo title and press Enter..."
+                              value={quickTodoTitle}
+                              onChange={(e) => setQuickTodoTitle(e.target.value)}
+                              disabled={quickCreateTodoMutation.isPending}
+                              className="flex-1"
+                              data-testid="input-quick-todo-goal"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && quickTodoTitle.trim()) {
+                                  quickCreateTodoMutation.mutate(quickTodoTitle.trim());
+                                }
+                              }}
+                            />
+                            <Button
+                              onClick={() => quickCreateTodoMutation.mutate(quickTodoTitle.trim())}
+                              disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
+                              size="sm"
+                              className="bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600"
+                              data-testid="button-save-quick-todo-goal"
+                            >
+                              {quickCreateTodoMutation.isPending ? "Adding..." : <Plus className="h-4 w-4" />}
+                            </Button>
+                          </div>
+                          <div className="flex gap-2">
+                            <Select value={quickTodoAssignee} onValueChange={setQuickTodoAssignee}>
+                              <SelectTrigger className="w-40" data-testid="select-quick-todo-assignee-goal">
+                                <SelectValue placeholder="Assignee" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="unassigned">Unassigned</SelectItem>
+                                {teamMembers?.map((member) => (
+                                  <SelectItem key={member.id} value={member.id}>
+                                    {member.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+                      </div>
 
                       {/* Related Todos List */}
                       {goal.goalTodos && goal.goalTodos.length > 0 ? (
