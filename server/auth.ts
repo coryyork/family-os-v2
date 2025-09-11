@@ -21,7 +21,7 @@ async function hashPassword(password: string) {
   return `${buf.toString("hex")}.${salt}`;
 }
 
-async function generateUniqueEmail(username: string): Promise<string> {
+export async function generateUniqueEmail(username: string): Promise<string> {
   // Create a base email from username, removing special characters and making lowercase
   const cleanUsername = username.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
   const domain = "todomail.com";
@@ -50,7 +50,7 @@ async function generateUniqueEmail(username: string): Promise<string> {
 
 async function checkEmailUniqueness(email: string): Promise<boolean> {
   try {
-    const existingUser = await storage.getUserByUsername(email);
+    const existingUser = await storage.getUserByEmail(email);
     return !existingUser;
   } catch (error) {
     return true; // If error checking, assume it's unique

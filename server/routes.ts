@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
-import { setupAuth } from "./auth";
+import { setupAuth, generateUniqueEmail } from "./auth";
 import { storage } from "./storage";
 import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema } from "@shared/schema";
 import { z } from "zod";
@@ -25,6 +25,20 @@ async function hashPassword(password: string) {
 export function registerRoutes(app: Express): Server {
   // Setup authentication routes
   setupAuth(app);
+
+  // Raw body capture middleware for webhook signature validation
+  // This must be applied before any body parsing middleware for the webhook endpoint
+  app.use('/api/webhooks/email', (req: any, res, next) => {
+    let data = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk: string) => {
+      data += chunk;
+    });
+    req.on('end', () => {
+      req.rawBody = data;
+      next();
+    });
+  });
 
   // Middleware to ensure user is authenticated
   const requireAuth = (req: any, res: any, next: any) => {
@@ -160,12 +174,15 @@ export function registerRoutes(app: Express): Server {
         return res.status(400).json({ message: "User with this email already exists" });
       }
 
+      // Generate unique email for the user
+      const uniqueEmail = await generateUniqueEmail(username);
+      
       // Create the new user
       const hashedPassword = await hashPassword(password);
       const newUser = await storage.createUser({
         name,
         username,
-        email: username, // username is the email address
+        email: uniqueEmail, // Use generated unique email instead of username
         role,
         companyId,
         password: hashedPassword,
@@ -440,12 +457,15 @@ export function registerRoutes(app: Express): Server {
         return res.status(400).json({ message: "User with this email already exists" });
       }
 
+      // Generate unique email for the user
+      const uniqueEmail = await generateUniqueEmail(username);
+      
       // Create the new user
       const hashedPassword = await hashPassword(password);
       const newUser = await storage.createUser({
         name,
         username,
-        email: username, // username is the email address
+        email: uniqueEmail, // Use generated unique email for email-to-todo functionality
         role: "team_member",
         companyId,
         password: hashedPassword,
@@ -2747,6 +2767,31 @@ export function registerRoutes(app: Express): Server {
         headers: req.headers,
         body: typeof req.body === 'object' ? Object.keys(req.body) : 'Not an object'
       });
+
+      // Validate webhook signature for security using raw body
+      const signature = req.headers['x-sendgrid-signature'] as string;
+      const timestamp = req.headers['x-sendgrid-timestamp'] as string;
+      const rawBody = (req as any).rawBody;
+      
+      if (!rawBody) {
+        console.error('❌ Raw body not captured for webhook signature validation');
+        return res.status(400).json({ 
+          message: "Invalid webhook request format" 
+        });
+      }
+      
+      const isValidSignature = emailWebhookService.validateWebhookSignature(
+        rawBody, 
+        signature, 
+        timestamp
+      );
+      
+      if (!isValidSignature) {
+        console.error('❌ Webhook signature validation failed - rejecting request');
+        return res.status(401).json({ 
+          message: "Unauthorized webhook request" 
+        });
+      }
 
       // SendGrid sends form-encoded data, so we expect req.body to have email fields
       const emailData = emailWebhookService.parseEmailWebhook(req.body);

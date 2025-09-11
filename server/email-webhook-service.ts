@@ -1,5 +1,6 @@
 import { storage } from "./storage";
 import { insertTodoSchema } from "@shared/schema";
+import { createHmac, timingSafeEqual } from "crypto";
 
 // SendGrid inbound email webhook payload structure
 interface SendGridEmailWebhook {
@@ -28,12 +29,22 @@ interface ProcessedEmailData {
 
 export class EmailWebhookService {
   /**
+   * Normalize email address (lowercase and trim)
+   */
+  private normalizeEmail(email: string): string {
+    return email.trim().toLowerCase();
+  }
+
+  /**
    * Parse SendGrid inbound email webhook payload
    */
   parseEmailWebhook(payload: SendGridEmailWebhook): ProcessedEmailData {
+    // Use envelope.to[0] when available for more reliable recipient detection
+    const recipientEmail = payload.envelope?.to?.[0] || payload.to || '';
+    
     return {
-      senderEmail: payload.from || '',
-      recipientEmail: payload.to || '',
+      senderEmail: this.normalizeEmail(payload.from || ''),
+      recipientEmail: this.normalizeEmail(recipientEmail),
       subject: payload.subject || 'Untitled Email',
       textBody: payload.text,
       htmlBody: payload.html,
@@ -108,14 +119,14 @@ export class EmailWebhookService {
    */
   async processEmailToTodo(emailData: ProcessedEmailData): Promise<{ success: boolean; todoId?: string; error?: string }> {
     try {
-      // Find user by email (sender)
-      const user = await storage.getUserByEmail(emailData.senderEmail);
+      // Find user by email (recipient - the person who received the email)
+      const user = await storage.getUserByEmail(emailData.recipientEmail);
       
       if (!user) {
-        console.log(`Email processing: User not found for email ${emailData.senderEmail}`);
+        console.log(`Email processing: User not found for email ${emailData.recipientEmail}`);
         return { 
           success: false, 
-          error: `User not found for email address: ${emailData.senderEmail}` 
+          error: `User not found for email address: ${emailData.recipientEmail}` 
         };
       }
 
@@ -150,6 +161,7 @@ export class EmailWebhookService {
         description: `Email from: ${emailData.senderEmail}\n\n${description}`,
         teamId: privateTeam.id,
         assigneeId: user.id,
+        createdBy: user.id, // Required field - set to the email sender
         priority,
         status: "not_started" as const,
         dueDate,
@@ -190,13 +202,60 @@ export class EmailWebhookService {
   }
 
   /**
-   * Validate SendGrid webhook signature (if configured)
+   * Validate SendGrid webhook signature
    */
-  validateWebhookSignature(payload: string, signature: string): boolean {
-    // In production, you would validate the webhook signature from SendGrid
-    // For now, we'll just return true - implement proper validation when needed
-    console.log('⚠️ Webhook signature validation not implemented');
-    return true;
+  validateWebhookSignature(payload: string, signature: string, timestamp?: string): boolean {
+    try {
+      const webhookSecret = process.env.SENDGRID_WEBHOOK_SECRET;
+      
+      if (!webhookSecret) {
+        console.error('❌ SENDGRID_WEBHOOK_SECRET not configured - webhook security required');
+        return false; // Reject requests when secret is not configured for security
+      }
+
+      if (!signature) {
+        console.error('❌ Webhook signature missing');
+        return false;
+      }
+
+      // SendGrid sends signature in format: sha256=<signature>
+      const expectedSignature = signature.startsWith('sha256=') ? signature.substring(7) : signature;
+      
+      // Create HMAC signature using the payload
+      const hmac = createHmac('sha256', webhookSecret);
+      hmac.update(payload);
+      const calculatedSignature = hmac.digest('hex');
+      
+      // Use timing-safe comparison
+      const signatureMatch = timingSafeEqual(
+        Buffer.from(expectedSignature, 'hex'),
+        Buffer.from(calculatedSignature, 'hex')
+      );
+      
+      if (!signatureMatch) {
+        console.error('❌ Webhook signature validation failed');
+        return false;
+      }
+      
+      // Optional: Check timestamp to prevent replay attacks
+      if (timestamp) {
+        const requestTime = parseInt(timestamp);
+        const currentTime = Math.floor(Date.now() / 1000);
+        const timeDiff = Math.abs(currentTime - requestTime);
+        
+        // Reject requests older than 10 minutes (600 seconds)
+        if (timeDiff > 600) {
+          console.error('❌ Webhook timestamp too old, possible replay attack');
+          return false;
+        }
+      }
+      
+      console.log('✅ Webhook signature validated successfully');
+      return true;
+    } catch (error) {
+      console.error('❌ Error validating webhook signature:', error);
+      return false;
+    }
   }
 }
 
