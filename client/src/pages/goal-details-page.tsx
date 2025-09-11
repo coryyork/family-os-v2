@@ -693,32 +693,34 @@ export default function GoalDetailsPage() {
   }, []);
 
   const handleQuickTodoKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && quickTodoTitle.trim()) {
-      quickCreateTodoMutation.mutate(quickTodoTitle.trim());
+    if (e.key === 'Enter' && e.currentTarget.value.trim()) {
+      e.preventDefault();
+      quickCreateTodoMutation.mutate(e.currentTarget.value.trim());
     }
-  }, [quickTodoTitle, quickCreateTodoMutation]);
+  }, [quickCreateTodoMutation]);
 
   const handleQuickTodoSubmit = useCallback(() => {
     if (quickTodoTitle.trim()) {
       quickCreateTodoMutation.mutate(quickTodoTitle.trim());
     }
-  }, [quickTodoTitle, quickCreateTodoMutation]);
+  }, [quickCreateTodoMutation, quickTodoTitle]);
 
   const handleQuickIssueChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setQuickIssueTitle(e.target.value);
   }, []);
 
   const handleQuickIssueKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && quickIssueTitle.trim()) {
-      quickCreateIssueMutation.mutate(quickIssueTitle.trim());
+    if (e.key === 'Enter' && e.currentTarget.value.trim()) {
+      e.preventDefault();
+      quickCreateIssueMutation.mutate(e.currentTarget.value.trim());
     }
-  }, [quickIssueTitle, quickCreateIssueMutation]);
+  }, [quickCreateIssueMutation]);
 
   const handleQuickIssueSubmit = useCallback(() => {
     if (quickIssueTitle.trim()) {
       quickCreateIssueMutation.mutate(quickIssueTitle.trim());
     }
-  }, [quickIssueTitle, quickCreateIssueMutation]);
+  }, [quickCreateIssueMutation, quickIssueTitle]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
