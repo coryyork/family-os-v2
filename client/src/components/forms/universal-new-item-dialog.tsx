@@ -316,6 +316,8 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
   };
 
   const handleSubmit = (data: FormDataMap[ItemType]) => {
+    console.log("Form submitted with data:", data);
+    console.log("Form errors:", form.formState.errors);
     switch (itemType) {
       case "todo":
         createTodoMutation.mutate(data as TodoFormData);
@@ -1001,6 +1003,15 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
                     (itemType === "headline" && selectedTeams.length === 0) ||
                     (makeRecurring && creationStrategy === "all_at_once" && !recurringEndDate)
                   }
+                  onClick={() => {
+                    console.log("Button clicked - disabled?", 
+                      isLoading || 
+                      (itemType === "headline" && selectedTeams.length === 0) ||
+                      (makeRecurring && creationStrategy === "all_at_once" && !recurringEndDate)
+                    );
+                    console.log("Form state:", form.getValues());
+                    console.log("Form errors:", form.formState.errors);
+                  }}
                   data-testid="button-create"
                 >
                   {isLoading ? (
