@@ -636,12 +636,9 @@ export default function GoalDetailsPage() {
       return await res.json();
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
       setQuickTodoTitle("");
       setQuickTodoAssignee(user?.id || "unassigned");
-      // Delay query invalidation to prevent input focus loss
-      setTimeout(() => {
-        queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-      }, 0);
       toast({
         title: "Success",
         description: "Todo created and linked to goal successfully",
@@ -672,13 +669,10 @@ export default function GoalDetailsPage() {
       return await res.json();
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
       setQuickIssueTitle("");
       setQuickIssueAssignee(user?.id || "unassigned");
       setQuickIssuePriority("3");
-      // Delay query invalidation to prevent input focus loss
-      setTimeout(() => {
-        queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-      }, 0);
       toast({
         title: "Success",
         description: "Issue created and linked to goal successfully",
@@ -2237,7 +2231,7 @@ export default function GoalDetailsPage() {
                                     </span>
                                     <span className="flex items-center gap-1">
                                       <Calendar className="h-3 w-3" />
-                                      {file.createdAt ? format(new Date(file.createdAt), 'MMM d, yyyy h:mm a') : 'Unknown date'}
+                                      {format(new Date(file.uploadedAt), 'MMM d, yyyy h:mm a')}
                                     </span>
                                   </div>
                                 </div>
@@ -2248,7 +2242,7 @@ export default function GoalDetailsPage() {
                                   variant="ghost"
                                   size="sm"
                                   className="h-6 w-6 p-0"
-                                  onClick={() => window.open(`/api/files/${file.id}/download`, '_blank')}
+                                  onClick={() => window.open(file.fileUrl, '_blank')}
                                   data-testid={`button-download-file-${file.id}`}
                                 >
                                   <Download className="h-3 w-3" />
