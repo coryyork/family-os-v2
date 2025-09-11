@@ -418,7 +418,7 @@ export default function TodosPage() {
                                 <div className="relative h-12 w-12 rounded-full border-2 border-primary/20 group-hover:border-primary/40 transition-colors overflow-hidden bg-gradient-to-br from-primary/20 to-primary/10">
                                   {getAssignee(todo.assigneeId)?.profilePhotoPath ? (
                                     <img 
-                                      src={getAssignee(todo.assigneeId)?.profilePhotoPath} 
+                                      src={getAssignee(todo.assigneeId)?.profilePhotoPath || undefined} 
                                       alt={getAssigneeName(todo.assigneeId)}
                                       className="w-full h-full object-cover rounded-full"
                                       onError={(e) => {

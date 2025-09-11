@@ -1346,7 +1346,6 @@ export default function GoalDetailsPage() {
                                               className="text-center text-sm font-medium h-8"
                                               autoFocus
                                               data-testid={`input-milestone-title-${milestone.id}`}
-                                              {...editingGuard}
                                             />
                                             <div className="flex gap-1 justify-center">
                                               <Button
@@ -1615,7 +1614,7 @@ export default function GoalDetailsPage() {
                               data-testid="input-quick-issue-goal"
                               {...editingGuard}
                               onKeyDown={(e) => {
-                                editingGuard.onKeyDown?.(e);
+                                editingGuard.onKeyDown?.();
                                 if (e.key === 'Enter' && quickIssueTitle.trim()) {
                                   quickCreateIssueMutation.mutate(quickIssueTitle.trim());
                                 }
@@ -1781,7 +1780,7 @@ export default function GoalDetailsPage() {
                               data-testid="input-quick-todo-goal"
                               {...editingGuard}
                               onKeyDown={(e) => {
-                                editingGuard.onKeyDown?.(e);
+                                editingGuard.onKeyDown?.();
                                 if (e.key === 'Enter' && quickTodoTitle.trim()) {
                                   quickCreateTodoMutation.mutate(quickTodoTitle.trim());
                                 }
@@ -2256,7 +2255,7 @@ export default function GoalDetailsPage() {
                                     </span>
                                     <span className="flex items-center gap-1">
                                       <Calendar className="h-3 w-3" />
-                                      {format(new Date(file.uploadedAt), 'MMM d, yyyy h:mm a')}
+                                      {format(new Date(file.createdAt || Date.now()), 'MMM d, yyyy h:mm a')}
                                     </span>
                                   </div>
                                 </div>
@@ -2267,7 +2266,7 @@ export default function GoalDetailsPage() {
                                   variant="ghost"
                                   size="sm"
                                   className="h-6 w-6 p-0"
-                                  onClick={() => window.open(file.fileUrl, '_blank')}
+                                  onClick={() => window.open(`/objects${file.objectPath}`, '_blank')}
                                   data-testid={`button-download-file-${file.id}`}
                                 >
                                   <Download className="h-3 w-3" />
