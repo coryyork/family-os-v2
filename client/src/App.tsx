@@ -8,6 +8,7 @@ import { ProtectedRoute } from "./lib/protected-route";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TeamProvider } from "@/contexts/team-context";
 import { AIProvider } from "@/contexts/ai-context";
+import { UIInteractionProvider } from "@/contexts/ui-interaction-context";
 import { AIChatWidget } from "@/components/ai-chat-widget";
 import { useEffect } from "react";
 import NotFound from "@/pages/not-found";
@@ -92,8 +93,10 @@ function App() {
           <AuthProvider>
             <TeamProvider>
               <AIProvider>
-                <Toaster />
-                <Router />
+                <UIInteractionProvider>
+                  <Toaster />
+                  <Router />
+                </UIInteractionProvider>
               </AIProvider>
             </TeamProvider>
           </AuthProvider>
