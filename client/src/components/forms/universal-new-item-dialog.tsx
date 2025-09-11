@@ -922,7 +922,11 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
                       
                       {/* End Date */}
                       <div className="space-y-2">
-                        <label className="text-sm font-medium">End Date (Optional)</label>
+                        <label className="text-sm font-medium">
+                          End Date {creationStrategy === "all_at_once" && (
+                            <span className="text-red-500">*</span>
+                          )}
+                        </label>
                         <Popover>
                           <PopoverTrigger asChild>
                             <Button
@@ -949,7 +953,7 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
                                 const today = new Date();
                                 today.setHours(0, 0, 0, 0);
                                 const dueDate = form.watch("dueDate");
-                                return date < today || (dueDate && date < new Date(dueDate));
+                                return date < today || (dueDate ? date < new Date(dueDate) : false);
                               }}
                               initialFocus
                             />
@@ -968,7 +972,10 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
                           </PopoverContent>
                         </Popover>
                         <p className="text-xs text-muted-foreground">
-                          Leave empty to continue indefinitely
+                          {creationStrategy === "all_at_once" 
+                            ? "Required when creating entire series at once"
+                            : "Leave empty to continue indefinitely"
+                          }
                         </p>
                       </div>
                     </div>
@@ -989,7 +996,11 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
                 </Button>
                 <Button
                   type="submit"
-                  disabled={isLoading || (itemType === "headline" && selectedTeams.length === 0)}
+                  disabled={
+                    isLoading || 
+                    (itemType === "headline" && selectedTeams.length === 0) ||
+                    (makeRecurring && creationStrategy === "all_at_once" && !recurringEndDate)
+                  }
                   data-testid="button-create"
                 >
                   {isLoading ? (
