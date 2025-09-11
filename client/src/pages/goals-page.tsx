@@ -52,6 +52,7 @@ export default function GoalsPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [showArchived, setShowArchived] = useState<boolean>(false);
+  const [sortBy, setSortBy] = useState<string>("none");
 
 
   // Get team members for current team
@@ -283,20 +284,61 @@ export default function GoalsPage() {
     });
   };
 
-  // Filter goals based on search and filters
-  const filteredGoals = goals?.filter(goal => {
-    const matchesSearch = goal.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         (goal.description || '').toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus = statusFilter === "all" || goal.status === statusFilter;
-    const matchesPriority = priorityFilter === "all" || (goal as any).priority === priorityFilter;
-    
-    // Filter based on archive view mode
-    const matchesArchiveView = showArchived 
-      ? ((goal as any).archived === true) // Show only archived goals
-      : ((goal as any).archived !== true); // Show only non-archived goals
-    
-    return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView;
-  }) || [];
+  // Helper function to get assignee name
+  const getAssigneeName = (assigneeId: string) => {
+    if (!assigneeId) return "Unassigned";
+    const member = teamMembers?.find(m => m.id === assigneeId);
+    return member?.name || "Unknown";
+  };
+
+  // Filter and sort goals based on search, filters, and sorting
+  const filteredGoals = (() => {
+    const filtered = goals?.filter(goal => {
+      const matchesSearch = goal.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                           (goal.description || '').toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesStatus = statusFilter === "all" || goal.status === statusFilter;
+      const matchesPriority = priorityFilter === "all" || (goal as any).priority === priorityFilter;
+      
+      // Filter based on archive view mode
+      const matchesArchiveView = showArchived 
+        ? ((goal as any).archived === true) // Show only archived goals
+        : ((goal as any).archived !== true); // Show only non-archived goals
+      
+      return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView;
+    }) || [];
+
+    // Apply sorting
+    if (sortBy === "none") return filtered;
+
+    return [...filtered].sort((a, b) => {
+      switch (sortBy) {
+        case "person":
+          const aAssignee = getAssigneeName(a.assigneeId || "");
+          const bAssignee = getAssigneeName(b.assigneeId || "");
+          return aAssignee.localeCompare(bAssignee);
+        
+        case "dueDate":
+          const aDate = a.dueDate ? new Date(a.dueDate).getTime() : Number.MAX_SAFE_INTEGER;
+          const bDate = b.dueDate ? new Date(b.dueDate).getTime() : Number.MAX_SAFE_INTEGER;
+          return aDate - bDate;
+        
+        case "priority":
+          const priorityOrder = { "company": 0, "team": 1, "personal": 2 };
+          const aPriority = priorityOrder[(a as any).priority || "personal"] ?? 2;
+          const bPriority = priorityOrder[(b as any).priority || "personal"] ?? 2;
+          return aPriority - bPriority;
+        
+        case "status":
+          const statusOrder = { "off_track": 0, "on_track": 1, "completed": 2, "failed": 3, "archived": 4 };
+          const aStatus = statusOrder[a.status || "on_track"] ?? 1;
+          const bStatus = statusOrder[b.status || "on_track"] ?? 1;
+          return aStatus - bStatus;
+        
+        default:
+          return 0;
+      }
+    });
+  })();
 
   // Count completed goals that are not archived
   const completedGoalsCount = goals?.filter(goal => goal.status === 'completed' && !(goal as any).archived).length || 0;
@@ -304,11 +346,6 @@ export default function GoalsPage() {
   const getStatusOption = (status: string) => statusOptions.find(opt => opt.value === status) || statusOptions[0];
   const getPriorityOption = (priority: string) => priorityOptions.find(opt => opt.value === priority) || priorityOptions[0];
 
-  const getAssigneeName = (assigneeId: string | null) => {
-    if (!assigneeId) return "Unassigned";
-    const assignee = teamMembers?.find(member => member.id === assigneeId);
-    return assignee ? assignee.name : "Unknown User";
-  };
 
   // Set default target date to today if not set
   const defaultTargetDate = quickGoalTargetDate || format(new Date(), 'yyyy-MM-dd');
@@ -423,6 +460,19 @@ export default function GoalsPage() {
                   {option.label}
                 </SelectItem>
               ))}
+            </SelectContent>
+          </Select>
+          
+          <Select value={sortBy} onValueChange={setSortBy}>
+            <SelectTrigger className="w-full sm:w-48" data-testid="select-sort-by">
+              <SelectValue placeholder="Sort by" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">No Sorting</SelectItem>
+              <SelectItem value="person">Sort by Person</SelectItem>
+              <SelectItem value="dueDate">Sort by Due Date</SelectItem>
+              <SelectItem value="priority">Sort by Priority</SelectItem>
+              <SelectItem value="status">Sort by Status</SelectItem>
             </SelectContent>
           </Select>
         </div>
