@@ -768,6 +768,12 @@ export class DatabaseStorage implements IStorage {
     return milestone;
   }
 
+  async deleteGoalMilestone(milestoneId: string): Promise<void> {
+    await db
+      .delete(goalMilestones)
+      .where(eq(goalMilestones.id, milestoneId));
+  }
+
   async getTeamMilestones(teamId: string) {
     // Get all milestones for goals that belong to this team
     const milestonesData = await db
@@ -813,7 +819,7 @@ export class DatabaseStorage implements IStorage {
     const filesData = await db
       .select({
         file: goalFiles,
-        uploadedBy: users
+        uploadedByUser: users
       })
       .from(goalFiles)
       .leftJoin(users, eq(goalFiles.uploadedBy, users.id))
@@ -822,16 +828,26 @@ export class DatabaseStorage implements IStorage {
 
     return filesData.map(f => ({
       ...f.file,
-      uploadedBy: f.uploadedBy!
-    }));
+      uploadedBy: f.uploadedByUser! as any
+    }) as any);
   }
 
-  async getGoalFile(fileId: string): Promise<GoalFile | undefined> {
+  async getGoalFile(fileId: string): Promise<(GoalFile & { uploadedBy: User }) | undefined> {
     const [file] = await db
-      .select()
+      .select({
+        file: goalFiles,
+        uploadedByUser: users
+      })
       .from(goalFiles)
+      .leftJoin(users, eq(goalFiles.uploadedBy, users.id))
       .where(eq(goalFiles.id, fileId));
-    return file;
+    
+    if (!file) return undefined;
+    
+    return {
+      ...file.file,
+      uploadedBy: file.uploadedByUser! as any
+    } as any;
   }
 
   async deleteGoalFile(fileId: string): Promise<void> {
@@ -853,7 +869,7 @@ export class DatabaseStorage implements IStorage {
     const filesData = await db
       .select({
         file: issueFiles,
-        uploadedBy: users
+        uploadedByUser: users
       })
       .from(issueFiles)
       .leftJoin(users, eq(issueFiles.uploadedBy, users.id))
@@ -862,15 +878,15 @@ export class DatabaseStorage implements IStorage {
 
     return filesData.map(row => ({
       ...row.file,
-      uploadedBy: row.uploadedBy!
-    }));
+      uploadedBy: row.uploadedByUser! as any
+    }) as any);
   }
 
   async getIssueFile(fileId: string): Promise<(IssueFile & { uploadedBy: User }) | undefined> {
     const [file] = await db
       .select({
         file: issueFiles,
-        uploadedBy: users
+        uploadedByUser: users
       })
       .from(issueFiles)
       .leftJoin(users, eq(issueFiles.uploadedBy, users.id))
@@ -880,8 +896,8 @@ export class DatabaseStorage implements IStorage {
     
     return {
       ...file.file,
-      uploadedBy: file.uploadedBy!
-    };
+      uploadedBy: file.uploadedByUser! as any
+    } as any;
   }
 
   async deleteIssueFile(fileId: string): Promise<void> {
@@ -1722,23 +1738,6 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAllTimeEntries(companyId: string, filters: { userId?: string; startDate?: string; endDate?: string; } = {}, sortBy: string = 'startTime', sortOrder: 'asc' | 'desc' = 'desc'): Promise<(TimeEntry & { user: { name: string; } | null; todo: { title: string; } | null; })[]> {
-    let query = db
-      .select({
-        timeEntry: timeEntries,
-        user: {
-          id: users.id,
-          name: users.name,
-        },
-        todo: {
-          id: todos.id,
-          title: todos.title,
-        }
-      })
-      .from(timeEntries)
-      .leftJoin(users, eq(timeEntries.userId, users.id))
-      .leftJoin(todos, eq(timeEntries.todoId, todos.id))
-      .where(eq(users.companyId, companyId));
-
     const conditions: any[] = [eq(users.companyId, companyId)];
     
     if (filters.userId) {
@@ -1753,21 +1752,38 @@ export class DatabaseStorage implements IStorage {
       conditions.push(lte(timeEntries.startTime, new Date(filters.endDate)));
     }
     
-    query = conditions.length > 1 ? query.where(and(...conditions)) : query.where(conditions[0]);
+    const whereCondition = conditions.length > 1 ? and(...conditions) : conditions[0];
     
     // Apply sorting
     const orderFunction = sortOrder === 'asc' ? asc : desc;
+    let orderByClause;
     if (sortBy === 'duration') {
-      query = query.orderBy(orderFunction(timeEntries.duration));
+      orderByClause = orderFunction(timeEntries.duration);
     } else if (sortBy === 'startTime') {
-      query = query.orderBy(orderFunction(timeEntries.startTime));
+      orderByClause = orderFunction(timeEntries.startTime);
     } else if (sortBy === 'userName') {
-      query = query.orderBy(orderFunction(users.name));
+      orderByClause = orderFunction(users.name);
     } else {
-      query = query.orderBy(orderFunction(timeEntries.startTime));
+      orderByClause = orderFunction(timeEntries.startTime);
     }
     
-    const results = await query;
+    const results = await db
+      .select({
+        timeEntry: timeEntries,
+        user: {
+          id: users.id,
+          name: users.name,
+        },
+        todo: {
+          id: todos.id,
+          title: todos.title,
+        }
+      })
+      .from(timeEntries)
+      .leftJoin(users, eq(timeEntries.userId, users.id))
+      .leftJoin(todos, eq(timeEntries.todoId, todos.id))
+      .where(whereCondition)
+      .orderBy(orderByClause);
     
     return results.map(r => ({ 
       ...r.timeEntry, 
@@ -2334,10 +2350,13 @@ export class DatabaseStorage implements IStorage {
     }));
   }
 
-  async createHeadline(headline: InsertHeadline): Promise<Headline> {
+  async createHeadline(headline: InsertHeadline, userId?: string): Promise<Headline> {
     const [newHeadline] = await db
       .insert(headlines)
-      .values(headline)
+      .values({
+        ...headline,
+        createdBy: userId || ''
+      })
       .returning();
     return newHeadline;
   }

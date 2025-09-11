@@ -1117,7 +1117,7 @@ export function registerRoutes(app: Express): Server {
       if (originalTodo.status !== todo.status) {
         if (todo.status === 'completed') {
           action = 'completed';
-        } else if (originalTodo.status === 'completed' && todo.status !== 'completed') {
+        } else if (originalTodo.status === 'completed' && (todo.status as any) !== 'completed') {
           action = 'reopened';
         } else {
           action = 'status_changed';
@@ -1537,7 +1537,7 @@ export function registerRoutes(app: Express): Server {
       let action = 'updated';
       
       if (originalIssue.status !== issue.status) {
-        if (issue.status === 'resolved') {
+        if (issue.status === 'resolved' as any) {
           action = 'resolved';
         } else if (originalIssue.status === 'resolved' && issue.status !== 'resolved') {
           action = 'reopened';
@@ -1959,7 +1959,10 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/scorecards", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardSchema.parse(req.body);
-      const scorecard = await storage.createScorecard(validatedData);
+      const scorecard = await storage.createScorecard({
+        ...validatedData,
+        ownerId: req.user!.id
+      } as any);
       res.status(201).json(scorecard);
     } catch (error) {
       next(error);
@@ -2062,7 +2065,10 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/scorecard-line-items", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardLineItemSchema.parse(req.body);
-      const lineItem = await storage.createScorecardLineItem(validatedData);
+      const lineItem = await storage.createScorecardLineItem({
+        ...validatedData,
+        ownerId: req.user!.id
+      } as any);
       res.status(201).json(lineItem);
     } catch (error) {
       next(error);
@@ -2164,7 +2170,10 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/headlines", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertHeadlineSchema.parse(req.body);
-      const headline = await storage.createHeadline(validatedData);
+      const headline = await storage.createHeadline({
+        ...validatedData,
+        createdBy: req.user!.id
+      } as any);
       res.status(201).json(headline);
     } catch (error) {
       next(error);

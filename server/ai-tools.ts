@@ -50,7 +50,7 @@ export const aiToolFunctions: ToolFunction[] = [
         title: params.title,
         description: params.description,
         teamId: params.teamId,
-        dueDate: params.dueDate ? new Date(params.dueDate) : undefined,
+        dueDate: params.dueDate ? new Date(params.dueDate) : null,
         priority: params.priority || "personal",
         assigneeId: context.userId
       });
@@ -127,7 +127,7 @@ export const aiToolFunctions: ToolFunction[] = [
         teamId: params.teamId,
         assigneeId: params.assigneeId || context.userId,
         createdBy: context.userId,
-        dueDate: params.dueDate ? new Date(params.dueDate) : undefined,
+        dueDate: params.dueDate ? new Date(params.dueDate) : null,
         priority: params.priority || "3",
         goalId: params.goalId,
         recurrenceType: params.recurrenceType || "none"
@@ -258,11 +258,11 @@ export const aiToolFunctions: ToolFunction[] = [
     },
     execute: async (params, context) => {
       return await storage.createHeadline({
-        content: params.content,
-        teamId: params.teamId,
-        priority: params.priority || "neutral",
-        createdBy: context.userId
-      });
+        title: params.content,
+        teamIds: [params.teamId],
+        status: params.priority === "good" ? "active" : params.priority === "bad" ? "active" : "active",
+        description: params.priority ? `Priority: ${params.priority}` : undefined
+      }, context.userId);
     }
   },
   

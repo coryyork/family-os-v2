@@ -68,11 +68,10 @@ export function AIProvider({ children }: { children: ReactNode }) {
   
   // Update settings mutation
   const updateSettingsMutation = useMutation({
-    mutationFn: (updates: Partial<AISettings>) =>
-      apiRequest("/api/ai/settings", {
-        method: "PUT",
-        body: JSON.stringify(updates),
-      }),
+    mutationFn: async (updates: Partial<AISettings>) => {
+      const res = await apiRequest("PUT", "/api/ai/settings", updates);
+      return await res.json();
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/ai/settings"] });
       toast({
@@ -84,8 +83,9 @@ export function AIProvider({ children }: { children: ReactNode }) {
   
   // Load messages from active conversation
   useEffect(() => {
-    if (activeConversation?.messages) {
-      setMessages(activeConversation.messages as Message[]);
+    const conversation = activeConversation as AIConversation | null;
+    if (conversation?.messages) {
+      setMessages(conversation.messages as Message[]);
     }
   }, [activeConversation]);
   
@@ -113,7 +113,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
         credentials: "include",
         body: JSON.stringify({
           message,
-          conversationId: activeConversation?.id,
+          conversationId: (activeConversation as AIConversation | null)?.id,
         }),
       });
       
@@ -182,18 +182,17 @@ export function AIProvider({ children }: { children: ReactNode }) {
   // Clear conversation
   const clearConversation = async () => {
     setMessages([]);
-    if (activeConversation) {
-      await apiRequest(`/api/ai/conversations/${activeConversation.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ messages: [] }),
-      });
+    const conversation = activeConversation as AIConversation | null;
+    if (conversation) {
+      await apiRequest("PATCH", `/api/ai/conversations/${conversation.id}`, { messages: [] });
       refetchConversation();
     }
   };
   
   // Voice functions (placeholders for now)
   const startListening = () => {
-    if (!settings?.enableVoice) {
+    const aiSettings = settings as AISettings | null;
+    if (!aiSettings?.enableVoice) {
       toast({
         title: "Voice disabled",
         description: "Enable voice in AI settings to use this feature.",
@@ -215,9 +214,11 @@ export function AIProvider({ children }: { children: ReactNode }) {
     setIsOpen,
     isMinimized,
     setIsMinimized,
-    settings: settings || null,
-    updateSettings: updateSettingsMutation.mutateAsync,
-    activeConversation: activeConversation || null,
+    settings: (settings as AISettings) || null,
+    updateSettings: async (updates: Partial<AISettings>) => {
+      await updateSettingsMutation.mutateAsync(updates);
+    },
+    activeConversation: (activeConversation as AIConversation) || null,
     messages,
     sendMessage,
     clearConversation,

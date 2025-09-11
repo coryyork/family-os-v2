@@ -14,7 +14,6 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
-import { useQuery } from "@tanstack/react-query";
 import { 
   Bot, 
   Plus, 
@@ -70,17 +69,17 @@ export default function AISettingsPage() {
       if (activeTab === "team" && selectedTeamId) {
         params.append("teamId", selectedTeamId);
       }
-      return apiRequest(`/api/ai/knowledge?${params}`);
+      const res = await apiRequest("GET", `/api/ai/knowledge?${params}`);
+      return await res.json();
     },
   });
   
   // Update settings mutation
   const updateSettingsMutation = useMutation({
-    mutationFn: (updates: Partial<AISettings>) =>
-      apiRequest("/api/ai/settings", {
-        method: "PUT",
-        body: JSON.stringify(updates),
-      }),
+    mutationFn: async (updates: Partial<AISettings>) => {
+      const res = await apiRequest("PUT", "/api/ai/settings", updates);
+      return await res.json();
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/ai/settings"] });
       toast({
@@ -94,15 +93,11 @@ export default function AISettingsPage() {
   const saveKnowledgeItemMutation = useMutation({
     mutationFn: async (data: { id?: string; item: any }) => {
       if (data.id) {
-        return apiRequest(`/api/ai/knowledge/${data.id}`, {
-          method: "PATCH",
-          body: JSON.stringify(data.item),
-        });
+        const res = await apiRequest("PATCH", `/api/ai/knowledge/${data.id}`, data.item);
+        return await res.json();
       } else {
-        return apiRequest("/api/ai/knowledge", {
-          method: "POST",
-          body: JSON.stringify(data.item),
-        });
+        const res = await apiRequest("POST", "/api/ai/knowledge", data.item);
+        return await res.json();
       }
     },
     onSuccess: () => {
@@ -119,10 +114,10 @@ export default function AISettingsPage() {
   
   // Delete knowledge item mutation
   const deleteKnowledgeItemMutation = useMutation({
-    mutationFn: (id: string) =>
-      apiRequest(`/api/ai/knowledge/${id}`, {
-        method: "DELETE",
-      }),
+    mutationFn: async (id: string) => {
+      const res = await apiRequest("DELETE", `/api/ai/knowledge/${id}`);
+      return await res.json();
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge"] });
       toast({
@@ -218,7 +213,7 @@ export default function AISettingsPage() {
                 </div>
                 <Switch
                   id="enable-voice"
-                  checked={settings?.enableVoice ?? true}
+                  checked={(settings as AISettings | null)?.enableVoice ?? true}
                   onCheckedChange={(checked) =>
                     updateSettingsMutation.mutate({ enableVoice: checked })
                   }
@@ -229,11 +224,11 @@ export default function AISettingsPage() {
               <div className="space-y-2">
                 <Label htmlFor="preferred-voice">Preferred Voice</Label>
                 <Select
-                  value={settings?.preferredVoice || "alloy"}
+                  value={(settings as AISettings | null)?.preferredVoice || "alloy"}
                   onValueChange={(value) =>
                     updateSettingsMutation.mutate({ preferredVoice: value })
                   }
-                  disabled={!settings?.enableVoice}
+                  disabled={!(settings as AISettings | null)?.enableVoice}
                 >
                   <SelectTrigger id="preferred-voice" data-testid="select-voice">
                     <SelectValue />
@@ -261,7 +256,7 @@ export default function AISettingsPage() {
                 </div>
                 <Switch
                   id="allow-write"
-                  checked={settings?.allowZeroWrite ?? true}
+                  checked={(settings as AISettings | null)?.allowZeroWrite ?? true}
                   onCheckedChange={(checked) =>
                     updateSettingsMutation.mutate({ allowZeroWrite: checked })
                   }
@@ -274,7 +269,7 @@ export default function AISettingsPage() {
                 <Textarea
                   id="system-prompt"
                   placeholder="Add any specific instructions for how Zero should behave or respond..."
-                  value={settings?.systemPrompt || ""}
+                  value={(settings as AISettings | null)?.systemPrompt || ""}
                   onChange={(e) =>
                     updateSettingsMutation.mutate({ systemPrompt: e.target.value })
                   }
@@ -430,7 +425,7 @@ export default function AISettingsPage() {
             </TabsContent>
             
             <TabsContent value="team" className="space-y-4">
-              {teams && teams.length > 0 && (
+              {teams && Array.isArray(teams) && teams.length > 0 ? (
                 <div className="space-y-2">
                   <Label>Select Team</Label>
                   <Select
@@ -441,7 +436,7 @@ export default function AISettingsPage() {
                       <SelectValue placeholder="Choose a team" />
                     </SelectTrigger>
                     <SelectContent>
-                      {teams.map((team) => (
+                      {teams.map((team: any) => (
                         <SelectItem key={team.id} value={team.id}>
                           {team.name}
                         </SelectItem>
@@ -449,7 +444,7 @@ export default function AISettingsPage() {
                     </SelectContent>
                   </Select>
                 </div>
-              )}
+              ) : null}
               <p className="text-sm text-muted-foreground">
                 Knowledge shared within a specific team
               </p>
@@ -468,7 +463,7 @@ export default function AISettingsPage() {
     </div>
   );
   
-  function renderKnowledgeItems(scope: string) {
+  function renderKnowledgeItems(scope: string): JSX.Element {
     if (itemsLoading) {
       return (
         <div className="space-y-2">
@@ -479,7 +474,8 @@ export default function AISettingsPage() {
       );
     }
     
-    if (!knowledgeItems || knowledgeItems.length === 0) {
+    const items = knowledgeItems as AIKnowledgeItem[] | null;
+    if (!items || items.length === 0) {
       return (
         <div className="text-center py-8 text-muted-foreground">
           <FileText className="h-12 w-12 mx-auto mb-4 opacity-50" />
@@ -493,7 +489,7 @@ export default function AISettingsPage() {
     
     return (
       <div className="space-y-2">
-        {knowledgeItems.map((item: AIKnowledgeItem) => (
+        {items.map((item: AIKnowledgeItem) => (
           <Card key={item.id} className="p-4">
             <div className="flex items-start justify-between">
               <div className="flex-1">
@@ -512,7 +508,7 @@ export default function AISettingsPage() {
                   {item.content}
                 </p>
                 <p className="text-xs text-muted-foreground mt-2">
-                  Added {new Date(item.createdAt).toLocaleDateString()}
+                  Added {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : 'Unknown'}
                 </p>
               </div>
               <div className="flex items-center gap-1">
