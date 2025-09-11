@@ -160,7 +160,7 @@ export function AIChatWidget() {
         className="fixed bottom-6 right-6 z-50 w-96 h-[600px] flex flex-col"
         data-testid="ai-chat-widget"
       >
-        <Card className="flex-1 shadow-2xl flex flex-col">
+        <Card className="h-full shadow-2xl flex flex-col">
           {/* Header */}
           <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-t-lg">
             <div className="flex items-center space-x-2">
@@ -199,8 +199,8 @@ export function AIChatWidget() {
           </CardHeader>
           
           {/* Messages */}
-          <CardContent className="flex-1 p-0 min-h-0 overflow-hidden">
-            <ScrollArea className="h-full px-4 py-2" ref={scrollAreaRef}>
+          <CardContent className="flex-1 p-0 min-h-0">
+            <ScrollArea className="h-[460px] px-4 py-2" ref={scrollAreaRef}>
               {isLoading ? (
                 <div className="space-y-4 mt-4">
                   <Skeleton className="h-12 w-3/4" />
