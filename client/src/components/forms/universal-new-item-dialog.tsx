@@ -185,7 +185,12 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
   // Create mutations
   const createTodoMutation = useMutation({
     mutationFn: async (data: TodoFormData) => {
-      const response = await apiRequest("POST", "/api/todos", data);
+      // Convert "unassigned" to null for API call
+      const processedData = {
+        ...data,
+        assigneeId: data.assigneeId === "unassigned" ? null : data.assigneeId,
+      };
+      const response = await apiRequest("POST", "/api/todos", processedData);
       return await response.json();
     },
     onSuccess: (todo) => {
@@ -209,7 +214,12 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
 
   const createIssueMutation = useMutation({
     mutationFn: async (data: IssueFormData) => {
-      const response = await apiRequest("POST", "/api/issues", data);
+      // Convert "unassigned" to null for API call
+      const processedData = {
+        ...data,
+        assigneeId: data.assigneeId === "unassigned" ? null : data.assigneeId,
+      };
+      const response = await apiRequest("POST", "/api/issues", processedData);
       return await response.json();
     },
     onSuccess: (issue) => {
@@ -396,7 +406,7 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
                         rows={3}
                         data-testid="textarea-description"
                         {...field}
-                        value={field.value || ""}
+                        value={field.value || undefined}
                       />
                     </FormControl>
                     <FormMessage />
@@ -414,7 +424,7 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
                       <FormLabel>Team *</FormLabel>
                       <Select
                         onValueChange={field.onChange}
-                        value={field.value || ""}
+                        value={field.value || undefined}
                         data-testid="select-team"
                       >
                         <FormControl>
@@ -424,7 +434,7 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
                         </FormControl>
                         <SelectContent>
                           {teamsLoading ? (
-                            <SelectItem value="" disabled>
+                            <SelectItem value="loading-teams" disabled>
                               Loading teams...
                             </SelectItem>
                           ) : (
@@ -494,7 +504,7 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
                       </FormLabel>
                       <Select
                         onValueChange={field.onChange}
-                        value={field.value || ""}
+                        value={field.value || undefined}
                         data-testid="select-assignee"
                       >
                         <FormControl>
@@ -504,12 +514,12 @@ const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo
                         </FormControl>
                         <SelectContent>
                           {usersLoading ? (
-                            <SelectItem value="" disabled>
+                            <SelectItem value="loading-users" disabled>
                               Loading users...
                             </SelectItem>
                           ) : (
                             <>
-                              <SelectItem value="" data-testid="option-unassigned">
+                              <SelectItem value="unassigned" data-testid="option-unassigned">
                                 Unassigned
                               </SelectItem>
                               {companyUsers.map((companyUser) => (
