@@ -2177,10 +2177,7 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/headlines", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertHeadlineSchema.parse(req.body);
-      const headline = await storage.createHeadline({
-        ...validatedData,
-        createdBy: req.user!.id
-      } as any);
+      const headline = await storage.createHeadline(validatedData, req.user!.id);
       res.status(201).json(headline);
     } catch (error) {
       next(error);
