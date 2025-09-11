@@ -49,7 +49,6 @@ import { format } from "date-fns";
 import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, GoalFile, Todo, Issue, User, Team } from "@shared/schema";
 import GoalActivityFeed from "@/components/goal-activity-feed";
 import { ObjectUploader } from "@/components/ObjectUploader";
-import { useEditingGuard } from "@/contexts/ui-interaction-context";
 
 interface GoalWithDetails extends Goal {
   assignee?: User;
@@ -66,7 +65,6 @@ export default function GoalDetailsPage() {
   const { toast } = useToast();
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const editingGuard = useEditingGuard();
   
   // Manual extraction since useParams() isn't working
   const goalId = params.goalId || location.split('/').pop();

@@ -40,18 +40,11 @@ export default function ActiveTimers() {
     queryKey: [`/api/users/${user?.id}/active-timers`],
     enabled: !!user?.id,
     refetchInterval: () => {
-      // Don't poll if user is editing forms or if not focused on the page
-      const shouldSkipPolling = isEditingForm || !document.hasFocus();
-      console.log('⏱️ Active timers polling check:', { 
-        isEditingForm, 
-        documentHasFocus: document.hasFocus(), 
-        shouldSkipPolling,
-        willPoll: !shouldSkipPolling 
-      });
-      if (shouldSkipPolling) {
+      // Only check isEditingForm to avoid DOM focus interference
+      if (isEditingForm) {
         return false;
       }
-      return 15000; // Poll every 15 seconds when idle
+      return 15000; // Poll every 15 seconds when not editing
     },
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
