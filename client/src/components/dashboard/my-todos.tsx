@@ -340,7 +340,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   ).length;
 
   return (
-    <Card className="h-full flex flex-col lg:border-l-0">
+    <Card className="h-full flex flex-col lg:border-l-0 lg:rounded-l-none">
       <CardHeader className="border-b border-border">
         <div className="flex items-center justify-between">
           <CardTitle className="text-lg font-semibold text-card-foreground">My Todos</CardTitle>
@@ -362,7 +362,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
           </div>
         </div>
       </CardHeader>
-      <CardContent className="p-6 flex-1">
+      <CardContent className="p-6 flex-1 flex flex-col min-h-0">
         {/* Quick Create Form */}
         {showCreateForm && (
           <div className="mb-6 p-4 bg-muted rounded-lg border">
@@ -493,7 +493,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
             <p className="text-sm text-muted-foreground mt-1">Create your first todo to get started!</p>
           </div>
         ) : (
-          <div className="max-h-96 overflow-y-auto space-y-3 pr-2">
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-2">
             {sortedTodos.slice(0, 5).map((todo, index) => {
               const isOverdue = todo.dueDate && new Date(todo.dueDate) < new Date();
               const isDueToday = todo.dueDate && 
