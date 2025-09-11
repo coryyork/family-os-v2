@@ -590,6 +590,7 @@ export default function IssueDetailsPage() {
                           {issue?.assigneeId ? (
                             <>
                               <Avatar className="h-6 w-6">
+                                <AvatarImage src={issue?.assigneeId ? `/api/avatar/${issue.assigneeId}` : undefined} alt={getAssigneeName(issue?.assigneeId)} />
                                 <AvatarFallback className="text-xs">
                                   {getUserInitials(getAssigneeName(issue?.assigneeId))}
                                 </AvatarFallback>
@@ -616,6 +617,7 @@ export default function IssueDetailsPage() {
                         <SelectItem key={member.id} value={member.id} data-testid={`select-assignee-${member.id}`}>
                           <div className="flex items-center gap-2">
                             <Avatar className="h-6 w-6">
+                              <AvatarImage src={`/api/avatar/${member.id}`} alt={member.name} />
                               <AvatarFallback className="text-xs">
                                 {getUserInitials(member.name)}
                               </AvatarFallback>

@@ -257,7 +257,7 @@ export default function IssueActivityFeed({ issueId }: IssueActivityFeedProps) {
               {timeline.map((item: any, index: number) => (
                 <div key={`${item.type}-${item.id}`} className="flex gap-3">
                   <Avatar className="h-8 w-8">
-                    <AvatarImage src={item.user?.profilePhotoPath} />
+                    <AvatarImage src={item.user?.id ? `/api/avatar/${item.user.id}` : undefined} alt={item.user?.name} />
                     <AvatarFallback>
                       {item.user?.name?.charAt(0) || 'U'}
                     </AvatarFallback>
