@@ -113,7 +113,7 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
   };
   
   return (
-    <Card className="h-full flex flex-col">
+    <Card className="h-[500px] flex flex-col">
       <CardHeader className="border-b border-border">
         <CardTitle className="text-lg font-semibold text-card-foreground">Team Activity</CardTitle>
       </CardHeader>
@@ -135,7 +135,7 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
             <p className="text-sm text-muted-foreground mt-1">Team activity will appear here</p>
           </div>
         ) : (
-          <div className="space-y-4 flex-1 min-h-0 overflow-y-auto">
+          <div className="space-y-4 flex-1 min-h-0 overflow-y-auto pr-2">
             {activities.map((activity) => {
               const IconComponent = getActivityIcon(activity.action);
               return (
@@ -166,7 +166,7 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
                     <div className="flex items-center space-x-2 mt-1">
                       <Calendar className="h-3 w-3 text-muted-foreground" />
                       <span className="text-xs text-muted-foreground">
-                        {activity.createdAt ? formatTimeAgo(activity.createdAt) : 'Unknown time'}
+                        {activity.createdAt ? formatTimeAgo(typeof activity.createdAt === 'string' ? activity.createdAt : activity.createdAt.toISOString()) : 'Unknown time'}
                       </span>
                     </div>
                   </div>
