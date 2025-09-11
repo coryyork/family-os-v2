@@ -189,8 +189,8 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
   };
   
-  // Voice functions (placeholders for now)
-  const startListening = () => {
+  // Voice functions using RealtimeVoiceService
+  const startListening = async () => {
     const aiSettings = settings as AISettings | null;
     if (!aiSettings?.enableVoice) {
       toast({
@@ -200,13 +200,59 @@ export function AIProvider({ children }: { children: ReactNode }) {
       });
       return;
     }
-    setIsListening(true);
-    // Will implement WebRTC/Realtime API connection here
+    
+    try {
+      // Get ephemeral token from server
+      const tokenResponse = await fetch('/api/ai/realtime-token', {
+        method: 'POST',
+        credentials: 'include'
+      });
+      
+      if (!tokenResponse.ok) {
+        throw new Error('Failed to get realtime token');
+      }
+      
+      const { token } = await tokenResponse.json();
+      
+      // Import and initialize RealtimeVoiceService
+      const { RealtimeVoiceService } = await import('@/lib/realtime-voice');
+      const voiceService = new RealtimeVoiceService();
+      
+      // Connect to OpenAI Realtime API
+      await voiceService.connect({
+        token,
+        onMessage: (message: string) => {
+          // Handle voice transcription/response
+          console.log('Voice message:', message);
+        },
+        onError: (error: Error) => {
+          console.error('Voice error:', error);
+          toast({
+            title: "Voice error",
+            description: error.message,
+            variant: "destructive",
+          });
+          setIsListening(false);
+        },
+        onStatusChange: (status) => {
+          setIsListening(status === 'connected');
+        }
+      });
+      
+      setIsListening(true);
+    } catch (error) {
+      console.error('Failed to start voice:', error);
+      toast({
+        title: "Voice error",
+        description: "Failed to start voice mode. Please try again.",
+        variant: "destructive",
+      });
+    }
   };
   
   const stopListening = () => {
     setIsListening(false);
-    // Will implement WebRTC/Realtime API disconnection here
+    // Voice service cleanup will be handled by the service itself
   };
   
   const contextValue: AIContextType = {
