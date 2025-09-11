@@ -493,8 +493,8 @@ export default function MyTodos({ teamId }: MyTodosProps) {
             <p className="text-sm text-muted-foreground mt-1">Create your first todo to get started!</p>
           </div>
         ) : (
-          <div className="space-y-3">
-            {sortedTodos.slice(0, 10).map((todo, index) => {
+          <div className="max-h-96 overflow-y-auto space-y-3 pr-2">
+            {sortedTodos.slice(0, 5).map((todo, index) => {
               const isOverdue = todo.dueDate && new Date(todo.dueDate) < new Date();
               const isDueToday = todo.dueDate && 
                 new Date(todo.dueDate).toDateString() === new Date().toDateString();
@@ -754,7 +754,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                 </div>
               );
             })}
-            {sortedTodos.length > 10 && (
+            {sortedTodos.length > 5 && (
               <div className="text-center pt-2">
                 <Link href="/todos">
                   <Button variant="ghost" size="sm" data-testid="link-view-all-todos">
