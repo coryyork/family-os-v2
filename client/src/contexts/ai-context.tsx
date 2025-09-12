@@ -167,6 +167,16 @@ export function AIProvider({ children }: { children: ReactNode }) {
                         title: "Todo created!",
                         description: `Successfully created: ${parsed.result?.title || "New todo"}`,
                       });
+                    } else if (parsed.toolName === "update_todo") {
+                      // Invalidate todo-related queries to refresh the UI
+                      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
+                      queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
+                      queryClient.invalidateQueries({ queryKey: ["/api/dashboard"] });
+                      
+                      toast({
+                        title: "Todo updated!",
+                        description: `Successfully updated: ${parsed.result?.title || "Todo"}`,
+                      });
                     }
                   } else if (parsed.type === "done") {
                     // Stream finished, refetch conversation to ensure data consistency

@@ -196,7 +196,7 @@ export const aiToolFunctions: ToolFunction[] = [
   
   {
     name: "update_todo",
-    description: "Update an existing todo",
+    description: "UPDATE TODO STATUS AND PRIORITY - Use this tool to change todo status (not_started, in_progress, completed, on_hold, blocked) or priority (1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest). ALWAYS use this tool when user wants to mark todo as done, complete, change priority, or update status.",
     parameters: {
       type: "object",
       properties: {
@@ -204,11 +204,11 @@ export const aiToolFunctions: ToolFunction[] = [
         updates: {
           type: "object",
           properties: {
-            title: { type: "string" },
-            description: { type: "string" },
-            status: { type: "string", enum: ["not_started", "in_progress", "completed", "on_hold", "blocked"] },
-            priority: { type: "string", enum: ["1", "2", "3", "4", "5"] },
-            assigneeId: { type: "string" }
+            title: { type: "string", description: "New title for the todo" },
+            description: { type: "string", description: "New description for the todo" },
+            status: { type: "string", enum: ["not_started", "in_progress", "completed", "on_hold", "blocked"], description: "Todo status: not_started, in_progress, completed, on_hold, blocked" },
+            priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority level: 1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest" },
+            assigneeId: { type: "string", description: "User ID to assign the todo to" }
           }
         }
       },

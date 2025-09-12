@@ -3282,6 +3282,8 @@ CRITICAL: When the user asks to create, add, make, or wants a new todo, task, or
                 let actionMessage = `\n\n✅ Done! I've successfully executed: ${toolCall.function.name}`;
                 if (toolCall.function.name === 'create_todo' && result?.title) {
                   actionMessage += ` - Created todo: "${result.title}"`;
+                } else if (toolCall.function.name === 'update_todo' && result?.title) {
+                  actionMessage += ` - Updated todo: "${result.title}"`;
                 }
                 fullResponse += actionMessage;
                 res.write(`data: ${JSON.stringify({ type: "message", content: actionMessage })}\n\n`);
