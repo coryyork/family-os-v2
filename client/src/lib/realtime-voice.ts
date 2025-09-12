@@ -86,8 +86,9 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
       this.ws = new WebSocket(wsUrl);
 
       this.ws.onopen = () => {
-        // Stay in "connecting" status until session is fully configured
+        // Set to connected when WebSocket opens successfully
         console.log("WebSocket connected, waiting for session configuration...");
+        this.setStatus("connected");
         // Reset retry count on successful connection
         this.retryCount = 0;
         // Don't send session update immediately - wait for session.created from OpenAI

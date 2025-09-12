@@ -271,8 +271,8 @@ export function AIProvider({ children }: { children: ReactNode }) {
         },
         onStatusChange: (status) => {
           console.log("📊 Voice status changed to:", status);
-          // Only show listening when we're actually ready to record
-          setIsListening(status === 'listening');
+          // Show listening when WebSocket is connected OR when fully ready to record
+          setIsListening(status === 'connected' || status === 'listening');
         }
       });
       

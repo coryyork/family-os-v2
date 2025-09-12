@@ -7,6 +7,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/hooks/use-toast";
 import { 
   Bot, 
   Send, 
@@ -40,6 +41,7 @@ export function AIChatWidget() {
     isSending,
     settings,
   } = useAI();
+  const { toast } = useToast();
   
   const [input, setInput] = useState("");
   const scrollAreaRef = useRef<HTMLDivElement>(null);
@@ -329,13 +331,19 @@ export function AIChatWidget() {
                   <Button
                     size="icon"
                     variant="outline"
-                    onClick={toggleVoiceMode}
-                    disabled={isSending}
-                    title="Switch to voice"
-                    className="bg-blue-100 border-blue-300 hover:bg-blue-200"
+                    onClick={() => {
+                      toast({
+                        title: "Voice temporarily unavailable",
+                        description: "OpenAI's voice servers are experiencing issues. Please use text input for now.",
+                        variant: "destructive",
+                      });
+                    }}
+                    disabled={true}
+                    title="Voice temporarily unavailable (OpenAI server issues)"
+                    className="bg-gray-100 border-gray-300"
                     data-testid="voice-toggle-button"
                   >
-                    <Mic className="h-4 w-4 text-blue-600" />
+                    <Mic className="h-4 w-4 text-gray-500" />
                   </Button>
                 )}
                 <Button
