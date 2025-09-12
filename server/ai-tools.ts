@@ -127,13 +127,15 @@ export const aiToolFunctions: ToolFunction[] = [
       }
 
       let teamId = params.teamId;
-      if (!teamId) {
-        // Get user's teams and use the first one (typically their private team)
-        const userTeams = await storage.getUserTeams(context.userId);
-        if (!userTeams || userTeams.length === 0) {
-          console.error(`create_todo: No teams available for user ${context.userId}`);
-          throw new Error("No team available for user");
-        }
+      // Always get user's teams to ensure we use valid team IDs
+      const userTeams = await storage.getUserTeams(context.userId);
+      if (!userTeams || userTeams.length === 0) {
+        console.error(`create_todo: No teams available for user ${context.userId}`);
+        throw new Error("No team available for user");
+      }
+      
+      // If no teamId provided or if it's a placeholder/invalid ID, use user's first team
+      if (!teamId || teamId === "your_team_id" || !userTeams.find(t => t.id === teamId)) {
         teamId = userTeams[0].id;
         console.log(`create_todo: Using default team ${teamId} for user ${context.userId}`);
       }
@@ -143,7 +145,7 @@ export const aiToolFunctions: ToolFunction[] = [
           title: params.title,
           description: params.description,
           teamId: teamId,
-          assigneeId: params.assigneeId || context.userId,
+          assigneeId: (params.assigneeId && params.assigneeId !== "your_user_id") ? params.assigneeId : context.userId,
           createdBy: context.userId,
           dueDate: params.dueDate ? new Date(params.dueDate) : null,
           priority: params.priority || "3",
