@@ -6,6 +6,17 @@ This is a full-stack team management and project coordination application built 
 
 Preferred communication style: Simple, everyday language.
 
+# Recent Changes
+
+## September 12, 2025 - Recurring Todo Scheduler Implementation
+- **FIXED**: Critical issue where recurring todos with 'spawn_at_due_date' strategy were not being created on time
+- **ADDED**: RecurringTodoScheduler that runs every 5 minutes to create new recurring todo instances when they are due
+- **ADDED**: Database unique constraint on (parentTodoId, dueDate) to prevent duplicate instances
+- **IMPROVED**: Recurring todo advancement logic to only progress schedule after successful instance creation
+- **ENHANCED**: Weekly recurrence calculation to properly respect custom intervals > 1
+- **RESOLVED**: Authentication session persistence issues that were preventing recurring management features from working
+- **REMOVED**: 5 card display restriction from my-todos dashboard component per user request
+
 # System Architecture
 
 ## Frontend Architecture
@@ -44,6 +55,7 @@ Preferred communication style: Simple, everyday language.
 - **express**: Web application framework for Node.js
 - **passport**: Authentication middleware with local strategy
 - **@tanstack/react-query**: Server state management for React
+- **node-cron**: Background task scheduling for recurring todos and milestone reminders
 
 ## UI Component Libraries
 - **@radix-ui/react-***: Comprehensive set of headless UI primitives (accordion, dialog, dropdown, etc.)
