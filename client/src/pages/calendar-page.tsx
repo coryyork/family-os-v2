@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient } from "@/lib/queryClient";
 import { useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -58,7 +59,7 @@ type CalendarView = "day" | "week" | "month" | "year";
 interface CalendarEvent {
   id: string;
   title: string;
-  type: "todo" | "goal" | "issue" | "milestone";
+  type: "todo" | "goal" | "issue" | "milestone" | "google-calendar";
   subtype?: "start" | "due";
   date: Date;
   startTime?: Date;
@@ -67,6 +68,10 @@ interface CalendarEvent {
   status?: string;
   assignee?: User;
   allDay?: boolean;
+  isReadOnly?: boolean;
+  location?: string;
+  description?: string;
+  htmlLink?: string;
 }
 
 const TIME_SLOTS = [
@@ -79,7 +84,8 @@ const EVENT_COLORS = {
   todo: "bg-amber-500",
   goal: "bg-orange-500", 
   issue: "bg-red-500",
-  milestone: "bg-purple-500"
+  milestone: "bg-purple-500",
+  "google-calendar": "bg-blue-500"
 };
 
 export default function CalendarPage() {
@@ -96,6 +102,7 @@ export default function CalendarPage() {
   const [showGoals, setShowGoals] = useState(true);
   const [showIssues, setShowIssues] = useState(true);
   const [showMilestones, setShowMilestones] = useState(true);
+  const [showGoogleCalendar, setShowGoogleCalendar] = useState(true);
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
 
@@ -129,8 +136,60 @@ export default function CalendarPage() {
     enabled: !!selectedTeamId
   });
 
-  // Calculate overall loading state
-  const dataLoading = todosLoading || goalsLoading || issuesLoading || milestonesLoading || teamMembersLoading;
+  // Check Google Calendar connection status
+  const { data: googleCalendarConnection, isLoading: googleConnectionLoading } = useQuery<{
+    connected: boolean;
+    selectedCalendarId?: string;
+    selectedCalendarName?: string;
+  }>({
+    queryKey: ["/api/google-calendar/connection"],
+    enabled: !!user
+  });
+
+  // Fetch available calendars when connected but no calendar selected for auto-selection
+  const { data: availableCalendars } = useQuery<{
+    id: string;
+    summary: string;
+    primary?: boolean;
+    accessRole?: string;
+  }[]>({
+    queryKey: ["/api/google-calendar/calendars"],
+    enabled: !!user && !!googleCalendarConnection?.connected && !googleCalendarConnection?.selectedCalendarId
+  });
+
+  // Auto-select primary calendar if connected but no calendar selected
+  const { mutate: selectCalendar } = useMutation({
+    mutationFn: async (calendarData: { calendarId: string; calendarName: string }) => {
+      const response = await fetch("/api/google-calendar/select", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(calendarData)
+      });
+      if (!response.ok) {
+        throw new Error("Failed to select calendar");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      // Invalidate connection query to refetch with new selection
+      queryClient.invalidateQueries({ queryKey: ["/api/google-calendar/connection"] });
+    }
+  });
+
+  // Effect to auto-select primary calendar when available calendars are loaded
+  useEffect(() => {
+    if (availableCalendars && !googleCalendarConnection?.selectedCalendarId) {
+      const primaryCalendar = availableCalendars.find(cal => cal.primary);
+      if (primaryCalendar) {
+        selectCalendar({
+          calendarId: primaryCalendar.id,
+          calendarName: primaryCalendar.summary
+        });
+      }
+    }
+  }, [availableCalendars, googleCalendarConnection?.selectedCalendarId, selectCalendar]);
+
+  // Fetch Google Calendar events based on current date range - moved after getDateRange function
 
   // Navigation functions
   const navigateDate = (direction: "prev" | "next") => {
@@ -209,6 +268,27 @@ export default function CalendarPage() {
         };
     }
   };
+
+  // Fetch Google Calendar events based on current date range
+  const dateRange = getDateRange();
+  const { data: googleCalendarEvents = [], isLoading: googleEventsLoading } = useQuery<any[]>({
+    queryKey: ["/api/google-calendar/events", dateRange.start.toISOString(), dateRange.end.toISOString()],
+    queryFn: async () => {
+      const params = new URLSearchParams({
+        startDate: dateRange.start.toISOString(),
+        endDate: dateRange.end.toISOString()
+      });
+      const response = await fetch(`/api/google-calendar/events?${params}`);
+      if (!response.ok) {
+        throw new Error(`Failed to fetch Google Calendar events: ${response.status}`);
+      }
+      return response.json();
+    },
+    enabled: !!user && !!googleCalendarConnection?.connected && showGoogleCalendar
+  });
+
+  // Calculate overall loading state (includes all data sources)
+  const dataLoading = todosLoading || goalsLoading || issuesLoading || milestonesLoading || teamMembersLoading || googleConnectionLoading || googleEventsLoading;
 
   // Convert data to calendar events with time positioning
   const getCalendarEvents = (): CalendarEvent[] => {
@@ -348,6 +428,41 @@ export default function CalendarPage() {
       }
     });
 
+    // Add Google Calendar events if enabled and connected
+    if (showGoogleCalendar && googleCalendarEvents) {
+      googleCalendarEvents.forEach(googleEvent => {
+        const startTime = googleEvent.start.dateTime 
+          ? new Date(googleEvent.start.dateTime)
+          : googleEvent.start.date 
+            ? new Date(googleEvent.start.date)
+            : null;
+
+        const endTime = googleEvent.end.dateTime
+          ? new Date(googleEvent.end.dateTime)
+          : googleEvent.end.date
+            ? new Date(googleEvent.end.date)
+            : null;
+
+        if (startTime) {
+          const isAllDay = !googleEvent.start.dateTime; // All day if only date provided
+          
+          events.push({
+            id: `google-${googleEvent.id}`,
+            title: googleEvent.summary || 'Untitled Event',
+            type: "google-calendar",
+            date: startTime,
+            startTime: startTime,
+            endTime: endTime || startTime,
+            allDay: isAllDay,
+            isReadOnly: true,
+            location: googleEvent.location,
+            description: googleEvent.description,
+            htmlLink: googleEvent.htmlLink
+          });
+        }
+      });
+    }
+
     // Apply filters
     return events.filter(event => {
       // Type filter
@@ -355,6 +470,7 @@ export default function CalendarPage() {
       if (event.type === "goal" && !showGoals) return false;
       if (event.type === "issue" && !showIssues) return false;
       if (event.type === "milestone" && !showMilestones) return false;
+      if (event.type === "google-calendar" && !showGoogleCalendar) return false;
 
       // Priority filter
       if (priorityFilter !== "all" && event.priority !== priorityFilter) return false;

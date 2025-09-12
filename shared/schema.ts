@@ -1034,6 +1034,20 @@ export const aiConversations = pgTable("ai_conversations", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Google Calendar Connections table
+export const googleCalendarConnections = pgTable("google_calendar_connections", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).unique().notNull(),
+  accessToken: text("access_token").notNull(),
+  refreshToken: text("refresh_token").notNull(),
+  tokenExpiresAt: timestamp("token_expires_at").notNull(),
+  selectedCalendarId: text("selected_calendar_id"), // primary calendar ID to display
+  selectedCalendarName: text("selected_calendar_name"), // display name for the calendar
+  isConnected: boolean("is_connected").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // AI Knowledge Items schema and types
 export const insertAIKnowledgeItemSchema = createInsertSchema(aiKnowledgeItems).omit({
   id: true,
@@ -1072,3 +1086,13 @@ export const insertAIConversationSchema = createInsertSchema(aiConversations).om
 
 export type AIConversation = typeof aiConversations.$inferSelect;
 export type InsertAIConversation = z.infer<typeof insertAIConversationSchema>;
+
+// Google Calendar Connections schema and types
+export const insertGoogleCalendarConnectionSchema = createInsertSchema(googleCalendarConnections).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type GoogleCalendarConnection = typeof googleCalendarConnections.$inferSelect;
+export type InsertGoogleCalendarConnection = z.infer<typeof insertGoogleCalendarConnectionSchema>;

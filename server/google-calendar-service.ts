@@ -1,0 +1,301 @@
+import { google } from 'googleapis';
+import { storage } from './storage';
+import type { GoogleCalendarConnection } from '@shared/schema';
+
+// Google Calendar scopes - read-only access
+const SCOPES = ['https://www.googleapis.com/auth/calendar.readonly'];
+
+export interface GoogleCalendarEvent {
+  id: string;
+  summary: string;
+  description?: string;
+  start: {
+    dateTime?: string;
+    date?: string;
+    timeZone?: string;
+  };
+  end: {
+    dateTime?: string;
+    date?: string;
+    timeZone?: string;
+  };
+  location?: string;
+  attendees?: Array<{
+    email: string;
+    displayName?: string;
+    responseStatus?: string;
+  }>;
+  creator?: {
+    email: string;
+    displayName?: string;
+  };
+  htmlLink?: string;
+  status?: string;
+}
+
+export interface GoogleCalendar {
+  id: string;
+  summary: string;
+  description?: string;
+  primary?: boolean;
+  accessRole?: string;
+  backgroundColor?: string;
+}
+
+export class GoogleCalendarService {
+  constructor() {
+    // No shared state - everything is created per-request
+  }
+
+  /**
+   * Create a fresh OAuth2 client for each request to prevent credential mixing
+   */
+  private createOAuth2Client() {
+    return new google.auth.OAuth2(
+      process.env.GOOGLE_CLIENT_ID,
+      process.env.GOOGLE_CLIENT_SECRET,
+      process.env.GOOGLE_REDIRECT_URI
+    );
+  }
+
+  /**
+   * Generate OAuth2 authorization URL for user to connect their Google Calendar
+   */
+  generateAuthUrl(state?: string): string {
+    const oauth2Client = this.createOAuth2Client();
+    return oauth2Client.generateAuthUrl({
+      access_type: 'offline',
+      scope: SCOPES,
+      prompt: 'consent', // Force consent to get refresh token
+      state: state // Pass user ID or other state data
+    });
+  }
+
+  /**
+   * Exchange authorization code for access and refresh tokens
+   */
+  async exchangeCodeForTokens(code: string): Promise<{
+    accessToken: string;
+    refreshToken: string;
+    expiresAt: Date;
+  }> {
+    const oauth2Client = this.createOAuth2Client();
+    
+    try {
+      const { tokens } = await oauth2Client.getToken(code);
+      
+      if (!tokens.access_token || !tokens.refresh_token) {
+        throw new Error('Failed to get tokens from Google');
+      }
+
+      const expiresAt = new Date(Date.now() + (tokens.expiry_date || 3600000));
+
+      return {
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token,
+        expiresAt
+      };
+    } catch (error) {
+      console.error('Error exchanging code for tokens:', error);
+      throw new Error('Failed to authenticate with Google Calendar');
+    }
+  }
+
+  /**
+   * Create OAuth2 client with user credentials and refresh token if needed
+   */
+  private async createAuthenticatedClient(connection: GoogleCalendarConnection): Promise<{ oauth2Client: any; connection: GoogleCalendarConnection }> {
+    const oauth2Client = this.createOAuth2Client();
+    const now = new Date();
+    const tokenExpiresAt = new Date(connection.tokenExpiresAt);
+
+    // Check if token needs refreshing (expires within 5 minutes)
+    if (tokenExpiresAt.getTime() - now.getTime() < 5 * 60 * 1000) {
+      try {
+        // Set refresh token to get new access token
+        oauth2Client.setCredentials({
+          refresh_token: connection.refreshToken
+        });
+
+        // Use modern getAccessToken method which handles token refresh automatically
+        const { token } = await oauth2Client.getAccessToken();
+        
+        if (!token) {
+          throw new Error('Failed to refresh access token');
+        }
+
+        // Get the updated credentials with new expiry time
+        const credentials = oauth2Client.credentials;
+        const newExpiresAt = new Date(credentials.expiry_date || Date.now() + 3600000);
+
+        // Update connection in database with new access token
+        const updatedConnection = await storage.updateGoogleCalendarConnection(connection.userId, {
+          accessToken: token,
+          tokenExpiresAt: newExpiresAt
+        });
+
+        return { oauth2Client, connection: updatedConnection };
+      } catch (error) {
+        console.error('Error refreshing token:', error);
+        // Mark connection as disconnected if refresh fails
+        await storage.updateGoogleCalendarConnection(connection.userId, {
+          isConnected: false
+        });
+        throw new Error('Google Calendar connection expired. Please reconnect.');
+      }
+    }
+
+    // Token is still valid, set existing credentials
+    oauth2Client.setCredentials({
+      access_token: connection.accessToken,
+      refresh_token: connection.refreshToken
+    });
+
+    return { oauth2Client, connection };
+  }
+
+  /**
+   * Get user's Google Calendar connection with valid tokens and authenticated OAuth client
+   */
+  private async getValidConnection(userId: string): Promise<{ oauth2Client: any; connection: GoogleCalendarConnection }> {
+    const connection = await storage.getGoogleCalendarConnection(userId);
+    
+    if (!connection || !connection.isConnected) {
+      throw new Error('No Google Calendar connection found');
+    }
+
+    return await this.createAuthenticatedClient(connection);
+  }
+
+  /**
+   * List user's calendars
+   */
+  async listCalendars(userId: string): Promise<GoogleCalendar[]> {
+    const { oauth2Client } = await this.getValidConnection(userId);
+    const calendar = google.calendar('v3');
+
+    try {
+      const response = await calendar.calendarList.list({
+        auth: oauth2Client,
+        minAccessRole: 'reader'
+      });
+
+      return response.data.items?.map((calendar: any) => ({
+        id: calendar.id,
+        summary: calendar.summary,
+        description: calendar.description,
+        primary: calendar.primary,
+        accessRole: calendar.accessRole,
+        backgroundColor: calendar.backgroundColor
+      })) || [];
+    } catch (error) {
+      console.error('Error listing calendars:', error);
+      throw new Error('Failed to fetch calendars from Google');
+    }
+  }
+
+  /**
+   * Get events from user's selected calendar within date range
+   */
+  async getEvents(
+    userId: string, 
+    startDate: Date, 
+    endDate: Date,
+    calendarId?: string
+  ): Promise<GoogleCalendarEvent[]> {
+    const { oauth2Client, connection } = await this.getValidConnection(userId);
+    const calendar = google.calendar('v3');
+    
+    // Use selected calendar ID if not provided
+    const targetCalendarId = calendarId || connection.selectedCalendarId;
+    
+    if (!targetCalendarId) {
+      throw new Error('No calendar selected');
+    }
+
+    try {
+      const response = await calendar.events.list({
+        auth: oauth2Client,
+        calendarId: targetCalendarId,
+        timeMin: startDate.toISOString(),
+        timeMax: endDate.toISOString(),
+        singleEvents: true,
+        orderBy: 'startTime',
+        maxResults: 250 // Google Calendar API limit
+      });
+
+      return response.data.items?.map((event: any) => ({
+        id: event.id,
+        summary: event.summary || 'Untitled Event',
+        description: event.description,
+        start: {
+          dateTime: event.start?.dateTime,
+          date: event.start?.date,
+          timeZone: event.start?.timeZone
+        },
+        end: {
+          dateTime: event.end?.dateTime,
+          date: event.end?.date,
+          timeZone: event.end?.timeZone
+        },
+        location: event.location,
+        attendees: event.attendees,
+        creator: event.creator,
+        htmlLink: event.htmlLink,
+        status: event.status
+      })) || [];
+    } catch (error) {
+      console.error('Error fetching events:', error);
+      throw new Error('Failed to fetch events from Google Calendar');
+    }
+  }
+
+  /**
+   * Get details of a specific calendar
+   */
+  async getCalendarDetails(userId: string, calendarId: string): Promise<GoogleCalendar> {
+    const { oauth2Client } = await this.getValidConnection(userId);
+    const calendar = google.calendar('v3');
+
+    try {
+      const response = await calendar.calendars.get({
+        auth: oauth2Client,
+        calendarId: calendarId
+      });
+
+      return {
+        id: response.data.id,
+        summary: response.data.summary,
+        description: response.data.description,
+        backgroundColor: response.data.backgroundColor
+      };
+    } catch (error) {
+      console.error('Error fetching calendar details:', error);
+      throw new Error('Failed to fetch calendar details');
+    }
+  }
+
+  /**
+   * Test connection by fetching user's primary calendar
+   */
+  async testConnection(userId: string): Promise<boolean> {
+    try {
+      const { oauth2Client } = await this.getValidConnection(userId);
+      const calendar = google.calendar('v3');
+      
+      // Try to fetch primary calendar
+      const response = await calendar.calendarList.get({
+        auth: oauth2Client,
+        calendarId: 'primary'
+      });
+
+      return !!response.data;
+    } catch (error) {
+      console.error('Connection test failed:', error);
+      return false;
+    }
+  }
+}
+
+// Export singleton instance
+export const googleCalendarService = new GoogleCalendarService();

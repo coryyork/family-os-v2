@@ -2,7 +2,7 @@ import {
   companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, teamActivities, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
-  orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeFiles, aiSettings, aiConversations,
+  orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -31,12 +31,14 @@ import {
   type AIKnowledgeItem, type InsertAIKnowledgeItem,
   type AIKnowledgeFile, type InsertAIKnowledgeFile,
   type AISettings, type InsertAISettings,
-  type AIConversation, type InsertAIConversation
+  type AIConversation, type InsertAIConversation,
+  type GoogleCalendarConnection, type InsertGoogleCalendarConnection
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, desc, count, isNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
+import { encryptToken, decryptToken } from "./token-encryption";
 
 const PostgresSessionStore = connectPg(session);
 
@@ -278,6 +280,12 @@ export interface IStorage {
   listConversations(userId: string): Promise<AIConversation[]>;
   updateConversation(id: string, updates: Partial<AIConversation>): Promise<AIConversation>;
   deleteConversation(id: string): Promise<void>;
+
+  // Google Calendar Connection methods
+  createGoogleCalendarConnection(connection: InsertGoogleCalendarConnection): Promise<GoogleCalendarConnection>;
+  getGoogleCalendarConnection(userId: string): Promise<GoogleCalendarConnection | undefined>;
+  updateGoogleCalendarConnection(userId: string, updates: Partial<GoogleCalendarConnection>): Promise<GoogleCalendarConnection>;
+  deleteGoogleCalendarConnection(userId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2832,6 +2840,93 @@ export class DatabaseStorage implements IStorage {
 
   async deleteConversation(id: string): Promise<void> {
     await db.delete(aiConversations).where(eq(aiConversations.id, id));
+  }
+
+  // Google Calendar Connection methods
+  async createGoogleCalendarConnection(connection: InsertGoogleCalendarConnection): Promise<GoogleCalendarConnection> {
+    // Encrypt tokens before storing in database
+    const encryptedConnection = {
+      ...connection,
+      accessToken: encryptToken(connection.accessToken),
+      refreshToken: encryptToken(connection.refreshToken)
+    };
+    
+    const [result] = await db
+      .insert(googleCalendarConnections)
+      .values(encryptedConnection)
+      .returning();
+      
+    // Return with decrypted tokens for immediate use
+    return {
+      ...result,
+      accessToken: connection.accessToken,
+      refreshToken: connection.refreshToken
+    };
+  }
+
+  async getGoogleCalendarConnection(userId: string): Promise<GoogleCalendarConnection | undefined> {
+    const [result] = await db
+      .select()
+      .from(googleCalendarConnections)
+      .where(eq(googleCalendarConnections.userId, userId));
+      
+    if (!result) {
+      return undefined;
+    }
+    
+    try {
+      // Decrypt tokens when retrieving from database
+      return {
+        ...result,
+        accessToken: decryptToken(result.accessToken),
+        refreshToken: decryptToken(result.refreshToken)
+      };
+    } catch (error) {
+      console.error('Failed to decrypt Google Calendar tokens for user:', userId, error);
+      // Mark connection as disconnected if tokens can't be decrypted
+      await this.updateGoogleCalendarConnection(userId, { isConnected: false });
+      throw new Error('Google Calendar connection corrupted. Please reconnect.');
+    }
+  }
+
+  async updateGoogleCalendarConnection(userId: string, updates: Partial<GoogleCalendarConnection>): Promise<GoogleCalendarConnection> {
+    // Encrypt tokens if they're being updated
+    const encryptedUpdates = { ...updates };
+    if (updates.accessToken) {
+      encryptedUpdates.accessToken = encryptToken(updates.accessToken);
+    }
+    if (updates.refreshToken) {
+      encryptedUpdates.refreshToken = encryptToken(updates.refreshToken);
+    }
+    
+    const [result] = await db
+      .update(googleCalendarConnections)
+      .set({ ...encryptedUpdates, updatedAt: new Date() })
+      .where(eq(googleCalendarConnections.userId, userId))
+      .returning();
+      
+    try {
+      // Return with decrypted tokens for immediate use
+      return {
+        ...result,
+        accessToken: result.accessToken ? decryptToken(result.accessToken) : result.accessToken,
+        refreshToken: result.refreshToken ? decryptToken(result.refreshToken) : result.refreshToken
+      };
+    } catch (error) {
+      console.error('Failed to decrypt updated Google Calendar tokens for user:', userId, error);
+      // Mark connection as disconnected if tokens can't be decrypted
+      await db
+        .update(googleCalendarConnections)
+        .set({ isConnected: false, updatedAt: new Date() })
+        .where(eq(googleCalendarConnections.userId, userId));
+      throw new Error('Google Calendar connection corrupted after update. Please reconnect.');
+    }
+  }
+
+  async deleteGoogleCalendarConnection(userId: string): Promise<void> {
+    await db
+      .delete(googleCalendarConnections)
+      .where(eq(googleCalendarConnections.userId, userId));
   }
 }
 

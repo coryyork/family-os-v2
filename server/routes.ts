@@ -14,6 +14,7 @@ import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { ObjectPermission } from "./objectAcl";
 import OpenAI from "openai";
 import { getToolDefinitions, executeTool } from "./ai-tools";
+import { googleCalendarService } from "./google-calendar-service";
 
 const scryptAsync = promisify(scrypt);
 
@@ -3375,6 +3376,146 @@ export function registerRoutes(app: Express): Server {
     });
   });
   
+  // Google Calendar routes
+  app.get("/api/google-calendar/connect", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const authUrl = googleCalendarService.generateAuthUrl(userId);
+      res.json({ authUrl });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/google-calendar/callback", requireAuth, async (req, res, next) => {
+    try {
+      const { code, state } = req.query;
+      const userId = req.user!.id;
+
+      if (!code || typeof code !== 'string') {
+        return res.status(400).json({ message: "Authorization code required" });
+      }
+
+      // Exchange code for tokens
+      const { accessToken, refreshToken, expiresAt } = await googleCalendarService.exchangeCodeForTokens(code);
+
+      // Check if connection already exists
+      const existingConnection = await storage.getGoogleCalendarConnection(userId);
+      
+      if (existingConnection) {
+        // Update existing connection
+        await storage.updateGoogleCalendarConnection(userId, {
+          accessToken,
+          refreshToken,
+          tokenExpiresAt: expiresAt,
+          isConnected: true
+        });
+      } else {
+        // Create new connection
+        await storage.createGoogleCalendarConnection({
+          userId,
+          accessToken,
+          refreshToken,
+          tokenExpiresAt: expiresAt,
+          isConnected: true
+        });
+      }
+
+      res.json({ success: true, message: "Google Calendar connected successfully" });
+    } catch (error) {
+      console.error("Google Calendar callback error:", error);
+      next(error);
+    }
+  });
+
+  app.get("/api/google-calendar/calendars", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const calendars = await googleCalendarService.listCalendars(userId);
+      res.json(calendars);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/google-calendar/select", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { calendarId, calendarName } = req.body;
+
+      if (!calendarId) {
+        return res.status(400).json({ message: "Calendar ID required" });
+      }
+
+      // Update the selected calendar
+      const updatedConnection = await storage.updateGoogleCalendarConnection(userId, {
+        selectedCalendarId: calendarId,
+        selectedCalendarName: calendarName
+      });
+
+      res.json(updatedConnection);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/google-calendar/events", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { startDate, endDate } = req.query;
+
+      if (!startDate || !endDate) {
+        return res.status(400).json({ message: "Start and end dates required" });
+      }
+
+      const start = new Date(startDate as string);
+      const end = new Date(endDate as string);
+
+      const events = await googleCalendarService.getEvents(userId, start, end);
+      res.json(events);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/google-calendar/connection", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const connection = await storage.getGoogleCalendarConnection(userId);
+      
+      if (!connection) {
+        return res.json({ connected: false });
+      }
+
+      // Test connection to ensure it's still valid
+      const isValid = await googleCalendarService.testConnection(userId);
+      
+      if (!isValid) {
+        // Mark as disconnected if test fails
+        await storage.updateGoogleCalendarConnection(userId, { isConnected: false });
+        return res.json({ connected: false });
+      }
+
+      res.json({
+        connected: connection.isConnected,
+        selectedCalendarId: connection.selectedCalendarId,
+        selectedCalendarName: connection.selectedCalendarName
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/google-calendar/disconnect", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      await storage.deleteGoogleCalendarConnection(userId);
+      res.json({ success: true, message: "Google Calendar disconnected successfully" });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Helper function to broadcast presence updates
   function broadcastPresenceUpdate(companyId: string, userId: string, isOnline: boolean) {
     const message = JSON.stringify({
