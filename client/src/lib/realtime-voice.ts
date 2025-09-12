@@ -83,8 +83,7 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
 
       this.ws.onopen = () => {
         this.setStatus("connected");
-        this.sendSessionUpdate();
-        this.startRecording();
+        // Don't send session update immediately - wait for session.created from OpenAI
       };
 
       this.ws.onmessage = async (event) => {
@@ -202,6 +201,18 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
 
   private handleMessage(message: any) {
     switch (message.type) {
+      case "session.created":
+        console.log("Session created, configuring session...");
+        // Now send session update with our configuration
+        this.sendSessionUpdate();
+        break;
+
+      case "session.updated":
+        console.log("Session updated, starting recording...");
+        // Session is configured, now start recording
+        this.startRecording();
+        break;
+
       case "response.audio.delta":
         if (message.delta) {
           this.queueAudio(message.delta);

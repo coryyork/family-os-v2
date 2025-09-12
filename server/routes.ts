@@ -3511,6 +3511,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       });
       
       openaiWs.on('message', (data) => {
+        console.log('📧 Received from OpenAI:', data.toString().substring(0, 200) + '...');
         // Relay message from OpenAI to client
         if (clientWs.readyState === WebSocket.OPEN) {
           clientWs.send(data);
@@ -3533,6 +3534,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       
       // Handle client WebSocket messages
       clientWs.on('message', (data) => {
+        console.log('📤 Sending to OpenAI:', data.toString().substring(0, 200) + '...');
         // Relay message from client to OpenAI
         if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
           openaiWs.send(data);
