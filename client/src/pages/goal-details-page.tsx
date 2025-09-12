@@ -182,6 +182,134 @@ const QuickAddTodo = memo(({ goalId, teamMembers, onTodoCreated }: {
 
 QuickAddTodo.displayName = 'QuickAddTodo';
 
+// Memoized MilestoneForm component to prevent remounting during parent re-renders
+const MilestoneForm = memo(({ goalId, onMilestoneCreated, onCancel }: {
+  goalId: string;
+  onMilestoneCreated: () => void;
+  onCancel: () => void;
+}) => {
+  const [newMilestone, setNewMilestone] = useState({ title: "", description: "", dueDate: "" });
+  const [newMilestoneDate, setNewMilestoneDate] = useState<Date>();
+  const { setIsEditingForm } = useUIInteraction();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  // Add milestone mutation
+  const addMilestoneMutation = useMutation({
+    mutationFn: async (milestone: { title: string; description: string; dueDate: string }) => {
+      return await apiRequest("POST", `/api/goals/${goalId}/milestones`, milestone);
+    },
+    onSuccess: () => {
+      setNewMilestone({ title: "", description: "", dueDate: "" });
+      setNewMilestoneDate(undefined);
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      onMilestoneCreated();
+      toast({
+        title: "Milestone created",
+        description: "New milestone has been added to this goal.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error creating milestone",
+        description: error.message || "Failed to create milestone. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleAddMilestone = useCallback(() => {
+    if (newMilestone.title.trim()) {
+      addMilestoneMutation.mutate(newMilestone);
+    }
+  }, [newMilestone, addMilestoneMutation]);
+
+  const handleCancel = useCallback(() => {
+    setNewMilestone({ title: "", description: "", dueDate: "" });
+    setNewMilestoneDate(undefined);
+    onCancel();
+  }, [onCancel]);
+
+  const handleFocus = useCallback(() => {
+    setIsEditingForm(true);
+  }, [setIsEditingForm]);
+
+  const handleBlur = useCallback(() => {
+    setIsEditingForm(false);
+  }, [setIsEditingForm]);
+
+  return (
+    <div className="space-y-3 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-600">
+      <Input
+        value={newMilestone.title}
+        onChange={(e) => setNewMilestone(prev => ({ ...prev, title: e.target.value }))}
+        placeholder="Milestone title"
+        data-testid="input-milestone-title"
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+      />
+      <Textarea
+        value={newMilestone.description}
+        onChange={(e) => setNewMilestone(prev => ({ ...prev, description: e.target.value }))}
+        placeholder="Description (optional)"
+        rows={2}
+        data-testid="textarea-milestone-description"
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+      />
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button
+            variant="outline"
+            className={cn(
+              "w-full justify-start text-left font-normal",
+              !newMilestoneDate && "text-muted-foreground"
+            )}
+            data-testid="button-milestone-due-date"
+          >
+            <Calendar className="mr-2 h-4 w-4" />
+            {newMilestoneDate ? format(newMilestoneDate, "PPP") : "Pick a due date"}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-auto p-0" align="start">
+          <CalendarComponent
+            mode="single"
+            selected={newMilestoneDate}
+            onSelect={(date) => {
+              setNewMilestoneDate(date);
+              setNewMilestone(prev => ({ 
+                ...prev, 
+                dueDate: date ? format(date, 'yyyy-MM-dd') : '' 
+              }));
+            }}
+            initialFocus
+          />
+        </PopoverContent>
+      </Popover>
+      <div className="flex gap-2">
+        <Button 
+          onClick={handleAddMilestone}
+          disabled={!newMilestone.title.trim() || addMilestoneMutation.isPending}
+          size="sm"
+          data-testid="button-save-milestone"
+        >
+          Save
+        </Button>
+        <Button 
+          variant="outline" 
+          onClick={handleCancel}
+          size="sm"
+          data-testid="button-cancel-milestone"
+        >
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+});
+
+MilestoneForm.displayName = 'MilestoneForm';
+
 // Memoized QuickAddIssue component to prevent remounting during parent re-renders
 const QuickAddIssue = memo(({ goalId, teamMembers, onIssueCreated }: {
   goalId: string;
@@ -339,8 +467,6 @@ export default function GoalDetailsPage() {
   const [editedDueDate, setEditedDueDate] = useState("");
   const [selectedStartDate, setSelectedStartDate] = useState<Date>();
   const [selectedDate, setSelectedDate] = useState<Date>();
-  const [newMilestone, setNewMilestone] = useState({ title: "", description: "", dueDate: "" });
-  const [newMilestoneDate, setNewMilestoneDate] = useState<Date>();
   const [showAddMilestone, setShowAddMilestone] = useState(false);
   const [editingMilestoneDueDate, setEditingMilestoneDueDate] = useState<string | null>(null);
   const [selectedMilestoneDate, setSelectedMilestoneDate] = useState<Date>();
@@ -861,11 +987,6 @@ export default function GoalDetailsPage() {
   };
 
 
-  const handleAddMilestone = () => {
-    if (newMilestone.title.trim()) {
-      addMilestoneMutation.mutate(newMilestone);
-    }
-  };
 
   // Handle milestone due date editing
   const handleStartEditMilestoneDueDate = (milestoneId: string, currentDueDate?: Date | string | null) => {
@@ -1389,74 +1510,11 @@ export default function GoalDetailsPage() {
                   </CardHeader>
                   <CardContent className="space-y-6">
                     {showAddMilestone && (
-                      <div className="space-y-3 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-600">
-                        <Input
-                          value={newMilestone.title}
-                          onChange={(e) => setNewMilestone(prev => ({ ...prev, title: e.target.value }))}
-                          placeholder="Milestone title"
-                          data-testid="input-milestone-title"
-
-                        />
-                        <Textarea
-                          value={newMilestone.description}
-                          onChange={(e) => setNewMilestone(prev => ({ ...prev, description: e.target.value }))}
-                          placeholder="Description (optional)"
-                          rows={2}
-                          data-testid="textarea-milestone-description"
-
-                        />
-                        <Popover>
-                          <PopoverTrigger asChild>
-                            <Button
-                              variant="outline"
-                              className={cn(
-                                "w-full justify-start text-left font-normal",
-                                !newMilestoneDate && "text-muted-foreground"
-                              )}
-                              data-testid="button-milestone-due-date"
-                            >
-                              <Calendar className="mr-2 h-4 w-4" />
-                              {newMilestoneDate ? format(newMilestoneDate, "PPP") : "Pick a due date"}
-                            </Button>
-                          </PopoverTrigger>
-                          <PopoverContent className="w-auto p-0" align="start">
-                            <CalendarComponent
-                              mode="single"
-                              selected={newMilestoneDate}
-                              onSelect={(date) => {
-                                setNewMilestoneDate(date);
-                                setNewMilestone(prev => ({ 
-                                  ...prev, 
-                                  dueDate: date ? format(date, 'yyyy-MM-dd') : '' 
-                                }));
-                              }}
-                              initialFocus
-                            />
-                          </PopoverContent>
-                        </Popover>
-                        <div className="flex gap-2">
-                          <Button 
-                            onClick={handleAddMilestone}
-                            disabled={!newMilestone.title.trim() || addMilestoneMutation.isPending}
-                            size="sm"
-                            data-testid="button-save-milestone"
-                          >
-                            Save
-                          </Button>
-                          <Button 
-                            variant="outline" 
-                            onClick={() => {
-                              setShowAddMilestone(false);
-                              setNewMilestone({ title: "", description: "", dueDate: "" });
-                              setNewMilestoneDate(undefined);
-                            }}
-                            size="sm"
-                            data-testid="button-cancel-milestone"
-                          >
-                            Cancel
-                          </Button>
-                        </div>
-                      </div>
+                      <MilestoneForm 
+                        goalId={goalId || ""} 
+                        onMilestoneCreated={() => setShowAddMilestone(false)}
+                        onCancel={() => setShowAddMilestone(false)}
+                      />
                     )}
 
                     {goal.milestones && goal.milestones.length > 0 ? (
