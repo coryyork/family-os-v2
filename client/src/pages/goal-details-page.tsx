@@ -817,8 +817,6 @@ export default function GoalDetailsPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-      setNewMilestone({ title: "", description: "", dueDate: "" });
-      setNewMilestoneDate(undefined);
       setShowAddMilestone(false);
       toast({ title: "Milestone added successfully" });
     },
