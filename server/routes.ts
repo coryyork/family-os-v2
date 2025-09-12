@@ -3449,6 +3449,90 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       console.error('WebSocket error:', error);
     });
   });
+
+  // OpenAI Realtime API WebSocket Relay
+  const realtimeWss = new WebSocketServer({ server: httpServer, path: '/realtime-voice' });
+  
+  realtimeWss.on('connection', async (clientWs, req) => {
+    console.log('Client connected to OpenAI Realtime relay');
+    
+    // Parse query params for authentication
+    const url = new URL(req.url!, `http://${req.headers.host}`);
+    const token = url.searchParams.get('token');
+    
+    if (!token) {
+      clientWs.close(1008, 'Authentication token required');
+      return;
+    }
+    
+    let openaiWs: WebSocket | null = null;
+    
+    try {
+      // Create WebSocket connection to OpenAI with proper authentication
+      const openaiUrl = 'wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-10-01';
+      
+      // For Node.js, we can pass headers in the WebSocket constructor options
+      openaiWs = new WebSocket(openaiUrl, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'OpenAI-Beta': 'realtime=v1',
+        }
+      });
+      
+      // Handle OpenAI WebSocket connection
+      openaiWs.on('open', () => {
+        console.log('Connected to OpenAI Realtime API');
+      });
+      
+      openaiWs.on('message', (data) => {
+        // Relay message from OpenAI to client
+        if (clientWs.readyState === WebSocket.OPEN) {
+          clientWs.send(data);
+        }
+      });
+      
+      openaiWs.on('error', (error) => {
+        console.error('OpenAI WebSocket error:', error);
+        if (clientWs.readyState === WebSocket.OPEN) {
+          clientWs.close(1011, 'OpenAI connection error');
+        }
+      });
+      
+      openaiWs.on('close', (code, reason) => {
+        console.log('OpenAI WebSocket closed:', code, reason.toString());
+        if (clientWs.readyState === WebSocket.OPEN) {
+          clientWs.close(code, reason);
+        }
+      });
+      
+      // Handle client WebSocket messages
+      clientWs.on('message', (data) => {
+        // Relay message from client to OpenAI
+        if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
+          openaiWs.send(data);
+        }
+      });
+      
+    } catch (error) {
+      console.error('Failed to connect to OpenAI Realtime API:', error);
+      clientWs.close(1011, 'Failed to connect to OpenAI');
+    }
+    
+    // Handle client disconnection
+    clientWs.on('close', () => {
+      console.log('Client disconnected from OpenAI Realtime relay');
+      if (openaiWs) {
+        openaiWs.close();
+      }
+    });
+    
+    clientWs.on('error', (error) => {
+      console.error('Client WebSocket error:', error);
+      if (openaiWs) {
+        openaiWs.close();
+      }
+    });
+  });
   
   // Google Calendar routes
   app.get("/api/google-calendar/connect", requireAuth, async (req, res, next) => {

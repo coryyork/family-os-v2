@@ -1158,6 +1158,18 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteTodo(id: string): Promise<void> {
+    // Delete related records first to avoid foreign key constraints
+    
+    // Delete todo activities
+    await db.delete(todoActivities).where(eq(todoActivities.todoId, id));
+    
+    // Delete goal-todo relationships
+    await db.delete(goalTodos).where(eq(goalTodos.todoId, id));
+    
+    // Delete time entries
+    await db.delete(timeEntries).where(eq(timeEntries.todoId, id));
+    
+    // Finally delete the todo itself
     await db.delete(todos).where(eq(todos.id, id));
   }
 

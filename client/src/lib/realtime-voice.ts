@@ -76,14 +76,9 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
       // Initialize audio context for playback
       this.audioContext = new AudioContext({ sampleRate: 24000 });
 
-      // Connect to OpenAI Realtime WebSocket
-      const wsUrl = `wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-10-01`;
-      this.ws = new WebSocket(wsUrl, {
-        headers: {
-          'Authorization': `Bearer ${config.token}`,
-          'OpenAI-Beta': 'realtime=v1',
-        }
-      } as any);
+      // Connect to our relay server instead of directly to OpenAI
+      const wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/realtime-voice?token=${encodeURIComponent(config.token)}`;
+      this.ws = new WebSocket(wsUrl);
 
       this.ws.onopen = () => {
         this.setStatus("connected");
