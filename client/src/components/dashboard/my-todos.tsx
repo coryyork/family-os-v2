@@ -524,7 +524,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           className="text-blue-500 flex-shrink-0 mt-0.5"
                           data-testid={`checkbox-todo-${index}`}
                         />
-                        <div className="flex-1 min-w-0 space-y-2">
+                        <div className="flex-1 min-w-0 space-y-2 overflow-hidden">
                           {/* Title and Link */}
                           <div className="flex items-start space-x-1 sm:space-x-2">
                             <p className={cn(
@@ -566,7 +566,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           </div>
                           
                           {/* Metadata row */}
-                          <div className="flex items-center space-x-1 sm:space-x-2 text-xs flex-wrap gap-y-1 max-w-full overflow-hidden">
+                          <div className="flex items-center space-x-1 sm:space-x-2 text-xs">
                             {/* Recurring indicator */}
                             {todo.recurrenceType && todo.recurrenceType !== 'none' && (
                               <span className="flex items-center text-blue-600" title={`Recurring ${todo.recurrenceType}`}>
