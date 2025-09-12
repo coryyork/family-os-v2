@@ -517,7 +517,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                   <div className="p-3 sm:p-4">
                     <div className="flex items-start justify-between gap-2 sm:gap-4">
                       {/* Left side: Checkbox and Content */}
-                      <div className="flex items-start space-x-2 sm:space-x-3 flex-1 min-w-0 overflow-hidden">
+                      <div className="flex items-start space-x-2 sm:space-x-3 flex-1 min-w-0 overflow-hidden pr-2 sm:pr-0">
                         <Checkbox 
                           checked={todo.status === "completed"}
                           onCheckedChange={() => handleToggleComplete(todo)}
@@ -710,12 +710,12 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       </div>
 
                       {/* Right side: Quick Actions */}
-                      <div className="flex items-center space-x-0.5 ml-1 flex-shrink-0">
+                      <div className="flex items-center space-x-1 sm:space-x-0.5 ml-1 flex-shrink-0 min-w-fit">
                         <Button 
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-5 w-5 sm:h-6 sm:w-6 p-0 text-xs font-medium text-blue-600 hover:bg-blue-50 transition-all",
+                            "h-6 w-6 sm:h-7 sm:w-7 p-0 text-xs font-medium text-blue-600 hover:bg-blue-50 transition-all shrink-0",
                             rescheduleLoading[todo.id] === 'today' && "bg-blue-100 animate-pulse"
                           )}
                           onClick={(e) => {
@@ -736,7 +736,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-5 w-5 sm:h-6 sm:w-6 p-0 text-xs font-medium text-orange-600 hover:bg-orange-50 transition-all",
+                            "h-6 w-6 sm:h-7 sm:w-7 p-0 text-xs font-medium text-orange-600 hover:bg-orange-50 transition-all shrink-0",
                             rescheduleLoading[todo.id] === 'tomorrow' && "bg-orange-100 animate-pulse"
                           )}
                           onClick={(e) => {
@@ -757,7 +757,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "hidden sm:flex h-5 w-5 sm:h-6 sm:w-6 p-0 text-xs font-medium text-green-600 hover:bg-green-50 transition-all",
+                            "hidden sm:flex h-6 w-6 sm:h-7 sm:w-7 p-0 text-xs font-medium text-green-600 hover:bg-green-50 transition-all shrink-0",
                             rescheduleLoading[todo.id] === 'nextMonday' && "bg-green-100 animate-pulse"
                           )}
                           onClick={(e) => {
