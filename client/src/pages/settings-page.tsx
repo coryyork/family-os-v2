@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Camera, User, Loader2, Bot } from "lucide-react";
+import { Camera, User, Loader2, Bot, Calendar } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { Team } from "@shared/schema";
@@ -18,6 +18,12 @@ interface User {
   name: string;
   username: string;
   profilePhotoPath?: string;
+}
+
+interface GoogleCalendarConnection {
+  connected: boolean;
+  selectedCalendarId?: string;
+  selectedCalendarName?: string;
 }
 
 export default function SettingsPage() {
@@ -61,6 +67,86 @@ export default function SettingsPage() {
   // Get current user data
   const { data: currentUser } = useQuery<User>({
     queryKey: ["/api/user"],
+  });
+
+  // Google Calendar connection status
+  const { data: googleCalendarConnection, refetch: refetchGoogleCalendar } = useQuery<GoogleCalendarConnection>({
+    queryKey: ["/api/google-calendar/connection"],
+  });
+
+  // Google Calendar connect mutation
+  const connectGoogleCalendar = useMutation({
+    mutationFn: async () => {
+      const response = await fetch("/api/google-calendar/connect", {
+        method: "GET",
+      });
+      if (!response.ok) throw new Error("Failed to get auth URL");
+      const { authUrl } = await response.json();
+      
+      // Open OAuth popup
+      const popup = window.open(authUrl, "google-auth", "width=500,height=600");
+      
+      // Poll for popup closure (indicating success)
+      return new Promise<void>((resolve, reject) => {
+        const pollTimer = setInterval(() => {
+          if (popup?.closed) {
+            clearInterval(pollTimer);
+            // Refetch connection status after popup closes
+            setTimeout(() => {
+              refetchGoogleCalendar();
+              resolve();
+            }, 1000);
+          }
+        }, 1000);
+        
+        // Timeout after 5 minutes
+        setTimeout(() => {
+          clearInterval(pollTimer);
+          if (!popup?.closed) {
+            popup?.close();
+            reject(new Error("Authentication timeout"));
+          }
+        }, 300000);
+      });
+    },
+    onSuccess: () => {
+      toast({
+        title: "Google Calendar Connected",
+        description: "Your Google Calendar has been successfully connected.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Connection Failed",
+        description: error instanceof Error ? error.message : "Failed to connect Google Calendar",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Google Calendar disconnect mutation
+  const disconnectGoogleCalendar = useMutation({
+    mutationFn: async () => {
+      const response = await fetch("/api/google-calendar/disconnect", {
+        method: "DELETE",
+      });
+      if (!response.ok) throw new Error("Failed to disconnect");
+      return response.json();
+    },
+    onSuccess: () => {
+      refetchGoogleCalendar();
+      toast({
+        title: "Google Calendar Disconnected",
+        description: "Your Google Calendar has been disconnected.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to disconnect Google Calendar",
+        variant: "destructive",
+      });
+    },
   });
 
   // Simple file upload for profile photo
@@ -309,6 +395,71 @@ export default function SettingsPage() {
             </Link>
             <p className="text-xs text-muted-foreground">
               Customize Zero's behavior, enable voice chat, and manage your knowledge base
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Google Calendar Integration */}
+      <Card className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Calendar className="h-5 w-5" />
+            Google Calendar Integration
+          </CardTitle>
+          <CardDescription>
+            Connect your Google Calendar to view events alongside your todos and goals
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            {googleCalendarConnection?.connected ? (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="h-2 w-2 bg-green-500 rounded-full"></div>
+                  <span className="text-sm font-medium text-green-400">Connected to Google Calendar</span>
+                </div>
+                {googleCalendarConnection.selectedCalendarName && (
+                  <p className="text-sm text-muted-foreground">
+                    Selected calendar: {googleCalendarConnection.selectedCalendarName}
+                  </p>
+                )}
+                <Button 
+                  variant="outline" 
+                  onClick={() => disconnectGoogleCalendar.mutate()}
+                  disabled={disconnectGoogleCalendar.isPending}
+                  className="border-red-600 text-red-400 hover:bg-red-900/20"
+                  data-testid="button-disconnect-google-calendar"
+                >
+                  {disconnectGoogleCalendar.isPending ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : null}
+                  Disconnect Google Calendar
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="h-2 w-2 bg-gray-400 rounded-full"></div>
+                  <span className="text-sm text-muted-foreground">Not connected</span>
+                </div>
+                <Button 
+                  onClick={() => connectGoogleCalendar.mutate()}
+                  disabled={connectGoogleCalendar.isPending}
+                  className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
+                  data-testid="button-connect-google-calendar"
+                >
+                  {connectGoogleCalendar.isPending ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Calendar className="h-4 w-4 mr-2" />
+                  )}
+                  {connectGoogleCalendar.isPending ? "Connecting..." : "Connect Google Calendar"}
+                </Button>
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Your Google Calendar events will appear in blue on the calendar page alongside your todos and goals. Read-only access.
             </p>
           </div>
         </CardContent>
