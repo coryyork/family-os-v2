@@ -53,6 +53,10 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private config: RealtimeConfig | null = null;
   private audioQueue: Float32Array[] = [];
   private isPlaying = false;
+  private audioProcessor: ScriptProcessorNode | null = null;
+  private isRecording = false;
+  private retryCount = 0;
+  private maxRetries = 5;
 
   constructor() {
     super();
@@ -83,6 +87,8 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
 
       this.ws.onopen = () => {
         this.setStatus("connected");
+        // Reset retry count on successful connection
+        this.retryCount = 0;
         // Don't send session update immediately - wait for session.created from OpenAI
       };
 
@@ -123,52 +129,87 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private sendSessionUpdate() {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 
-    // Use absolutely minimal configuration to test
+    // Send proper session configuration as required by OpenAI Realtime API
     const sessionConfig = {
       type: "session.update",
       session: {
-        voice: "alloy" // Use the most basic, well-established voice
+        model: "gpt-4o-realtime-preview-2024-12-17",
+        voice: "alloy",
+        modalities: ["text", "audio"],
+        input_audio_format: "pcm16",
+        output_audio_format: "pcm16",
+        instructions: "You are Zero, a helpful AI assistant. Be concise and helpful."
       }
     };
 
-    console.log("Sending session update:", JSON.stringify(sessionConfig, null, 2));
+    console.log("Sending proper session update:", JSON.stringify(sessionConfig, null, 2));
     this.ws.send(JSON.stringify(sessionConfig));
   }
 
   private startRecording() {
-    if (!this.stream) return;
+    if (!this.stream || !this.audioContext) return;
+    
+    this.isRecording = true;
+    console.log("Starting audio recording with proper protocol...");
 
-    // Create a MediaRecorder to capture audio
-    const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') 
-      ? 'audio/webm;codecs=opus' 
-      : 'audio/webm';
+    // Use AudioContext to process audio chunks with proper buffering
+    const source = this.audioContext.createMediaStreamSource(this.stream);
+    this.audioProcessor = this.audioContext.createScriptProcessor(4096, 1, 1);
 
-    this.mediaRecorder = new MediaRecorder(this.stream, {
-      mimeType,
-      bitsPerSecond: 128000
-    });
+    source.connect(this.audioProcessor);
+    this.audioProcessor.connect(this.audioContext.destination);
 
-    // Use AudioContext to process audio chunks
-    const source = this.audioContext!.createMediaStreamSource(this.stream);
-    const processor = this.audioContext!.createScriptProcessor(4096, 1, 1);
+    // Buffer for accumulating audio before commit
+    let audioBuffer: Int16Array[] = [];
+    let bufferStartTime = Date.now();
+    const BUFFER_DURATION_MS = 1000; // Commit every 1 second
 
-    source.connect(processor);
-    processor.connect(this.audioContext!.destination);
+    this.audioProcessor.onaudioprocess = (e) => {
+      if (!this.isRecording || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 
-    processor.onaudioprocess = (e) => {
-      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-        const inputData = e.inputBuffer.getChannelData(0);
-        const pcm16 = this.float32ToPCM16(inputData);
-        
-        // Send audio data to OpenAI
-        this.ws.send(JSON.stringify({
-          type: "input_audio_buffer.append",
-          audio: this.arrayBufferToBase64(pcm16.buffer)
-        }));
+      const inputData = e.inputBuffer.getChannelData(0);
+      const pcm16 = this.float32ToPCM16(inputData);
+      
+      // Add to buffer
+      audioBuffer.push(pcm16);
+      
+      // Check if we should commit the buffer
+      const currentTime = Date.now();
+      if (currentTime - bufferStartTime >= BUFFER_DURATION_MS) {
+        this.commitAudioBuffer(audioBuffer);
+        audioBuffer = [];
+        bufferStartTime = currentTime;
       }
     };
 
-    this.mediaRecorder.start();
+    console.log("Audio processor started, recording in progress...");
+  }
+
+  private commitAudioBuffer(audioBuffer: Int16Array[]) {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || audioBuffer.length === 0) return;
+
+    // Send all buffered audio chunks
+    for (const chunk of audioBuffer) {
+      this.ws.send(JSON.stringify({
+        type: "input_audio_buffer.append",
+        audio: this.arrayBufferToBase64(chunk.buffer)
+      }));
+    }
+
+    // Commit the buffer
+    this.ws.send(JSON.stringify({
+      type: "input_audio_buffer.commit"
+    }));
+
+    // Request a response
+    this.ws.send(JSON.stringify({
+      type: "response.create",
+      response: {
+        instructions: ""
+      }
+    }));
+
+    console.log(`Committed audio buffer with ${audioBuffer.length} chunks`);
   }
 
   private handleAudioData(audioData: Uint8Array) {
@@ -194,9 +235,9 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private handleMessage(message: any) {
     switch (message.type) {
       case "session.created":
-        console.log("Session created, starting recording without configuration...");
-        // Skip session update and start recording with default session
-        this.startRecording();
+        console.log("Session created, configuring session...");
+        // Now send session update with our configuration
+        this.sendSessionUpdate();
         break;
 
       case "session.updated":
@@ -230,8 +271,32 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
 
       case "error":
         console.error("Realtime API error:", message.error);
-        this.config?.onError?.(new Error(message.error.message));
+        if (this.retryCount < this.maxRetries) {
+          this.retryWithBackoff();
+        } else {
+          this.config?.onError?.(new Error(message.error.message));
+        }
         break;
+    }
+  }
+
+  private async retryWithBackoff() {
+    this.retryCount++;
+    const backoffDelay = Math.min(250 * Math.pow(2, this.retryCount - 1), 30000); // Cap at 30s
+    const jitter = Math.random() * 0.3 * backoffDelay; // Add 30% jitter
+    const totalDelay = backoffDelay + jitter;
+    
+    console.log(`Retrying connection in ${Math.round(totalDelay)}ms (attempt ${this.retryCount}/${this.maxRetries})`);
+    
+    // Clean up current connection
+    this.cleanup();
+    
+    // Wait for backoff period
+    await new Promise(resolve => setTimeout(resolve, totalDelay));
+    
+    // Retry connection with the same config
+    if (this.config) {
+      this.connect(this.config);
     }
   }
 
@@ -312,6 +377,15 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   }
 
   private cleanup() {
+    console.log("Cleaning up voice service...");
+    
+    this.isRecording = false;
+    
+    if (this.audioProcessor) {
+      this.audioProcessor.disconnect();
+      this.audioProcessor = null;
+    }
+
     if (this.mediaRecorder) {
       this.mediaRecorder.stop();
       this.mediaRecorder = null;
