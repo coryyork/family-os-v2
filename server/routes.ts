@@ -3408,8 +3408,8 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   });
 
   // WebSocket server for real-time presence updates
-  const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
-  console.log('WebSocket server (presence) initialized on /ws');
+  const wss = new WebSocketServer({ noServer: true });
+  console.log('WebSocket server (presence) initialized with manual upgrade handling');
   
   // Track connected users
   const connectedUsers = new Map<string, { ws: WebSocket; userId: string; companyId: string }>();
@@ -3456,23 +3456,24 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   const realtimeWss = new WebSocketServer({ noServer: true });
   console.log('WebSocket server (voice) initialized with manual upgrade handling');
   
-  // Handle the upgrade request manually for the voice endpoint
+  // Handle all WebSocket upgrade requests manually
   httpServer.on('upgrade', (request, socket, head) => {
-    console.log('🔌 Processing upgrade for:', request.url);
+    const pathname = request.url?.split('?')[0] || '';
+    console.log('🔌 Processing upgrade for path:', pathname);
     
-    if (request.url?.startsWith('/realtime-voice')) {
-      try {
-        console.log('🚀 Attempting WebSocket upgrade for voice');
-        realtimeWss.handleUpgrade(request, socket, head, (ws) => {
-          console.log('✅ WebSocket upgrade successful, emitting connection');
-          realtimeWss.emit('connection', ws, request);
-        });
-      } catch (error) {
-        console.error('❌ WebSocket upgrade failed:', error);
-        socket.destroy();
-      }
+    if (pathname === '/ws') {
+      console.log('🚀 Upgrading presence WebSocket');
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        wss.emit('connection', ws, request);
+      });
+    } else if (pathname === '/realtime-voice') {
+      console.log('🚀 Upgrading voice WebSocket');
+      realtimeWss.handleUpgrade(request, socket, head, (ws) => {
+        console.log('✅ Voice WebSocket upgrade successful');
+        realtimeWss.emit('connection', ws, request);
+      });
     } else {
-      console.log('❌ Upgrade rejected for:', request.url);
+      console.log('❌ Unknown WebSocket path, rejecting:', pathname);
       socket.destroy();
     }
   });
