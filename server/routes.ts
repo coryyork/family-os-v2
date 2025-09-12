@@ -3173,11 +3173,14 @@ You are currently assisting ${userName}. Always address them by name when approp
 
 CRITICAL: When the user asks to create, add, make, or wants a new todo, task, or action item, you MUST call the create_todo tool. Never just respond with text - always use the appropriate tool for the requested action.
 
-IMPORTANT: When user asks to update, complete, mark done, change status, or change priority of a todo:
-1. Call list_todos to see all todos and find the correct UUID
-2. Then immediately call update_todo with the actual UUID from the list
-3. Make BOTH calls in the same response - do not wait between them
-4. NEVER use todo titles as IDs - always use the actual UUID from list_todos`;
+CRITICAL TODO UPDATE RULE: When user asks to update, complete, mark done, close, or change a todo:
+1. You MUST call TWO tools in this exact order: list_todos THEN update_todo
+2. First call list_todos to get the actual UUID (never use titles as IDs)
+3. Second call update_todo with the UUID and set status to "completed" 
+4. BOTH calls must be in your single response - do not stop after list_todos
+5. Example: User says "close todo X" → You call list_todos AND update_todo with the real UUID
+
+If you only call list_todos without update_todo, you have FAILED the task.`;
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;
@@ -3257,6 +3260,11 @@ IMPORTANT: When user asks to update, complete, mark done, change status, or chan
         // Execute tool calls if any
         const toolCallsArray = Object.values(toolCalls).filter(tc => tc && tc.function && tc.function.name);
         console.log(`🔍 Final toolCalls check - Array length: ${toolCallsArray.length}`, toolCallsArray);
+        
+        // Debug: Show what the assistant actually said
+        if (fullResponse.length > 0) {
+          console.log(`🤖 Assistant response: "${fullResponse.substring(0, 200)}..."`);
+        }
         if (toolCallsArray.length > 0) {
           const toolMessages = [];
           
@@ -3278,11 +3286,13 @@ IMPORTANT: When user asks to update, complete, mark done, change status, or chan
                 });
                 
                 // Send tool success event to frontend for cache invalidation
-                res.write(`data: ${JSON.stringify({ 
+                const toolSuccessEvent = {
                   type: "tool_success", 
                   toolName: toolCall.function.name,
-                  result: result 
-                })}\n\n`);
+                  result: { title: result?.title || "Unknown" }
+                };
+                console.log(`📤 Sending tool_success event:`, toolSuccessEvent);
+                res.write(`data: ${JSON.stringify(toolSuccessEvent)}\n\n`);
                 
                 // Inform user about the action taken with more detail
                 let actionMessage = `\n\n✅ Done! I've successfully executed: ${toolCall.function.name}`;

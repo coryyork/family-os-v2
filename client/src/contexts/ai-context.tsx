@@ -158,20 +158,20 @@ export function AIProvider({ children }: { children: ReactNode }) {
                   } else if (parsed.type === "tool_success") {
                     // Handle successful tool execution for cache invalidation
                     if (parsed.toolName === "create_todo") {
-                      // Invalidate todo-related queries to refresh the UI
-                      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
-                      queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
-                      queryClient.invalidateQueries({ queryKey: ["/api/dashboard"] });
+                      // Invalidate specific todo-related queries to refresh the UI
+                      queryClient.invalidateQueries({ queryKey: ["/api/users"], type: "all" });
+                      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"], type: "all" });
+                      queryClient.invalidateQueries({ queryKey: ["/api/dashboard"], type: "all" });
                       
                       toast({
                         title: "Todo created!",
                         description: `Successfully created: ${parsed.result?.title || "New todo"}`,
                       });
                     } else if (parsed.toolName === "update_todo") {
-                      // Invalidate todo-related queries to refresh the UI
-                      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
-                      queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
-                      queryClient.invalidateQueries({ queryKey: ["/api/dashboard"] });
+                      // Invalidate specific todo-related queries to refresh the UI
+                      queryClient.invalidateQueries({ queryKey: ["/api/users"], type: "all" });
+                      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"], type: "all" });
+                      queryClient.invalidateQueries({ queryKey: ["/api/dashboard"], type: "all" });
                       
                       toast({
                         title: "Todo updated!",
