@@ -514,10 +514,10 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                   isOverdue && "animate-pulse border-red-500 bg-red-50",
                   isDueToday && !isOverdue && "border-green-400 bg-green-50/30 shadow-md shadow-green-300/30 ring-1 ring-green-200"
                 )} data-testid={`card-todo-${index}`}>
-                  <div className="p-3 sm:p-4">
-                    <div className="flex items-start justify-between gap-2 sm:gap-4">
+                  <div className="p-2 sm:p-4">
+                    <div className="flex items-start justify-between gap-1 sm:gap-4">
                       {/* Left side: Checkbox and Content */}
-                      <div className="flex items-start space-x-2 sm:space-x-3 flex-1 min-w-0 overflow-hidden pr-2 sm:pr-0">
+                      <div className="flex items-start space-x-2 sm:space-x-3 flex-1 min-w-0 overflow-hidden">
                         <Checkbox 
                           checked={todo.status === "completed"}
                           onCheckedChange={() => handleToggleComplete(todo)}
@@ -566,7 +566,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           </div>
                           
                           {/* Metadata row */}
-                          <div className="flex items-center space-x-1 sm:space-x-2 text-xs flex-wrap gap-y-1">
+                          <div className="flex items-center space-x-1 sm:space-x-2 text-xs flex-wrap gap-y-1 max-w-full overflow-hidden">
                             {/* Recurring indicator */}
                             {todo.recurrenceType && todo.recurrenceType !== 'none' && (
                               <span className="flex items-center text-blue-600" title={`Recurring ${todo.recurrenceType}`}>
@@ -710,12 +710,12 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       </div>
 
                       {/* Right side: Quick Actions */}
-                      <div className="flex items-center space-x-1 sm:space-x-0.5 ml-1 flex-shrink-0 min-w-fit">
+                      <div className="flex items-center space-x-0.5 sm:space-x-0.5 ml-0 flex-shrink-0">
                         <Button 
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-6 w-6 sm:h-7 sm:w-7 p-0 text-xs font-medium text-blue-600 hover:bg-blue-50 transition-all shrink-0",
+                            "h-5 w-5 sm:h-7 sm:w-7 p-0 text-xs font-medium text-blue-600 hover:bg-blue-50 transition-all shrink-0 rounded-sm",
                             rescheduleLoading[todo.id] === 'today' && "bg-blue-100 animate-pulse"
                           )}
                           onClick={(e) => {
@@ -736,7 +736,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-6 w-6 sm:h-7 sm:w-7 p-0 text-xs font-medium text-orange-600 hover:bg-orange-50 transition-all shrink-0",
+                            "h-5 w-5 sm:h-7 sm:w-7 p-0 text-xs font-medium text-orange-600 hover:bg-orange-50 transition-all shrink-0 rounded-sm",
                             rescheduleLoading[todo.id] === 'tomorrow' && "bg-orange-100 animate-pulse"
                           )}
                           onClick={(e) => {
@@ -757,7 +757,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "hidden sm:flex h-6 w-6 sm:h-7 sm:w-7 p-0 text-xs font-medium text-green-600 hover:bg-green-50 transition-all shrink-0",
+                            "hidden sm:flex h-5 w-5 sm:h-7 sm:w-7 p-0 text-xs font-medium text-green-600 hover:bg-green-50 transition-all shrink-0 rounded-sm",
                             rescheduleLoading[todo.id] === 'nextMonday' && "bg-green-100 animate-pulse"
                           )}
                           onClick={(e) => {
