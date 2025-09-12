@@ -517,7 +517,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                   <div className="p-4">
                     <div className="flex items-start justify-between gap-4">
                       {/* Left side: Checkbox and Content */}
-                      <div className="flex items-start space-x-3 flex-1 min-w-0">
+                      <div className="flex items-start space-x-2 sm:space-x-3 flex-1 min-w-0">
                         <Checkbox 
                           checked={todo.status === "completed"}
                           onCheckedChange={() => handleToggleComplete(todo)}
@@ -526,9 +526,9 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                         />
                         <div className="flex-1 min-w-0 space-y-2">
                           {/* Title and Link */}
-                          <div className="flex items-start space-x-2">
+                          <div className="flex items-start space-x-1 sm:space-x-2">
                             <p className={cn(
-                              "text-sm font-medium leading-tight flex-1",
+                              "text-sm font-medium leading-tight flex-1 break-words",
                               todo.status === "completed" ? "line-through text-muted-foreground" : "text-card-foreground"
                             )} data-testid={`text-todo-title-${index}`}>
                               {todo.title}
@@ -555,7 +555,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                     setSelectedTodoForRecurring(todo);
                                     setRecurringDialogOpen(true);
                                   }}
-                                  disabled={!todo.dueDate || (todo.recurrenceType && todo.recurrenceType !== 'none')}
+                                  disabled={!todo.dueDate || !!(todo.recurrenceType && todo.recurrenceType !== 'none')}
                                 >
                                   <RefreshCw className="h-4 w-4 mr-2" />
                                   Make Recurring
@@ -565,7 +565,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           </div>
                           
                           {/* Metadata row */}
-                          <div className="flex items-center space-x-3 text-xs">
+                          <div className="flex items-center space-x-1 sm:space-x-2 text-xs flex-wrap gap-y-1">
                             {/* Recurring indicator */}
                             {todo.recurrenceType && todo.recurrenceType !== 'none' && (
                               <span className="flex items-center text-blue-600" title={`Recurring ${todo.recurrenceType}`}>
@@ -655,7 +655,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                             ) : (
                               <span 
                                 className={cn(
-                                  "cursor-pointer hover:underline",
+                                  "cursor-pointer hover:underline truncate max-w-20 sm:max-w-none",
                                   isOverdue ? "text-red-600 font-medium" : isDueToday ? "text-amber-600 font-medium" : "text-muted-foreground"
                                 )}
                                 onClick={() => handleStartEditDueDate(todo)}
@@ -693,10 +693,15 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                 )}
                                 onClick={() => setEditingPriority(todo.id)}
                               >
-                                {todo.priority === "1" ? "Critical" : 
-                                 todo.priority === "2" ? "High" : 
-                                 todo.priority === "3" ? "Medium" : 
-                                 todo.priority === "4" ? "Low" : "Lowest"}
+                                <span className="hidden sm:inline">
+                                  {todo.priority === "1" ? "Critical" : 
+                                   todo.priority === "2" ? "High" : 
+                                   todo.priority === "3" ? "Medium" : 
+                                   todo.priority === "4" ? "Low" : "Lowest"}
+                                </span>
+                                <span className="sm:hidden">
+                                  P{todo.priority || "3"}
+                                </span>
                               </span>
                             )}
                           </div>
@@ -704,12 +709,12 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       </div>
 
                       {/* Right side: Quick Actions */}
-                      <div className="flex items-center space-x-1 ml-4 flex-shrink-0">
+                      <div className="flex items-center space-x-0.5 sm:space-x-1 ml-1 sm:ml-4 flex-shrink-0">
                         <Button 
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-6 w-6 p-0 text-xs font-medium text-blue-600 hover:bg-blue-50 transition-all",
+                            "h-5 w-5 sm:h-6 sm:w-6 p-0 text-xs font-medium text-blue-600 hover:bg-blue-50 transition-all",
                             rescheduleLoading[todo.id] === 'today' && "bg-blue-100 animate-pulse"
                           )}
                           onClick={(e) => {
@@ -730,7 +735,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-6 w-6 p-0 text-xs font-medium text-orange-600 hover:bg-orange-50 transition-all",
+                            "h-5 w-5 sm:h-6 sm:w-6 p-0 text-xs font-medium text-orange-600 hover:bg-orange-50 transition-all",
                             rescheduleLoading[todo.id] === 'tomorrow' && "bg-orange-100 animate-pulse"
                           )}
                           onClick={(e) => {
@@ -751,7 +756,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-6 w-6 p-0 text-xs font-medium text-green-600 hover:bg-green-50 transition-all",
+                            "hidden sm:flex h-5 w-5 sm:h-6 sm:w-6 p-0 text-xs font-medium text-green-600 hover:bg-green-50 transition-all",
                             rescheduleLoading[todo.id] === 'nextMonday' && "bg-green-100 animate-pulse"
                           )}
                           onClick={(e) => {
@@ -772,7 +777,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-6 w-6 p-0 text-xs font-medium text-purple-600 hover:bg-purple-50 transition-all",
+                            "hidden sm:flex h-5 w-5 sm:h-6 sm:w-6 p-0 text-xs font-medium text-purple-600 hover:bg-purple-50 transition-all",
                             rescheduleLoading[todo.id] === 'nextWeek' && "bg-purple-100 animate-pulse"
                           )}
                           onClick={(e) => {
