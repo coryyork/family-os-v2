@@ -5,7 +5,7 @@ import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema } from "@shared/schema";
 import { z } from "zod";
-import { scrypt, randomBytes } from "crypto";
+import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
 import { sendInvitationEmail } from "./email";
@@ -3380,7 +3380,15 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/google-calendar/connect", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
-      const authUrl = googleCalendarService.generateAuthUrl(userId);
+      
+      // Generate cryptographically secure state for CSRF protection
+      const state = randomBytes(32).toString('hex');
+      
+      // Store state in session with expiration
+      req.session.googleOAuthState = state;
+      req.session.googleOAuthStateExpiry = Date.now() + (10 * 60 * 1000); // 10 minutes
+      
+      const authUrl = googleCalendarService.generateAuthUrl(state);
       res.json({ authUrl });
     } catch (error) {
       next(error);
@@ -3395,6 +3403,38 @@ export function registerRoutes(app: Express): Server {
       if (!code || typeof code !== 'string') {
         return res.status(400).json({ message: "Authorization code required" });
       }
+
+      if (!state || typeof state !== 'string') {
+        return res.status(400).json({ message: "State parameter required" });
+      }
+
+      // Validate CSRF state parameter
+      const sessionState = req.session.googleOAuthState;
+      const stateExpiry = req.session.googleOAuthStateExpiry;
+      
+      if (!sessionState || !stateExpiry) {
+        return res.status(400).json({ message: "No OAuth state found in session. Please restart the connection process." });
+      }
+
+      // Check if state has expired (10 minutes)
+      if (Date.now() > stateExpiry) {
+        // Clear expired state
+        delete req.session.googleOAuthState;
+        delete req.session.googleOAuthStateExpiry;
+        return res.status(400).json({ message: "OAuth state has expired. Please restart the connection process." });
+      }
+
+      // Validate state matches using timing-safe comparison
+      if (!timingSafeEqual(Buffer.from(state, 'hex'), Buffer.from(sessionState, 'hex'))) {
+        // Clear invalid state
+        delete req.session.googleOAuthState;
+        delete req.session.googleOAuthStateExpiry;
+        return res.status(400).json({ message: "Invalid OAuth state. Possible CSRF attack detected." });
+      }
+
+      // Clear state from session after successful validation
+      delete req.session.googleOAuthState;
+      delete req.session.googleOAuthStateExpiry;
 
       // Exchange code for tokens
       const { accessToken, refreshToken, expiresAt } = await googleCalendarService.exchangeCodeForTokens(code);

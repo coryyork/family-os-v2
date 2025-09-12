@@ -43,7 +43,7 @@ export class TokenEncryption {
   }
 
   /**
-   * Encrypt a token string
+   * Encrypt a token string using AES-256-GCM
    * @param token The plaintext token to encrypt
    * @returns Base64 encoded string containing IV + encrypted data + auth tag
    */
@@ -56,40 +56,27 @@ export class TokenEncryption {
       const key = this.getEncryptionKey();
       const iv = crypto.randomBytes(this.IV_LENGTH);
       
-      const cipher = crypto.createCipher(this.ALGORITHM, key);
-      cipher.setAutoPadding(false); // Disable auto padding for GCM
+      // Create GCM cipher with key and IV
+      const cipher = crypto.createCipheriv(this.ALGORITHM, key, iv);
       
+      // Encrypt the token
       let encrypted = cipher.update(token, 'utf8');
       encrypted = Buffer.concat([encrypted, cipher.final()]);
-      const tag = cipher.getAuthTag();
+      
+      // Get the authentication tag
+      const authTag = cipher.getAuthTag();
       
       // Combine IV + encrypted data + auth tag
-      const combined = Buffer.concat([iv, encrypted, tag]);
+      const combined = Buffer.concat([iv, encrypted, authTag]);
       return combined.toString('base64');
     } catch (error) {
       console.error('Token encryption failed:', error);
-      
-      // Fallback to simpler AES-256-CBC encryption if GCM fails
-      try {
-        const key = this.getEncryptionKey();
-        const iv = crypto.randomBytes(16); // 128 bits for CBC
-        
-        const cipher = crypto.createCipher('aes-256-cbc', key);
-        let encrypted = cipher.update(token, 'utf8', 'base64');
-        encrypted += cipher.final('base64');
-        
-        // Combine IV and encrypted data
-        const combined = Buffer.concat([iv, Buffer.from(encrypted, 'base64')]);
-        return combined.toString('base64');
-      } catch (fallbackError) {
-        console.error('Fallback encryption also failed:', fallbackError);
-        throw new Error('Failed to encrypt token');
-      }
+      throw new Error('Failed to encrypt token');
     }
   }
 
   /**
-   * Decrypt a token string  
+   * Decrypt a token string using AES-256-GCM
    * @param encryptedToken Base64 encoded string containing IV + encrypted data + auth tag
    * @returns The decrypted plaintext token
    */
@@ -102,43 +89,37 @@ export class TokenEncryption {
       const key = this.getEncryptionKey();
       const combined = Buffer.from(encryptedToken, 'base64');
       
-      // Try GCM first
-      if (combined.length > this.IV_LENGTH + this.TAG_LENGTH) {
-        const iv = combined.subarray(0, this.IV_LENGTH);
-        const tag = combined.subarray(-this.TAG_LENGTH);
-        const encrypted = combined.subarray(this.IV_LENGTH, -this.TAG_LENGTH);
-        
-        const decipher = crypto.createDecipher(this.ALGORITHM, key);
-        decipher.setAuthTag(tag);
-        decipher.setAutoPadding(false);
-        
-        let decrypted = decipher.update(encrypted);
-        decrypted = Buffer.concat([decrypted, decipher.final()]);
-        
-        return decrypted.toString('utf8');
+      // Ensure we have minimum required length
+      const minLength = this.IV_LENGTH + this.TAG_LENGTH;
+      if (combined.length < minLength) {
+        throw new Error('Invalid encrypted token format - too short');
       }
       
-      throw new Error('Invalid GCM format');
+      // Extract components
+      const iv = combined.subarray(0, this.IV_LENGTH);
+      const authTag = combined.subarray(-this.TAG_LENGTH);
+      const encrypted = combined.subarray(this.IV_LENGTH, -this.TAG_LENGTH);
+      
+      // Create GCM decipher with key and IV
+      const decipher = crypto.createDecipheriv(this.ALGORITHM, key, iv);
+      decipher.setAuthTag(authTag);
+      
+      // Decrypt the data
+      let decrypted = decipher.update(encrypted);
+      decrypted = Buffer.concat([decrypted, decipher.final()]);
+      
+      return decrypted.toString('utf8');
     } catch (error) {
-      console.error('GCM decryption failed, trying CBC fallback:', error);
+      console.error('Token decryption failed:', error);
       
-      // Fallback to CBC decryption
-      try {
-        const key = this.getEncryptionKey();
-        const combined = Buffer.from(encryptedToken, 'base64');
-        
-        const iv = combined.subarray(0, 16); // 128 bits for CBC
-        const encrypted = combined.subarray(16);
-        
-        const decipher = crypto.createDecipher('aes-256-cbc', key);
-        let decrypted = decipher.update(encrypted.toString('base64'), 'base64', 'utf8');
-        decrypted += decipher.final('utf8');
-        
-        return decrypted;
-      } catch (fallbackError) {
-        console.error('Token decryption failed (both GCM and CBC):', fallbackError);
-        throw new Error('Failed to decrypt token - token may be corrupted or key changed');
+      // If this fails, the token might be from the old broken implementation
+      // We'll try to handle migration gracefully
+      if ((error as Error).message?.includes('bad decrypt') || (error as Error).message?.includes('Unsupported state')) {
+        console.warn('Token appears to be from legacy encryption format - unable to decrypt');
+        throw new Error('Token was encrypted with incompatible format and cannot be recovered');
       }
+      
+      throw new Error('Failed to decrypt token - token may be corrupted or key changed');
     }
   }
 
@@ -153,6 +134,7 @@ export class TokenEncryption {
       const decrypted = this.decrypt(encrypted);
       return decrypted === token;
     } catch (error) {
+      console.error('Encryption validation failed:', error);
       return false;
     }
   }
@@ -164,6 +146,18 @@ export class TokenEncryption {
   static generateEncryptionKey(): string {
     return crypto.randomBytes(this.KEY_LENGTH).toString('base64');
   }
+
+  /**
+   * Migrate tokens from broken legacy format to current format
+   * This is a recovery method for tokens that may have been corrupted
+   * by the previous implementation
+   */
+  static attemptTokenMigration(corruptedToken: string): string | null {
+    // For now, we can't recover tokens from the broken implementation
+    // The user will need to re-authenticate their Google Calendar connection
+    console.warn('Cannot migrate corrupted token - user will need to re-authenticate');
+    return null;
+  }
 }
 
 // Export convenience functions
@@ -171,3 +165,4 @@ export const encryptToken = TokenEncryption.encrypt;
 export const decryptToken = TokenEncryption.decrypt;
 export const validateTokenEncryption = TokenEncryption.validateEncryption;
 export const generateEncryptionKey = TokenEncryption.generateEncryptionKey;
+export const attemptTokenMigration = TokenEncryption.attemptTokenMigration;

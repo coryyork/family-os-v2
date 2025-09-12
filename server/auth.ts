@@ -13,6 +13,13 @@ declare global {
   }
 }
 
+declare module "express-session" {
+  interface SessionData {
+    googleOAuthState?: string;
+    googleOAuthStateExpiry?: number;
+  }
+}
+
 const scryptAsync = promisify(scrypt);
 
 async function hashPassword(password: string) {
@@ -29,7 +36,7 @@ async function comparePasswords(supplied: string, stored: string) {
 }
 
 export function setupAuth(app: Express) {
-  const isProduction = process.env.NODE_ENV === "production" || process.env.REPLIT_DEV_DOMAIN;
+  const isProduction = Boolean(process.env.NODE_ENV === "production" || process.env.REPLIT_DEV_DOMAIN);
   
   const sessionSettings: session.SessionOptions = {
     secret: process.env.SESSION_SECRET!,
