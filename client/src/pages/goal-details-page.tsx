@@ -50,6 +50,7 @@ import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, GoalFile, T
 import GoalActivityFeed from "@/components/goal-activity-feed";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import { useUIInteraction } from "@/contexts/ui-interaction-context";
+import { useTeam } from "@/contexts/team-context";
 
 interface GoalWithDetails extends Goal {
   assignee?: User;
@@ -68,17 +69,24 @@ const QuickAddTodo = memo(({ goalId, teamMembers, onTodoCreated }: {
   const [quickTodoTitle, setQuickTodoTitle] = useState("");
   const [quickTodoAssignee, setQuickTodoAssignee] = useState("unassigned");
   const { setIsEditingForm } = useUIInteraction();
+  const { selectedTeamId } = useTeam();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { user } = useAuth();
 
   // Create todo mutation
   const quickCreateTodoMutation = useMutation({
     mutationFn: async (title: string) => {
       const assigneeId = quickTodoAssignee === "unassigned" ? null : quickTodoAssignee;
+      if (!selectedTeamId) {
+        throw new Error("No team selected");
+      }
       return await apiRequest("POST", "/api/todos", {
         title,
         goalId,
         assigneeId,
+        teamId: selectedTeamId,
+        createdBy: user?.id,
         status: "pending",
         priority: "3"
       });
@@ -184,6 +192,7 @@ const QuickAddIssue = memo(({ goalId, teamMembers, onIssueCreated }: {
   const [quickIssueAssignee, setQuickIssueAssignee] = useState("unassigned");
   const [quickIssuePriority, setQuickIssuePriority] = useState("3");
   const { setIsEditingForm } = useUIInteraction();
+  const { selectedTeamId } = useTeam();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { user } = useAuth();
@@ -192,6 +201,9 @@ const QuickAddIssue = memo(({ goalId, teamMembers, onIssueCreated }: {
   const quickCreateIssueMutation = useMutation({
     mutationFn: async (title: string) => {
       const assigneeId = quickIssueAssignee === "unassigned" ? null : quickIssueAssignee;
+      if (!selectedTeamId) {
+        throw new Error("No team selected");
+      }
       return await apiRequest("POST", "/api/issues", {
         title,
         description: "",
@@ -199,6 +211,7 @@ const QuickAddIssue = memo(({ goalId, teamMembers, onIssueCreated }: {
         reporterId: user?.id,
         assigneeId,
         goalId,
+        teamId: selectedTeamId,
         status: "open"
       });
     },
