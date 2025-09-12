@@ -78,6 +78,7 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
 
       // Connect to our relay server instead of directly to OpenAI
       const wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/realtime-voice?token=${encodeURIComponent(config.token)}`;
+      console.log("Connecting to voice WebSocket:", wsUrl);
       this.ws = new WebSocket(wsUrl);
 
       this.ws.onopen = () => {
