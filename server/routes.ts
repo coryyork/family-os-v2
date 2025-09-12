@@ -2099,6 +2099,7 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Create HTTP server - this will be the one that actually listens
   const httpServer = createServer(app);
   
   // Scorecard Routes
@@ -3408,6 +3409,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
 
   // WebSocket server for real-time presence updates
   const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
+  console.log('WebSocket server (presence) initialized on /ws');
   
   // Track connected users
   const connectedUsers = new Map<string, { ws: WebSocket; userId: string; companyId: string }>();
@@ -3452,9 +3454,10 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
 
   // OpenAI Realtime API WebSocket Relay
   const realtimeWss = new WebSocketServer({ server: httpServer, path: '/realtime-voice' });
+  console.log('WebSocket server (voice) initialized on /realtime-voice');
   
   realtimeWss.on('connection', async (clientWs, req) => {
-    console.log('Client connected to OpenAI Realtime relay');
+    console.log('✅ Voice WebSocket: Client connected to OpenAI Realtime relay', req.url);
     
     // Parse query params for authentication
     const url = new URL(req.url!, `http://${req.headers.host}`);
