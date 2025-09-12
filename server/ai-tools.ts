@@ -111,7 +111,7 @@ export const aiToolFunctions: ToolFunction[] = [
       properties: {
         title: { type: "string", description: "Todo title" },
         description: { type: "string", description: "Todo description" },
-        teamId: { type: "string", description: "Team ID for the todo (optional - will use user's default team if not specified)" },
+        teamId: { type: "string", description: "Team ID or team name for the todo (optional - will use user's default team if not specified). You can use team names like 'leadership', 'development', etc." },
         assigneeId: { type: "string", description: "User ID to assign the todo to" },
         dueDate: { type: "string", description: "Due date in ISO format" },
         priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority (1=highest, 5=lowest)" },
@@ -134,10 +134,22 @@ export const aiToolFunctions: ToolFunction[] = [
         throw new Error("No team available for user");
       }
       
-      // If no teamId provided or if it's a placeholder/invalid ID, use user's first team
-      if (!teamId || teamId === "your_team_id" || !userTeams.find(t => t.id === teamId)) {
-        teamId = userTeams[0].id;
-        console.log(`create_todo: Using default team ${teamId} for user ${context.userId}`);
+      // If no teamId provided or if it's a placeholder/invalid ID, try to find team by name or use user's first team
+      if (!teamId || teamId === "your_team_id" || teamId.startsWith("team_") || !userTeams.find(t => t.id === teamId)) {
+        // If teamId looks like a team name (not a UUID), try to find it by name
+        if (teamId && !teamId.includes("-") && teamId !== "your_team_id") {
+          const teamByName = userTeams.find(t => t.name.toLowerCase().includes(teamId.toLowerCase()));
+          if (teamByName) {
+            teamId = teamByName.id;
+            console.log(`create_todo: Found team by name "${teamId}" -> ${teamByName.id} for user ${context.userId}`);
+          } else {
+            teamId = userTeams[0].id;
+            console.log(`create_todo: Team name "${teamId}" not found, using default team ${teamId} for user ${context.userId}`);
+          }
+        } else {
+          teamId = userTeams[0].id;
+          console.log(`create_todo: Using default team ${teamId} for user ${context.userId}`);
+        }
       }
 
       try {
