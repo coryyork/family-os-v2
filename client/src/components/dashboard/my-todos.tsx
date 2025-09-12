@@ -11,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal, RefreshCw } from "lucide-react";
+import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal, RefreshCw, Archive } from "lucide-react";
 import { Todo } from "@shared/schema";
 import { Link } from "wouter";
 import { format, addDays, addWeeks, setHours, setMinutes, nextMonday } from "date-fns";
@@ -133,6 +133,31 @@ export default function MyTodos({ teamId }: MyTodosProps) {
       queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/todos`] });
       // Clear loading state for all reschedule operations
       setRescheduleLoading({});
+    },
+  });
+
+  const archiveCompletedMutation = useMutation({
+    mutationFn: async () => {
+      const completedTodos = userTodos?.filter(todo => todo.status === "completed") || [];
+      return Promise.all(
+        completedTodos.map(todo => 
+          apiRequest("DELETE", `/api/todos/${todo.id}`)
+        )
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/todos`] });
+      toast({
+        title: "Success",
+        description: `Archived ${completedTodosCount} completed todo${completedTodosCount !== 1 ? 's' : ''}.`,
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to archive completed todos. Please try again.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -316,12 +341,21 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   }
 
   // Sort todos by due date (overdue first, then due today, then upcoming, then no due date)
-  const sortedTodos = userTodos?.filter(todo => todo.status !== "completed")
-    .sort((a, b) => {
+  const sortedTodos = userTodos?.sort((a, b) => {
       const now = new Date();
       const aDate = a.dueDate ? new Date(a.dueDate) : null;
       const bDate = b.dueDate ? new Date(b.dueDate) : null;
       
+      // Completed todos go to the bottom
+      if (a.status === "completed" && b.status !== "completed") return 1;
+      if (a.status !== "completed" && b.status === "completed") return -1;
+      if (a.status === "completed" && b.status === "completed") {
+        // Sort completed todos by completion time if available, otherwise by due date
+        if (aDate && bDate) return bDate.getTime() - aDate.getTime();
+        return 0;
+      }
+      
+      // For non-completed todos, use existing logic
       // Both have no due date
       if (!aDate && !bDate) return 0;
       // Only a has no due date - goes to end
@@ -344,9 +378,12 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     }) || [];
 
   const dueTodayCount = sortedTodos.filter(todo => 
+    todo.status !== "completed" &&
     todo.dueDate && 
     new Date(todo.dueDate).toDateString() === new Date().toDateString()
   ).length;
+
+  const completedTodosCount = sortedTodos.filter(todo => todo.status === "completed").length;
 
   return (
     <Card className="h-[500px] flex flex-col overflow-hidden">
@@ -358,6 +395,19 @@ export default function MyTodos({ teamId }: MyTodosProps) {
               <Badge className="bg-yellow-500 text-white" data-testid="badge-due-today-count">
                 {dueTodayCount} Due Today
               </Badge>
+            )}
+            {completedTodosCount > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => archiveCompletedMutation.mutate()}
+                disabled={archiveCompletedMutation.isPending}
+                data-testid="button-archive-completed"
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <Archive className="h-4 w-4 mr-1" />
+                {archiveCompletedMutation.isPending ? "Archiving..." : `Archive ${completedTodosCount}`}
+              </Button>
             )}
             <Button
               variant="outline"
