@@ -88,19 +88,19 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
       };
 
       this.ws.onmessage = async (event) => {
-        // OpenAI Realtime API sends both JSON and binary data
-        if (event.data instanceof Blob) {
-          // Handle binary audio data
-          const arrayBuffer = await event.data.arrayBuffer();
-          this.handleAudioData(new Uint8Array(arrayBuffer));
-        } else {
-          // Handle JSON messages
-          try {
-            const message = JSON.parse(event.data);
-            this.handleMessage(message);
-          } catch (error) {
-            console.error("Failed to parse message:", error, event.data);
+        // OpenAI Realtime API sends JSON messages (not binary)
+        try {
+          let data = event.data;
+          
+          // If it's a Blob, convert to text first
+          if (event.data instanceof Blob) {
+            data = await event.data.text();
           }
+          
+          const message = JSON.parse(data);
+          this.handleMessage(message);
+        } catch (error) {
+          console.error("Failed to parse message:", error, event.data);
         }
       };
 
@@ -184,6 +184,11 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
 
   private handleAudioData(audioData: Uint8Array) {
     // Handle binary audio data from OpenAI
+    // First check if this is actually audio data
+    if (audioData.length % 2 !== 0) {
+      console.warn('Received binary data with odd byte length, skipping');
+      return;
+    }
     // Convert to base64 and queue for playback
     const base64Audio = this.uint8ArrayToBase64(audioData);
     this.queueAudio(base64Audio);
