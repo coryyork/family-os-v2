@@ -517,18 +517,18 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                   <div className="p-2 sm:p-4">
                     <div className="flex items-start justify-between gap-1 sm:gap-4">
                       {/* Left side: Checkbox and Content */}
-                      <div className="flex items-start space-x-2 sm:space-x-3 flex-1 min-w-0 overflow-hidden">
+                      <div className="flex items-start space-x-2 sm:space-x-3 flex-1 min-w-0">
                         <Checkbox 
                           checked={todo.status === "completed"}
                           onCheckedChange={() => handleToggleComplete(todo)}
                           className="text-blue-500 flex-shrink-0 mt-0.5"
                           data-testid={`checkbox-todo-${index}`}
                         />
-                        <div className="flex-1 min-w-0 space-y-2 overflow-hidden">
+                        <div className="flex-1 min-w-0 space-y-2">
                           {/* Title and Link */}
-                          <div className="flex items-start space-x-1 sm:space-x-2 overflow-hidden">
+                          <div className="flex items-start space-x-1 sm:space-x-2">
                             <p className={cn(
-                              "text-sm font-medium leading-tight flex-1 break-words truncate sm:break-words sm:truncate-none",
+                              "text-sm font-medium leading-tight flex-1 break-words",
                               todo.status === "completed" ? "line-through text-muted-foreground" : "text-card-foreground"
                             )} data-testid={`text-todo-title-${index}`}
                                title={todo.title}>
