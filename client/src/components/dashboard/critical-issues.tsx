@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Bug, AlertTriangle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Bug, AlertTriangle, Building2, User } from "lucide-react";
 import { Issue } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
@@ -12,36 +14,59 @@ interface MyAssignedIssuesProps {
 
 const getPriorityColor = (priority: string) => {
   switch (priority) {
-    case "critical": return "bg-red-500";
-    case "high": return "bg-orange-500";
-    case "medium": return "bg-yellow-500";
-    case "low": return "bg-green-500";
+    case "1": return "bg-red-500";  // Critical
+    case "2": return "bg-orange-500";  // High  
+    case "3": return "bg-yellow-500";  // Medium
+    case "4": return "bg-blue-500";   // Low
+    case "5": return "bg-gray-500";   // Level 5
     default: return "bg-gray-500";
   }
 };
 
 const getPriorityBorderColor = (priority: string) => {
   switch (priority) {
-    case "critical": return "border-red-500";
-    case "high": return "border-orange-500";
-    case "medium": return "border-yellow-500";
-    case "low": return "border-green-500";
+    case "1": return "border-red-500";  // Critical
+    case "2": return "border-orange-500";  // High
+    case "3": return "border-yellow-500";  // Medium
+    case "4": return "border-blue-500";   // Low
+    case "5": return "border-gray-500";   // Level 5
     default: return "border-gray-500";
+  }
+};
+
+const getPriorityLabel = (priority: string) => {
+  switch (priority) {
+    case "1": return "Critical";
+    case "2": return "High";
+    case "3": return "Medium";
+    case "4": return "Low";
+    case "5": return "Level 5";
+    default: return "Unknown";
   }
 };
 
 export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
   const { user } = useAuth();
-  const { data: issues, isLoading } = useQuery<Issue[]>({
+  const [showCompanyLevel5, setShowCompanyLevel5] = useState(false);
+  
+  const { data: teamIssues, isLoading: teamIssuesLoading } = useQuery<Issue[]>({
     queryKey: ["/api/teams", teamId, "issues"],
-    enabled: !!teamId,
+    enabled: !!teamId && !showCompanyLevel5,
   });
+
+  const { data: companyLevel5Issues, isLoading: companyIssuesLoading } = useQuery<Issue[]>({
+    queryKey: ["/api/company/level5-issues"],
+    enabled: showCompanyLevel5,
+  });
+
+  const issues = showCompanyLevel5 ? companyLevel5Issues : teamIssues;
+  const isLoading = showCompanyLevel5 ? companyIssuesLoading : teamIssuesLoading;
 
   if (isLoading) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>My Assigned Issues</CardTitle>
+          <CardTitle>{showCompanyLevel5 ? "Company Level 5 Issues" : "My Assigned Issues"}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="space-y-3">
@@ -58,35 +83,69 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
     );
   }
 
-  const myAssignedIssues = issues?.filter(issue => 
-    issue.status === "open" && issue.assigneeId === user?.id
-  ).slice(0, 5) || [];
+  // Filter issues based on current view
+  const filteredIssues = (() => {
+    if (showCompanyLevel5) {
+      // For company level 5 view, show all level 5 issues (already filtered by API)
+      return issues?.slice(0, 10) || [];
+    } else {
+      // For my assigned issues view, filter by assignee
+      return issues?.filter(issue => 
+        issue.status === "open" && issue.assigneeId === user?.id
+      ).slice(0, 5) || [];
+    }
+  })();
 
   return (
     <Card>
       <CardHeader className="border-b border-border">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-lg font-semibold text-card-foreground">My Assigned Issues</CardTitle>
+          <CardTitle className="text-lg font-semibold text-card-foreground">
+            {showCompanyLevel5 ? "Company Level 5 Issues" : "My Assigned Issues"}
+          </CardTitle>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowCompanyLevel5(!showCompanyLevel5)}
+            data-testid="toggle-issue-view"
+            className="ml-2"
+          >
+            {showCompanyLevel5 ? (
+              <>
+                <User className="h-4 w-4 mr-2" />
+                My Issues
+              </>
+            ) : (
+              <>
+                <Building2 className="h-4 w-4 mr-2" />
+                Company L5
+              </>
+            )}
+          </Button>
         </div>
       </CardHeader>
       <CardContent className="p-6">
-        {myAssignedIssues.length === 0 ? (
+        {filteredIssues.length === 0 ? (
           <div className="text-center py-8">
             <Bug className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-            <p className="text-muted-foreground">No assigned issues</p>
-            <p className="text-sm text-muted-foreground mt-1">You're all caught up!</p>
+            <p className="text-muted-foreground">
+              {showCompanyLevel5 ? "No level 5 issues" : "No assigned issues"}
+            </p>
+            <p className="text-sm text-muted-foreground mt-1">
+              {showCompanyLevel5 ? "No level 5 issues found across the company" : "You're all caught up!"}
+            </p>
           </div>
         ) : (
           <div className="space-y-3">
-            {myAssignedIssues.map((issue, index) => (
+            {filteredIssues.map((issue, index) => (
               <div 
                 key={issue.id} 
-                className={`p-3 bg-muted rounded-lg border-l-4 ${getPriorityBorderColor(issue.priority || "medium")}`}
+                className={`p-3 bg-muted rounded-lg border-l-4 ${getPriorityBorderColor(issue.priority || "3")}`}
                 data-testid={`card-issue-${index}`}
               >
                 <div className="flex items-start space-x-3">
-                  <div className={`w-6 h-6 ${issue.priority === "critical" ? "bg-red-500" : "bg-orange-500"} bg-opacity-10 rounded-full flex items-center justify-center flex-shrink-0 mt-1`}>
-                    <AlertTriangle className={`text-xs ${issue.priority === "critical" ? "text-red-500" : "text-orange-500"}`} />
+                  <div className={`w-6 h-6 ${issue.priority === "1" ? "bg-red-500" : "bg-orange-500"} bg-opacity-10 rounded-full flex items-center justify-center flex-shrink-0 mt-1`}>
+                    <AlertTriangle className={`text-xs ${issue.priority === "1" ? "text-red-500" : "text-orange-500"}`} />
                   </div>
                   <div className="flex-1">
                     <p className="text-card-foreground font-medium" data-testid={`text-issue-title-${index}`}>
@@ -94,8 +153,8 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
                     </p>
                     <p className="text-xs text-muted-foreground mb-2">{issue.description}</p>
                     <div className="flex items-center space-x-2">
-                      <Badge className={`${getPriorityColor(issue.priority || "medium")} text-white text-xs font-medium`}>
-                        {(issue.priority || "medium").charAt(0).toUpperCase() + (issue.priority || "medium").slice(1)}
+                      <Badge className={`${getPriorityColor(issue.priority || "3")} text-white text-xs font-medium`}>
+                        {getPriorityLabel(issue.priority || "3")}
                       </Badge>
                       <span className="text-xs text-muted-foreground">
                         {issue.assigneeId ? "Assigned" : "Unassigned"}

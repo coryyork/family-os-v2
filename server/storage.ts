@@ -35,7 +35,7 @@ import {
   type GoogleCalendarConnection, type InsertGoogleCalendarConnection
 } from "@shared/schema";
 import { db, pool } from "./db";
-import { eq, and, desc, count, isNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
+import { eq, and, or, desc, count, isNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
 import { encryptToken, decryptToken } from "./token-encryption";
@@ -137,6 +137,7 @@ export interface IStorage {
   
   // Issue methods
   getIssuesByTeam(teamId: string): Promise<Issue[]>;
+  getCompanyLevel5Issues(userId: string, companyId: string): Promise<Issue[]>;
   getIssue(id: string): Promise<Issue | undefined>;
   createIssue(issue: InsertIssue): Promise<Issue>;
   updateIssue(id: string, updates: Partial<Issue>): Promise<Issue>;
@@ -1230,6 +1231,36 @@ export class DatabaseStorage implements IStorage {
       .from(issues)
       .where(eq(issues.teamId, teamId))
       .orderBy(desc(issues.createdAt));
+  }
+
+  async getCompanyLevel5Issues(userId: string, companyId: string): Promise<Issue[]> {
+    // Get user's teams to check membership in private teams
+    const userTeams = await this.getUserTeams(userId);
+    const userTeamIds = userTeams.map(team => team.id);
+
+    // Get all issues with priority "5" from the user's company
+    // Include issues from public teams or private teams where user is a member
+    const result = await db
+      .select({
+        issue: issues,
+        team: teams
+      })
+      .from(issues)
+      .innerJoin(teams, eq(issues.teamId, teams.id))
+      .where(
+        and(
+          eq(issues.priority, "5"),
+          eq(issues.status, "open"),
+          eq(teams.companyId, companyId),
+          or(
+            eq(teams.isPrivate, false), // Public teams
+            inArray(teams.id, userTeamIds) // Private teams where user is member
+          )
+        )
+      )
+      .orderBy(desc(issues.createdAt));
+
+    return result.map(r => r.issue);
   }
 
   async getIssue(id: string): Promise<(Issue & { reporter?: User; assignee?: User }) | undefined> {
