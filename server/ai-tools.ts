@@ -105,7 +105,7 @@ export const aiToolFunctions: ToolFunction[] = [
   
   {
     name: "create_todo",
-    description: "Create a new todo task",
+    description: "Create a new todo task. Use this whenever the user asks to create, add, or make a new todo or task.",
     parameters: {
       type: "object",
       properties: {
