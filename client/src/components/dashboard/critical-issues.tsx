@@ -7,6 +7,7 @@ import { Bug, AlertTriangle, Building2, User } from "lucide-react";
 import { Issue } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
+import { Link } from "wouter";
 
 interface MyAssignedIssuesProps {
   teamId: string;
@@ -138,11 +139,11 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
         ) : (
           <div className="space-y-3">
             {filteredIssues.map((issue, index) => (
-              <div 
-                key={issue.id} 
-                className={`p-3 bg-muted rounded-lg border-l-4 ${getPriorityBorderColor(issue.priority || "3")}`}
-                data-testid={`card-issue-${index}`}
-              >
+              <Link key={issue.id} href={`/issues/${issue.id}`}>
+                <div 
+                  className={`p-3 bg-muted rounded-lg border-l-4 ${getPriorityBorderColor(issue.priority || "3")} hover:bg-muted/80 transition-colors cursor-pointer`}
+                  data-testid={`card-issue-${index}`}
+                >
                 <div className="flex items-start space-x-3">
                   <div className={`w-6 h-6 ${issue.priority === "1" ? "bg-red-500" : "bg-orange-500"} bg-opacity-10 rounded-full flex items-center justify-center flex-shrink-0 mt-1`}>
                     <AlertTriangle className={`text-xs ${issue.priority === "1" ? "text-red-500" : "text-orange-500"}`} />
@@ -162,7 +163,8 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
                     </div>
                   </div>
                 </div>
-              </div>
+                </div>
+              </Link>
             ))}
           </div>
         )}
