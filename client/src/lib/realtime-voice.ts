@@ -123,24 +123,23 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private sendSessionUpdate() {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 
-    this.ws.send(JSON.stringify({
+    // Use minimal configuration to avoid server errors
+    const sessionConfig = {
       type: "session.update",
       session: {
         modalities: ["text", "audio"],
-        instructions: "You are Zero, a helpful AI assistant for the DayZero productivity platform. Be concise and helpful.",
+        instructions: "You are Zero, a helpful AI assistant. Be concise and helpful.",
         voice: "alloy",
         input_audio_format: "pcm16",
         output_audio_format: "pcm16",
         turn_detection: {
-          type: "server_vad",
-          threshold: 0.5,
-          prefix_padding_ms: 300,
-          silence_duration_ms: 200,
-          create_response: true
-        },
-        tools: [],
+          type: "server_vad"
+        }
       }
-    }));
+    };
+
+    console.log("Sending session update:", JSON.stringify(sessionConfig, null, 2));
+    this.ws.send(JSON.stringify(sessionConfig));
   }
 
   private startRecording() {
