@@ -3160,9 +3160,16 @@ export function registerRoutes(app: Express): Server {
         'Connection': 'keep-alive',
       });
       
-      // Get user's AI settings
+      // Get user's AI settings and full user details
       const settings = await storage.getAISettings(userId);
-      const systemPrompt = settings?.systemPrompt || "You are Zero, a helpful AI assistant for the DayZero productivity platform. You can help users manage their goals, todos, issues, time tracking, and team collaboration. When users ask you to perform actions, use the available tools to interact with their data.";
+      const fullUser = await storage.getUser(userId);
+      
+      // Create personalized system prompt
+      const userName = fullUser?.name || user.name || "there";
+      const baseSystemPrompt = settings?.systemPrompt || "You are Zero, a helpful AI assistant for the DayZero productivity platform. You can help users manage their goals, todos, issues, time tracking, and team collaboration. When users ask you to perform actions, use the available tools to interact with their data.";
+      const systemPrompt = `${baseSystemPrompt}
+
+You are currently assisting ${userName}. Always address them by name when appropriate and provide personalized assistance based on their work context. Remember that you're helping them manage their productivity and collaborate with their team effectively.`;
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;
