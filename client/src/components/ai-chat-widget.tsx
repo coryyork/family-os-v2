@@ -331,19 +331,13 @@ export function AIChatWidget() {
                   <Button
                     size="icon"
                     variant="outline"
-                    onClick={() => {
-                      toast({
-                        title: "Voice temporarily unavailable",
-                        description: "OpenAI's voice servers are experiencing issues. Please use text input for now.",
-                        variant: "destructive",
-                      });
-                    }}
-                    disabled={true}
-                    title="Voice temporarily unavailable (OpenAI server issues)"
-                    className="bg-gray-100 border-gray-300"
+                    onClick={toggleVoiceMode}
+                    disabled={isSending}
+                    title="Switch to voice"
+                    className="bg-blue-100 border-blue-300 hover:bg-blue-200"
                     data-testid="voice-toggle-button"
                   >
-                    <Mic className="h-4 w-4 text-gray-500" />
+                    <Mic className="h-4 w-4 text-blue-600" />
                   </Button>
                 )}
                 <Button
