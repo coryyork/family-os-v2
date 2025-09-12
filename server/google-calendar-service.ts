@@ -51,11 +51,28 @@ export class GoogleCalendarService {
    * Create a fresh OAuth2 client for each request to prevent credential mixing
    */
   private createOAuth2Client() {
+    // Construct redirect URI based on environment
+    const redirectUri = process.env.GOOGLE_REDIRECT_URI || this.getDefaultRedirectUri();
+    
     return new google.auth.OAuth2(
       process.env.GOOGLE_CLIENT_ID,
       process.env.GOOGLE_CLIENT_SECRET,
-      process.env.GOOGLE_REDIRECT_URI
+      redirectUri
     );
+  }
+
+  /**
+   * Get default redirect URI based on current environment
+   */
+  private getDefaultRedirectUri(): string {
+    // For Replit, use the current domain
+    if (process.env.REPLIT_DOMAINS) {
+      const domains = process.env.REPLIT_DOMAINS.split(',');
+      return `https://${domains[0]}/api/google-calendar/callback`;
+    }
+    
+    // Fallback for local development
+    return `http://localhost:5000/api/google-calendar/callback`;
   }
 
   /**
@@ -63,12 +80,20 @@ export class GoogleCalendarService {
    */
   generateAuthUrl(state?: string): string {
     const oauth2Client = this.createOAuth2Client();
-    return oauth2Client.generateAuthUrl({
+    
+    // Get the redirect URI for debugging
+    const redirectUri = process.env.GOOGLE_REDIRECT_URI || this.getDefaultRedirectUri();
+    console.log('🔗 Using redirect URI for Google OAuth:', redirectUri);
+    
+    const authUrl = oauth2Client.generateAuthUrl({
       access_type: 'offline',
       scope: SCOPES,
       prompt: 'consent', // Force consent to get refresh token
       state: state // Pass user ID or other state data
     });
+    
+    console.log('🚀 Generated Google OAuth URL (first 100 chars):', authUrl.substring(0, 100) + '...');
+    return authUrl;
   }
 
   /**
@@ -264,10 +289,10 @@ export class GoogleCalendarService {
       });
 
       return {
-        id: response.data.id,
-        summary: response.data.summary,
-        description: response.data.description,
-        backgroundColor: response.data.backgroundColor
+        id: response.data.id!,
+        summary: response.data.summary!,
+        description: response.data.description || undefined,
+        backgroundColor: undefined // Not available in calendar details
       };
     } catch (error) {
       console.error('Error fetching calendar details:', error);
