@@ -503,7 +503,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
           </div>
         ) : (
           <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-2">
-            {sortedTodos.slice(0, 5).map((todo, index) => {
+            {sortedTodos.map((todo, index) => {
               const isOverdue = todo.dueDate && new Date(todo.dueDate) < new Date();
               const isDueToday = todo.dueDate && 
                 new Date(todo.dueDate).toDateString() === new Date().toDateString();
@@ -794,15 +794,6 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                 </div>
               );
             })}
-            {sortedTodos.length > 5 && (
-              <div className="text-center pt-2">
-                <Link href="/todos">
-                  <Button variant="ghost" size="sm" data-testid="link-view-all-todos">
-                    View all {sortedTodos.length} todos →
-                  </Button>
-                </Link>
-              </div>
-            )}
           </div>
         )}
         
