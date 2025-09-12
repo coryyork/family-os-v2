@@ -3237,11 +3237,13 @@ You are currently assisting ${userName}. Always address them by name when approp
         }
         
         // Execute tool calls if any
-        if (toolCalls.length > 0) {
-          console.log(`🚀 Executing ${toolCalls.length} tool calls:`, toolCalls);
+        const toolCallsArray = Object.values(toolCalls).filter(tc => tc && tc.function);
+        console.log(`🔍 Checking toolCalls:`, toolCalls, `Array:`, toolCallsArray, `Length: ${toolCallsArray.length}`);
+        if (toolCallsArray.length > 0) {
+          console.log(`🚀 Executing ${toolCallsArray.length} tool calls:`, toolCallsArray);
           const toolMessages = [];
           
-          for (const toolCall of toolCalls) {
+          for (const toolCall of toolCallsArray) {
             if (toolCall?.function) {
               try {
                 console.log(`🔧 Processing tool call:`, toolCall);
