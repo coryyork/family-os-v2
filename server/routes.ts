@@ -3196,9 +3196,6 @@ You are currently assisting ${userName}. Always address them by name when approp
       let toolCalls: any[] = [];
       
       try {
-        console.log(`🤖 AI Chat Request from ${userName}:`, message);
-        console.log(`🔧 Available tools:`, availableTools.length);
-        
         // Make streaming OpenAI API call
         const stream = await openai.chat.completions.create({
           model: "gpt-4o", // Using gpt-4o as it's the latest available model with tools support
@@ -3220,7 +3217,6 @@ You are currently assisting ${userName}. Always address them by name when approp
           
           // Handle tool calls
           if (delta?.tool_calls) {
-            console.log(`🔧 Tool call detected:`, delta.tool_calls);
             for (const toolCall of delta.tool_calls) {
               // Initialize tool call object if it doesn't exist
               if (!toolCalls[toolCall.index]) {
@@ -3247,25 +3243,19 @@ You are currently assisting ${userName}. Always address them by name when approp
         
         // Execute tool calls if any
         const toolCallsArray = Object.values(toolCalls).filter(tc => tc && tc.function && tc.function.name);
-        console.log(`🔍 Checking toolCalls:`, toolCalls, `Array:`, toolCallsArray, `Length: ${toolCallsArray.length}`);
         if (toolCallsArray.length > 0) {
-          console.log(`🚀 Executing ${toolCallsArray.length} tool calls:`, toolCallsArray);
           const toolMessages = [];
           
           for (const toolCall of toolCallsArray) {
             if (toolCall?.function) {
               try {
-                console.log(`🔧 Processing tool call:`, toolCall);
                 const functionArgs = JSON.parse(toolCall.function.arguments);
-                console.log(`🔧 AI Tool Execution: ${toolCall.function.name}`, functionArgs);
                 
                 const result = await executeTool(
                   toolCall.function.name,
                   functionArgs,
                   { userId, companyId: user.companyId }
                 );
-                
-                console.log(`✅ Tool Result: ${toolCall.function.name}`, result);
                 
                 toolMessages.push({
                   role: "tool",
@@ -3282,7 +3272,6 @@ You are currently assisting ${userName}. Always address them by name when approp
                 res.write(`data: ${JSON.stringify({ type: "message", content: actionMessage })}\n\n`);
               } catch (toolError: any) {
                 console.error(`❌ Tool execution error for ${toolCall.function.name}:`, toolError);
-                console.error(`❌ Tool call details:`, toolCall);
                 const errorMessage = `\n\n❌ Failed to execute: ${toolCall.function.name} - ${toolError.message}`;
                 fullResponse += errorMessage;
                 res.write(`data: ${JSON.stringify({ type: "message", content: errorMessage })}\n\n`);
