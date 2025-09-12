@@ -421,7 +421,7 @@ export default function CalendarPage() {
           startTime: dueTime,
           endTime: setHours(setMinutes(dueTime, 0), getHours(dueTime) + 1),
           priority: undefined,
-          status: milestone.completed ? "completed" : "pending",
+          status: milestone.completed ? "completed" : "not_started",
           assignee,
           allDay: getHours(dueDate) === 0 && getMinutes(dueDate) === 0
         });

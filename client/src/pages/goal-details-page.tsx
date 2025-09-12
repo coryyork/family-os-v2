@@ -87,7 +87,7 @@ const QuickAddTodo = memo(({ goalId, teamMembers, onTodoCreated }: {
         assigneeId,
         teamId: selectedTeamId,
         createdBy: user?.id,
-        status: "pending",
+        status: "not_started",
         priority: "3"
       });
     },
