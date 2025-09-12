@@ -332,8 +332,10 @@ export function AIChatWidget() {
                     onClick={toggleVoiceMode}
                     disabled={isSending}
                     title="Switch to voice"
+                    className="bg-blue-100 border-blue-300 hover:bg-blue-200"
+                    data-testid="voice-toggle-button"
                   >
-                    <Mic className="h-4 w-4" />
+                    <Mic className="h-4 w-4 text-blue-600" />
                   </Button>
                 )}
                 <Button
