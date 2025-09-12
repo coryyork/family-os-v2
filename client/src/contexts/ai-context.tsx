@@ -140,7 +140,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
                 try {
                   const parsed = JSON.parse(data);
                   if (parsed.type === "message") {
-                    assistantMessage = parsed.content;
+                    assistantMessage += parsed.content;
                     setMessages(prev => {
                       const newMessages = [...prev];
                       const lastMessage = newMessages[newMessages.length - 1];
@@ -155,6 +155,9 @@ export function AIProvider({ children }: { children: ReactNode }) {
                       }
                       return newMessages;
                     });
+                  } else if (parsed.type === "done") {
+                    // Stream finished, refetch conversation to ensure data consistency
+                    refetchConversation();
                   }
                 } catch (e) {
                   console.error("Error parsing SSE data:", e);
