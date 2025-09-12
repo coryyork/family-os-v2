@@ -3171,7 +3171,9 @@ export function registerRoutes(app: Express): Server {
 
 You are currently assisting ${userName}. Always address them by name when appropriate and provide personalized assistance based on their work context. Remember that you're helping them manage their productivity and collaborate with their team effectively.
 
-CRITICAL: When the user asks to create, add, make, or wants a new todo, task, or action item, you MUST call the create_todo tool. Never just respond with text - always use the appropriate tool for the requested action.`;
+CRITICAL: When the user asks to create, add, make, or wants a new todo, task, or action item, you MUST call the create_todo tool. Never just respond with text - always use the appropriate tool for the requested action.
+
+IMPORTANT: When user asks to update, complete, mark done, change status, or change priority of a todo, you MUST first call list_todos to find the correct todo ID, then call update_todo with the actual UUID. NEVER use todo titles as IDs.`;
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;
@@ -3289,6 +3291,14 @@ CRITICAL: When the user asks to create, add, make, or wants a new todo, task, or
                 res.write(`data: ${JSON.stringify({ type: "message", content: actionMessage })}\n\n`);
               } catch (toolError: any) {
                 console.error(`❌ Tool execution error for ${toolCall.function.name}:`, toolError);
+                
+                // Still need to send a tool response to OpenAI even if it failed
+                toolMessages.push({
+                  role: "tool",
+                  tool_call_id: toolCall.id,
+                  content: JSON.stringify({ error: toolError.message })
+                });
+                
                 const errorMessage = `\n\n❌ Failed to execute: ${toolCall.function.name} - ${toolError.message}`;
                 fullResponse += errorMessage;
                 res.write(`data: ${JSON.stringify({ type: "message", content: errorMessage })}\n\n`);

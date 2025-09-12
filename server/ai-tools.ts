@@ -104,7 +104,7 @@ export const aiToolFunctions: ToolFunction[] = [
   // Todos - Read/Write
   {
     name: "list_todos",
-    description: "List todos for the user or their teams",
+    description: "LIST ALL TODOS - MANDATORY before updating todos. Use this to find todo IDs by title or see all todos. Always call this first when user asks to update, complete, or change a todo.",
     parameters: {
       type: "object",
       properties: {
