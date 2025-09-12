@@ -2102,6 +2102,11 @@ export function registerRoutes(app: Express): Server {
   // Create HTTP server - this will be the one that actually listens
   const httpServer = createServer(app);
   
+  // Debug: Log all upgrade requests
+  httpServer.on('upgrade', (request, socket, head) => {
+    console.log('🔌 HTTP Upgrade request received:', request.url, request.headers.upgrade);
+  });
+  
   // Scorecard Routes
   app.get("/api/teams/:teamId/scorecards", requireAuth, async (req, res, next) => {
     try {
