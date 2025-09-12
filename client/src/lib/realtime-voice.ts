@@ -282,14 +282,15 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
 
   private async retryWithBackoff() {
     this.retryCount++;
-    const backoffDelay = Math.min(250 * Math.pow(2, this.retryCount - 1), 30000); // Cap at 30s
-    const jitter = Math.random() * 0.3 * backoffDelay; // Add 30% jitter
+    // Longer initial delay to reduce flashing - start at 2 seconds
+    const backoffDelay = Math.min(2000 * Math.pow(1.5, this.retryCount - 1), 30000); // Cap at 30s
+    const jitter = Math.random() * 0.2 * backoffDelay; // Add 20% jitter
     const totalDelay = backoffDelay + jitter;
     
     console.log(`Retrying connection in ${Math.round(totalDelay)}ms (attempt ${this.retryCount}/${this.maxRetries})`);
     
-    // Clean up current connection
-    this.cleanup();
+    // Keep status as "connecting" during retry to prevent UI flashing
+    this.setStatus("connecting");
     
     // Wait for backoff period
     await new Promise(resolve => setTimeout(resolve, totalDelay));
