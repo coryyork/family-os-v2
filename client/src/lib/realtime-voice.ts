@@ -123,16 +123,11 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private sendSessionUpdate() {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 
-    // Use minimal configuration to avoid server errors
+    // Use absolutely minimal configuration to test
     const sessionConfig = {
       type: "session.update",
       session: {
-        modalities: ["text", "audio"],
-        instructions: "You are Zero, a helpful AI assistant. Be concise and helpful.",
-        voice: "verse", // Use Realtime-supported voice
-        input_audio_format: "pcm16",
-        output_audio_format: "pcm16"
-        // Temporarily removing turn_detection to reduce variables
+        voice: "alloy" // Use the most basic, well-established voice
       }
     };
 
