@@ -2102,11 +2102,6 @@ export function registerRoutes(app: Express): Server {
   // Create HTTP server - this will be the one that actually listens
   const httpServer = createServer(app);
   
-  // Debug: Log all upgrade requests
-  httpServer.on('upgrade', (request, socket, head) => {
-    console.log('🔌 HTTP Upgrade request received:', request.url, request.headers.upgrade);
-  });
-  
   // Scorecard Routes
   app.get("/api/teams/:teamId/scorecards", requireAuth, async (req, res, next) => {
     try {
@@ -3458,8 +3453,22 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   });
 
   // OpenAI Realtime API WebSocket Relay
-  const realtimeWss = new WebSocketServer({ server: httpServer, path: '/realtime-voice' });
-  console.log('WebSocket server (voice) initialized on /realtime-voice');
+  const realtimeWss = new WebSocketServer({ noServer: true });
+  console.log('WebSocket server (voice) initialized with manual upgrade handling');
+  
+  // Handle the upgrade request manually for the voice endpoint
+  httpServer.on('upgrade', (request, socket, head) => {
+    console.log('🔌 Processing upgrade for:', request.url);
+    
+    if (request.url?.startsWith('/realtime-voice')) {
+      realtimeWss.handleUpgrade(request, socket, head, (ws) => {
+        realtimeWss.emit('connection', ws, request);
+      });
+    } else {
+      console.log('❌ Upgrade rejected for:', request.url);
+      socket.destroy();
+    }
+  });
   
   realtimeWss.on('connection', async (clientWs, req) => {
     console.log('✅ Voice WebSocket: Client connected to OpenAI Realtime relay', req.url);
