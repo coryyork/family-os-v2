@@ -1163,6 +1163,9 @@ export class DatabaseStorage implements IStorage {
     // Delete todo activities
     await db.delete(todoActivities).where(eq(todoActivities.todoId, id));
     
+    // Delete todo comments
+    await db.delete(todoComments).where(eq(todoComments.todoId, id));
+    
     // Delete goal-todo relationships
     await db.delete(goalTodos).where(eq(goalTodos.todoId, id));
     
