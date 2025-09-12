@@ -3173,7 +3173,11 @@ You are currently assisting ${userName}. Always address them by name when approp
 
 CRITICAL: When the user asks to create, add, make, or wants a new todo, task, or action item, you MUST call the create_todo tool. Never just respond with text - always use the appropriate tool for the requested action.
 
-IMPORTANT: When user asks to update, complete, mark done, change status, or change priority of a todo, you MUST first call list_todos to find the correct todo ID, then call update_todo with the actual UUID. NEVER use todo titles as IDs.`;
+IMPORTANT: When user asks to update, complete, mark done, change status, or change priority of a todo:
+1. Call list_todos to see all todos and find the correct UUID
+2. Then immediately call update_todo with the actual UUID from the list
+3. Make BOTH calls in the same response - do not wait between them
+4. NEVER use todo titles as IDs - always use the actual UUID from list_todos`;
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;

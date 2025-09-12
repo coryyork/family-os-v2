@@ -196,7 +196,7 @@ export const aiToolFunctions: ToolFunction[] = [
   
   {
     name: "update_todo",
-    description: "UPDATE TODO STATUS AND PRIORITY - Use this tool to change todo status (not_started, in_progress, completed, on_hold, blocked) or priority (1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest). ALWAYS use this tool when user wants to mark todo as done, complete, change priority, or update status.",
+    description: "UPDATE TODO STATUS AND PRIORITY - CRITICAL: Use the actual UUID from list_todos result as todoId, NEVER use todo titles. Use this tool to change todo status (not_started, in_progress, completed, on_hold, blocked) or priority (1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest). ALWAYS use this tool when user wants to mark todo as done, complete, change priority, or update status.",
     parameters: {
       type: "object",
       properties: {
