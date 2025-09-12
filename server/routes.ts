@@ -3461,9 +3461,16 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     console.log('🔌 Processing upgrade for:', request.url);
     
     if (request.url?.startsWith('/realtime-voice')) {
-      realtimeWss.handleUpgrade(request, socket, head, (ws) => {
-        realtimeWss.emit('connection', ws, request);
-      });
+      try {
+        console.log('🚀 Attempting WebSocket upgrade for voice');
+        realtimeWss.handleUpgrade(request, socket, head, (ws) => {
+          console.log('✅ WebSocket upgrade successful, emitting connection');
+          realtimeWss.emit('connection', ws, request);
+        });
+      } catch (error) {
+        console.error('❌ WebSocket upgrade failed:', error);
+        socket.destroy();
+      }
     } else {
       console.log('❌ Upgrade rejected for:', request.url);
       socket.destroy();
