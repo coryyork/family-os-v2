@@ -2206,11 +2206,15 @@ export class DatabaseStorage implements IStorage {
         priority: todos.priority,
         dueDate: todos.dueDate,
         createdAt: todos.createdAt,
+        archived: todos.archived,
         goalTitle: sql<string | null>`${goals.title}`,
       })
       .from(todos)
       .leftJoin(goals, eq(todos.goalId, goals.id))
-      .where(eq(todos.assigneeId, userId))
+      .where(and(
+        eq(todos.assigneeId, userId),
+        eq(todos.archived, false)
+      ))
       .orderBy(desc(todos.createdAt));
     
     return userTodos;

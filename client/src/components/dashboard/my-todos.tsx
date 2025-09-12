@@ -141,7 +141,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
       const completedTodos = userTodos?.filter(todo => todo.status === "completed") || [];
       return Promise.all(
         completedTodos.map(todo => 
-          apiRequest("DELETE", `/api/todos/${todo.id}`)
+          apiRequest("PATCH", `/api/todos/${todo.id}`, { archived: true })
         )
       );
     },
