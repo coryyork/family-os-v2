@@ -129,12 +129,10 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
       session: {
         modalities: ["text", "audio"],
         instructions: "You are Zero, a helpful AI assistant. Be concise and helpful.",
-        voice: "alloy",
+        voice: "verse", // Use Realtime-supported voice
         input_audio_format: "pcm16",
-        output_audio_format: "pcm16",
-        turn_detection: {
-          type: "server_vad"
-        }
+        output_audio_format: "pcm16"
+        // Temporarily removing turn_detection to reduce variables
       }
     };
 
