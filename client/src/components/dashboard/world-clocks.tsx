@@ -452,11 +452,11 @@ export default function WorldClocks() {
       )}
 
       {/* Horizontal World clocks scroll */}
-      <div className="flex gap-4 overflow-x-auto pb-4 scrollbar-hide">
+      <div className="flex gap-3 overflow-x-auto pb-4 scrollbar-hide">
         {clocksWithTimeAndWeather.map((clock) => (
           <Card 
             key={clock.id} 
-            className="flex-shrink-0 w-64 bg-white dark:bg-black border border-gray-300 dark:border-gray-700/50 rounded-lg transition-all duration-200 hover:bg-gray-50 dark:hover:bg-black group shadow-sm"
+            className="flex-shrink-0 w-56 sm:w-64 bg-white dark:bg-black border border-gray-300 dark:border-gray-700/50 rounded-lg transition-all duration-200 hover:bg-gray-50 dark:hover:bg-black group shadow-sm"
             data-testid={`card-world-clock-${clock.id}`}
           >
 

@@ -137,33 +137,33 @@ export default function ActiveTimers() {
               key={timer.id} 
               className="flex items-center justify-between p-4 border rounded-lg bg-gradient-to-r from-green-50/50 to-blue-50/50 dark:from-green-900/10 dark:to-blue-900/10"
             >
-              <div className="flex-1">
+              <div className="flex-1 min-w-0 pr-3">
                 <div className="flex items-center gap-2 mb-1">
-                  <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                  <Link href={`/todos/${timer.todoId}`}>
-                    <h4 className="font-medium text-sm hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer transition-colors underline-offset-4 hover:underline">
+                  <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse flex-shrink-0"></div>
+                  <Link href={`/todos/${timer.todoId}`} className="min-w-0 flex-1">
+                    <h4 className="font-medium text-sm hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer transition-colors underline-offset-4 hover:underline truncate">
                       {timer.todoTitle}
                     </h4>
                   </Link>
                 </div>
                 
                 {timer.description && (
-                  <p className="text-xs text-muted-foreground mb-2">{timer.description}</p>
+                  <p className="text-xs text-muted-foreground mb-2 line-clamp-2">{timer.description}</p>
                 )}
                 
-                <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                  <span>Started {format(new Date(timer.startTime), 'h:mm a')}</span>
-                  <span>•</span>
-                  <span>{formatDistanceToNow(new Date(timer.startTime), { addSuffix: true })}</span>
+                <div className="flex items-center gap-2 sm:gap-4 text-xs text-muted-foreground">
+                  <span className="whitespace-nowrap">Started {format(new Date(timer.startTime), 'h:mm a')}</span>
+                  <span className="hidden sm:inline">•</span>
+                  <span className="hidden sm:inline">{formatDistanceToNow(new Date(timer.startTime), { addSuffix: true })}</span>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
                 <div className="text-right">
-                  <div className="text-lg font-mono font-bold text-green-600 dark:text-green-400">
+                  <div className="text-sm sm:text-lg font-mono font-bold text-green-600 dark:text-green-400">
                     {calculateDuration(timer.startTime)}
                   </div>
-                  <div className="text-xs text-muted-foreground">Duration</div>
+                  <div className="text-xs text-muted-foreground hidden sm:block">Duration</div>
                 </div>
                 
                 <Button
@@ -174,8 +174,8 @@ export default function ActiveTimers() {
                   className="border-red-200 hover:border-red-300 hover:bg-red-50 dark:border-red-800 dark:hover:border-red-700 dark:hover:bg-red-900/20"
                   data-testid={`button-stop-timer-${timer.id}`}
                 >
-                  <Square className="h-4 w-4 mr-1 text-red-500" />
-                  Stop
+                  <Square className="h-4 w-4 sm:mr-1 text-red-500" />
+                  <span className="hidden sm:inline">Stop</span>
                 </Button>
               </div>
             </div>
