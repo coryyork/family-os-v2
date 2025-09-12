@@ -155,6 +155,19 @@ export function AIProvider({ children }: { children: ReactNode }) {
                       }
                       return newMessages;
                     });
+                  } else if (parsed.type === "tool_success") {
+                    // Handle successful tool execution for cache invalidation
+                    if (parsed.toolName === "create_todo") {
+                      // Invalidate todo-related queries to refresh the UI
+                      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
+                      queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
+                      queryClient.invalidateQueries({ queryKey: ["/api/dashboard"] });
+                      
+                      toast({
+                        title: "Todo created!",
+                        description: `Successfully created: ${parsed.result?.title || "New todo"}`,
+                      });
+                    }
                   } else if (parsed.type === "done") {
                     // Stream finished, refetch conversation to ensure data consistency
                     refetchConversation();

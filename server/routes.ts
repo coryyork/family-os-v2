@@ -3271,6 +3271,13 @@ CRITICAL: When the user asks to create, add, make, or wants a new todo, task, or
                   content: JSON.stringify(result)
                 });
                 
+                // Send tool success event to frontend for cache invalidation
+                res.write(`data: ${JSON.stringify({ 
+                  type: "tool_success", 
+                  toolName: toolCall.function.name,
+                  result: result 
+                })}\n\n`);
+                
                 // Inform user about the action taken with more detail
                 let actionMessage = `\n\n✅ Done! I've successfully executed: ${toolCall.function.name}`;
                 if (toolCall.function.name === 'create_todo' && result?.title) {
