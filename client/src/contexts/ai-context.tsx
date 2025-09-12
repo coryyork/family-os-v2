@@ -271,12 +271,13 @@ export function AIProvider({ children }: { children: ReactNode }) {
         },
         onStatusChange: (status) => {
           console.log("📊 Voice status changed to:", status);
-          setIsListening(status === 'connected');
+          // Only show listening when we're actually ready to record
+          setIsListening(status === 'listening');
         }
       });
       
       console.log("✅ Voice service connected successfully!");
-      setIsListening(true);
+      // isListening state is now managed by the status callback
     } catch (error) {
       console.error('❌ Failed to start voice:', error);
       toast({

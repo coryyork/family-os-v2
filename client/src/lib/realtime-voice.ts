@@ -5,7 +5,7 @@ interface RealtimeConfig {
   onStatusChange?: (status: RealtimeStatus) => void;
 }
 
-export type RealtimeStatus = "disconnected" | "connecting" | "connected" | "error";
+export type RealtimeStatus = "disconnected" | "connecting" | "connected" | "listening" | "error";
 
 // Browser-compatible event emitter
 class SimpleEventEmitter {
@@ -86,7 +86,8 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
       this.ws = new WebSocket(wsUrl);
 
       this.ws.onopen = () => {
-        this.setStatus("connected");
+        // Stay in "connecting" status until session is fully configured
+        console.log("WebSocket connected, waiting for session configuration...");
         // Reset retry count on successful connection
         this.retryCount = 0;
         // Don't send session update immediately - wait for session.created from OpenAI
@@ -241,8 +242,9 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         break;
 
       case "session.updated":
-        console.log("Session updated, starting recording...");
-        // Session is configured, now start recording
+        console.log("Session updated successfully! Now ready for voice input.");
+        // NOW we're actually ready to listen - set the proper status
+        this.setStatus("listening");
         this.startRecording();
         break;
 
