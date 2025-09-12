@@ -57,6 +57,7 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private isRecording = false;
   private retryCount = 0;
   private maxRetries = 5;
+  private isRetrying = false;
 
   constructor() {
     super();
@@ -89,8 +90,9 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         // Set to connected when WebSocket opens successfully
         console.log("WebSocket connected, waiting for session configuration...");
         this.setStatus("connected");
-        // Reset retry count on successful connection
+        // Reset retry count and retry flag on successful connection
         this.retryCount = 0;
+        this.isRetrying = false;
         // Don't send session update immediately - wait for session.created from OpenAI
       };
 
@@ -118,7 +120,10 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
       };
 
       this.ws.onclose = () => {
-        this.setStatus("disconnected");
+        // Only set disconnected if we're not retrying (to prevent UI flashing)
+        if (!this.isRetrying) {
+          this.setStatus("disconnected");
+        }
         this.cleanup();
       };
     } catch (error) {
@@ -275,8 +280,12 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
       case "error":
         console.error("Realtime API error:", message.error);
         if (this.retryCount < this.maxRetries) {
+          // Don't let WebSocket close trigger disconnect status during retry
+          this.isRetrying = true;
           this.retryWithBackoff();
         } else {
+          // Exhausted all retries, clear retry flag and report error
+          this.isRetrying = false;
           this.config?.onError?.(new Error(message.error.message));
         }
         break;
@@ -290,10 +299,10 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
     const jitter = Math.random() * 0.2 * backoffDelay; // Add 20% jitter
     const totalDelay = backoffDelay + jitter;
     
-    console.log(`Retrying connection in ${Math.round(totalDelay)}ms (attempt ${this.retryCount}/${this.maxRetries})`);
+    console.log(`Retrying connection in ${Math.round(totalDelay)}ms (attempt ${this.retryCount}/${this.maxRetries}) - keeping UI stable`);
     
-    // Keep status as "connecting" during retry to prevent UI flashing
-    this.setStatus("connecting");
+    // Don't change status during retries to prevent UI flashing
+    // Keep the current "connected" status to maintain steady UI state
     
     // Wait for backoff period
     await new Promise(resolve => setTimeout(resolve, totalDelay));
