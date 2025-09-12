@@ -8,6 +8,15 @@ Preferred communication style: Simple, everyday language.
 
 # Recent Changes
 
+## September 12, 2025 - Google Calendar Integration Implementation
+- **IMPLEMENTED**: Complete Google Calendar read-only integration allowing users to view calendar events alongside todos/goals
+- **ADDED**: Secure OAuth2 flow with state/CSRF protection and AES-256-GCM token encryption for production security
+- **ADDED**: Google Calendar settings UI in settings page with connect/disconnect functionality and connection status display
+- **ADDED**: Calendar events display in blue styling on calendar page with read-only access and proper filtering
+- **ADDED**: Auto-selection of primary calendar and seamless integration with existing calendar views
+- **FIXED**: Critical concurrency bug preventing multi-tenant safe calendar access
+- **ADDED**: Complete backend API endpoints for calendar connection management and event retrieval
+
 ## September 12, 2025 - Recurring Todo Scheduler Implementation
 - **FIXED**: Critical issue where recurring todos with 'spawn_at_due_date' strategy were not being created on time
 - **ADDED**: RecurringTodoScheduler that runs every 5 minutes to create new recurring todo instances when they are due
