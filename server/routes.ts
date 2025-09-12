@@ -3182,8 +3182,10 @@ You are currently assisting ${userName}. Always address them by name when approp
         });
       }
       
-      // Prepare conversation messages
-      const conversationMessages = [...(conversation.messages as any[]), { role: "user", content: message }];
+      // Prepare conversation messages, filtering out any with null/undefined content
+      const validConversationMessages = (conversation.messages as any[])
+        .filter(msg => msg && msg.content !== null && msg.content !== undefined && msg.content !== "");
+      const conversationMessages = [...validConversationMessages, { role: "user", content: message }];
       
       // Prepare system message and messages for OpenAI
       const systemMessage = { role: "system", content: systemPrompt };
@@ -3196,8 +3198,6 @@ You are currently assisting ${userName}. Always address them by name when approp
       let toolCalls: any[] = [];
       
       try {
-        console.log(`🤖 AI Chat Request from ${userName}:`, message);
-        console.log(`🔧 Available tools:`, availableTools.length);
         
         // Make streaming OpenAI API call
         const stream = await openai.chat.completions.create({
@@ -3246,7 +3246,6 @@ You are currently assisting ${userName}. Always address them by name when approp
         
         // Execute tool calls if any
         const toolCallsArray = Object.values(toolCalls).filter(tc => tc && tc.function && tc.function.name);
-        console.log(`🔍 Final toolCalls check - Array length: ${toolCallsArray.length}`, toolCallsArray);
         if (toolCallsArray.length > 0) {
           const toolMessages = [];
           
@@ -3287,9 +3286,9 @@ You are currently assisting ${userName}. Always address them by name when approp
           if (toolMessages.length > 0) {
             const followUpMessages = [
               ...openaiMessages,
-              { role: "assistant", content: fullResponse, tool_calls: toolCalls },
+              { role: "assistant", content: fullResponse || " ", tool_calls: toolCalls },
               ...toolMessages
-            ];
+            ].filter(msg => msg && msg.content !== null && msg.content !== undefined && msg.content !== "");
             
             const followUpStream = await openai.chat.completions.create({
               model: "gpt-4o",
