@@ -3238,11 +3238,13 @@ You are currently assisting ${userName}. Always address them by name when approp
         
         // Execute tool calls if any
         if (toolCalls.length > 0) {
+          console.log(`🚀 Executing ${toolCalls.length} tool calls:`, toolCalls);
           const toolMessages = [];
           
           for (const toolCall of toolCalls) {
             if (toolCall?.function) {
               try {
+                console.log(`🔧 Processing tool call:`, toolCall);
                 const functionArgs = JSON.parse(toolCall.function.arguments);
                 console.log(`🔧 AI Tool Execution: ${toolCall.function.name}`, functionArgs);
                 
@@ -3268,8 +3270,9 @@ You are currently assisting ${userName}. Always address them by name when approp
                 fullResponse += actionMessage;
                 res.write(`data: ${JSON.stringify({ type: "message", content: actionMessage })}\n\n`);
               } catch (toolError) {
-                console.error(`Tool execution error:`, toolError);
-                const errorMessage = `\n\n❌ Failed to execute: ${toolCall.function.name}`;
+                console.error(`❌ Tool execution error for ${toolCall.function.name}:`, toolError);
+                console.error(`❌ Tool call details:`, toolCall);
+                const errorMessage = `\n\n❌ Failed to execute: ${toolCall.function.name} - ${toolError.message}`;
                 fullResponse += errorMessage;
                 res.write(`data: ${JSON.stringify({ type: "message", content: errorMessage })}\n\n`);
               }
