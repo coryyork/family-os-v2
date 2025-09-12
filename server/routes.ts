@@ -3222,14 +3222,23 @@ You are currently assisting ${userName}. Always address them by name when approp
           if (delta?.tool_calls) {
             console.log(`🔧 Tool call detected:`, delta.tool_calls);
             for (const toolCall of delta.tool_calls) {
-              if (toolCall.function?.name && toolCall.function?.arguments) {
-                if (!toolCalls[toolCall.index]) {
-                  toolCalls[toolCall.index] = {
-                    id: toolCall.id,
-                    type: 'function',
-                    function: { name: toolCall.function.name, arguments: '' }
-                  };
-                }
+              // Initialize tool call object if it doesn't exist
+              if (!toolCalls[toolCall.index]) {
+                toolCalls[toolCall.index] = {
+                  id: toolCall.id || '',
+                  type: 'function',
+                  function: { name: '', arguments: '' }
+                };
+              }
+              
+              // Update tool call properties as they come in
+              if (toolCall.id) {
+                toolCalls[toolCall.index].id = toolCall.id;
+              }
+              if (toolCall.function?.name) {
+                toolCalls[toolCall.index].function.name = toolCall.function.name;
+              }
+              if (toolCall.function?.arguments) {
                 toolCalls[toolCall.index].function.arguments += toolCall.function.arguments;
               }
             }
@@ -3237,7 +3246,7 @@ You are currently assisting ${userName}. Always address them by name when approp
         }
         
         // Execute tool calls if any
-        const toolCallsArray = Object.values(toolCalls).filter(tc => tc && tc.function);
+        const toolCallsArray = Object.values(toolCalls).filter(tc => tc && tc.function && tc.function.name);
         console.log(`🔍 Checking toolCalls:`, toolCalls, `Array:`, toolCallsArray, `Length: ${toolCallsArray.length}`);
         if (toolCallsArray.length > 0) {
           console.log(`🚀 Executing ${toolCallsArray.length} tool calls:`, toolCallsArray);
@@ -3271,7 +3280,7 @@ You are currently assisting ${userName}. Always address them by name when approp
                 }
                 fullResponse += actionMessage;
                 res.write(`data: ${JSON.stringify({ type: "message", content: actionMessage })}\n\n`);
-              } catch (toolError) {
+              } catch (toolError: any) {
                 console.error(`❌ Tool execution error for ${toolCall.function.name}:`, toolError);
                 console.error(`❌ Tool call details:`, toolCall);
                 const errorMessage = `\n\n❌ Failed to execute: ${toolCall.function.name} - ${toolError.message}`;
