@@ -87,8 +87,21 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         this.startRecording();
       };
 
-      this.ws.onmessage = (event) => {
-        this.handleMessage(JSON.parse(event.data));
+      this.ws.onmessage = async (event) => {
+        // OpenAI Realtime API sends both JSON and binary data
+        if (event.data instanceof Blob) {
+          // Handle binary audio data
+          const arrayBuffer = await event.data.arrayBuffer();
+          this.handleAudioData(new Uint8Array(arrayBuffer));
+        } else {
+          // Handle JSON messages
+          try {
+            const message = JSON.parse(event.data);
+            this.handleMessage(message);
+          } catch (error) {
+            console.error("Failed to parse message:", error, event.data);
+          }
+        }
       };
 
       this.ws.onerror = (error) => {
@@ -167,6 +180,21 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
     };
 
     this.mediaRecorder.start();
+  }
+
+  private handleAudioData(audioData: Uint8Array) {
+    // Handle binary audio data from OpenAI
+    // Convert to base64 and queue for playback
+    const base64Audio = this.uint8ArrayToBase64(audioData);
+    this.queueAudio(base64Audio);
+  }
+
+  private uint8ArrayToBase64(uint8Array: Uint8Array): string {
+    let binary = '';
+    for (let i = 0; i < uint8Array.length; i++) {
+      binary += String.fromCharCode(uint8Array[i]);
+    }
+    return btoa(binary);
   }
 
   private handleMessage(message: any) {
