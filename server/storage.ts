@@ -326,7 +326,7 @@ export class DatabaseStorage implements IStorage {
     return await db
       .select()
       .from(users)
-      .where(sql`${users.username} = ANY(${usernames})`);
+      .where(inArray(users.username, usernames));
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
