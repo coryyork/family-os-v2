@@ -3174,12 +3174,12 @@ You are currently assisting ${userName}. Always address them by name when approp
 CRITICAL: When the user asks to create, add, make, or wants a new todo, task, or action item, you MUST call the create_todo tool. Never just respond with text - always use the appropriate tool for the requested action.
 
 CRITICAL TODO CLOSE RULE: When user asks to close, complete, or mark done a todo:
-1. Use the find_and_close_todo tool with the todo title/name
+1. ALWAYS use the find_and_close_todo tool with the todo title/name
 2. This tool automatically finds and closes the todo in one operation
 3. NEVER use list_todos + update_todo for closing - use find_and_close_todo instead
-4. Example: User says "close todo walk the bird" → You call find_and_close_todo with todoTitle="walk the bird"
+4. Example: User says "close todo call joey" → You call find_and_close_todo with todoTitle="call joey"
 
-For other todo updates (status, priority, etc.), use list_todos then update_todo.`;
+CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from list_todos response. NEVER make up or generate IDs. The exact UUID must be copied character-for-character from the list_todos result.`;
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;
@@ -3272,11 +3272,20 @@ For other todo updates (status, priority, etc.), use list_todos then update_todo
               try {
                 const functionArgs = JSON.parse(toolCall.function.arguments);
                 
-                const result = await executeTool(
-                  toolCall.function.name,
-                  functionArgs,
-                  { userId, companyId: user.companyId }
-                );
+                let result;
+                try {
+                  result = await executeTool(
+                    toolCall.function.name,
+                    functionArgs,
+                    { userId, companyId: user.companyId }
+                  );
+                } catch (toolError) {
+                  console.error(`❌ Tool execution failed for ${toolCall.function.name}:`, toolError);
+                  result = { 
+                    error: true, 
+                    message: `Tool ${toolCall.function.name} failed: ${toolError instanceof Error ? toolError.message : 'Unknown error'}` 
+                  };
+                }
                 
                 toolMessages.push({
                   role: "tool",
