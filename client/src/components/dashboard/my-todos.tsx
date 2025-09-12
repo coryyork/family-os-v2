@@ -349,7 +349,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   ).length;
 
   return (
-    <Card className="h-[500px] flex flex-col">
+    <Card className="h-[500px] flex flex-col overflow-hidden">
       <CardHeader className="border-b border-border">
         <div className="flex items-center justify-between">
           <CardTitle className="text-lg font-semibold text-card-foreground">My Todos</CardTitle>
@@ -371,7 +371,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
           </div>
         </div>
       </CardHeader>
-      <CardContent className="p-6 flex-1 flex flex-col min-h-0">
+      <CardContent className="p-3 sm:p-6 flex-1 flex flex-col min-h-0 overflow-hidden">
         {/* Quick Create Form */}
         {showCreateForm && (
           <div className="mb-6 p-4 bg-muted rounded-lg border">
@@ -502,7 +502,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
             <p className="text-sm text-muted-foreground mt-1">Create your first todo to get started!</p>
           </div>
         ) : (
-          <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-2">
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-2 sm:space-y-3">
             {sortedTodos.map((todo, index) => {
               const isOverdue = todo.dueDate && new Date(todo.dueDate) < new Date();
               const isDueToday = todo.dueDate && 
@@ -514,26 +514,27 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                   isOverdue && "animate-pulse border-red-500 bg-red-50",
                   isDueToday && !isOverdue && "border-green-400 bg-green-50/30 shadow-md shadow-green-300/30 ring-1 ring-green-200"
                 )} data-testid={`card-todo-${index}`}>
-                  <div className="p-4">
-                    <div className="flex items-start justify-between gap-4">
+                  <div className="p-3 sm:p-4">
+                    <div className="flex items-start justify-between gap-2 sm:gap-4">
                       {/* Left side: Checkbox and Content */}
-                      <div className="flex items-start space-x-2 sm:space-x-3 flex-1 min-w-0">
+                      <div className="flex items-start space-x-2 sm:space-x-3 flex-1 min-w-0 overflow-hidden">
                         <Checkbox 
                           checked={todo.status === "completed"}
                           onCheckedChange={() => handleToggleComplete(todo)}
                           className="text-blue-500 flex-shrink-0 mt-0.5"
                           data-testid={`checkbox-todo-${index}`}
                         />
-                        <div className="flex-1 min-w-0 space-y-2">
+                        <div className="flex-1 min-w-0 space-y-2 overflow-hidden">
                           {/* Title and Link */}
-                          <div className="flex items-start space-x-1 sm:space-x-2">
+                          <div className="flex items-start space-x-1 sm:space-x-2 overflow-hidden">
                             <p className={cn(
-                              "text-sm font-medium leading-tight flex-1 break-words",
+                              "text-sm font-medium leading-tight flex-1 break-words truncate sm:break-words sm:truncate-none",
                               todo.status === "completed" ? "line-through text-muted-foreground" : "text-card-foreground"
-                            )} data-testid={`text-todo-title-${index}`}>
+                            )} data-testid={`text-todo-title-${index}`}
+                               title={todo.title}>
                               {todo.title}
                             </p>
-                            <Link href={`/todos/${todo.id}`} className="flex-shrink-0">
+                            <Link href={`/todos/${todo.id}`} className="flex-shrink-0 hidden sm:block">
                               <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 transition-opacity h-5 w-5 p-0" data-testid={`link-todo-details-${index}`}>
                                 <ExternalLink className="h-3 w-3" />
                               </Button>
@@ -544,7 +545,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                 <Button 
                                   variant="ghost" 
                                   size="sm" 
-                                  className="opacity-0 group-hover:opacity-100 transition-opacity h-5 w-5 p-0"
+                                  className="opacity-0 group-hover:opacity-100 transition-opacity h-5 w-5 p-0 hidden sm:block"
                                 >
                                   <MoreHorizontal className="h-3 w-3" />
                                 </Button>
@@ -709,7 +710,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       </div>
 
                       {/* Right side: Quick Actions */}
-                      <div className="flex items-center space-x-0.5 sm:space-x-1 ml-1 sm:ml-4 flex-shrink-0">
+                      <div className="flex items-center space-x-0.5 ml-1 flex-shrink-0">
                         <Button 
                           variant="ghost" 
                           size="sm" 
