@@ -111,27 +111,52 @@ export const aiToolFunctions: ToolFunction[] = [
       properties: {
         title: { type: "string", description: "Todo title" },
         description: { type: "string", description: "Todo description" },
-        teamId: { type: "string", description: "Team ID for the todo" },
+        teamId: { type: "string", description: "Team ID for the todo (optional - will use user's default team if not specified)" },
         assigneeId: { type: "string", description: "User ID to assign the todo to" },
         dueDate: { type: "string", description: "Due date in ISO format" },
         priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority (1=highest, 5=lowest)" },
         goalId: { type: "string", description: "Optional associated goal ID" },
         recurrenceType: { type: "string", enum: ["none", "daily", "weekly", "monthly", "yearly"] }
       },
-      required: ["title", "teamId"]
+      required: ["title"]
     },
     execute: async (params, context) => {
-      return await storage.createTodo({
-        title: params.title,
-        description: params.description,
-        teamId: params.teamId,
-        assigneeId: params.assigneeId || context.userId,
-        createdBy: context.userId,
-        dueDate: params.dueDate ? new Date(params.dueDate) : null,
-        priority: params.priority || "3",
-        goalId: params.goalId,
-        recurrenceType: params.recurrenceType || "none"
-      });
+      if (!context.userId) {
+        console.error("create_todo: Missing userId in context");
+        throw new Error("User authentication required");
+      }
+
+      let teamId = params.teamId;
+      if (!teamId) {
+        // Get user's teams and use the first one (typically their private team)
+        const userTeams = await storage.getUserTeams(context.userId);
+        if (!userTeams || userTeams.length === 0) {
+          console.error(`create_todo: No teams available for user ${context.userId}`);
+          throw new Error("No team available for user");
+        }
+        teamId = userTeams[0].id;
+        console.log(`create_todo: Using default team ${teamId} for user ${context.userId}`);
+      }
+
+      try {
+        const todo = await storage.createTodo({
+          title: params.title,
+          description: params.description,
+          teamId: teamId,
+          assigneeId: params.assigneeId || context.userId,
+          createdBy: context.userId,
+          dueDate: params.dueDate ? new Date(params.dueDate) : null,
+          priority: params.priority || "3",
+          goalId: params.goalId,
+          recurrenceType: params.recurrenceType || "none"
+        });
+        
+        console.log(`create_todo: Successfully created todo "${params.title}" for user ${context.userId}`);
+        return todo;
+      } catch (error) {
+        console.error("create_todo: Error creating todo:", error);
+        throw error;
+      }
     }
   },
   
