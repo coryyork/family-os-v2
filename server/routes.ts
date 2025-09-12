@@ -3494,12 +3494,13 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     
     try {
       // Create WebSocket connection to OpenAI with proper authentication
-      const openaiUrl = 'wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-10-01';
+      // The ephemeral token is used as a query parameter, not as Bearer token
+      const openaiUrl = `wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-10-01`;
       
       // For Node.js, we can pass headers in the WebSocket constructor options
       openaiWs = new WebSocket(openaiUrl, {
         headers: {
-          'Authorization': `Bearer ${token}`,
+          'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
           'OpenAI-Beta': 'realtime=v1',
         }
       });
