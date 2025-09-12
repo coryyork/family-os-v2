@@ -194,9 +194,9 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private handleMessage(message: any) {
     switch (message.type) {
       case "session.created":
-        console.log("Session created, configuring session...");
-        // Now send session update with our configuration
-        this.sendSessionUpdate();
+        console.log("Session created, starting recording without configuration...");
+        // Skip session update and start recording with default session
+        this.startRecording();
         break;
 
       case "session.updated":
