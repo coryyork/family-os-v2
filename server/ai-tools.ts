@@ -206,31 +206,48 @@ export const aiToolFunctions: ToolFunction[] = [
     },
     execute: async (params, context) => {
       try {
+        console.log(`🔍 find_and_close_todo: Searching for "${params.todoTitle}" for user ${context.userId}`);
+        
         // Get all user todos
         const todos = await storage.getUserTodos(context.userId);
+        console.log(`🔍 find_and_close_todo: Found ${todos.length} total todos`);
+        
+        // Log open todos for debugging
+        const openTodos = todos.filter((todo: any) => todo.status !== 'completed');
+        console.log(`🔍 find_and_close_todo: Open todos:`, openTodos.map((t: any) => `"${t.title}" (${t.status})`));
         
         // Find todo by partial title match (case insensitive)
+        const searchTerm = params.todoTitle.toLowerCase();
+        console.log(`🔍 find_and_close_todo: Searching for todos containing: "${searchTerm}"`);
+        
         const todoToClose = todos.find((todo: any) => 
-          todo.title.toLowerCase().includes(params.todoTitle.toLowerCase()) && 
+          todo.title.toLowerCase().includes(searchTerm) && 
           todo.status !== 'completed'
         );
         
         if (!todoToClose) {
+          console.log(`❌ find_and_close_todo: No open todo found with title containing: "${params.todoTitle}"`);
           throw new Error(`No open todo found with title containing: "${params.todoTitle}"`);
         }
         
+        console.log(`✅ find_and_close_todo: Found todo to close: "${todoToClose.title}" (ID: ${todoToClose.id})`);
+        
         // Close the todo
         const result = await storage.updateTodo(todoToClose.id, { status: "completed" });
+        console.log(`✅ find_and_close_todo: Successfully closed todo: "${todoToClose.title}"`);
         
         return {
           success: true,
           message: `Successfully closed todo: "${todoToClose.title}"`,
-          todo: { ...todoToClose, status: "completed" }
+          todo: { ...todoToClose, status: "completed" },
+          title: todoToClose.title
         };
       } catch (error) {
+        console.log(`❌ find_and_close_todo: Error:`, error);
         return {
           success: false,
-          error: error instanceof Error ? error.message : 'Unknown error occurred'
+          error: error instanceof Error ? error.message : 'Unknown error occurred',
+          title: 'Error'
         };
       }
     }
