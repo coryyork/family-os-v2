@@ -193,6 +193,48 @@ export const aiToolFunctions: ToolFunction[] = [
       }
     }
   },
+
+  {
+    name: "find_and_close_todo",
+    description: "FIND AND CLOSE TODO IN ONE OPERATION - Use this when user asks to close/complete/mark done a todo by name. This tool finds the todo by title and closes it automatically, solving the common issue where only list_todos is called but update_todo is not.",
+    parameters: {
+      type: "object",
+      properties: {
+        todoTitle: { type: "string", description: "The title or partial title of the todo to find and close" }
+      },
+      required: ["todoTitle"]
+    },
+    execute: async (params, context) => {
+      try {
+        // Get all user todos
+        const todos = await storage.getUserTodos(context.userId);
+        
+        // Find todo by partial title match (case insensitive)
+        const todoToClose = todos.find((todo: any) => 
+          todo.title.toLowerCase().includes(params.todoTitle.toLowerCase()) && 
+          todo.status !== 'completed'
+        );
+        
+        if (!todoToClose) {
+          throw new Error(`No open todo found with title containing: "${params.todoTitle}"`);
+        }
+        
+        // Close the todo
+        const result = await storage.updateTodo(todoToClose.id, { status: "completed" });
+        
+        return {
+          success: true,
+          message: `Successfully closed todo: "${todoToClose.title}"`,
+          todo: { ...todoToClose, status: "completed" }
+        };
+      } catch (error) {
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error occurred'
+        };
+      }
+    }
+  },
   
   {
     name: "update_todo",

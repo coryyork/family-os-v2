@@ -3173,14 +3173,13 @@ You are currently assisting ${userName}. Always address them by name when approp
 
 CRITICAL: When the user asks to create, add, make, or wants a new todo, task, or action item, you MUST call the create_todo tool. Never just respond with text - always use the appropriate tool for the requested action.
 
-CRITICAL TODO UPDATE RULE: When user asks to update, complete, mark done, close, or change a todo:
-1. You MUST call TWO tools in this exact order: list_todos THEN update_todo
-2. First call list_todos to get the actual UUID (never use titles as IDs)
-3. Second call update_todo with the UUID and set status to "completed" 
-4. BOTH calls must be in your single response - do not stop after list_todos
-5. Example: User says "close todo X" → You call list_todos AND update_todo with the real UUID
+CRITICAL TODO CLOSE RULE: When user asks to close, complete, or mark done a todo:
+1. Use the find_and_close_todo tool with the todo title/name
+2. This tool automatically finds and closes the todo in one operation
+3. NEVER use list_todos + update_todo for closing - use find_and_close_todo instead
+4. Example: User says "close todo walk the bird" → You call find_and_close_todo with todoTitle="walk the bird"
 
-If you only call list_todos without update_todo, you have FAILED the task.`;
+For other todo updates (status, priority, etc.), use list_todos then update_todo.`;
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;
