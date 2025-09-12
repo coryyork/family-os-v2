@@ -217,8 +217,12 @@ export function AIProvider({ children }: { children: ReactNode }) {
   
   // Voice functions using RealtimeVoiceService
   const startListening = async () => {
+    console.log("🎯 START LISTENING CALLED!");
     const aiSettings = settings as AISettings | null;
+    console.log("📋 AI Settings:", aiSettings);
+    
     if (!aiSettings?.enableVoice) {
+      console.log("❌ Voice disabled in settings");
       toast({
         title: "Voice disabled",
         description: "Enable voice in AI settings to use this feature.",
@@ -228,6 +232,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
     
     try {
+      console.log("🔐 Getting realtime token...");
       // Get ephemeral token from server
       const tokenResponse = await fetch('/api/ai/realtime-token', {
         method: 'POST',
@@ -235,15 +240,19 @@ export function AIProvider({ children }: { children: ReactNode }) {
       });
       
       if (!tokenResponse.ok) {
+        console.log("❌ Token request failed:", tokenResponse.status);
         throw new Error('Failed to get realtime token');
       }
       
       const { token } = await tokenResponse.json();
+      console.log("✅ Got token:", token.substring(0, 10) + "...");
       
+      console.log("📦 Importing RealtimeVoiceService...");
       // Import and initialize RealtimeVoiceService
       const { RealtimeVoiceService } = await import('@/lib/realtime-voice');
       const voiceService = new RealtimeVoiceService();
       
+      console.log("🔌 Connecting to voice service...");
       // Connect to OpenAI Realtime API
       await voiceService.connect({
         token,
@@ -261,13 +270,15 @@ export function AIProvider({ children }: { children: ReactNode }) {
           setIsListening(false);
         },
         onStatusChange: (status) => {
+          console.log("📊 Voice status changed to:", status);
           setIsListening(status === 'connected');
         }
       });
       
+      console.log("✅ Voice service connected successfully!");
       setIsListening(true);
     } catch (error) {
-      console.error('Failed to start voice:', error);
+      console.error('❌ Failed to start voice:', error);
       toast({
         title: "Voice error",
         description: "Failed to start voice mode. Please try again.",

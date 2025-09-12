@@ -77,14 +77,21 @@ export function AIChatWidget() {
   };
   
   const toggleVoiceMode = () => {
-    if (!settings?.enableVoice) return;
+    console.log("🎤 VOICE BUTTON CLICKED! Settings:", settings?.enableVoice, "Current voice mode:", isVoiceMode);
+    if (!settings?.enableVoice) {
+      console.log("❌ Voice not enabled in settings, returning early");
+      return;
+    }
     
     const newVoiceMode = !isVoiceMode;
+    console.log("🔄 Toggling voice mode from", isVoiceMode, "to", newVoiceMode);
     setIsVoiceMode(newVoiceMode);
     
     if (newVoiceMode) {
+      console.log("▶️ Starting to listen...");
       startListening();
     } else {
+      console.log("⏹️ Stopping listening...");
       stopListening();
     }
   };
