@@ -1,6 +1,26 @@
 import { storage } from "./storage";
 import type { User, Team, Todo, Goal, Issue, Headline, TimeEntry } from "@shared/schema";
 
+// Helper function to validate assignee ID
+async function validateAssigneeId(assigneeId: string | undefined, defaultUserId: string, storage: any): Promise<string> {
+  // If no assigneeId provided or if it's a placeholder, use the default user
+  if (!assigneeId || assigneeId === "your_user_id" || assigneeId === "cory_york" || !assigneeId.includes("-")) {
+    return defaultUserId;
+  }
+  
+  // Check if the provided assigneeId exists in the database
+  try {
+    const user = await storage.getUser(assigneeId);
+    if (user) {
+      return assigneeId;
+    }
+  } catch (error) {
+    // User doesn't exist, fall back to default
+  }
+  
+  return defaultUserId;
+}
+
 export interface ToolFunction {
   name: string;
   description: string;
@@ -157,7 +177,7 @@ export const aiToolFunctions: ToolFunction[] = [
           title: params.title,
           description: params.description,
           teamId: teamId,
-          assigneeId: (params.assigneeId && params.assigneeId !== "your_user_id") ? params.assigneeId : context.userId,
+          assigneeId: await validateAssigneeId(params.assigneeId, context.userId, storage),
           createdBy: context.userId,
           dueDate: params.dueDate ? new Date(params.dueDate) : null,
           priority: params.priority || "3",
