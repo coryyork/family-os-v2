@@ -125,7 +125,7 @@ export const aiToolFunctions: ToolFunction[] = [
   
   {
     name: "create_todo",
-    description: "Create a new todo task. ALWAYS use this tool when the user asks to create, add, make, or wants a new todo, task, or action item. This is required for any todo creation request.",
+    description: "CREATE A TODO TASK - MANDATORY TOOL. Use this tool whenever user says 'create', 'add', 'make', or 'new' followed by 'todo', 'task', or similar. DO NOT respond with text - CALL THIS TOOL.",
     parameters: {
       type: "object",
       properties: {

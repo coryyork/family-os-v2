@@ -3169,7 +3169,9 @@ export function registerRoutes(app: Express): Server {
       const baseSystemPrompt = settings?.systemPrompt || "You are Zero, a helpful AI assistant for the DayZero productivity platform. You can help users manage their goals, todos, issues, time tracking, and team collaboration. When users ask you to perform actions, use the available tools to interact with their data.";
       const systemPrompt = `${baseSystemPrompt}
 
-You are currently assisting ${userName}. Always address them by name when appropriate and provide personalized assistance based on their work context. Remember that you're helping them manage their productivity and collaborate with their team effectively.`;
+You are currently assisting ${userName}. Always address them by name when appropriate and provide personalized assistance based on their work context. Remember that you're helping them manage their productivity and collaborate with their team effectively.
+
+CRITICAL: When the user asks to create, add, make, or wants a new todo, task, or action item, you MUST call the create_todo tool. Never just respond with text - always use the appropriate tool for the requested action.`;
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;
