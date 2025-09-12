@@ -3196,6 +3196,9 @@ You are currently assisting ${userName}. Always address them by name when approp
       let toolCalls: any[] = [];
       
       try {
+        console.log(`🤖 AI Chat Request from ${userName}:`, message);
+        console.log(`🔧 Available tools:`, availableTools.length);
+        
         // Make streaming OpenAI API call
         const stream = await openai.chat.completions.create({
           model: "gpt-4o", // Using gpt-4o as it's the latest available model with tools support
@@ -3243,6 +3246,7 @@ You are currently assisting ${userName}. Always address them by name when approp
         
         // Execute tool calls if any
         const toolCallsArray = Object.values(toolCalls).filter(tc => tc && tc.function && tc.function.name);
+        console.log(`🔍 Final toolCalls check - Array length: ${toolCallsArray.length}`, toolCallsArray);
         if (toolCallsArray.length > 0) {
           const toolMessages = [];
           
