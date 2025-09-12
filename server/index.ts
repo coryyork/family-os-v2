@@ -2,6 +2,7 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
+import { recurringTodoScheduler } from "./recurring-todo-scheduler";
 
 // Validate required environment variables before starting
 function validateEnvironment() {
@@ -19,12 +20,14 @@ function validateEnvironment() {
 process.on('uncaughtException', (error) => {
   console.error('Uncaught Exception:', error);
   milestoneReminderScheduler.stop();
+  recurringTodoScheduler.stop();
   process.exit(1);
 });
 
 process.on('unhandledRejection', (reason, promise) => {
   console.error('Unhandled Rejection at:', promise, 'reason:', reason);
   milestoneReminderScheduler.stop();
+  recurringTodoScheduler.stop();
   process.exit(1);
 });
 
@@ -32,12 +35,14 @@ process.on('unhandledRejection', (reason, promise) => {
 process.on('SIGINT', () => {
   console.log('Received SIGINT, shutting down gracefully...');
   milestoneReminderScheduler.stop();
+  recurringTodoScheduler.stop();
   process.exit(0);
 });
 
 process.on('SIGTERM', () => {
   console.log('Received SIGTERM, shutting down gracefully...');
   milestoneReminderScheduler.stop();
+  recurringTodoScheduler.stop();
   process.exit(0);
 });
 
@@ -132,6 +137,16 @@ async function startServer() {
             log('📅 Milestone reminder scheduler initialized and started successfully');
           } catch (error) {
             console.error('❌ Failed to initialize milestone reminder scheduler:', error);
+            // Don't fail the server startup for scheduler issues
+          }
+
+          // Initialize and start recurring todo scheduler
+          try {
+            recurringTodoScheduler.initialize();
+            recurringTodoScheduler.start();
+            log('🔄 Recurring todo scheduler initialized and started successfully');
+          } catch (error) {
+            console.error('❌ Failed to initialize recurring todo scheduler:', error);
             // Don't fail the server startup for scheduler issues
           }
           
