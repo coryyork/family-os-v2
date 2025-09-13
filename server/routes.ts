@@ -3613,15 +3613,21 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           }
         });
 
-        openaiWs.on('open', () => {
+        openaiWs.on('open', async () => {
           console.log('✅ Connected to OpenAI Realtime API');
+          
+          // Get user information for personalization
+          const user = await storage.getUser(userId);
+          const userName = user?.name || "there";
           
           // Send initial session configuration to OpenAI
           const sessionConfig = {
             type: "session.update",
             session: {
               modalities: ["text", "audio"],
-              instructions: "You are Zero, a helpful AI assistant. Be conversational and natural. Keep responses brief and engaging. You can help users create todos, set goals, manage projects, and other tasks. When users ask you to create or add something, use the appropriate function to actually do it.",
+              instructions: `You are Zero, a helpful AI assistant for the DayZero productivity platform. You are currently assisting ${userName}. Be conversational and natural, address them by name when appropriate, and keep responses brief and engaging. You can help users create todos, set goals, manage projects, and other tasks. 
+
+CRITICAL: When users ask you to create, add, make, or want something new (like todos, tasks, goals, issues), you MUST call the appropriate function to actually do it. DO NOT just respond with text - always use the tools available to you to perform the requested actions.`,
               voice: "alloy",
               input_audio_format: "pcm16",
               output_audio_format: "pcm16",
@@ -3640,7 +3646,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
               // Limit response length for better performance
               max_response_output_tokens: 4096,
               // CRITICAL: Add function calling tools so voice AI can create todos (Realtime API format)
-              tools: getRealtimeToolDefinitions().slice(0, 2) // Debug: Just show first 2 tools to verify format
+              tools: getRealtimeToolDefinitions()
             }
           };
           
