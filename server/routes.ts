@@ -3477,85 +3477,217 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   });
   
   realtimeWss.on('connection', async (clientWs, req) => {
-    console.log('✅ Voice WebSocket: Client connected to OpenAI Realtime relay', req.url);
+    console.log('🎤 Voice WebSocket: Client connected to OpenAI Realtime relay', req.url);
     
-    // Parse query params for authentication
+    // Parse query params for authentication (client-side token for validation)
     const url = new URL(req.url!, `http://${req.headers.host}`);
     const token = url.searchParams.get('token');
     
     if (!token) {
+      console.error('❌ No authentication token provided');
       clientWs.close(1008, 'Authentication token required');
       return;
     }
     
+    // Validate server-side OpenAI API key
+    if (!process.env.OPENAI_API_KEY) {
+      console.error('❌ OPENAI_API_KEY environment variable not set');
+      clientWs.close(1011, 'Server configuration error');
+      return;
+    }
+    
     let openaiWs: WebSocket | null = null;
+    let connectionTimeout: NodeJS.Timeout | null = null;
     
     try {
       // Create WebSocket connection to OpenAI with proper authentication
-      // Use the latest audio-capable Realtime model
       const openaiUrl = `wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-10-01`;
+      console.log('🔗 Connecting to OpenAI Realtime API:', openaiUrl);
       
-      // For Node.js, we can pass headers in the WebSocket constructor options
+      // Create WebSocket with proper headers and timeout
       openaiWs = new WebSocket(openaiUrl, {
         headers: {
           'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
-          'OpenAI-Beta': 'realtime=v1',
+          'OpenAI-Beta': 'realtime=v1'
+        },
+        handshakeTimeout: 10000 // 10 second timeout for handshake
+      });
+      
+      // Set connection timeout
+      connectionTimeout = setTimeout(() => {
+        console.error('❌ OpenAI connection timeout - handshake took too long');
+        if (openaiWs && openaiWs.readyState !== WebSocket.OPEN) {
+          openaiWs.terminate();
+        }
+        if (clientWs.readyState === WebSocket.OPEN) {
+          clientWs.close(1011, 'OpenAI connection timeout');
+        }
+      }, 15000); // 15 second total timeout
+      
+      // Handle OpenAI WebSocket connection events
+      openaiWs.on('open', () => {
+        console.log('✅ Successfully connected to OpenAI Realtime API');
+        if (connectionTimeout) {
+          clearTimeout(connectionTimeout);
+          connectionTimeout = null;
         }
       });
       
-      // Handle OpenAI WebSocket connection
-      openaiWs.on('open', () => {
-        console.log('Connected to OpenAI Realtime API');
-      });
-      
       openaiWs.on('message', (data) => {
-        console.log('📧 Received from OpenAI:', data.toString().substring(0, 200) + '...');
-        // Relay message from OpenAI to client
-        if (clientWs.readyState === WebSocket.OPEN) {
-          clientWs.send(data);
+        try {
+          const message = JSON.parse(data.toString());
+          console.log('📧 Received from OpenAI:', message.type || 'unknown', message.event_id ? `(${message.event_id})` : '');
+          
+          // Log session.created for debugging
+          if (message.type === 'session.created') {
+            console.log('🎉 OpenAI session created successfully:', message.session?.id);
+          }
+          
+          // Relay message from OpenAI to client
+          if (clientWs.readyState === WebSocket.OPEN) {
+            clientWs.send(data);
+          }
+        } catch (error) {
+          console.error('❌ Error processing OpenAI message:', error);
+          console.log('📧 Raw message from OpenAI:', data.toString().substring(0, 500) + '...');
+          
+          // Still relay the message even if parsing fails
+          if (clientWs.readyState === WebSocket.OPEN) {
+            clientWs.send(data);
+          }
         }
       });
       
       openaiWs.on('error', (error) => {
-        console.error('OpenAI WebSocket error:', error);
+        console.error('❌ OpenAI WebSocket error:', error);
+        console.error('Error details:', {
+          message: error.message,
+          code: (error as any).code,
+          errno: (error as any).errno,
+          syscall: (error as any).syscall
+        });
+        
+        if (connectionTimeout) {
+          clearTimeout(connectionTimeout);
+          connectionTimeout = null;
+        }
+        
         if (clientWs.readyState === WebSocket.OPEN) {
           clientWs.close(1011, 'OpenAI connection error');
         }
       });
       
       openaiWs.on('close', (code, reason) => {
-        console.log('OpenAI WebSocket closed:', code, reason.toString());
+        console.log(`🔌 OpenAI WebSocket closed: code=${code}, reason=${reason.toString()}`);
+        
+        if (connectionTimeout) {
+          clearTimeout(connectionTimeout);
+          connectionTimeout = null;
+        }
+        
+        // Map common WebSocket close codes to meaningful messages
+        let closeReason = reason.toString();
+        switch (code) {
+          case 1000:
+            closeReason = 'Normal closure';
+            break;
+          case 1001:
+            closeReason = 'Going away';
+            break;
+          case 1002:
+            closeReason = 'Protocol error';
+            break;
+          case 1003:
+            closeReason = 'Unsupported data type';
+            break;
+          case 1006:
+            closeReason = 'Abnormal closure (no close frame)';
+            break;
+          case 1007:
+            closeReason = 'Invalid frame payload data';
+            break;
+          case 1008:
+            closeReason = 'Policy violation';
+            break;
+          case 1011:
+            closeReason = 'Unexpected condition';
+            break;
+          case 4000:
+            closeReason = 'Bad request';
+            break;
+          case 4001:
+            closeReason = 'Unauthorized';
+            break;
+          case 4009:
+            closeReason = 'Rate limited';
+            break;
+        }
+        
+        console.log(`📋 Close code explanation: ${closeReason}`);
+        
         if (clientWs.readyState === WebSocket.OPEN) {
-          clientWs.close(code, reason);
+          clientWs.close(code, closeReason);
         }
       });
       
       // Handle client WebSocket messages
       clientWs.on('message', (data) => {
-        console.log('📤 Sending to OpenAI:', data.toString().substring(0, 200) + '...');
-        // Relay message from client to OpenAI
-        if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
-          openaiWs.send(data);
+        try {
+          const message = JSON.parse(data.toString());
+          console.log('📤 Sending to OpenAI:', message.type || 'unknown', message.event_id ? `(${message.event_id})` : '');
+          
+          // Relay message from client to OpenAI
+          if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
+            openaiWs.send(data);
+          } else {
+            console.warn('⚠️ OpenAI WebSocket not ready, dropping message:', message.type);
+          }
+        } catch (error) {
+          console.error('❌ Error processing client message:', error);
+          console.log('📤 Raw message from client:', data.toString().substring(0, 500) + '...');
+          
+          // Still relay the message even if parsing fails
+          if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
+            openaiWs.send(data);
+          }
         }
       });
       
     } catch (error) {
-      console.error('Failed to connect to OpenAI Realtime API:', error);
+      console.error('❌ Failed to create OpenAI WebSocket connection:', error);
+      
+      if (connectionTimeout) {
+        clearTimeout(connectionTimeout);
+        connectionTimeout = null;
+      }
+      
       clientWs.close(1011, 'Failed to connect to OpenAI');
     }
     
     // Handle client disconnection
-    clientWs.on('close', () => {
-      console.log('Client disconnected from OpenAI Realtime relay');
+    clientWs.on('close', (code, reason) => {
+      console.log(`👋 Client disconnected from OpenAI Realtime relay: code=${code}, reason=${reason.toString()}`);
+      
+      if (connectionTimeout) {
+        clearTimeout(connectionTimeout);
+        connectionTimeout = null;
+      }
+      
       if (openaiWs) {
-        openaiWs.close();
+        openaiWs.close(1000, 'Client disconnected');
       }
     });
     
     clientWs.on('error', (error) => {
-      console.error('Client WebSocket error:', error);
+      console.error('❌ Client WebSocket error:', error);
+      
+      if (connectionTimeout) {
+        clearTimeout(connectionTimeout);
+        connectionTimeout = null;
+      }
+      
       if (openaiWs) {
-        openaiWs.close();
+        openaiWs.close(1011, 'Client error');
       }
     });
   });
