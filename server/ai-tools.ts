@@ -21,6 +21,24 @@ async function validateAssigneeId(assigneeId: string | undefined, defaultUserId:
   return defaultUserId;
 }
 
+// Helper function to resolve team ID by name with precise matching
+function resolveTeamByName(teamName: string, userTeams: any[]): any | null {
+  if (!teamName || !userTeams || userTeams.length === 0) return null;
+  
+  const lowerTeamName = teamName.toLowerCase();
+  
+  // Try exact match first
+  let match = userTeams.find(t => t.name.toLowerCase() === lowerTeamName);
+  if (match) return match;
+  
+  // Try substring match (but only if there's exactly one match to avoid ambiguity)
+  const substringMatches = userTeams.filter(t => t.name.toLowerCase().includes(lowerTeamName));
+  if (substringMatches.length === 1) return substringMatches[0];
+  
+  // If multiple substring matches, return null to trigger error with options
+  return null;
+}
+
 export interface ToolFunction {
   name: string;
   description: string;
@@ -368,40 +386,82 @@ export const aiToolFunctions: ToolFunction[] = [
   // Issues - Read/Write
   {
     name: "list_issues",
-    description: "List issues for a team",
+    description: "LIST ALL ISSUES - Use this to see existing issues before creating or updating issues. Shows issue IDs needed for updates. Can filter by team or show all user issues.",
     parameters: {
       type: "object",
       properties: {
-        teamId: { type: "string", description: "Team ID to filter issues" }
-      },
-      required: ["teamId"]
+        teamId: { type: "string", description: "Optional team ID to filter issues - if not provided, shows issues from all user's teams" }
+      }
     },
     execute: async (params, context) => {
-      return await storage.getIssuesByTeam(params.teamId);
+      if (params.teamId) {
+        return await storage.getIssuesByTeam(params.teamId);
+      }
+      // Get issues from all user teams
+      const teams = await storage.getUserTeams(context.userId);
+      const allIssues = [];
+      for (const team of teams) {
+        const teamIssues = await storage.getIssuesByTeam(team.id);
+        allIssues.push(...teamIssues);
+      }
+      return allIssues;
     }
   },
   
   {
     name: "create_issue",
-    description: "Create a new issue",
+    description: "CREATE A NEW ISSUE - Use when user wants to create/add/report a bug, problem, or issue. Issues track problems that need resolution. If user doesn't specify team, call list_teams first to show options.",
     parameters: {
       type: "object",
       properties: {
-        title: { type: "string", description: "Issue title" },
-        description: { type: "string", description: "Issue description" },
-        teamId: { type: "string", description: "Team ID for the issue" },
-        priority: { type: "string", enum: ["1", "2", "3", "4", "5"] },
+        title: { type: "string", description: "Issue title - be specific about the problem" },
+        description: { type: "string", description: "Detailed description of the issue, steps to reproduce, or impact" },
+        teamId: { type: "string", description: "Team ID for the issue - use list_teams to find team IDs or use team names like 'leadership', 'development', etc." },
+        priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority level: 1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest" },
         assigneeId: { type: "string", description: "User ID to assign the issue to" }
       },
-      required: ["title", "teamId"]
+      required: ["title"]
     },
     execute: async (params, context) => {
+      if (!context.userId) {
+        console.error("create_issue: Missing userId in context");
+        throw new Error("User authentication required");
+      }
+
+      let teamId = params.teamId;
+      // Always get user's teams to ensure we use valid team IDs
+      const userTeams = await storage.getUserTeams(context.userId);
+      if (!userTeams || userTeams.length === 0) {
+        console.error(`create_issue: No teams available for user ${context.userId}`);
+        throw new Error("No team available for user");
+      }
+      
+      // If no teamId provided or if it's a placeholder/invalid ID, try to find team by name or use user's first team
+      if (!teamId || teamId === "your_team_id" || teamId.startsWith("team_") || !userTeams.find(t => t.id === teamId)) {
+        // If teamId looks like a team name (not a UUID), try to find it by name using improved resolution
+        if (teamId && !teamId.includes("-") && teamId !== "your_team_id") {
+          const teamByName = resolveTeamByName(teamId, userTeams);
+          if (teamByName) {
+            teamId = teamByName.id;
+            console.log(`create_issue: Found team by name "${params.teamId}" -> ${teamByName.id} for user ${context.userId}`);
+          } else {
+            // Team name not found or multiple matches - return error with available teams
+            const teamOptions = userTeams.map(t => `"${t.name}" (ID: ${t.id})`).join(", ");
+            throw new Error(`Team "${params.teamId}" not found or ambiguous. Available teams: ${teamOptions}`);
+          }
+        } else {
+          // No team specified - return error with available teams  
+          const teamOptions = userTeams.map(t => `"${t.name}" (ID: ${t.id})`).join(", ");
+          throw new Error(`Please specify which team for this issue. Available teams: ${teamOptions}`);
+        }
+      }
+
       return await storage.createIssue({
         title: params.title,
         description: params.description,
-        teamId: params.teamId,
+        teamId: teamId,
         priority: params.priority || "3",
-        assigneeId: params.assigneeId,
+        assigneeId: await validateAssigneeId(params.assigneeId, context.userId, storage),
         reporterId: context.userId
       });
     }
@@ -435,11 +495,11 @@ export const aiToolFunctions: ToolFunction[] = [
   // Headlines - Read/Write
   {
     name: "list_headlines",
-    description: "List headlines for the user's teams",
+    description: "LIST ALL HEADLINES - Use this to see existing team announcements, news, and important updates. Headlines are team-wide announcements or status updates.",
     parameters: {
       type: "object",
       properties: {
-        includeArchived: { type: "boolean", description: "Include archived headlines" }
+        includeArchived: { type: "boolean", description: "Include archived/old headlines in the results" }
       }
     },
     execute: async (params, context) => {
@@ -451,20 +511,53 @@ export const aiToolFunctions: ToolFunction[] = [
   
   {
     name: "create_headline",
-    description: "Create a new headline",
+    description: "CREATE A NEW HEADLINE - Use when user wants to create/add/make a team announcement, news update, or important message. Headlines are visible to all team members. If user doesn't specify team, call list_teams first to show options.",
     parameters: {
       type: "object",
       properties: {
-        content: { type: "string", description: "Headline content" },
-        teamId: { type: "string", description: "Team ID for the headline" },
-        priority: { type: "string", enum: ["good", "neutral", "bad"] }
+        content: { type: "string", description: "Headline content/message - the main announcement or news" },
+        teamId: { type: "string", description: "Team ID for the headline - use list_teams to find team IDs or use team names like 'leadership', 'development', etc." },
+        priority: { type: "string", enum: ["good", "neutral", "bad"], description: "Priority/tone of the headline: good=positive news, neutral=general info, bad=urgent/negative" }
       },
-      required: ["content", "teamId"]
+      required: ["content"]
     },
     execute: async (params, context) => {
+      if (!context.userId) {
+        console.error("create_headline: Missing userId in context");
+        throw new Error("User authentication required");
+      }
+
+      let teamId = params.teamId;
+      // Always get user's teams to ensure we use valid team IDs
+      const userTeams = await storage.getUserTeams(context.userId);
+      if (!userTeams || userTeams.length === 0) {
+        console.error(`create_headline: No teams available for user ${context.userId}`);
+        throw new Error("No team available for user");
+      }
+      
+      // If no teamId provided or if it's a placeholder/invalid ID, try to find team by name or use user's first team
+      if (!teamId || teamId === "your_team_id" || teamId.startsWith("team_") || !userTeams.find(t => t.id === teamId)) {
+        // If teamId looks like a team name (not a UUID), try to find it by name
+        if (teamId && !teamId.includes("-") && teamId !== "your_team_id") {
+          const teamByName = userTeams.find(t => t.name.toLowerCase().includes(teamId.toLowerCase()));
+          if (teamByName) {
+            teamId = teamByName.id;
+            console.log(`create_headline: Found team by name "${teamId}" -> ${teamByName.id} for user ${context.userId}`);
+          } else {
+            // Team name not found - return error with available teams
+            const teamOptions = userTeams.map(t => `"${t.name}" (ID: ${t.id})`).join(", ");
+            throw new Error(`Team "${params.teamId}" not found. Available teams: ${teamOptions}`);
+          }
+        } else {
+          // No team specified - return error with available teams  
+          const teamOptions = userTeams.map(t => `"${t.name}" (ID: ${t.id})`).join(", ");
+          throw new Error(`Please specify which team for this headline. Available teams: ${teamOptions}`);
+        }
+      }
+
       return await storage.createHeadline({
         title: params.content,
-        teamIds: [params.teamId],
+        teamIds: [teamId],
         status: params.priority === "good" ? "active" : params.priority === "bad" ? "active" : "active",
         description: params.priority ? `Priority: ${params.priority}` : undefined
       }, context.userId);
@@ -522,18 +615,7 @@ export const aiToolFunctions: ToolFunction[] = [
     }
   },
   
-  // Teams - Read only
-  {
-    name: "list_teams",
-    description: "List all teams the user belongs to",
-    parameters: {
-      type: "object",
-      properties: {}
-    },
-    execute: async (params, context) => {
-      return await storage.getUserTeams(context.userId);
-    }
-  },
+  // Teams - Read only (using the enhanced version above)
   
   {
     name: "get_team_members",
