@@ -3648,9 +3648,10 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
               // CRITICAL FIX: Handle audio delta messages
               if (message.type === 'response.audio.delta') {
                 // Extract base64 audio and convert to binary for client
-                if (message.delta) {
-                  const audioBuffer = Buffer.from(message.delta, 'base64');
-                  console.log('🔊 Converting base64 audio to binary (base64:', message.delta.length, 'chars -> binary:', audioBuffer.length, 'bytes)');
+                // FIXED: OpenAI sends audio in 'audio' field, not 'delta'!
+                if (message.audio) {
+                  const audioBuffer = Buffer.from(message.audio, 'base64');
+                  console.log('🔊 Converting base64 audio to binary (base64:', message.audio.length, 'chars -> binary:', audioBuffer.length, 'bytes)');
                   clientWs.send(audioBuffer, { binary: true });
                   // IMPORTANT: Don't forward the JSON message, we already sent it as binary
                   return;
