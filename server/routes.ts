@@ -1822,23 +1822,35 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/issues/:issueId/todos", requireAuth, async (req, res, next) => {
     try {
       const { issueId } = req.params;
-      const { title, description, assigneeId, priority = "3", dueDate } = req.body;
+      const { title, description, assigneeId, priority = "3", dueDate, teamId } = req.body;
       
       if (!title || title.trim() === '') {
         return res.status(400).json({ error: "Todo title is required" });
       }
       
-      // Get the issue to extract team information
+      // Get the issue to extract default team information
       const issue = await storage.getIssue(issueId);
       if (!issue) {
         return res.status(404).json({ error: "Issue not found" });
+      }
+      
+      // Use provided teamId or default to issue's teamId
+      const finalTeamId = teamId || issue.teamId;
+      
+      // Validate assignee belongs to the team if provided
+      if (assigneeId && finalTeamId) {
+        const teamMembers = await storage.getTeamMembers(finalTeamId);
+        const isValidAssignee = teamMembers.some(member => member.userId === assigneeId);
+        if (!isValidAssignee) {
+          return res.status(400).json({ error: "Assignee must be a member of the selected team" });
+        }
       }
       
       // Create the todo linked to the issue
       const todo = await storage.createTodo({
         title,
         description: description || `Related to issue: ${issue.title}`,
-        teamId: issue.teamId,
+        teamId: finalTeamId,
         assigneeId: assigneeId || req.user!.id,
         createdBy: req.user!.id,
         issueId: issueId,
