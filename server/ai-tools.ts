@@ -63,17 +63,67 @@ export const aiToolFunctions: ToolFunction[] = [
         dueDate: { type: "string", description: "Due date in ISO format (e.g., '2025-12-31')" },
         priority: { type: "string", enum: ["company", "team", "personal"], description: "Goal level - company for organization-wide, team for team-specific, personal for individual goals" }
       },
-      required: ["title", "teamId"]
+      required: ["title"]
     },
     execute: async (params, context) => {
+      if (!context.userId) {
+        console.error("create_goal: Missing userId in context");
+        throw new Error("User authentication required");
+      }
+
+      let teamId = params.teamId;
+      // Always get user's teams to ensure we use valid team IDs
+      const userTeams = await storage.getUserTeams(context.userId);
+      if (!userTeams || userTeams.length === 0) {
+        console.error(`create_goal: No teams available for user ${context.userId}`);
+        throw new Error("No team available for user");
+      }
+      
+      // If no teamId provided or if it's a placeholder/invalid ID, try to find team by name or use user's first team
+      if (!teamId || teamId === "your_team_id" || teamId.startsWith("team_") || !userTeams.find(t => t.id === teamId)) {
+        // If teamId looks like a team name (not a UUID), try to find it by name
+        if (teamId && !teamId.includes("-") && teamId !== "your_team_id") {
+          const teamByName = userTeams.find(t => t.name.toLowerCase().includes(teamId.toLowerCase()));
+          if (teamByName) {
+            teamId = teamByName.id;
+            console.log(`create_goal: Found team by name "${teamId}" -> ${teamByName.id} for user ${context.userId}`);
+          } else {
+            // Team name not found - return error with available teams
+            const teamOptions = userTeams.map(t => `"${t.name}" (ID: ${t.id})`).join(", ");
+            throw new Error(`Team "${params.teamId}" not found. Available teams: ${teamOptions}`);
+          }
+        } else {
+          // No team specified - return error with available teams  
+          const teamOptions = userTeams.map(t => `"${t.name}" (ID: ${t.id})`).join(", ");
+          throw new Error(`Please specify which team for this goal. Available teams: ${teamOptions}`);
+        }
+      }
+
       return await storage.createGoal({
         title: params.title,
         description: params.description,
-        teamId: params.teamId,
+        teamId: teamId,
         dueDate: params.dueDate ? new Date(params.dueDate) : null,
         priority: params.priority || "personal",
         assigneeId: context.userId
       });
+    }
+  },
+  
+  {
+    name: "list_teams",
+    description: "LIST ALL TEAMS - Use this to show user their available teams when they need to specify a team for goals or todos. Essential when user doesn't specify which team.",
+    parameters: {
+      type: "object",
+      properties: {}
+    },
+    execute: async (params, context) => {
+      const teams = await storage.getUserTeams(context.userId);
+      return teams.map(team => ({
+        id: team.id,
+        name: team.name,
+        description: team.description
+      }));
     }
   },
   
