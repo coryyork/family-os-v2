@@ -345,19 +345,27 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         console.log("Session created, configuring audio settings...");
         
         // Send session configuration - this is REQUIRED for the API to work
-        this.ws?.send(JSON.stringify({
+        const sessionUpdate = {
           type: "session.update",
           session: {
-            turn_detection: { 
-              type: "none"  // Manual control - we handle when to commit audio
-            },
+            modalities: ["text", "audio"],
+            instructions: "You are Zero, a helpful AI assistant for the Field Force productivity app. Be concise and helpful. Help users manage their tasks, goals, and issues.",
+            voice: "alloy",
             input_audio_format: "pcm16",
             output_audio_format: "pcm16",
-            modalities: ["text", "audio"],
-            voice: "alloy",
-            instructions: "You are Zero, a helpful AI assistant for the Field Force productivity app. Be concise and helpful. Help users manage their tasks, goals, and issues."
+            input_audio_transcription: {
+              enabled: false
+            },
+            turn_detection: {
+              type: "none"
+            },
+            temperature: 0.8,
+            max_response_output_tokens: 4096
           }
-        }));
+        };
+        
+        console.log("Sending session update:", JSON.stringify(sessionUpdate));
+        this.ws?.send(JSON.stringify(sessionUpdate));
         
         // Start microphone capture after sending configuration
         console.log("Starting microphone capture...");
