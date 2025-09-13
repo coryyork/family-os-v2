@@ -208,17 +208,17 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private sendSessionUpdate() {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 
-    // Send minimal session configuration with only supported fields
+    // Send session configuration with only instructions - remove input_audio_format as it causes server_error
     const sessionConfig = {
       type: "session.update",
       session: {
-        instructions: "You are Zero, a helpful AI assistant for the Field Force productivity app. Be concise and helpful. Help users manage their tasks, goals, and issues.",
-        input_audio_format: "pcm16"
-        // Only include instructions and input_audio_format - other fields moved to response.create
+        instructions: "You are Zero, a helpful AI assistant for the Field Force productivity app. Be concise and helpful. Help users manage their tasks, goals, and issues."
+        // Removed input_audio_format as it causes server_error in this model version
+        // Default audio format will be used (WAV)
       }
     };
 
-    console.log("Sending minimal session update:", JSON.stringify(sessionConfig, null, 2));
+    console.log("Sending session update without audio format:", JSON.stringify(sessionConfig, null, 2));
     this.ws.send(JSON.stringify(sessionConfig));
   }
 
@@ -254,7 +254,7 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         const inputData = e.inputBuffer.getChannelData(0);
         
         // Check if audio is above silence threshold
-        const audioLevel = Math.max(...inputData.map(Math.abs));
+        const audioLevel = Math.max(...Array.from(inputData).map(Math.abs));
         if (audioLevel < SILENCE_THRESHOLD) {
           silenceDetectionCount++;
         } else {
@@ -311,15 +311,13 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         type: "input_audio_buffer.commit"
       }));
 
-      // Request a response with audio configuration
+      // Request a response with audio configuration using user's preferred voice
       this.ws.send(JSON.stringify({
         type: "response.create",
         response: {
           modalities: ["text", "audio"],
-          audio: {
-            voice: "verse",
-            format: "pcm16"
-          }
+          voice: "alloy",
+          instructions: "You are Zero, a helpful AI assistant for the Field Force productivity app. Be concise and helpful. Help users manage their tasks, goals, and issues."
         }
       }));
 
