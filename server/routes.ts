@@ -3807,6 +3807,13 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                   console.log('📤 Sending function result to OpenAI:', result);
                   openaiWs.send(JSON.stringify(functionResponse));
                   
+                  // Trigger a new response so AI can acknowledge the completed action
+                  const responseCreate = {
+                    type: 'response.create'
+                  };
+                  console.log('🔄 Triggering new response for AI acknowledgment');
+                  openaiWs.send(JSON.stringify(responseCreate));
+                  
                 } catch (error) {
                   console.error('❌ Error executing voice function:', error);
                   
@@ -3821,6 +3828,13 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                   };
                   
                   openaiWs.send(JSON.stringify(errorResponse));
+                  
+                  // Trigger a new response so AI can acknowledge the error
+                  const responseCreate = {
+                    type: 'response.create'
+                  };
+                  console.log('🔄 Triggering new response for error acknowledgment');
+                  openaiWs.send(JSON.stringify(responseCreate));
                 }
                 
                 clientWs.send(textData);
