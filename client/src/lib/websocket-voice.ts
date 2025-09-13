@@ -56,6 +56,13 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   private sessionReady = false;
   private audioBuffer: ArrayBuffer[] = [];
   private maxBufferSize = 100; // Maximum number of audio chunks to buffer
+  
+  // CRITICAL FIX: Audio deduplication and queuing to prevent double playback
+  private audioChunkQueue: ArrayBuffer[] = [];
+  private isPlayingAudio = false;
+  private playbackScheduler: number | null = null;
+  private processedAudioHashes = new Set<string>(); // Track processed audio to prevent duplicates
+  private maxHashRetention = 1000; // Maximum number of hashes to retain
 
   constructor() {
     super();
@@ -524,50 +531,129 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       console.log("🎵 [DEBUG] Processing binary audio data:", {
         byteLength: audioBuffer.byteLength,
         hasAudioContext: !!this.audioContext,
-        audioContextState: this.audioContext?.state
+        audioContextState: this.audioContext?.state,
+        queueLength: this.audioChunkQueue.length
       });
 
-      // Play the binary audio data directly
-      this.playBinaryAudio(audioBuffer);
+      // CRITICAL FIX: Add audio deduplication to prevent double playback
+      const audioHash = this.generateAudioHash(audioBuffer);
+      if (this.processedAudioHashes.has(audioHash)) {
+        console.log("🔄 [DEBUG] Skipping duplicate audio chunk (hash:", audioHash.substring(0, 8), ")");
+        return;
+      }
+
+      // Add to processed hashes
+      this.processedAudioHashes.add(audioHash);
+      
+      // Limit hash retention to prevent memory leaks
+      if (this.processedAudioHashes.size > this.maxHashRetention) {
+        const firstHash = this.processedAudioHashes.values().next().value;
+        this.processedAudioHashes.delete(firstHash);
+      }
+
+      // Add to audio queue for sequential playback
+      this.audioChunkQueue.push(audioBuffer);
+      
+      // Start processing the queue if not already playing
+      if (!this.isPlayingAudio) {
+        this.processAudioQueue();
+      }
     } catch (error) {
       console.error("❌ Failed to handle binary audio message:", error);
     }
   }
 
-  private playBinaryAudio(audioBuffer: ArrayBuffer): void {
-    try {
-      if (!this.audioContext) {
-        console.warn("⚠️ No audio context available for playback");
-        return;
-      }
-
-      // Convert PCM16 binary data to audio buffer
-      const int16Array = new Int16Array(audioBuffer);
-      const audioBufferLength = int16Array.length;
-      
-      // Create AudioBuffer (OpenAI uses 24kHz sample rate for output)
-      const outputAudioBuffer = this.audioContext.createBuffer(1, audioBufferLength, 24000);
-      const channelData = outputAudioBuffer.getChannelData(0);
-      
-      // Convert PCM16 to Float32 for Web Audio API
-      for (let i = 0; i < audioBufferLength; i++) {
-        channelData[i] = int16Array[i] / 0x7FFF;
-      }
-
-      // Play the audio
-      const source = this.audioContext.createBufferSource();
-      source.buffer = outputAudioBuffer;
-      source.connect(this.audioContext.destination);
-      source.start();
-      
-      console.log("🔊 [DEBUG] Playing binary audio:", {
-        duration: outputAudioBuffer.duration,
-        sampleRate: outputAudioBuffer.sampleRate,
-        length: outputAudioBuffer.length
-      });
-    } catch (error) {
-      console.error("❌ Failed to play binary audio:", error);
+  private generateAudioHash(audioBuffer: ArrayBuffer): string {
+    // Generate a simple hash of the audio buffer to detect duplicates
+    const uint8Array = new Uint8Array(audioBuffer);
+    let hash = 0;
+    for (let i = 0; i < Math.min(uint8Array.length, 256); i++) { // Sample first 256 bytes for performance
+      hash = ((hash << 5) - hash + uint8Array[i]) & 0xffffffff;
     }
+    return hash.toString(16) + '_' + uint8Array.length;
+  }
+
+  private async processAudioQueue(): Promise<void> {
+    if (this.isPlayingAudio || this.audioChunkQueue.length === 0) {
+      return;
+    }
+
+    this.isPlayingAudio = true;
+    
+    try {
+      while (this.audioChunkQueue.length > 0) {
+        const audioBuffer = this.audioChunkQueue.shift()!;
+        await this.playBinaryAudioQueued(audioBuffer);
+        
+        // Small delay between chunks to prevent overlap
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+    } catch (error) {
+      console.error("❌ Error processing audio queue:", error);
+    } finally {
+      this.isPlayingAudio = false;
+    }
+  }
+
+  private playBinaryAudioQueued(audioBuffer: ArrayBuffer): Promise<void> {
+    return new Promise((resolve, reject) => {
+      try {
+        if (!this.audioContext) {
+          console.warn("⚠️ No audio context available for playback");
+          resolve();
+          return;
+        }
+
+        // Convert PCM16 binary data to audio buffer
+        const int16Array = new Int16Array(audioBuffer);
+        const audioBufferLength = int16Array.length;
+        
+        // Create AudioBuffer (OpenAI uses 24kHz sample rate for output)
+        const outputAudioBuffer = this.audioContext.createBuffer(1, audioBufferLength, 24000);
+        const channelData = outputAudioBuffer.getChannelData(0);
+        
+        // Convert PCM16 to Float32 for Web Audio API
+        for (let i = 0; i < audioBufferLength; i++) {
+          channelData[i] = int16Array[i] / 0x7FFF;
+        }
+
+        // Play the audio with completion callback
+        const source = this.audioContext.createBufferSource();
+        source.buffer = outputAudioBuffer;
+        source.connect(this.audioContext.destination);
+        
+        source.onended = () => {
+          console.log("🔊 [DEBUG] Audio chunk playback completed:", {
+            duration: outputAudioBuffer.duration,
+            sampleRate: outputAudioBuffer.sampleRate,
+            length: outputAudioBuffer.length
+          });
+          resolve();
+        };
+        
+        source.onerror = (error) => {
+          console.error("❌ Audio source error:", error);
+          reject(error);
+        };
+        
+        source.start();
+        
+        console.log("🔊 [DEBUG] Started playing queued audio:", {
+          duration: outputAudioBuffer.duration,
+          sampleRate: outputAudioBuffer.sampleRate,
+          length: outputAudioBuffer.length,
+          remainingInQueue: this.audioChunkQueue.length
+        });
+      } catch (error) {
+        console.error("❌ Failed to play binary audio:", error);
+        reject(error);
+      }
+    });
+  }
+
+  private playBinaryAudio(audioBuffer: ArrayBuffer): void {
+    // Legacy method - now redirects to queued playback
+    this.handleBinaryAudioMessage(audioBuffer);
   }
 
   private playAudioResponse(audioData: string): void {
@@ -662,6 +748,16 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     this.isListening = false;
     this.sessionReady = false;
     this.audioBuffer = [];
+    
+    // CRITICAL FIX: Clean up audio deduplication and queue
+    this.audioChunkQueue = [];
+    this.isPlayingAudio = false;
+    this.processedAudioHashes.clear();
+    
+    if (this.playbackScheduler) {
+      clearTimeout(this.playbackScheduler);
+      this.playbackScheduler = null;
+    }
 
     // Close WebSocket
     if (this.ws) {

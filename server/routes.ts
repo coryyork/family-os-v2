@@ -3657,7 +3657,8 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
                 speechStarted = false;
                 
                 // Trigger immediate commit when speech stops (if we have audio)
-                if (hasAudioToCommit && audioChunkCount > 0) {
+                // CRITICAL FIX: Don't commit if response is complete
+                if (!responseComplete && hasAudioToCommit && audioChunkCount > 0) {
                   console.log(`🚀 Speech-triggered commit (chunks: ${audioChunkCount})`);
                   // Cancel the timer since we're committing now
                   if (audioBufferTimer) {
@@ -3673,6 +3674,8 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
                   audioChunkCount = 0;
                   speechDetected = false;
                   speechStarted = false;
+                } else if (responseComplete) {
+                  console.log('🛑 Skipping speech-triggered commit - response already complete');
                 }
                 clientWs.send(textData);
               } else if (message.type === 'input_audio_buffer.committed') {
@@ -3696,8 +3699,23 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
                 console.log('📝 Audio transcript delta:', message.delta);
                 clientWs.send(textData);
               } else if (message.type === 'response.audio.done') {
-                // Audio response complete
-                console.log('✅ Audio response complete');
+                // Audio response complete - CRITICAL FIX: Stop all audio buffer commits
+                console.log('✅ Audio response complete - stopping all buffer commits');
+                responseComplete = true;
+                
+                // Clear any pending commit timers to prevent "buffer too small" errors
+                if (audioBufferTimer) {
+                  console.log('🛑 Clearing pending audio buffer commit timer');
+                  clearTimeout(audioBufferTimer);
+                  audioBufferTimer = null;
+                }
+                
+                // Reset audio tracking variables
+                hasAudioToCommit = false;
+                audioChunkCount = 0;
+                speechDetected = false;
+                speechStarted = false;
+                
                 clientWs.send(textData);
               } else if (message.type === 'error') {
                 // Log and forward errors
@@ -3762,6 +3780,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     let audioChunkCount = 0; // Track number of audio chunks received
     let speechDetected = false; // Track if OpenAI has detected speech
     let speechStarted = false; // Track if speech has started
+    let responseComplete = false; // Track if audio response is complete - CRITICAL FIX
     
     const MIN_CHUNKS_BEFORE_COMMIT = 8; // Minimum chunks before allowing commit (~320ms at 4096 byte chunks)
     const COMMIT_DELAY_MS = 1000; // Increased from 100ms to 1000ms for better audio accumulation
@@ -3782,9 +3801,15 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           console.log('🎤 Converting binary audio to base64 JSON (size:', data.length, 'bytes -> base64:', base64Audio.length, 'chars)');
           openaiWs.send(JSON.stringify(audioMessage));
           
-          // Track audio chunks for minimum duration requirement
-          audioChunkCount++;
-          hasAudioToCommit = true;
+          // Track audio chunks for minimum duration requirement  
+          // CRITICAL FIX: Don't track or commit if response is complete
+          if (!responseComplete) {
+            audioChunkCount++;
+            hasAudioToCommit = true;
+          } else {
+            console.log('🛑 Skipping audio tracking - response already complete');
+            return; // Exit early, don't process audio
+          }
           
           // Clear existing timer if present
           if (audioBufferTimer) {
@@ -3793,27 +3818,34 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           
           // Set a timer to commit the audio buffer after a longer pause
           // This ensures we accumulate enough audio before committing
-          audioBufferTimer = setTimeout(() => {
-            if (openaiWs && openaiWs.readyState === WebSocket.OPEN && hasAudioToCommit) {
-              // Only commit if we have enough audio chunks OR if speech was detected and stopped
-              const hasEnoughAudio = audioChunkCount >= MIN_CHUNKS_BEFORE_COMMIT;
-              const speechStopped = speechDetected && !speechStarted;
-              
-              if (hasEnoughAudio || speechStopped) {
-                console.log(`📤 Committing audio buffer (chunks: ${audioChunkCount}, speechDetected: ${speechDetected}, speechStarted: ${speechStarted})`);
-                openaiWs.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
+          // CRITICAL FIX: Only set timer if response is not complete
+          if (!responseComplete) {
+            audioBufferTimer = setTimeout(() => {
+              if (openaiWs && openaiWs.readyState === WebSocket.OPEN && hasAudioToCommit && !responseComplete) {
+                // Only commit if we have enough audio chunks OR if speech was detected and stopped
+                const hasEnoughAudio = audioChunkCount >= MIN_CHUNKS_BEFORE_COMMIT;
+                const speechStopped = speechDetected && !speechStarted;
                 
-                // Reset tracking variables
-                hasAudioToCommit = false;
-                audioChunkCount = 0;
-                speechDetected = false;
-                speechStarted = false;
-              } else {
-                console.log(`⏳ Delaying commit - not enough audio (chunks: ${audioChunkCount}/${MIN_CHUNKS_BEFORE_COMMIT}, speechDetected: ${speechDetected})`);
+                if (hasEnoughAudio || speechStopped) {
+                  console.log(`📤 Committing audio buffer (chunks: ${audioChunkCount}, speechDetected: ${speechDetected}, speechStarted: ${speechStarted})`);
+                  openaiWs.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
+                  
+                  // Reset tracking variables
+                  hasAudioToCommit = false;
+                  audioChunkCount = 0;
+                  speechDetected = false;
+                  speechStarted = false;
+                } else {
+                  console.log(`⏳ Delaying commit - not enough audio (chunks: ${audioChunkCount}/${MIN_CHUNKS_BEFORE_COMMIT}, speechDetected: ${speechDetected})`);
+                }
+              } else if (responseComplete) {
+                console.log('🛑 Skipping timer-triggered commit - response already complete');
               }
-            }
-            audioBufferTimer = null;
-          }, COMMIT_DELAY_MS); // Increased delay for better audio accumulation
+              audioBufferTimer = null;
+            }, COMMIT_DELAY_MS); // Increased delay for better audio accumulation
+          } else {
+            console.log('🛑 Skipping audio buffer timer - response already complete');
+          }
           
         } else {
           // Text data (JSON commands) - forward as text
