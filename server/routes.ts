@@ -3390,6 +3390,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
 
   // OpenAI Realtime health check endpoint
   app.get('/api/ai/realtime-health', requireAuth, async (req, res) => {
+    console.log('🟢 HEALTH CHECK ENDPOINT CALLED!');
     try {
       // Test minimal Realtime API access by attempting to connect
       const testUrl = 'wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview';
@@ -3416,21 +3417,27 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
         });
       }, 5000);
 
+      let responseAlreadySent = false;
+
       testWs.on('open', () => {
         console.log('✅ Realtime API connection test successful');
-        clearTimeout(testTimeout);
-        testWs.close();
-        res.json({ ok: true });
+        if (!responseAlreadySent) {
+          clearTimeout(testTimeout);
+          testWs.close();
+          res.json({ ok: true });
+          responseAlreadySent = true;
+        }
       });
 
       testWs.on('message', (data) => {
         try {
           const event = JSON.parse(data.toString());
-          if (event.type === 'session.created') {
+          if (event.type === 'session.created' && !responseAlreadySent) {
             console.log('✅ Realtime API session creation successful');
             clearTimeout(testTimeout);
             testWs.close();
             res.json({ ok: true });
+            responseAlreadySent = true;
           }
         } catch (err) {
           console.error('❌ Failed to parse Realtime API response:', err);
