@@ -343,17 +343,9 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private handleMessage(message: any) {
     switch (message.type) {
       case "session.created":
-        console.log("Session created, configuring for PCM16 audio input...");
+        console.log("Session created, using OpenAI defaults (PCM16) to avoid server errors...");
         
-        // Configure session for PCM16 audio input - minimal config to avoid server errors
-        this.ws?.send(JSON.stringify({
-          type: "session.update",
-          session: {
-            input_audio_format: "pcm16",
-            output_audio_format: "pcm16"
-          }
-        }));
-        
+        // Skip session.update entirely - OpenAI defaults are PCM16 24kHz
         // Start microphone capture immediately
         console.log("Starting microphone capture...");
         this.startMicrophoneCapture().then(() => {
