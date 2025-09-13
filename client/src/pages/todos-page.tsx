@@ -48,6 +48,7 @@ import { cn } from "@/lib/utils";
 
 import type { Todo, Team, User, Goal } from "@shared/schema";
 import ManageRecurringDialog from "@/components/manage-recurring-dialog";
+import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 
 // Simple schema for quick todo creation
 const quickTodoSchema = z.object({
@@ -59,10 +60,15 @@ type QuickTodoFormData = z.infer<typeof quickTodoSchema>;
 export default function TodosPage() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   const [selectedTeamId, setSelectedTeamId] = useState<string>(() => {
     return localStorage.getItem('selectedTeamId') || "";
   });
+  
+  // Parse query parameters
+  const urlParams = new URLSearchParams(location.split('?')[1] || '');
+  const shouldShowNewTodo = urlParams.get('new') === '1';
+  const sourceIssueId = urlParams.get('issueId');
   
   const [quickTodoTitle, setQuickTodoTitle] = useState("");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -70,11 +76,33 @@ export default function TodosPage() {
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [showArchived, setShowArchived] = useState<boolean>(false);
   
+  // Dialog state for creating todo from issue
+  const [showCreateTodoDialog, setShowCreateTodoDialog] = useState(shouldShowNewTodo);
+  
   // Inline editing state
   const [editingField, setEditingField] = useState<{ todoId: string; field: string } | null>(null);
   
   // Manage recurring dialog state
   const [showManageRecurringDialog, setShowManageRecurringDialog] = useState(false);
+
+  // Handle closing create todo dialog and clearing URL params
+  const handleCloseCreateDialog = () => {
+    setShowCreateTodoDialog(false);
+    // Clear URL parameters by navigating to clean /todos URL
+    if (shouldShowNewTodo || sourceIssueId) {
+      setLocation('/todos');
+    }
+  };
+
+  // Handle successful todo creation from dialog
+  const handleTodoCreated = (type: string, todo: any) => {
+    queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
+    toast({
+      title: "Success",
+      description: `Todo created successfully${sourceIssue ? ` from issue "${sourceIssue.title}"` : ''}`,
+    });
+    handleCloseCreateDialog();
+  };
   
   // Fetch user's teams for sidebar
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -92,6 +120,20 @@ export default function TodosPage() {
     queryKey: ["/api/teams", selectedTeamId, "members"],
     enabled: !!selectedTeamId,
   });
+
+  // Fetch source issue if issueId is provided
+  const { data: sourceIssue } = useQuery<any>({
+    queryKey: ["/api/issues", sourceIssueId],
+    enabled: !!sourceIssueId,
+  });
+
+  // Set team from source issue when available
+  React.useEffect(() => {
+    if (sourceIssue?.teamId && !selectedTeamId) {
+      setSelectedTeamId(sourceIssue.teamId);
+      localStorage.setItem('selectedTeamId', sourceIssue.teamId);
+    }
+  }, [sourceIssue, selectedTeamId]);
 
   // Get unique assignee IDs that aren't in team members
   const missingAssigneeIds = React.useMemo(() => {
@@ -679,6 +721,15 @@ export default function TodosPage() {
       <ManageRecurringDialog
         isOpen={showManageRecurringDialog}
         onClose={() => setShowManageRecurringDialog(false)}
+      />
+      
+      {/* Create Todo from Issue Dialog */}
+      <UniversalNewItemDialog
+        isOpen={showCreateTodoDialog}
+        onClose={handleCloseCreateDialog}
+        onSuccess={handleTodoCreated}
+        defaultType="todo"
+        selectedTeamId={sourceIssue?.teamId || selectedTeamId}
       />
     </div>
   );
