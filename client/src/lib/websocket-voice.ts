@@ -2,6 +2,8 @@ interface VoiceConfig {
   onMessage?: (message: string) => void;
   onError?: (error: Error) => void;
   onStatusChange?: (status: VoiceStatus) => void;
+  userId?: string;
+  companyId?: string;
 }
 
 export type VoiceStatus = "disconnected" | "connecting" | "connected" | "listening" | "error";
@@ -325,7 +327,12 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     return new Promise((resolve, reject) => {
       try {
         // Connect to our backend WebSocket proxy (not directly to OpenAI)
-        const wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/realtime-voice`;
+        // Include userId and companyId for authentication
+        const params = new URLSearchParams();
+        if (this.config?.userId) params.append('userId', this.config.userId);
+        if (this.config?.companyId) params.append('companyId', this.config.companyId);
+        
+        const wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/realtime-voice?${params.toString()}`;
         console.log("🚀 [DEBUG] Connecting to backend proxy:", wsUrl);
         console.log("🚀 [DEBUG] Connection details:", {
           protocol: window.location.protocol,

@@ -3586,6 +3586,19 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   // Voice WebSocket proxy connection handler
   voiceWss.on('connection', (clientWs, req) => {
     console.log('🎤 Voice WebSocket client connected');
+    
+    // Extract user authentication from query parameters
+    const url = new URL(req.url!, `http://${req.headers.host}`);
+    const userId = url.searchParams.get('userId');
+    const companyId = url.searchParams.get('companyId');
+    
+    if (!userId || !companyId) {
+      console.error('❌ Voice WebSocket missing userId or companyId in query params');
+      clientWs.close(4001, 'Authentication required');
+      return;
+    }
+    
+    console.log(`🎤 Voice WebSocket authenticated user: ${userId}, company: ${companyId}`);
     let openaiWs: WebSocket | null = null;
 
     // Create connection to OpenAI Realtime API
@@ -3608,7 +3621,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
             type: "session.update",
             session: {
               modalities: ["text", "audio"],
-              instructions: "You are Zero, a helpful AI assistant. Be conversational and natural. Keep responses brief and engaging.",
+              instructions: "You are Zero, a helpful AI assistant. Be conversational and natural. Keep responses brief and engaging. You can help users create todos, set goals, manage projects, and other tasks. When users ask you to create or add something, use the appropriate function to actually do it.",
               voice: "alloy",
               input_audio_format: "pcm16",
               output_audio_format: "pcm16",
@@ -3625,7 +3638,9 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
               // Add temperature for response consistency
               temperature: 0.8,
               // Limit response length for better performance
-              max_response_output_tokens: 4096
+              max_response_output_tokens: 4096,
+              // CRITICAL: Add function calling tools so voice AI can create todos
+              tools: getToolDefinitions()
             }
           };
           
@@ -3636,7 +3651,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
 
         // Forward messages from OpenAI to client
         // CRITICAL: OpenAI only sends JSON messages - audio is base64 within JSON
-        openaiWs.on('message', (data: Buffer, isBinary: boolean) => {
+        openaiWs.on('message', async (data: Buffer, isBinary: boolean) => {
           if (clientWs.readyState === WebSocket.OPEN) {
             // OpenAI Realtime API only sends text (JSON) messages, never binary
             const textData = data.toString();
@@ -3744,6 +3759,58 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
                 clientWs.send(textData);
               } else if (message.type === 'session.updated') {
                 console.log('✅ Session updated successfully');
+                clientWs.send(textData);
+              } else if (message.type === 'response.function_call_delta') {
+                // Handle function call from voice AI
+                console.log('🔧 Voice AI function call delta:', message);
+                clientWs.send(textData);
+              } else if (message.type === 'response.function_call_done') {
+                // Handle function call completion from voice AI
+                console.log('🔧 Voice AI function call done:', message);
+                
+                try {
+                  // Extract function call details
+                  const { name: functionName, arguments: functionArgs } = message.call;
+                  console.log(`🛠️ Executing voice function: ${functionName} with args:`, functionArgs);
+                  
+                  // Parse arguments (they come as a string)
+                  const parsedArgs = typeof functionArgs === 'string' ? JSON.parse(functionArgs) : functionArgs;
+                  
+                  // Use authenticated user context from WebSocket connection
+                  const context = { userId, companyId };
+                  
+                  // Execute the function
+                  const result = await executeTool(functionName, parsedArgs, context);
+                  
+                  // Send function result back to OpenAI
+                  const functionResponse = {
+                    type: 'conversation.item.create',
+                    item: {
+                      type: 'function_call_output',
+                      call_id: message.call_id,
+                      output: JSON.stringify(result)
+                    }
+                  };
+                  
+                  console.log('📤 Sending function result to OpenAI:', result);
+                  openaiWs.send(JSON.stringify(functionResponse));
+                  
+                } catch (error) {
+                  console.error('❌ Error executing voice function:', error);
+                  
+                  // Send error back to OpenAI
+                  const errorResponse = {
+                    type: 'conversation.item.create',
+                    item: {
+                      type: 'function_call_output',
+                      call_id: message.call_id,
+                      output: JSON.stringify({ error: 'Function execution failed' })
+                    }
+                  };
+                  
+                  openaiWs.send(JSON.stringify(errorResponse));
+                }
+                
                 clientWs.send(textData);
               } else if (message.type === 'conversation.item.created' || 
                        message.type === 'response.created' ||

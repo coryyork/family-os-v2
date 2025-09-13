@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, ReactNode } from "react
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/use-auth";
 import type { AISettings, AIConversation } from "@shared/schema";
 
 interface Message {
@@ -44,6 +45,7 @@ const AIContext = createContext<AIContextType | undefined>(undefined);
 
 export function AIProvider({ children }: { children: ReactNode }) {
   const { toast } = useToast();
+  const { user } = useAuth();
   
   // UI State
   const [isOpen, setIsOpen] = useState(false);
@@ -252,6 +254,8 @@ export function AIProvider({ children }: { children: ReactNode }) {
       console.log("🔌 Connecting to OpenAI Realtime API via WebSocket proxy...");
       // Connect to OpenAI Realtime API through our backend WebSocket proxy
       await service.connect({
+        userId: user?.id,
+        companyId: user?.companyId,
         onMessage: (message: string) => {
           // Handle voice transcription/response
           console.log('Voice message:', message);
