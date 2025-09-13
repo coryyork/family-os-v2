@@ -3635,35 +3635,55 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
         });
 
         // Forward messages from OpenAI to client
-        // CRITICAL: Handle both text (JSON) and binary (audio) frames properly
+        // CRITICAL: OpenAI only sends JSON messages - audio is base64 within JSON
         openaiWs.on('message', (data: Buffer, isBinary: boolean) => {
           if (clientWs.readyState === WebSocket.OPEN) {
-            if (isBinary) {
-              // Binary data (audio) - send as binary
-              console.log('🔊 Forwarding binary audio data from OpenAI (size:', data.length, 'bytes)');
-              clientWs.send(data, { binary: true });
-            } else {
-              // Text data (JSON events) - send as text
-              const textData = data.toString();
+            // OpenAI Realtime API only sends text (JSON) messages, never binary
+            const textData = data.toString();
+            
+            try {
+              const message = JSON.parse(textData);
+              console.log('📝 OpenAI Event:', message.type);
               
-              // Parse and log specific event types for debugging
-              try {
-                const message = JSON.parse(textData);
-                console.log('📝 OpenAI Event:', message.type);
-                
-                // Log any errors from OpenAI
-                if (message.type === 'error') {
-                  console.error('🚨 OpenAI Error:', message.error);
-                } else if (message.type === 'session.created') {
-                  console.log('✅ Session created with ID:', message.session?.id);
-                } else if (message.type === 'session.updated') {
-                  console.log('✅ Session updated successfully');
+              // CRITICAL FIX: Handle audio delta messages
+              if (message.type === 'response.audio.delta') {
+                // Extract base64 audio and convert to binary for client
+                if (message.delta) {
+                  const audioBuffer = Buffer.from(message.delta, 'base64');
+                  console.log('🔊 Converting base64 audio to binary (base64:', message.delta.length, 'chars -> binary:', audioBuffer.length, 'bytes)');
+                  clientWs.send(audioBuffer, { binary: true });
                 }
-              } catch (e) {
-                // Not JSON, just log first part
-                console.log('📝 Forwarding text message from OpenAI:', textData.substring(0, 100));
+              } else if (message.type === 'response.audio_transcript.delta') {
+                // Forward transcript updates as JSON
+                console.log('📝 Audio transcript delta:', message.delta);
+                clientWs.send(textData);
+              } else if (message.type === 'response.audio.done') {
+                // Audio response complete
+                console.log('✅ Audio response complete');
+                clientWs.send(textData);
+              } else if (message.type === 'error') {
+                // Log and forward errors
+                console.error('🚨 OpenAI Error:', message.error);
+                clientWs.send(textData);
+              } else if (message.type === 'session.created') {
+                console.log('✅ Session created with ID:', message.session?.id);
+                clientWs.send(textData);
+              } else if (message.type === 'session.updated') {
+                console.log('✅ Session updated successfully');
+                clientWs.send(textData);
+              } else if (message.type === 'conversation.item.created' || 
+                       message.type === 'response.created' ||
+                       message.type === 'response.done') {
+                // Forward other important events
+                console.log('📤 Forwarding event to client:', message.type);
+                clientWs.send(textData);
+              } else {
+                // Forward all other messages as-is
+                clientWs.send(textData);
               }
-              
+            } catch (e) {
+              // If not JSON (shouldn't happen with OpenAI), forward as-is
+              console.log('⚠️ Unexpected non-JSON from OpenAI:', textData.substring(0, 100));
               clientWs.send(textData);
             }
           }
@@ -3699,12 +3719,39 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
 
     // Forward messages from client to OpenAI
     // Handle both text (JSON) and binary (audio) frames
+    let audioBufferTimer: NodeJS.Timeout | null = null;
+    
     clientWs.on('message', (data: Buffer, isBinary: boolean) => {
       if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
         if (isBinary) {
-          // Binary data (audio) - forward as binary
-          console.log('🎤 Forwarding binary audio from client (size:', data.length, 'bytes)');
-          openaiWs.send(data, { binary: true });
+          // CRITICAL FIX: Convert binary audio to base64 and wrap in JSON
+          // OpenAI expects JSON messages, not raw binary!
+          const base64Audio = data.toString('base64');
+          
+          // Send audio as JSON-wrapped base64
+          const audioMessage = {
+            type: 'input_audio_buffer.append',
+            audio: base64Audio
+          };
+          
+          console.log('🎤 Converting binary audio to base64 JSON (size:', data.length, 'bytes -> base64:', base64Audio.length, 'chars)');
+          openaiWs.send(JSON.stringify(audioMessage));
+          
+          // Clear existing timer if present
+          if (audioBufferTimer) {
+            clearTimeout(audioBufferTimer);
+          }
+          
+          // Set a timer to commit the audio buffer after a brief pause
+          // This ensures we commit after chunks of audio are received
+          audioBufferTimer = setTimeout(() => {
+            if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
+              console.log('📤 Committing audio buffer');
+              openaiWs.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
+            }
+            audioBufferTimer = null;
+          }, 100); // Commit after 100ms of silence
+          
         } else {
           // Text data (JSON commands) - forward as text
           const textData = data.toString();
