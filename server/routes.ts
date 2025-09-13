@@ -3678,15 +3678,18 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
               } else if (message.type === 'input_audio_buffer.committed') {
                 console.log('✅ Audio buffer committed successfully');
                 clientWs.send(textData);
-              } else if (message.type === 'response.audio.delta') {
+              } else if (message.type === 'response.audio.delta' || message.type === 'response.output_audio.delta') {
                 // Extract base64 audio and convert to binary for client
-                // FIXED: OpenAI sends audio in 'audio' field, not 'delta'!
-                if (message.audio) {
-                  const audioBuffer = Buffer.from(message.audio, 'base64');
-                  console.log('🔊 Converting base64 audio to binary (base64:', message.audio.length, 'chars -> binary:', audioBuffer.length, 'bytes)');
+                // FIXED: Handle both event names and field names!
+                const b64 = typeof message.audio === 'string' ? message.audio : (typeof message.delta === 'string' ? message.delta : null);
+                if (b64 !== null) {
+                  const audioBuffer = Buffer.from(b64, 'base64');
+                  console.log('🔊 Converting base64 audio to binary (base64:', b64.length, 'chars -> binary:', audioBuffer.length, 'bytes)');
                   clientWs.send(audioBuffer, { binary: true });
                   // IMPORTANT: Don't forward the JSON message, we already sent it as binary
                   return;
+                } else {
+                  console.warn('⚠️ Audio delta missing audio/delta field:', message);
                 }
               } else if (message.type === 'response.audio_transcript.delta') {
                 // Forward transcript updates as JSON
