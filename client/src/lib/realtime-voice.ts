@@ -215,17 +215,9 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         modalities: ["text", "audio"],
         instructions: "You are Zero, a helpful AI assistant for the Field Force productivity app. Be concise and helpful. Help users manage their tasks, goals, and issues.",
         voice: "alloy",
-        // Use correct audio format structure with objects
-        input_audio_format: { 
-          type: "pcm16", 
-          sample_rate: 24000, 
-          channels: 1 
-        },
-        output_audio_format: { 
-          type: "pcm16", 
-          sample_rate: 24000, 
-          channels: 1 
-        },
+        // Use simple string format for audio formats as required by OpenAI
+        input_audio_format: "pcm16",
+        output_audio_format: "pcm16",
         // Keep turn detection minimal - only type required
         turn_detection: {
           type: "server_vad"
@@ -362,23 +354,28 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
     switch (message.type) {
       case "session.created":
         console.log("Session created, configuring session...");
-        // Now send session update with our configuration
+        // Send session update with our configuration
         this.sendSessionUpdate();
-        break;
-
-      case "session.updated":
-        console.log("Session updated successfully! Now ready for voice input.");
-        // Don't call recordSuccess() here - wait for actual AI output
-        // Now capture microphone after session is ready
+        
+        // Start microphone capture immediately after sending session update
+        // Don't wait for session.updated since OpenAI might not send it
+        console.log("Starting microphone capture...");
         this.startMicrophoneCapture().then(() => {
           // Set the proper status and start recording
           this.setStatus("listening");
           this.startRecording();
+          console.log("Microphone capture started successfully, now listening for voice input");
         }).catch(error => {
           console.error("Failed to capture microphone:", error);
           this.setStatus("error");
           this.config?.onError?.(new Error("Failed to access microphone"));
         });
+        break;
+
+      case "session.updated":
+        console.log("Session updated successfully!");
+        // Don't call recordSuccess() here - wait for actual AI output
+        // Microphone is already started in session.created
         break;
 
       case "response.audio.delta":
