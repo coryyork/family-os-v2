@@ -342,23 +342,10 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private handleMessage(message: any) {
     switch (message.type) {
       case "session.created":
-        console.log("Session created, configuring audio settings...");
+        console.log("Session created, using default settings - starting microphone...");
         
-        // Send minimal session configuration with correct voice and format
-        const sessionUpdate = {
-          type: "session.update",
-          session: {
-            voice: "verse",
-            instructions: "You are Zero, a helpful AI assistant. Be concise and helpful.",
-            input_audio_format: "pcm16",
-            output_audio_format: "pcm16"
-          }
-        };
-        
-        console.log("Sending session update:", JSON.stringify(sessionUpdate));
-        this.ws?.send(JSON.stringify(sessionUpdate));
-        
-        // Start microphone capture after sending configuration
+        // Skip session.update entirely - use OpenAI defaults
+        // Start microphone capture immediately
         console.log("Starting microphone capture...");
         this.startMicrophoneCapture().then(() => {
           // Set the proper status and start recording
