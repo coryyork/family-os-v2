@@ -65,6 +65,13 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
 
   async connect(config: RealtimeConfig): Promise<void> {
     this.config = config;
+    
+    // Close any existing connection first to prevent multiple WebSockets
+    if (this.ws && this.ws.readyState !== WebSocket.CLOSED) {
+      this.ws.close();
+      this.ws = null;
+    }
+    
     this.setStatus("connecting");
 
     try {
@@ -120,11 +127,11 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
       };
 
       this.ws.onclose = () => {
-        // Only set disconnected if we're not retrying (to prevent UI flashing)
+        // Only set disconnected and cleanup if we're not retrying (to prevent UI flashing)
         if (!this.isRetrying) {
           this.setStatus("disconnected");
+          this.cleanup();
         }
-        this.cleanup();
       };
     } catch (error) {
       console.error("Failed to connect:", error);
@@ -307,8 +314,10 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
     // Wait for backoff period
     await new Promise(resolve => setTimeout(resolve, totalDelay));
     
-    // Retry connection with the same config
-    if (this.config) {
+    // Only retry if we're still supposed to be retrying (user might have disconnected)
+    if (this.config && this.isRetrying) {
+      // Reset retry flag before attempting new connection
+      this.isRetrying = false;
       this.connect(this.config);
     }
   }
