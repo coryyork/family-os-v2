@@ -94,7 +94,7 @@ export const todos = pgTable("todos", {
   status: todoStatusEnum("status").default("not_started"),
   archived: boolean("archived").default(false),
   startDate: timestamp("start_date"),
-  dueDate: timestamp("due_date"),
+  dueDate: timestamp("due_date", { withTimezone: true }), // Enhanced to support timezone-aware timestamps
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   assigneeId: varchar("assignee_id").references(() => users.id),
   createdBy: varchar("created_by").references(() => users.id).notNull(),
