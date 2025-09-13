@@ -226,7 +226,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
   };
   
-  // Voice functions using BrowserVoiceService (Web Speech API)
+  // Voice functions using OpenAI Realtime API
   const startListening = async () => {
     console.log("🎯 START LISTENING CALLED!");
     const aiSettings = settings as AISettings | null;
@@ -235,7 +235,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
     if (!aiSettings?.enableVoice) {
       console.log("❌ Voice disabled in settings");
       toast({
-        title: "Voice disabled",
+        title: "Voice disabled", 
         description: "Enable voice in AI settings to use this feature.",
         variant: "destructive",
       });
@@ -243,51 +243,62 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
     
     try {
-      console.log("📦 Initializing browser voice service (bypassing OpenAI)...");
-      // Import and initialize BrowserVoiceService (no token needed)
-      const { BrowserVoiceService } = await import('@/lib/browser-voice');
-      const service = new BrowserVoiceService();
+      console.log("🔐 Getting realtime token...");
+      // Get ephemeral token from server
+      const tokenResponse = await fetch('/api/ai/realtime-token', {
+        method: 'POST',
+        credentials: 'include'
+      });
+      
+      if (!tokenResponse.ok) {
+        console.log("❌ Token request failed:", tokenResponse.status);
+        throw new Error('Failed to get realtime token');
+      }
+      
+      const { token } = await tokenResponse.json();
+      console.log("✅ Got token:", token.substring(0, 10) + "...");
+      
+      console.log("📦 Importing RealtimeVoiceService...");
+      // Import and initialize RealtimeVoiceService
+      const { RealtimeVoiceService } = await import('@/lib/realtime-voice');
+      const service = new RealtimeVoiceService();
       setVoiceService(service);
       
-      console.log("🔌 Connecting browser voice service...");
-      // Connect to browser speech APIs
+      console.log("🔌 Connecting to OpenAI Realtime API...");
+      // Connect to OpenAI Realtime API
       await service.connect({
+        token,
         onMessage: (message: string) => {
-          // Add AI response to chat
-          const assistantMessage: Message = {
-            role: "assistant",
-            content: message,
-            timestamp: new Date().toISOString(),
-          };
-          setMessages(prev => [...prev, assistantMessage]);
+          // Handle voice transcription/response
+          console.log('Voice message:', message);
         },
         onError: (error: Error) => {
           console.error('Voice error:', error);
           setIsListening(false);
           setIsVoiceMode(false);
           
-          // Set voice error for inline display instead of toast
-          setVoiceError(error.message);
+          // Show specific error about OpenAI access
+          if (error.message.includes('server_error')) {
+            setVoiceError("Your OpenAI account doesn't have access to Realtime API features. Contact OpenAI support to enable voice functionality.");
+          } else {
+            setVoiceError(error.message);
+          }
           
-          // Clear error after 10 seconds to allow retry
+          // Clear error after 30 seconds to allow retry
           setTimeout(() => {
             setVoiceError(null);
-          }, 10000);
+          }, 30000);
         },
         onStatusChange: (status) => {
           console.log("📊 Voice status changed to:", status);
-          setIsListening(status === 'listening');
+          setIsListening(status === 'connected' || status === 'listening');
         }
       });
       
-      // Start listening immediately
-      service.startListening();
-      
-      console.log("✅ Browser voice service ready!");
-      setVoiceError(null);
+      console.log("✅ OpenAI Realtime service connected!");
     } catch (error) {
       console.error('❌ Failed to start voice:', error);
-      setVoiceError(error instanceof Error ? error.message : "Voice not supported in this browser");
+      setVoiceError("OpenAI Realtime API access required. Your account needs special permissions for voice features.");
     }
   };
   
