@@ -130,15 +130,18 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
     this.setStatus("connecting");
 
     try {
-      // Get user media for microphone access
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      // Get user media for microphone access with proper constraints
+      const audioConstraints = {
         audio: {
           channelCount: 1,
-          sampleRate: 24000,
+          sampleRate: { ideal: 24000, min: 16000, max: 48000 },
           echoCancellation: true,
           noiseSuppression: true,
+          autoGainControl: true,
         }
-      });
+      };
+      
+      this.stream = await navigator.mediaDevices.getUserMedia(audioConstraints);
 
       // Initialize audio context for playback
       this.audioContext = new AudioContext({ sampleRate: 24000 });
@@ -227,66 +230,103 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   }
 
   private startRecording() {
-    if (!this.stream || !this.audioContext) return;
+    if (!this.stream || !this.audioContext) {
+      console.error("Cannot start recording: stream or audioContext not initialized");
+      return;
+    }
     
     this.isRecording = true;
     console.log("Starting audio recording with proper protocol...");
 
-    // Use AudioContext to process audio chunks with proper buffering
-    const source = this.audioContext.createMediaStreamSource(this.stream);
-    this.audioProcessor = this.audioContext.createScriptProcessor(4096, 1, 1);
+    try {
+      // Use AudioContext to process audio chunks with proper buffering
+      const source = this.audioContext.createMediaStreamSource(this.stream);
+      // Use 4096 buffer size for desktop, could use 2048 for mobile if needed
+      const bufferSize = 4096;
+      this.audioProcessor = this.audioContext.createScriptProcessor(bufferSize, 1, 1);
 
-    source.connect(this.audioProcessor);
-    this.audioProcessor.connect(this.audioContext.destination);
+      source.connect(this.audioProcessor);
+      this.audioProcessor.connect(this.audioContext.destination);
 
-    // Buffer for accumulating audio before commit
-    let audioBuffer: Int16Array[] = [];
-    let bufferStartTime = Date.now();
-    const BUFFER_DURATION_MS = 1000; // Commit every 1 second
+      // Buffer for accumulating audio before commit
+      let audioBuffer: Int16Array[] = [];
+      let bufferStartTime = Date.now();
+      const BUFFER_DURATION_MS = 1000; // Commit every 1 second
+      let silenceDetectionCount = 0;
+      const SILENCE_THRESHOLD = 0.01;
 
-    this.audioProcessor.onaudioprocess = (e) => {
-      if (!this.isRecording || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+      this.audioProcessor.onaudioprocess = (e) => {
+        if (!this.isRecording || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 
-      const inputData = e.inputBuffer.getChannelData(0);
-      const pcm16 = this.float32ToPCM16(inputData);
-      
-      // Add to buffer
-      audioBuffer.push(pcm16);
-      
-      // Check if we should commit the buffer
-      const currentTime = Date.now();
-      if (currentTime - bufferStartTime >= BUFFER_DURATION_MS) {
-        this.commitAudioBuffer(audioBuffer);
-        audioBuffer = [];
-        bufferStartTime = currentTime;
-      }
-    };
+        const inputData = e.inputBuffer.getChannelData(0);
+        
+        // Check if audio is above silence threshold
+        const audioLevel = Math.max(...inputData.map(Math.abs));
+        if (audioLevel < SILENCE_THRESHOLD) {
+          silenceDetectionCount++;
+        } else {
+          silenceDetectionCount = 0;
+        }
+        
+        const pcm16 = this.float32ToPCM16(inputData);
+        
+        // Add to buffer
+        audioBuffer.push(pcm16);
+        
+        // Check if we should commit the buffer
+        const currentTime = Date.now();
+        if (currentTime - bufferStartTime >= BUFFER_DURATION_MS) {
+          // Only commit if we have non-silent audio
+          if (silenceDetectionCount < 10 || audioBuffer.length > 0) {
+            this.commitAudioBuffer(audioBuffer);
+          }
+          audioBuffer = [];
+          bufferStartTime = currentTime;
+        }
+      };
 
-    console.log("Audio processor started, recording in progress...");
+      console.log("Audio processor started, recording in progress...");
+    } catch (error) {
+      console.error("Error starting recording:", error);
+      this.isRecording = false;
+      this.config?.onError?.(new Error("Failed to start audio recording"));
+    }
   }
 
   private commitAudioBuffer(audioBuffer: Int16Array[]) {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN || audioBuffer.length === 0) return;
 
-    // Send all buffered audio chunks
-    for (const chunk of audioBuffer) {
+    try {
+      // Combine all buffered chunks into a single array for efficiency
+      const totalLength = audioBuffer.reduce((sum, chunk) => sum + chunk.length, 0);
+      const combinedBuffer = new Int16Array(totalLength);
+      let offset = 0;
+      
+      for (const chunk of audioBuffer) {
+        combinedBuffer.set(chunk, offset);
+        offset += chunk.length;
+      }
+
+      // Send the combined audio as a single append
       this.ws.send(JSON.stringify({
         type: "input_audio_buffer.append",
-        audio: this.arrayBufferToBase64(chunk.buffer)
+        audio: this.arrayBufferToBase64(combinedBuffer.buffer)
       }));
+
+      // Commit the buffer
+      this.ws.send(JSON.stringify({
+        type: "input_audio_buffer.commit"
+      }));
+
+      // Request a response
+      this.ws.send(JSON.stringify({
+        type: "response.create"
+      }));
+
+      console.log(`Committed audio buffer: ${totalLength} samples (${(totalLength / 24000).toFixed(2)}s)`);
+    } catch (error) {
+      console.error("Error committing audio buffer:", error);
     }
-
-    // Commit the buffer
-    this.ws.send(JSON.stringify({
-      type: "input_audio_buffer.commit"
-    }));
-
-    // Request a response
-    this.ws.send(JSON.stringify({
-      type: "response.create"
-    }));
-
-    console.log(`Committed audio buffer with ${audioBuffer.length} chunks`);
   }
 
   private handleAudioData(audioData: Uint8Array) {
@@ -439,7 +479,10 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private float32ToPCM16(float32Array: Float32Array): Int16Array {
     const pcm16 = new Int16Array(float32Array.length);
     for (let i = 0; i < float32Array.length; i++) {
+      // Clamp the value between -1 and 1
       const s = Math.max(-1, Math.min(1, float32Array[i]));
+      // Convert to 16-bit signed integer
+      // Use proper scaling: multiply by 32768 for negative, 32767 for positive
       pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
     }
     return pcm16;
