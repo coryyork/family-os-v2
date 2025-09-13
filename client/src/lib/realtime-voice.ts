@@ -344,14 +344,14 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
       case "session.created":
         console.log("Session created, configuring audio settings...");
         
-        // Send minimal session configuration that's more likely to work
+        // Send minimal session configuration with correct voice and format
         const sessionUpdate = {
           type: "session.update",
           session: {
-            modalities: ["text", "audio"],
+            voice: "verse",
             instructions: "You are Zero, a helpful AI assistant. Be concise and helpful.",
-            voice: "alloy",
-            turn_detection: null
+            input_audio_format: "pcm16",
+            output_audio_format: "pcm16"
           }
         };
         
