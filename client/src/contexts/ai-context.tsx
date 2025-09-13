@@ -243,7 +243,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
     
     try {
-      console.log("📦 Initializing browser voice service...");
+      console.log("📦 Initializing browser voice service (bypassing OpenAI)...");
       // Import and initialize BrowserVoiceService (no token needed)
       const { BrowserVoiceService } = await import('@/lib/browser-voice');
       const service = new BrowserVoiceService();

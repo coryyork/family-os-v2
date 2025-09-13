@@ -139,7 +139,7 @@ export class BrowserVoiceService {
     try {
       console.log("📤 Sending message to AI:", text);
       
-      // Send to existing chat API
+      // Send to existing chat API (handles SSE streaming)
       const response = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -150,14 +150,50 @@ export class BrowserVoiceService {
         throw new Error(`Chat API error: ${response.status}`);
       }
 
-      const data = await response.json();
-      const aiMessage = data.message || data.response || "I'm sorry, I didn't understand that.";
+      // Handle streaming response (SSE)
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+      let aiMessage = "";
       
-      console.log("📥 AI response:", aiMessage);
-      this.config?.onMessage?.(aiMessage);
-      
-      // Speak the response
-      this.speak(aiMessage);
+      if (reader) {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          
+          const chunk = decoder.decode(value);
+          const lines = chunk.split("\n");
+          
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              const data = line.slice(6);
+              if (data) {
+                try {
+                  const parsed = JSON.parse(data);
+                  if (parsed.type === "message") {
+                    aiMessage += parsed.content;
+                  } else if (parsed.type === "done") {
+                    // Stream finished
+                    break;
+                  }
+                } catch (e) {
+                  // Skip invalid JSON lines
+                  continue;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if (aiMessage.trim()) {
+        console.log("📥 AI response:", aiMessage);
+        this.config?.onMessage?.(aiMessage);
+        
+        // Speak the response
+        this.speak(aiMessage);
+      } else {
+        throw new Error("No response received from AI");
+      }
       
     } catch (error) {
       console.error("Error processing speech input:", error);
