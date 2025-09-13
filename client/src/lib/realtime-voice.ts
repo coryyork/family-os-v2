@@ -282,6 +282,13 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
     try {
       // Combine all buffered chunks into a single array for efficiency
       const totalLength = audioBuffer.reduce((sum, chunk) => sum + chunk.length, 0);
+      
+      // Check if we have at least 100ms of audio (2400 samples at 24kHz)
+      if (totalLength < 2400) {
+        console.log(`Audio buffer too small: ${totalLength} samples, skipping commit`);
+        return;
+      }
+      
       const combinedBuffer = new Int16Array(totalLength);
       let offset = 0;
       
@@ -301,17 +308,9 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         type: "input_audio_buffer.commit"
       }));
 
-      // Request a response with audio configuration using proper schema
+      // Request a response - configuration is already set in session.update
       this.ws.send(JSON.stringify({
-        type: "response.create",
-        response: {
-          modalities: ["text", "audio"],
-          audio: {
-            voice: "alloy",
-            format: "pcm16"
-          },
-          instructions: "You are Zero, a helpful AI assistant for the Field Force productivity app. Be concise and helpful. Help users manage their tasks, goals, and issues."
-        }
+        type: "response.create"
       }));
 
       console.log(`Committed PCM16 audio buffer: ${totalLength} samples (${(totalLength / 24000).toFixed(2)}s)`);
@@ -343,10 +342,25 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private handleMessage(message: any) {
     switch (message.type) {
       case "session.created":
-        console.log("Session created, using OpenAI defaults (PCM16) to avoid server errors...");
+        console.log("Session created, configuring audio settings...");
         
-        // Skip session.update entirely - OpenAI defaults are PCM16 24kHz
-        // Start microphone capture immediately
+        // Send session configuration - this is REQUIRED for the API to work
+        this.ws?.send(JSON.stringify({
+          type: "session.update",
+          session: {
+            turn_detection: { 
+              type: "none"  // Manual control - we handle when to commit audio
+            },
+            input_audio_format: "pcm16",
+            output_audio_format: "pcm16",
+            input_audio_transcription: null,
+            modalities: ["text", "audio"],
+            voice: "alloy",
+            instructions: "You are Zero, a helpful AI assistant for the Field Force productivity app. Be concise and helpful. Help users manage their tasks, goals, and issues."
+          }
+        }));
+        
+        // Start microphone capture after sending configuration
         console.log("Starting microphone capture...");
         this.startMicrophoneCapture().then(() => {
           // Set the proper status and start recording
