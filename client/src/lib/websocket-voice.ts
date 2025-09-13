@@ -479,10 +479,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           break;
 
         case "response.audio.delta":
-          // Handle audio response from OpenAI
-          if (message.delta) {
-            this.playAudioResponse(message.delta);
-          }
+          // Audio is now handled as binary messages only to prevent duplicate playback
+          // The server converts response.audio.delta to binary and sends it directly
+          console.log("📝 response.audio.delta received (now handled as binary)");
           break;
 
         case "response.audio.transcript.delta":

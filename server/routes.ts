@@ -3652,6 +3652,8 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
                   const audioBuffer = Buffer.from(message.delta, 'base64');
                   console.log('🔊 Converting base64 audio to binary (base64:', message.delta.length, 'chars -> binary:', audioBuffer.length, 'bytes)');
                   clientWs.send(audioBuffer, { binary: true });
+                  // IMPORTANT: Don't forward the JSON message, we already sent it as binary
+                  return;
                 }
               } else if (message.type === 'response.audio_transcript.delta') {
                 // Forward transcript updates as JSON
@@ -3720,6 +3722,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     // Forward messages from client to OpenAI
     // Handle both text (JSON) and binary (audio) frames
     let audioBufferTimer: NodeJS.Timeout | null = null;
+    let hasAudioToCommit = false; // Track if we have audio to commit
     
     clientWs.on('message', (data: Buffer, isBinary: boolean) => {
       if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
@@ -3737,6 +3740,9 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           console.log('🎤 Converting binary audio to base64 JSON (size:', data.length, 'bytes -> base64:', base64Audio.length, 'chars)');
           openaiWs.send(JSON.stringify(audioMessage));
           
+          // Mark that we have audio to commit
+          hasAudioToCommit = true;
+          
           // Clear existing timer if present
           if (audioBufferTimer) {
             clearTimeout(audioBufferTimer);
@@ -3745,9 +3751,10 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           // Set a timer to commit the audio buffer after a brief pause
           // This ensures we commit after chunks of audio are received
           audioBufferTimer = setTimeout(() => {
-            if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
+            if (openaiWs && openaiWs.readyState === WebSocket.OPEN && hasAudioToCommit) {
               console.log('📤 Committing audio buffer');
               openaiWs.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
+              hasAudioToCommit = false; // Reset the flag after committing
             }
             audioBufferTimer = null;
           }, 100); // Commit after 100ms of silence
