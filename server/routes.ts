@@ -3495,7 +3495,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     try {
       // Create WebSocket connection to OpenAI with proper authentication
       // Use the latest audio-capable Realtime model
-      const openaiUrl = `wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-12-17`;
+      const openaiUrl = `wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-10-01`;
       
       // For Node.js, we can pass headers in the WebSocket constructor options
       openaiWs = new WebSocket(openaiUrl, {
