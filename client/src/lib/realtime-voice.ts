@@ -199,15 +199,26 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 
     // Send proper session configuration as required by OpenAI Realtime API
+    // Keep it minimal with only essential fields that are known to work
     const sessionConfig = {
       type: "session.update",
       session: {
-        model: "gpt-4o-realtime-preview-2024-10-01",
-        voice: "alloy",
         modalities: ["text", "audio"],
+        instructions: "You are Zero, a helpful AI assistant for the Field Force productivity app. Be concise and helpful. Help users manage their tasks, goals, and issues.",
+        voice: "alloy",
         input_audio_format: "pcm16",
         output_audio_format: "pcm16",
-        instructions: "You are Zero, a helpful AI assistant. Be concise and helpful."
+        input_audio_transcription: {
+          model: "whisper-1"
+        },
+        turn_detection: {
+          type: "server_vad",
+          threshold: 0.5,
+          prefix_padding_ms: 300,
+          silence_duration_ms: 500
+        },
+        temperature: 0.8,
+        max_response_output_tokens: 4096
       }
     };
 
@@ -272,10 +283,7 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
 
     // Request a response
     this.ws.send(JSON.stringify({
-      type: "response.create",
-      response: {
-        instructions: ""
-      }
+      type: "response.create"
     }));
 
     console.log(`Committed audio buffer with ${audioBuffer.length} chunks`);
