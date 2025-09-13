@@ -64,16 +64,37 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     this.setStatus("connecting");
 
     try {
-      console.log("🔗 Starting WebSocket + Web Audio API connection to OpenAI proxy");
+      console.log("🔗 [DEBUG] Starting WebSocket + Web Audio API connection to OpenAI proxy");
+      console.log("🔍 [DEBUG] Browser support check:", {
+        userAgent: navigator.userAgent,
+        hasAudioContext: !!(window.AudioContext || (window as any).webkitAudioContext),
+        hasWebSocket: !!window.WebSocket,
+        hasGetUserMedia: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+        permissions: !!navigator.permissions
+      });
 
       // Set up Web Audio API for microphone processing
+      console.log("🎵 [DEBUG] Starting Web Audio API setup...");
       await this.setupWebAudio();
+      console.log("✅ [DEBUG] Web Audio API setup completed successfully");
 
       // Connect to our backend WebSocket proxy (not directly to OpenAI)
+      console.log("🚀 [DEBUG] Starting WebSocket connection...");
       await this.connectToBackendProxy();
+      console.log("✅ [DEBUG] WebSocket connection completed successfully");
 
     } catch (error) {
-      console.error("❌ Failed to connect:", error);
+      console.error("❌ [DEBUG] Failed to connect:", error);
+      console.error("❌ [DEBUG] Error stack:", error.stack);
+      console.error("❌ [DEBUG] Connection state:", {
+        hasConfig: !!this.config,
+        hasAudioContext: !!this.audioContext,
+        hasMediaStream: !!this.mediaStream,
+        hasScriptProcessor: !!this.scriptProcessor,
+        hasWebSocket: !!this.ws,
+        wsReadyState: this.ws?.readyState,
+        status: this.status
+      });
       this.setStatus("error");
       this.cleanup = true;
       await this.disconnect();
@@ -83,12 +104,45 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
 
   private async setupWebAudio(): Promise<void> {
     try {
-      console.log("🎵 Setting up Web Audio API...");
+      console.log("🎵 [DEBUG] Setting up Web Audio API...");
+
+      // Check microphone permission status first
+      if (navigator.permissions) {
+        try {
+          const permissionStatus = await navigator.permissions.query({ name: 'microphone' as PermissionName });
+          console.log("🎤 [DEBUG] Microphone permission status:", permissionStatus.state);
+          
+          permissionStatus.onchange = () => {
+            console.log("🎤 [DEBUG] Microphone permission changed to:", permissionStatus.state);
+          };
+        } catch (permError) {
+          console.warn("⚠️ [DEBUG] Could not check microphone permissions:", permError);
+        }
+      }
 
       // Create AudioContext
-      this.audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+      console.log("🔊 [DEBUG] Creating AudioContext...");
+      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioContextClass) {
+        throw new Error("AudioContext not supported in this browser");
+      }
+      
+      this.audioContext = new AudioContextClass();
+      console.log("🔊 [DEBUG] AudioContext created:", {
+        state: this.audioContext.state,
+        sampleRate: this.audioContext.sampleRate,
+        destination: !!this.audioContext.destination
+      });
+      
+      // Check if context needs to be resumed (Chrome requirement)
+      if (this.audioContext.state === 'suspended') {
+        console.log("🔊 [DEBUG] AudioContext suspended, attempting to resume...");
+        await this.audioContext.resume();
+        console.log("🔊 [DEBUG] AudioContext resumed, new state:", this.audioContext.state);
+      }
       
       // Get microphone access
+      console.log("🎤 [DEBUG] Requesting microphone access...");
       const constraints = {
         audio: {
           sampleRate: { ideal: 24000, min: 16000, max: 48000 },
@@ -98,21 +152,51 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           autoGainControl: true,
         }
       };
+      console.log("🎤 [DEBUG] Using constraints:", constraints);
 
       this.mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
-      console.log("🎤 Microphone access granted");
+      console.log("🎤 [DEBUG] Microphone access granted!");
+      console.log("🎤 [DEBUG] MediaStream details:", {
+        id: this.mediaStream.id,
+        active: this.mediaStream.active,
+        tracks: this.mediaStream.getTracks().map(track => ({
+          id: track.id,
+          kind: track.kind,
+          label: track.label,
+          enabled: track.enabled,
+          readyState: track.readyState,
+          muted: track.muted
+        }))
+      });
 
       // Create source from microphone
+      console.log("🔗 [DEBUG] Creating MediaStreamSource...");
       const source = this.audioContext.createMediaStreamSource(this.mediaStream);
+      console.log("🔗 [DEBUG] MediaStreamSource created:", {
+        channelCount: source.channelCount,
+        channelCountMode: source.channelCountMode,
+        channelInterpretation: source.channelInterpretation
+      });
       
       // Create script processor for real-time audio processing
+      console.log("⚙️ [DEBUG] Creating ScriptProcessorNode...");
       const bufferSize = 4096; // Power of 2, between 256-16384
       this.scriptProcessor = this.audioContext.createScriptProcessor(bufferSize, 1, 1);
+      console.log("⚙️ [DEBUG] ScriptProcessorNode created with buffer size:", bufferSize);
 
       // Process audio in real-time
       this.scriptProcessor.onaudioprocess = (event) => {
         if (this.isListening && this.ws && this.ws.readyState === WebSocket.OPEN) {
           const inputData = event.inputBuffer.getChannelData(0);
+          
+          // Log first few audio samples for debugging (only once every 100 calls to avoid spam)
+          if (Math.random() < 0.01) {
+            console.log("🎵 [DEBUG] Audio data sample:", {
+              length: inputData.length,
+              firstSamples: Array.from(inputData.slice(0, 5)),
+              hasNonZero: Array.from(inputData).some(sample => Math.abs(sample) > 0.001)
+            });
+          }
           
           // Convert to PCM16 format as required by OpenAI
           const pcm16Data = this.convertToPCM16(inputData);
@@ -123,19 +207,40 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             audio: Array.from(pcm16Data) // Convert to regular array for JSON
           };
           
-          this.ws.send(JSON.stringify(audioMessage));
+          try {
+            this.ws.send(JSON.stringify(audioMessage));
+          } catch (sendError) {
+            console.error("❌ [DEBUG] Failed to send audio data:", sendError);
+          }
         }
       };
 
       // Connect the audio graph: microphone -> script processor -> destination
+      console.log("🔗 [DEBUG] Connecting audio graph...");
       source.connect(this.scriptProcessor);
       this.scriptProcessor.connect(this.audioContext.destination);
+      console.log("🔗 [DEBUG] Audio graph connected successfully");
 
-      console.log("✅ Web Audio API setup complete");
+      console.log("✅ [DEBUG] Web Audio API setup complete");
 
     } catch (error) {
-      console.error("❌ Failed to setup Web Audio API:", error);
-      throw new Error("Microphone access required for voice chat");
+      console.error("❌ [DEBUG] Failed to setup Web Audio API:", error);
+      console.error("❌ [DEBUG] Error details:", {
+        name: error.name,
+        message: error.message,
+        stack: error.stack
+      });
+      
+      // Provide specific error messages for common issues
+      if (error.name === 'NotAllowedError') {
+        throw new Error("Microphone access denied. Please allow microphone access and try again.");
+      } else if (error.name === 'NotFoundError') {
+        throw new Error("No microphone found. Please connect a microphone and try again.");
+      } else if (error.name === 'NotSupportedError') {
+        throw new Error("Microphone access not supported in this browser.");
+      } else {
+        throw new Error(`Microphone setup failed: ${error.message}`);
+      }
     }
   }
 
@@ -158,36 +263,107 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       try {
         // Connect to our backend WebSocket proxy (not directly to OpenAI)
         const wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/realtime-voice`;
-        console.log("🚀 Connecting to backend proxy:", wsUrl);
+        console.log("🚀 [DEBUG] Connecting to backend proxy:", wsUrl);
+        console.log("🚀 [DEBUG] Connection details:", {
+          protocol: window.location.protocol,
+          host: window.location.host,
+          fullUrl: wsUrl
+        });
         
         this.ws = new WebSocket(wsUrl);
+        console.log("🚀 [DEBUG] WebSocket object created, readyState:", this.ws.readyState);
 
-        this.ws.onopen = () => {
-          console.log("✅ Connected to backend WebSocket proxy");
+        // Add detailed event listeners with debugging
+        this.ws.onopen = (event) => {
+          console.log("✅ [DEBUG] WebSocket opened successfully!");
+          console.log("✅ [DEBUG] Open event details:", {
+            readyState: this.ws?.readyState,
+            url: this.ws?.url,
+            protocol: this.ws?.protocol,
+            extensions: this.ws?.extensions
+          });
           this.setStatus("connected");
           resolve();
         };
 
         this.ws.onmessage = (event) => {
+          console.log("📨 [DEBUG] WebSocket message received:", {
+            data: typeof event.data === 'string' ? event.data.substring(0, 200) + '...' : '[Binary Data]',
+            timestamp: new Date().toISOString()
+          });
           this.handleWebSocketMessage(event.data);
         };
 
         this.ws.onerror = (error) => {
-          console.error("❌ WebSocket error:", error);
+          console.error("❌ [DEBUG] WebSocket error event:", error);
+          console.error("❌ [DEBUG] WebSocket state during error:", {
+            readyState: this.ws?.readyState,
+            url: this.ws?.url,
+            bufferedAmount: this.ws?.bufferedAmount
+          });
           this.config?.onError?.(new Error("WebSocket connection error"));
           reject(error);
         };
 
-        this.ws.onclose = () => {
-          console.log("🔌 WebSocket connection closed");
+        this.ws.onclose = (event) => {
+          console.log("🔌 [DEBUG] WebSocket connection closed");
+          console.log("🔌 [DEBUG] Close event details:", {
+            code: event.code,
+            reason: event.reason,
+            wasClean: event.wasClean,
+            timestamp: new Date().toISOString(),
+            cleanupFlag: this.cleanup
+          });
+          
+          // Log common close codes for debugging
+          const closeCodeMeanings = {
+            1000: "Normal closure",
+            1001: "Going away",
+            1002: "Protocol error",
+            1003: "Unsupported data",
+            1005: "No status received",
+            1006: "Abnormal closure",
+            1007: "Invalid frame payload data",
+            1008: "Policy violation",
+            1009: "Message too big",
+            1010: "Missing extension",
+            1011: "Internal error",
+            1015: "TLS handshake failure"
+          };
+          
+          console.log("🔌 [DEBUG] Close code meaning:", closeCodeMeanings[event.code] || "Unknown code");
+          
           if (!this.cleanup) {
+            console.log("⚠️ [DEBUG] Unexpected closure, setting error status");
             this.setStatus("error");
-            this.config?.onError?.(new Error("WebSocket connection lost"));
+            this.config?.onError?.(new Error(`WebSocket connection lost: ${event.code} ${event.reason || closeCodeMeanings[event.code] || 'Unknown reason'}`));
+          } else {
+            console.log("✅ [DEBUG] Expected closure due to cleanup");
           }
         };
 
+        // Set a timeout to detect connection issues
+        const connectionTimeout = setTimeout(() => {
+          if (this.ws?.readyState !== WebSocket.OPEN) {
+            console.error("⏰ [DEBUG] WebSocket connection timeout");
+            console.error("⏰ [DEBUG] Final readyState:", this.ws?.readyState);
+            this.ws?.close();
+            reject(new Error("WebSocket connection timeout"));
+          }
+        }, 10000); // 10 second timeout
+        
+        // Clear timeout once connection is established
+        this.ws.addEventListener('open', () => {
+          clearTimeout(connectionTimeout);
+        });
+
       } catch (error) {
-        console.error("❌ Failed to create WebSocket connection:", error);
+        console.error("❌ [DEBUG] Failed to create WebSocket connection:", error);
+        console.error("❌ [DEBUG] Creation error details:", {
+          name: error.name,
+          message: error.message,
+          stack: error.stack
+        });
         reject(error);
       }
     });
@@ -290,15 +466,40 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   }
 
   startListening(): void {
+    console.log("🎤 [DEBUG] startListening called");
+    console.log("🎤 [DEBUG] Current state:", {
+      wsReadyState: this.ws?.readyState,
+      wsOpen: this.ws?.readyState === WebSocket.OPEN,
+      hasAudioContext: !!this.audioContext,
+      audioContextState: this.audioContext?.state,
+      hasMediaStream: !!this.mediaStream,
+      mediaStreamActive: this.mediaStream?.active,
+      hasScriptProcessor: !!this.scriptProcessor,
+      currentStatus: this.status,
+      isListening: this.isListening
+    });
+    
     if (this.ws?.readyState === WebSocket.OPEN && this.audioContext) {
-      console.log("🎤 Starting to listen for voice input");
+      console.log("🎤 [DEBUG] Starting to listen for voice input");
       this.isListening = true;
       this.setStatus("listening");
       
       // Resume audio context if suspended (required for some browsers)
       if (this.audioContext.state === 'suspended') {
-        this.audioContext.resume();
+        console.log("🔊 [DEBUG] Resuming suspended AudioContext...");
+        this.audioContext.resume().then(() => {
+          console.log("🔊 [DEBUG] AudioContext resumed successfully, state:", this.audioContext?.state);
+        }).catch(err => {
+          console.error("❌ [DEBUG] Failed to resume AudioContext:", err);
+        });
       }
+      
+      console.log("✅ [DEBUG] Voice listening started successfully");
+    } else {
+      console.warn("⚠️ [DEBUG] Cannot start listening:", {
+        wsNotOpen: this.ws?.readyState !== WebSocket.OPEN,
+        noAudioContext: !this.audioContext
+      });
     }
   }
 
@@ -309,46 +510,81 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   }
 
   async disconnect(): Promise<void> {
-    console.log("🔄 Disconnecting WebSocket voice service...");
+    console.log("🔄 [DEBUG] Disconnecting WebSocket voice service...");
+    console.log("🔄 [DEBUG] Current state before disconnect:", {
+      hasWs: !!this.ws,
+      wsReadyState: this.ws?.readyState,
+      hasAudioContext: !!this.audioContext,
+      audioContextState: this.audioContext?.state,
+      hasMediaStream: !!this.mediaStream,
+      mediaStreamActive: this.mediaStream?.active,
+      hasScriptProcessor: !!this.scriptProcessor,
+      isListening: this.isListening,
+      status: this.status
+    });
+    
     this.cleanup = true;
     this.isListening = false;
 
     // Close WebSocket
     if (this.ws) {
+      console.log("🔌 [DEBUG] Closing WebSocket connection...");
       this.ws.close();
       this.ws = null;
+      console.log("🔌 [DEBUG] WebSocket closed and nullified");
     }
 
     // Clean up Web Audio API
     if (this.scriptProcessor) {
-      this.scriptProcessor.disconnect();
-      this.scriptProcessor = null;
+      console.log("⚙️ [DEBUG] Disconnecting ScriptProcessorNode...");
+      try {
+        this.scriptProcessor.disconnect();
+        this.scriptProcessor = null;
+        console.log("⚙️ [DEBUG] ScriptProcessorNode disconnected");
+      } catch (err) {
+        console.error("❌ [DEBUG] Error disconnecting ScriptProcessorNode:", err);
+      }
     }
 
     if (this.audioContext) {
-      await this.audioContext.close();
-      this.audioContext = null;
+      console.log("🔊 [DEBUG] Closing AudioContext...");
+      try {
+        await this.audioContext.close();
+        this.audioContext = null;
+        console.log("🔊 [DEBUG] AudioContext closed");
+      } catch (err) {
+        console.error("❌ [DEBUG] Error closing AudioContext:", err);
+      }
     }
 
     // Stop microphone
     if (this.mediaStream) {
-      this.mediaStream.getTracks().forEach(track => {
+      console.log("🎤 [DEBUG] Stopping microphone tracks...");
+      this.mediaStream.getTracks().forEach((track, index) => {
+        console.log(`🔇 [DEBUG] Stopping track ${index}:`, {
+          id: track.id,
+          kind: track.kind,
+          label: track.label,
+          readyState: track.readyState
+        });
         track.stop();
-        console.log("🔇 Stopped microphone track:", track.kind);
       });
       this.mediaStream = null;
+      console.log("🎤 [DEBUG] All microphone tracks stopped");
     }
 
     // Stop remote audio
     if (this.remoteAudio) {
+      console.log("🔊 [DEBUG] Stopping remote audio...");
       this.remoteAudio.pause();
       this.remoteAudio.src = "";
       this.remoteAudio = null;
+      console.log("🔊 [DEBUG] Remote audio stopped");
     }
 
     this.setStatus("disconnected");
     this.removeAllListeners();
-    console.log("✅ WebSocket voice service disconnected and cleaned up");
+    console.log("✅ [DEBUG] WebSocket voice service disconnected and cleaned up");
   }
 
   private setStatus(status: VoiceStatus): void {
