@@ -226,7 +226,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
   };
   
-  // Voice functions using OpenAI Realtime API with WebRTC
+  // Voice functions using OpenAI Realtime API with WebSocket + Web Audio API
   const startListening = async () => {
     console.log("🎯 START LISTENING CALLED!");
     const aiSettings = settings as AISettings | null;
@@ -243,32 +243,15 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
     
     try {
-      console.log("🔐 Getting ephemeral session token...");
-      // Get ephemeral session token from server
-      const sessionResponse = await fetch('/api/ai/realtime-session', {
-        method: 'POST',
-        credentials: 'include'
-      });
-      
-      if (!sessionResponse.ok) {
-        console.log("❌ Session request failed:", sessionResponse.status);
-        const errorData = await sessionResponse.json().catch(() => ({}));
-        throw new Error(errorData.message || 'Failed to create realtime session');
-      }
-      
-      const { session_token } = await sessionResponse.json();
-      console.log("✅ Got ephemeral session token");
-      
-      console.log("📦 Importing WebRTCVoiceService...");
-      // Import and initialize WebRTCVoiceService
-      const { WebRTCVoiceService } = await import('@/lib/webrtc-voice');
-      const service = new WebRTCVoiceService();
+      console.log("📦 Importing WebSocketVoiceService...");
+      // Import and initialize WebSocketVoiceService (correct architecture)
+      const { WebSocketVoiceService } = await import('@/lib/websocket-voice');
+      const service = new WebSocketVoiceService();
       setVoiceService(service);
       
-      console.log("🔌 Connecting to OpenAI Realtime API via WebRTC...");
-      // Connect to OpenAI Realtime API using WebRTC
+      console.log("🔌 Connecting to OpenAI Realtime API via WebSocket proxy...");
+      // Connect to OpenAI Realtime API through our backend WebSocket proxy
       await service.connect({
-        sessionToken: session_token,
         onMessage: (message: string) => {
           // Handle voice transcription/response
           console.log('Voice message:', message);
@@ -292,9 +275,9 @@ export function AIProvider({ children }: { children: ReactNode }) {
           if (error.message.includes('Microphone access')) {
             errorMessage = "Microphone Access Required";
             description = "Please allow microphone access to use voice chat.";
-          } else if (error.message.includes('ephemeral')) {
-            errorMessage = "OpenAI API Error";
-            description = "Your OpenAI account may not have access to Realtime API features.";
+          } else if (error.message.includes('WebSocket connection')) {
+            errorMessage = "Connection Error";
+            description = "Could not connect to voice service. Please check your internet connection.";
           }
           
           toast({
@@ -316,7 +299,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
         }
       });
       
-      console.log("✅ WebRTC voice service connected!");
+      console.log("✅ WebSocket voice service connected!");
     } catch (error) {
       console.error('❌ Failed to start voice:', error);
       

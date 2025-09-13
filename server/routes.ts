@@ -3538,6 +3538,10 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   const wss = new WebSocketServer({ noServer: true });
   console.log('WebSocket server (presence) initialized with manual upgrade handling');
   
+  // WebSocket server for OpenAI Realtime Voice API proxy
+  const voiceWss = new WebSocketServer({ noServer: true });
+  console.log('WebSocket server (voice) initialized for OpenAI Realtime API proxy');
+  
   // Track connected users
   const connectedUsers = new Map<string, { ws: WebSocket; userId: string; companyId: string }>();
   
@@ -3579,7 +3583,109 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     });
   });
 
-  // Handle WebSocket upgrade requests for presence only
+  // Voice WebSocket proxy connection handler
+  voiceWss.on('connection', (clientWs, req) => {
+    console.log('🎤 Voice WebSocket client connected');
+    let openaiWs: WebSocket | null = null;
+
+    // Create connection to OpenAI Realtime API
+    const connectToOpenAI = async () => {
+      try {
+        // Connect to OpenAI WebSocket using our API key
+        const openaiUrl = 'wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-12-17';
+        openaiWs = new WebSocket(openaiUrl, {
+          headers: {
+            'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+            'OpenAI-Beta': 'realtime=v1'
+          }
+        });
+
+        openaiWs.on('open', () => {
+          console.log('✅ Connected to OpenAI Realtime API');
+          
+          // Send initial session configuration to OpenAI
+          const sessionConfig = {
+            type: "session.update",
+            session: {
+              modalities: ["text", "audio"],
+              instructions: "You are Zero, a helpful AI assistant. Be conversational and natural. Keep responses brief and engaging.",
+              voice: "alloy",
+              input_audio_format: "pcm16",
+              output_audio_format: "pcm16",
+              input_audio_transcription: {
+                model: "whisper-1"
+              },
+              turn_detection: {
+                type: "server_vad",
+                threshold: 0.5,
+                prefix_padding_ms: 300,
+                silence_duration_ms: 500
+              }
+            }
+          };
+          
+          openaiWs!.send(JSON.stringify(sessionConfig));
+          console.log('⚙️ Sent session configuration to OpenAI');
+        });
+
+        // Forward messages from OpenAI to client
+        openaiWs.on('message', (data: Buffer) => {
+          if (clientWs.readyState === WebSocket.OPEN) {
+            clientWs.send(data);
+          }
+        });
+
+        openaiWs.on('error', (error) => {
+          console.error('❌ OpenAI WebSocket error:', error);
+          if (clientWs.readyState === WebSocket.OPEN) {
+            clientWs.send(JSON.stringify({
+              type: 'error',
+              error: { message: 'OpenAI connection error' }
+            }));
+          }
+        });
+
+        openaiWs.on('close', () => {
+          console.log('🔌 OpenAI WebSocket closed');
+          if (clientWs.readyState === WebSocket.OPEN) {
+            clientWs.close();
+          }
+        });
+
+      } catch (error) {
+        console.error('❌ Failed to connect to OpenAI:', error);
+        if (clientWs.readyState === WebSocket.OPEN) {
+          clientWs.send(JSON.stringify({
+            type: 'error',
+            error: { message: 'Failed to connect to OpenAI' }
+          }));
+        }
+      }
+    };
+
+    // Forward messages from client to OpenAI
+    clientWs.on('message', (data: Buffer) => {
+      if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
+        openaiWs.send(data);
+      }
+    });
+
+    clientWs.on('close', () => {
+      console.log('🔌 Voice WebSocket client disconnected');
+      if (openaiWs) {
+        openaiWs.close();
+      }
+    });
+
+    clientWs.on('error', (error) => {
+      console.error('❌ Voice WebSocket client error:', error);
+    });
+
+    // Initialize OpenAI connection
+    connectToOpenAI();
+  });
+
+  // Handle WebSocket upgrade requests
   httpServer.on('upgrade', (request, socket, head) => {
     const pathname = request.url?.split('?')[0] || '';
     console.log('🔌 Processing upgrade for path:', pathname);
@@ -3588,6 +3694,11 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       console.log('🚀 Upgrading presence WebSocket');
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
+      });
+    } else if (pathname === '/realtime-voice') {
+      console.log('🎤 Upgrading voice WebSocket for OpenAI Realtime API proxy');
+      voiceWss.handleUpgrade(request, socket, head, (ws) => {
+        voiceWss.emit('connection', ws, request);
       });
     } else {
       console.log('❌ Unknown WebSocket path, rejecting:', pathname);
