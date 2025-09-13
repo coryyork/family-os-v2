@@ -45,9 +45,10 @@ class SimpleEventEmitter {
 }
 
 export class WebRTCVoiceService extends SimpleEventEmitter {
-  private ws: WebSocket | null = null;
-  private audioContext: AudioContext | null = null;
+  private peerConnection: RTCPeerConnection | null = null;
+  private dataChannel: RTCDataChannel | null = null;
   private mediaStream: MediaStream | null = null;
+  private remoteAudio: HTMLAudioElement | null = null;
   private status: VoiceStatus = "disconnected";
   private config: DirectVoiceConfig | null = null;
   private isListening = false;
@@ -63,37 +64,40 @@ export class WebRTCVoiceService extends SimpleEventEmitter {
     this.setStatus("connecting");
 
     try {
+      console.log("🔗 Starting OpenAI Realtime API WebRTC connection");
+
       // Get user media for microphone first
       await this.setupMicrophone();
 
-      // Connect directly to OpenAI Realtime API using ephemeral token
-      const wsUrl = `wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview&session=${config.sessionToken}`;
-      console.log("🔗 Connecting directly to OpenAI Realtime API with session token");
+      // Create RTCPeerConnection with proper configuration for OpenAI
+      this.peerConnection = new RTCPeerConnection({
+        iceServers: []  // OpenAI handles ICE internally
+      });
+
+      // Set up peer connection event handlers
+      this.setupPeerConnectionHandlers();
       
-      this.ws = new WebSocket(wsUrl);
+      // Add explicit audio transceiver for robust negotiation
+      this.peerConnection.addTransceiver('audio', { direction: 'sendrecv' });
+      console.log("🔊 Added explicit audio transceiver");
+      
+      // Add microphone track to peer connection
+      if (this.mediaStream) {
+        this.mediaStream.getTracks().forEach(track => {
+          this.peerConnection!.addTrack(track, this.mediaStream!);
+          console.log("🎤 Added microphone track to peer connection");
+        });
+      }
 
-      this.ws.onopen = () => {
-        console.log("✅ Connected to OpenAI Realtime API");
-        this.setStatus("connected");
-        this.sendSessionUpdate();
-      };
+      // Create data channel for OpenAI events
+      this.dataChannel = this.peerConnection.createDataChannel('oai-events', {
+        ordered: true
+      });
+      
+      this.setupDataChannelHandlers(this.dataChannel);
 
-      this.ws.onmessage = (event) => {
-        this.handleMessage(event);
-      };
-
-      this.ws.onerror = (error) => {
-        console.error("❌ WebSocket error:", error);
-        this.setStatus("error");
-        config.onError?.(new Error("Connection to OpenAI failed"));
-      };
-
-      this.ws.onclose = () => {
-        console.log("🔌 WebSocket closed");
-        if (!this.cleanup) {
-          this.setStatus("disconnected");
-        }
-      };
+      // Create offer and connect to OpenAI
+      await this.connectToOpenAI();
 
     } catch (error) {
       console.error("❌ Failed to connect:", error);
@@ -119,28 +123,192 @@ export class WebRTCVoiceService extends SimpleEventEmitter {
       this.mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
       console.log("🎤 Microphone access granted");
 
-      // Audio tracks will be processed directly via AudioContext
-      const audioTrack = this.mediaStream.getAudioTracks()[0];
-      console.log("🎤 Microphone track ready for audio processing");
-
-      // Initialize audio context for playback
-      this.audioContext = new AudioContext({ sampleRate: 24000 });
-
     } catch (error) {
       console.error("❌ Failed to setup microphone:", error);
       throw new Error("Microphone access required for voice chat");
     }
   }
 
+  private setupPeerConnectionHandlers(): void {
+    if (!this.peerConnection) return;
+
+    // Handle remote audio tracks from OpenAI
+    this.peerConnection.ontrack = (event) => {
+      console.log("🔊 Received remote audio track from OpenAI");
+      const [remoteStream] = event.streams;
+      
+      if (remoteStream && remoteStream.getAudioTracks().length > 0) {
+        // Create HTML audio element for playback
+        if (!this.remoteAudio) {
+          this.remoteAudio = new Audio();
+          this.remoteAudio.autoplay = true;
+          this.remoteAudio.playsInline = true; // Important for mobile
+        }
+        
+        this.remoteAudio.srcObject = remoteStream;
+        console.log("🔊 Connected OpenAI audio stream to audio element");
+      }
+    };
+
+    // Handle connection state changes
+    this.peerConnection.onconnectionstatechange = () => {
+      const state = this.peerConnection?.connectionState;
+      console.log(`🔄 WebRTC connection state: ${state}`);
+      
+      switch (state) {
+        case 'connected':
+          this.setStatus("connected");
+          break;
+        case 'disconnected':
+        case 'failed':
+        case 'closed':
+          if (!this.cleanup) {
+            this.setStatus("error");
+            this.config?.onError?.(new Error("WebRTC connection to OpenAI failed"));
+          }
+          break;
+      }
+    };
+
+    // Handle ICE connection state
+    this.peerConnection.oniceconnectionstatechange = () => {
+      const state = this.peerConnection?.iceConnectionState;
+      console.log(`🧊 ICE connection state: ${state}`);
+    };
+
+    // Handle ICE candidates
+    this.peerConnection.onicecandidate = (event) => {
+      if (event.candidate) {
+        console.log("🧊 ICE candidate generated (handled internally by OpenAI)");
+      } else {
+        console.log("🧊 ICE gathering completed");
+      }
+    };
+
+    // Handle server-initiated data channels from OpenAI
+    this.peerConnection.ondatachannel = (event) => {
+      console.log(`📡 Received server-initiated data channel: ${event.channel.label}`);
+      const channel = event.channel;
+      
+      // Set up handlers for the OpenAI-initiated channel
+      this.setupDataChannelHandlers(channel);
+      
+      // If this is the main events channel, use it
+      if (channel.label === 'oai-events' || channel.label === 'events') {
+        this.dataChannel = channel;
+        console.log("✅ Using OpenAI-initiated data channel as main channel");
+      }
+    };
+  }
+
+  private setupDataChannelHandlers(channel: RTCDataChannel): void {
+    channel.onopen = () => {
+      console.log(`📡 Data channel '${channel.label}' opened`);
+      
+      if (channel.label === 'oai-events') {
+        // Send initial session configuration
+        this.sendSessionUpdate();
+        this.setStatus("listening");
+        this.isListening = true;
+      }
+    };
+
+    channel.onmessage = (event) => {
+      this.handleDataChannelMessage(event.data);
+    };
+
+    channel.onerror = (error) => {
+      console.error(`❌ Data channel '${channel.label}' error:`, error);
+      this.config?.onError?.(new Error("Data channel error"));
+    };
+
+    channel.onclose = () => {
+      console.log(`📡 Data channel '${channel.label}' closed`);
+    };
+  }
+
+  private async connectToOpenAI(): Promise<void> {
+    if (!this.peerConnection || !this.config) return;
+
+    try {
+      // Create SDP offer
+      console.log("🤝 Creating SDP offer for OpenAI...");
+      const offer = await this.peerConnection.createOffer({
+        offerToReceiveAudio: true,
+        offerToReceiveVideo: false
+      });
+      
+      // Set local description
+      await this.peerConnection.setLocalDescription(offer);
+      console.log("📝 Set local SDP description");
+
+      // Connect to OpenAI using a WebRTC signaling approach
+      // Based on OpenAI documentation, we need to establish WebRTC connection differently
+      console.log("🚀 Initiating WebRTC connection to OpenAI...");
+      
+      // Create a WebRTC connection using the ephemeral token
+      // This follows the pattern from OpenAI's official documentation
+      await this.performOpenAIWebRTCHandshake(offer);
+
+    } catch (error) {
+      console.error("❌ OpenAI WebRTC connection failed:", error);
+      throw error;
+    }
+  }
+
+  private async performOpenAIWebRTCHandshake(offer: RTCSessionDescriptionInit): Promise<void> {
+    if (!this.config || !this.peerConnection) return;
+
+    try {
+      console.log("🎯 Establishing WebRTC connection with OpenAI Realtime API");
+      
+      // Send SDP offer to OpenAI's WebRTC endpoint
+      // This follows the official OpenAI WebRTC documentation pattern
+      const response = await fetch(`https://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-12-17`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${this.config.sessionToken}`,
+          'Content-Type': 'application/sdp',
+          'OpenAI-Beta': 'realtime=v1',  // CRITICAL: Required for OpenAI Realtime API
+          'Accept': 'application/sdp'
+        },
+        body: offer.sdp || '',
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("❌ OpenAI WebRTC handshake failed:", response.status, errorText);
+        throw new Error(`OpenAI WebRTC connection failed: ${response.status} ${errorText}`);
+      }
+
+      // Get SDP answer from OpenAI
+      const answerSdp = await response.text();
+      console.log("✅ Received SDP answer from OpenAI");
+
+      // Set remote description with OpenAI's SDP answer
+      const answer: RTCSessionDescriptionInit = {
+        type: 'answer',
+        sdp: answerSdp
+      };
+
+      await this.peerConnection.setRemoteDescription(answer);
+      console.log("🤝 Set remote SDP description from OpenAI");
+
+    } catch (error) {
+      console.error("❌ WebRTC handshake failed:", error);
+      throw error;
+    }
+  }
+
   private sendSessionUpdate(): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if (!this.dataChannel || this.dataChannel.readyState !== 'open') return;
 
     const sessionUpdate = {
       type: "session.update",
       session: {
         modalities: ["text", "audio"],
         instructions: "You are Zero, a helpful AI assistant. Be conversational and natural. Keep responses brief and engaging.",
-        voice: "verse",
+        voice: "alloy",
         input_audio_format: "pcm16",
         output_audio_format: "pcm16",
         turn_detection: {
@@ -152,31 +320,34 @@ export class WebRTCVoiceService extends SimpleEventEmitter {
       }
     };
 
-    this.ws.send(JSON.stringify(sessionUpdate));
-    console.log("⚙️ Sent session configuration to OpenAI");
+    try {
+      this.dataChannel.send(JSON.stringify(sessionUpdate));
+      console.log("⚙️ Sent session configuration via data channel");
+    } catch (error) {
+      console.error("❌ Failed to send session update:", error);
+    }
   }
 
-  private handleMessage(event: MessageEvent): void {
+  private handleDataChannelMessage(data: string | ArrayBuffer): void {
     try {
-      // Check if this is binary audio data
-      if (event.data instanceof ArrayBuffer) {
-        this.handleAudioData(new Uint8Array(event.data));
+      // Handle binary audio data
+      if (data instanceof ArrayBuffer) {
+        console.log("🔊 Received binary audio data via data channel");
+        // Audio will be handled via ontrack event instead
         return;
       }
 
       // Parse JSON message
-      const message = JSON.parse(event.data);
+      const message = JSON.parse(data as string);
       console.log("📧 Received from OpenAI:", message.type);
 
       switch (message.type) {
         case "session.created":
-          console.log("🎉 Session created successfully");
+          console.log("🎉 OpenAI session created successfully");
           break;
 
         case "session.updated":
-          console.log("✅ Session configured, ready for audio");
-          this.setStatus("listening");
-          this.startAudioCapture();
+          console.log("✅ OpenAI session configured, ready for audio");
           break;
 
         case "conversation.item.created":
@@ -188,9 +359,15 @@ export class WebRTCVoiceService extends SimpleEventEmitter {
           }
           break;
 
-        case "response.audio.delta":
+        case "response.text.delta":
           if (message.delta) {
-            this.playAudio(message.delta);
+            this.config?.onMessage?.(message.delta);
+          }
+          break;
+
+        case "response.audio.transcript.delta":
+          if (message.delta) {
+            this.config?.onMessage?.(message.delta);
           }
           break;
 
@@ -203,103 +380,12 @@ export class WebRTCVoiceService extends SimpleEventEmitter {
           console.log("📧 Unhandled message type:", message.type);
       }
     } catch (error) {
-      console.error("❌ Failed to parse message:", error);
+      console.error("❌ Failed to parse data channel message:", error);
     }
-  }
-
-  private handleAudioData(audioData: Uint8Array): void {
-    if (!this.audioContext || this.cleanup) return;
-    
-    // Convert Uint8Array to base64 and play
-    const base64Audio = this.uint8ArrayToBase64(audioData);
-    this.playAudio(base64Audio);
-  }
-
-  private uint8ArrayToBase64(uint8Array: Uint8Array): string {
-    let binary = '';
-    for (let i = 0; i < uint8Array.length; i++) {
-      binary += String.fromCharCode(uint8Array[i]);
-    }
-    return btoa(binary);
-  }
-
-  private async playAudio(base64Audio: string): Promise<void> {
-    if (!this.audioContext || this.cleanup) return;
-
-    try {
-      // Decode base64 to ArrayBuffer
-      const binaryString = atob(base64Audio);
-      const len = binaryString.length;
-      const bytes = new Uint8Array(len);
-      
-      for (let i = 0; i < len; i++) {
-        bytes[i] = binaryString.charCodeAt(i);
-      }
-
-      // Decode PCM16 audio data
-      const audioBuffer = await this.audioContext.decodeAudioData(bytes.buffer);
-      
-      // Create and play audio source
-      const source = this.audioContext.createBufferSource();
-      source.buffer = audioBuffer;
-      source.connect(this.audioContext.destination);
-      source.start();
-
-      console.log("🔊 Playing audio response");
-    } catch (error) {
-      console.error("❌ Audio playback error:", error);
-    }
-  }
-
-  private startAudioCapture(): void {
-    if (!this.mediaStream || !this.audioContext) return;
-
-    console.log("🎤 Starting audio capture...");
-    
-    // Create audio processor for capturing microphone input
-    const source = this.audioContext.createMediaStreamSource(this.mediaStream);
-    const processor = this.audioContext.createScriptProcessor(4096, 1, 1);
-
-    processor.onaudioprocess = (e) => {
-      if (!this.isListening || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-
-      const inputData = e.inputBuffer.getChannelData(0);
-      const pcm16 = this.float32ToPCM16(inputData);
-      
-      // Send audio to OpenAI
-      this.ws.send(JSON.stringify({
-        type: "input_audio_buffer.append",
-        audio: this.arrayBufferToBase64(pcm16.buffer)
-      }));
-    };
-
-    source.connect(processor);
-    processor.connect(this.audioContext.destination);
-    
-    this.isListening = true;
-    console.log("🎤 Audio capture started");
-  }
-
-  private float32ToPCM16(float32Array: Float32Array): Int16Array {
-    const pcm16 = new Int16Array(float32Array.length);
-    for (let i = 0; i < float32Array.length; i++) {
-      const s = Math.max(-1, Math.min(1, float32Array[i]));
-      pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
-    }
-    return pcm16;
-  }
-
-  private arrayBufferToBase64(buffer: ArrayBuffer): string {
-    const bytes = new Uint8Array(buffer);
-    let binary = '';
-    for (let i = 0; i < bytes.length; i++) {
-      binary += String.fromCharCode(bytes[i]);
-    }
-    return btoa(binary);
   }
 
   startListening(): void {
-    if (this.ws?.readyState === WebSocket.OPEN) {
+    if (this.peerConnection?.connectionState === 'connected') {
       console.log("🎤 Starting to listen for voice input");
       this.isListening = true;
       this.setStatus("listening");
@@ -313,14 +399,27 @@ export class WebRTCVoiceService extends SimpleEventEmitter {
   }
 
   async disconnect(): Promise<void> {
-    console.log("🔄 Disconnecting voice service...");
+    console.log("🔄 Disconnecting WebRTC voice service...");
     this.cleanup = true;
     this.isListening = false;
 
-    // Close WebSocket connection
-    if (this.ws) {
-      this.ws.close();
-      this.ws = null;
+    // Close data channel
+    if (this.dataChannel) {
+      this.dataChannel.close();
+      this.dataChannel = null;
+    }
+
+    // Close peer connection
+    if (this.peerConnection) {
+      this.peerConnection.close();
+      this.peerConnection = null;
+    }
+
+    // Stop remote audio
+    if (this.remoteAudio) {
+      this.remoteAudio.pause();
+      this.remoteAudio.srcObject = null;
+      this.remoteAudio = null;
     }
 
     // Stop microphone and clean up media stream
@@ -332,15 +431,9 @@ export class WebRTCVoiceService extends SimpleEventEmitter {
       this.mediaStream = null;
     }
 
-    // Close audio context
-    if (this.audioContext && this.audioContext.state !== "closed") {
-      await this.audioContext.close();
-      this.audioContext = null;
-    }
-
     this.setStatus("disconnected");
     this.removeAllListeners();
-    console.log("✅ Voice service disconnected and cleaned up");
+    console.log("✅ WebRTC voice service disconnected and cleaned up");
   }
 
   private setStatus(status: VoiceStatus): void {

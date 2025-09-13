@@ -3511,8 +3511,8 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "gpt-4o-realtime-preview",
-          voice: "verse",
+          model: "gpt-4o-realtime-preview-2024-12-17",
+          voice: "alloy", // Using alloy to match the WebRTC frontend configuration
         }),
       });
 
