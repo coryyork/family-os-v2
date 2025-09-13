@@ -3612,6 +3612,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
               voice: "alloy",
               input_audio_format: "pcm16",
               output_audio_format: "pcm16",
+              // Specify sample rates explicitly
               input_audio_transcription: {
                 model: "whisper-1"
               },
@@ -3620,12 +3621,17 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
                 threshold: 0.5,
                 prefix_padding_ms: 300,
                 silence_duration_ms: 500
-              }
+              },
+              // Add temperature for response consistency
+              temperature: 0.8,
+              // Limit response length for better performance
+              max_response_output_tokens: 4096
             }
           };
           
+          console.log('📤 Sending session configuration to OpenAI:', JSON.stringify(sessionConfig, null, 2));
           openaiWs!.send(JSON.stringify(sessionConfig));
-          console.log('⚙️ Sent session configuration to OpenAI');
+          console.log('⚙️ Session configuration sent successfully');
         });
 
         // Forward messages from OpenAI to client
@@ -3639,7 +3645,25 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
             } else {
               // Text data (JSON events) - send as text
               const textData = data.toString();
-              console.log('📝 Forwarding text message from OpenAI:', textData.substring(0, 100));
+              
+              // Parse and log specific event types for debugging
+              try {
+                const message = JSON.parse(textData);
+                console.log('📝 OpenAI Event:', message.type);
+                
+                // Log any errors from OpenAI
+                if (message.type === 'error') {
+                  console.error('🚨 OpenAI Error:', message.error);
+                } else if (message.type === 'session.created') {
+                  console.log('✅ Session created with ID:', message.session?.id);
+                } else if (message.type === 'session.updated') {
+                  console.log('✅ Session updated successfully');
+                }
+              } catch (e) {
+                // Not JSON, just log first part
+                console.log('📝 Forwarding text message from OpenAI:', textData.substring(0, 100));
+              }
+              
               clientWs.send(textData);
             }
           }

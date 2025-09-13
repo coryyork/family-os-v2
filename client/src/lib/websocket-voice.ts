@@ -53,6 +53,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   private config: VoiceConfig | null = null;
   private isListening = false;
   private cleanup = false;
+  private sessionReady = false;
+  private audioBuffer: ArrayBuffer[] = [];
+  private maxBufferSize = 100; // Maximum number of audio chunks to buffer
 
   constructor() {
     super();
@@ -189,30 +192,45 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         if (this.isListening && this.ws && this.ws.readyState === WebSocket.OPEN) {
           const inputData = event.inputBuffer.getChannelData(0);
           
-          // Log first few audio samples for debugging (only once every 100 calls to avoid spam)
-          if (Math.random() < 0.01) {
-            console.log("🎵 [DEBUG] Audio data sample:", {
-              length: inputData.length,
-              firstSamples: Array.from(inputData.slice(0, 5)),
-              hasNonZero: Array.from(inputData).some(sample => Math.abs(sample) > 0.001)
-            });
-          }
-          
           // Convert to PCM16 format as required by OpenAI
           const pcm16Data = this.convertToPCM16(inputData);
           
-          // CRITICAL FIX: Send audio as BINARY data, not JSON!
-          // OpenAI expects PCM16 audio as binary WebSocket frames
-          try {
-            // Send the raw PCM16 binary data directly
-            this.ws.send(pcm16Data.buffer, { binary: true });
-            
-            // Log occasionally to avoid spam (once every 100 frames)
-            if (Math.random() < 0.01) {
-              console.log("🎤 [DEBUG] Sent binary audio to backend (size:", pcm16Data.byteLength, "bytes)");
+          // CRITICAL: Only send audio if session is ready
+          if (this.sessionReady) {
+            // First, send any buffered audio
+            if (this.audioBuffer.length > 0) {
+              console.log("📤 [DEBUG] Sending buffered audio chunks:", this.audioBuffer.length);
+              this.audioBuffer.forEach(buffer => {
+                try {
+                  this.ws!.send(buffer, { binary: true });
+                } catch (sendError) {
+                  console.error("❌ [DEBUG] Failed to send buffered audio:", sendError);
+                }
+              });
+              this.audioBuffer = [];
             }
-          } catch (sendError) {
-            console.error("❌ [DEBUG] Failed to send audio data:", sendError);
+            
+            // Then send current audio
+            try {
+              this.ws.send(pcm16Data.buffer, { binary: true });
+              
+              // Log occasionally to avoid spam (once every 100 frames)
+              if (Math.random() < 0.01) {
+                console.log("🎤 [DEBUG] Sent binary audio to backend (size:", pcm16Data.byteLength, "bytes, session ready)");
+              }
+            } catch (sendError) {
+              console.error("❌ [DEBUG] Failed to send audio data:", sendError);
+            }
+          } else {
+            // Buffer audio until session is ready
+            if (this.audioBuffer.length < this.maxBufferSize) {
+              this.audioBuffer.push(pcm16Data.buffer);
+              
+              // Log occasionally
+              if (Math.random() < 0.05) {
+                console.log("⏳ [DEBUG] Buffering audio, waiting for session ready. Buffer size:", this.audioBuffer.length);
+              }
+            }
           }
         }
       };
@@ -248,12 +266,48 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
 
   private convertToPCM16(float32Array: Float32Array): Int16Array {
     // Convert Float32 audio data to PCM16 format (required by OpenAI)
-    const buffer = new ArrayBuffer(float32Array.length * 2);
+    // AND downsample from browser sample rate to 24kHz if needed
+    
+    const browserSampleRate = this.audioContext?.sampleRate || 48000;
+    const targetSampleRate = 24000; // OpenAI expects 24kHz
+    
+    // Calculate downsampling ratio
+    const downsampleRatio = browserSampleRate / targetSampleRate;
+    
+    let processedArray = float32Array;
+    
+    // Downsample if browser sample rate is higher than 24kHz
+    if (downsampleRatio > 1) {
+      const newLength = Math.floor(float32Array.length / downsampleRatio);
+      const downsampled = new Float32Array(newLength);
+      
+      for (let i = 0; i < newLength; i++) {
+        // Simple linear interpolation for downsampling
+        const sourceIndex = i * downsampleRatio;
+        const sourceIndexFloor = Math.floor(sourceIndex);
+        const sourceIndexCeil = Math.min(sourceIndexFloor + 1, float32Array.length - 1);
+        const fraction = sourceIndex - sourceIndexFloor;
+        
+        downsampled[i] = float32Array[sourceIndexFloor] * (1 - fraction) +
+                         float32Array[sourceIndexCeil] * fraction;
+      }
+      
+      processedArray = downsampled;
+      
+      // Log downsampling once in a while
+      if (Math.random() < 0.001) {
+        console.log("🎵 [DEBUG] Downsampled audio from", browserSampleRate, "Hz to", targetSampleRate, "Hz");
+        console.log("🎵 [DEBUG] Original length:", float32Array.length, "Downsampled length:", downsampled.length);
+      }
+    }
+    
+    // Convert to PCM16
+    const buffer = new ArrayBuffer(processedArray.length * 2);
     const view = new DataView(buffer);
     
-    for (let i = 0; i < float32Array.length; i++) {
+    for (let i = 0; i < processedArray.length; i++) {
       // Convert from -1.0 to 1.0 range to -32768 to 32767 range
-      const sample = Math.max(-1, Math.min(1, float32Array[i]));
+      const sample = Math.max(-1, Math.min(1, processedArray[i]));
       view.setInt16(i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7FFF, true);
     }
     
@@ -404,12 +458,16 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       switch (message.type) {
         case "session.created":
           console.log("🎉 OpenAI session created successfully via proxy");
+          console.log("⏳ Waiting for session.updated before sending audio...");
           this.setStatus("listening");
           this.isListening = true;
+          // Don't set sessionReady yet - wait for session.updated
           break;
 
         case "session.updated":
           console.log("✅ OpenAI session configured, ready for audio");
+          console.log("🚀 Session is now ready to receive audio data");
+          this.sessionReady = true;
           break;
 
         case "input_audio_buffer.speech_started":
@@ -603,6 +661,8 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     
     this.cleanup = true;
     this.isListening = false;
+    this.sessionReady = false;
+    this.audioBuffer = [];
 
     // Close WebSocket
     if (this.ws) {
