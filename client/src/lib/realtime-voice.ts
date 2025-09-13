@@ -353,7 +353,6 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
             },
             input_audio_format: "pcm16",
             output_audio_format: "pcm16",
-            input_audio_transcription: null,
             modalities: ["text", "audio"],
             voice: "alloy",
             instructions: "You are Zero, a helpful AI assistant for the Field Force productivity app. Be concise and helpful. Help users manage their tasks, goals, and issues."
