@@ -36,7 +36,7 @@ export const aiToolFunctions: ToolFunction[] = [
   // Goals - Read/Write
   {
     name: "list_goals",
-    description: "List all goals for the user's teams",
+    description: "LIST ALL GOALS - Use this to see existing goals before creating todos or when user asks about goals. Essential for linking todos to goals. Shows goal IDs needed for create_todo.",
     parameters: {
       type: "object",
       properties: {
@@ -53,15 +53,15 @@ export const aiToolFunctions: ToolFunction[] = [
   
   {
     name: "create_goal",
-    description: "Create a new goal",
+    description: "CREATE A NEW GOAL - Use when user wants to create/add/make a goal. Goals help organize and track progress toward larger objectives. After creating, you can link todos to this goal.",
     parameters: {
       type: "object",
       properties: {
-        title: { type: "string", description: "Goal title" },
-        description: { type: "string", description: "Goal description" },
-        teamId: { type: "string", description: "Team ID for the goal" },
-        dueDate: { type: "string", description: "Due date in ISO format" },
-        priority: { type: "string", enum: ["company", "team", "personal"] }
+        title: { type: "string", description: "Goal title - be specific and actionable" },
+        description: { type: "string", description: "Detailed description of what the goal aims to achieve" },
+        teamId: { type: "string", description: "Team ID for the goal - use list_teams to find team IDs or use team names like 'leadership', 'development', etc." },
+        dueDate: { type: "string", description: "Due date in ISO format (e.g., '2025-12-31')" },
+        priority: { type: "string", enum: ["company", "team", "personal"], description: "Goal level - company for organization-wide, team for team-specific, personal for individual goals" }
       },
       required: ["title", "teamId"]
     },
@@ -74,6 +74,42 @@ export const aiToolFunctions: ToolFunction[] = [
         priority: params.priority || "personal",
         assigneeId: context.userId
       });
+    }
+  },
+  
+  {
+    name: "find_goal_by_title",
+    description: "FIND GOAL BY TITLE - Quick way to find a goal ID by its title or partial title. Use this before create_todo or update_todo when you know the goal name but need the ID.",
+    parameters: {
+      type: "object",
+      properties: {
+        goalTitle: { type: "string", description: "Goal title or partial title to search for" },
+        teamId: { type: "string", description: "Optional team ID to narrow search scope" }
+      },
+      required: ["goalTitle"]
+    },
+    execute: async (params, context) => {
+      const goals = params.teamId 
+        ? await storage.getGoalsByTeam(params.teamId)
+        : await storage.getGoalsByAllTeams(context.userId);
+      
+      const matchingGoals = goals.filter((goal: any) => 
+        goal.title.toLowerCase().includes(params.goalTitle.toLowerCase())
+      );
+      
+      if (matchingGoals.length === 0) {
+        return { error: `No goals found matching "${params.goalTitle}"`, suggestions: goals.map((g: any) => ({id: g.id, title: g.title})) };
+      }
+      
+      return { 
+        goals: matchingGoals.map((goal: any) => ({
+          id: goal.id,
+          title: goal.title,
+          description: goal.description,
+          status: goal.status,
+          dueDate: goal.dueDate
+        }))
+      };
     }
   },
   
@@ -135,7 +171,7 @@ export const aiToolFunctions: ToolFunction[] = [
         assigneeId: { type: "string", description: "User ID to assign the todo to" },
         dueDate: { type: "string", description: "Due date in ISO format" },
         priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority (1=highest, 5=lowest)" },
-        goalId: { type: "string", description: "Optional associated goal ID" },
+        goalId: { type: "string", description: "Goal ID to link this todo to a specific goal - use list_goals to find goal IDs. This creates a relationship between the todo and goal for better organization." },
         recurrenceType: { type: "string", enum: ["none", "daily", "weekly", "monthly", "yearly"] }
       },
       required: ["title"]
@@ -267,7 +303,8 @@ export const aiToolFunctions: ToolFunction[] = [
             description: { type: "string", description: "New description for the todo" },
             status: { type: "string", enum: ["not_started", "in_progress", "completed", "on_hold", "blocked"], description: "Todo status: not_started, in_progress, completed, on_hold, blocked" },
             priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority level: 1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest" },
-            assigneeId: { type: "string", description: "User ID to assign the todo to" }
+            assigneeId: { type: "string", description: "User ID to assign the todo to" },
+            goalId: { type: "string", description: "Goal ID to link this todo to a goal - use list_goals to find goal IDs, or null to unlink from current goal" }
           }
         }
       },
