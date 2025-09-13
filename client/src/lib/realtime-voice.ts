@@ -63,7 +63,7 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private circuitBreakerState: "closed" | "open" | "half-open" = "closed";
   private failureCount = 0;
   private lastFailureTime = 0;
-  private circuitBreakerTimeout = 60000; // 60 seconds cooldown
+  private circuitBreakerTimeout = 5000; // 5 seconds cooldown for testing
   private maxFailures = 3; // Open circuit after 3 consecutive failures
   private hasRecordedSuccessForSession = false; // Track if we've recorded success for current session
 
@@ -206,20 +206,10 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   }
 
   private sendSessionUpdate() {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-
-    // Send session configuration with only instructions - remove input_audio_format as it causes server_error
-    const sessionConfig = {
-      type: "session.update",
-      session: {
-        instructions: "You are Zero, a helpful AI assistant for the Field Force productivity app. Be concise and helpful. Help users manage their tasks, goals, and issues."
-        // Removed input_audio_format as it causes server_error in this model version
-        // Default audio format will be used (WAV)
-      }
-    };
-
-    console.log("Sending session update without audio format:", JSON.stringify(sessionConfig, null, 2));
-    this.ws.send(JSON.stringify(sessionConfig));
+    // DISABLED: Session update causes server errors even with minimal configuration
+    // Instructions are now sent directly in response.create calls instead
+    console.log("Session update disabled to prevent OpenAI server errors");
+    return;
   }
 
   private startRecording() {
@@ -350,11 +340,10 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private handleMessage(message: any) {
     switch (message.type) {
       case "session.created":
-        console.log("Session created, configuring session...");
-        // Send session update with our configuration
-        this.sendSessionUpdate();
+        console.log("Session created, skipping session update to avoid server errors...");
         
-        // Start microphone capture immediately after sending session update
+        // Skip session update entirely - put instructions in response.create instead
+        // Start microphone capture immediately
         // Don't wait for session.updated since OpenAI might not send it
         console.log("Starting microphone capture...");
         this.startMicrophoneCapture().then(() => {
