@@ -290,10 +290,13 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         offset += chunk.length;
       }
 
-      // Send the combined audio as a single append
+      // Convert PCM16 to WAV format for OpenAI compatibility
+      const wavBuffer = this.pcm16ToWav(combinedBuffer, 24000, 1);
+
+      // Send the WAV-encoded audio as a single append
       this.ws.send(JSON.stringify({
         type: "input_audio_buffer.append",
-        audio: this.arrayBufferToBase64(combinedBuffer.buffer)
+        audio: this.arrayBufferToBase64(wavBuffer)
       }));
 
       // Commit the buffer
@@ -314,7 +317,7 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         }
       }));
 
-      console.log(`Committed audio buffer: ${totalLength} samples (${(totalLength / 24000).toFixed(2)}s)`);
+      console.log(`Committed WAV audio buffer: ${totalLength} samples (${(totalLength / 24000).toFixed(2)}s)`);
     } catch (error) {
       console.error("Error committing audio buffer:", error);
     }
@@ -505,6 +508,42 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
       binary += String.fromCharCode(bytes[i]);
     }
     return btoa(binary);
+  }
+
+  private pcm16ToWav(pcmData: Int16Array, sampleRate: number, channels: number): ArrayBuffer {
+    const length = pcmData.length;
+    const arrayBuffer = new ArrayBuffer(44 + length * 2);
+    const view = new DataView(arrayBuffer);
+
+    // WAV header
+    const writeString = (offset: number, string: string) => {
+      for (let i = 0; i < string.length; i++) {
+        view.setUint8(offset + i, string.charCodeAt(i));
+      }
+    };
+
+    writeString(0, 'RIFF'); // ChunkID
+    view.setUint32(4, 36 + length * 2, true); // ChunkSize
+    writeString(8, 'WAVE'); // Format
+    writeString(12, 'fmt '); // Subchunk1ID
+    view.setUint32(16, 16, true); // Subchunk1Size
+    view.setUint16(20, 1, true); // AudioFormat (PCM)
+    view.setUint16(22, channels, true); // NumChannels
+    view.setUint32(24, sampleRate, true); // SampleRate
+    view.setUint32(28, sampleRate * channels * 2, true); // ByteRate
+    view.setUint16(32, channels * 2, true); // BlockAlign
+    view.setUint16(34, 16, true); // BitsPerSample
+    writeString(36, 'data'); // Subchunk2ID
+    view.setUint32(40, length * 2, true); // Subchunk2Size
+
+    // PCM data
+    let offset = 44;
+    for (let i = 0; i < length; i++) {
+      view.setInt16(offset, pcmData[i], true);
+      offset += 2;
+    }
+
+    return arrayBuffer;
   }
 
   private base64ToArrayBuffer(base64: string): ArrayBuffer {
