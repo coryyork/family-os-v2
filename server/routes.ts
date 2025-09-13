@@ -3640,7 +3640,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
               // Limit response length for better performance
               max_response_output_tokens: 4096,
               // CRITICAL: Add function calling tools so voice AI can create todos (Realtime API format)
-              tools: getRealtimeToolDefinitions()
+              tools: getRealtimeToolDefinitions().slice(0, 2) // Debug: Just show first 2 tools to verify format
             }
           };
           
