@@ -130,21 +130,8 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
     this.setStatus("connecting");
 
     try {
-      // Get user media for microphone access with proper constraints
-      const audioConstraints = {
-        audio: {
-          channelCount: 1,
-          sampleRate: { ideal: 24000, min: 16000, max: 48000 },
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        }
-      };
-      
-      this.stream = await navigator.mediaDevices.getUserMedia(audioConstraints);
-
-      // Initialize audio context for playback
-      this.audioContext = new AudioContext({ sampleRate: 24000 });
+      // Don't capture microphone here - wait until session.updated
+      // This prevents mic staying on during failed connections
 
       // Connect to our relay server instead of directly to OpenAI
       const wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/realtime-voice?token=${encodeURIComponent(config.token)}`;
@@ -198,34 +185,56 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
     }
   }
 
+  private async startMicrophoneCapture() {
+    // Get user media for microphone access with proper constraints
+    const audioConstraints = {
+      audio: {
+        channelCount: 1,
+        sampleRate: { ideal: 24000, min: 16000, max: 48000 },
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      }
+    };
+    
+    this.stream = await navigator.mediaDevices.getUserMedia(audioConstraints);
+    console.log("Microphone captured successfully");
+
+    // Initialize audio context for playback
+    this.audioContext = new AudioContext({ sampleRate: 24000 });
+    console.log("AudioContext initialized");
+  }
+
   private sendSessionUpdate() {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 
-    // Send proper session configuration as required by OpenAI Realtime API
-    // Keep it minimal with only essential fields that are known to work
+    // Send minimal session configuration with correct format as required by OpenAI Realtime API
     const sessionConfig = {
       type: "session.update",
       session: {
         modalities: ["text", "audio"],
         instructions: "You are Zero, a helpful AI assistant for the Field Force productivity app. Be concise and helpful. Help users manage their tasks, goals, and issues.",
         voice: "alloy",
-        input_audio_format: "pcm16",
-        output_audio_format: "pcm16",
-        input_audio_transcription: {
-          model: "whisper-1"
+        // Use correct audio format structure with objects
+        input_audio_format: { 
+          type: "pcm16", 
+          sample_rate: 24000, 
+          channels: 1 
         },
+        output_audio_format: { 
+          type: "pcm16", 
+          sample_rate: 24000, 
+          channels: 1 
+        },
+        // Keep turn detection minimal - only type required
         turn_detection: {
-          type: "server_vad",
-          threshold: 0.5,
-          prefix_padding_ms: 300,
-          silence_duration_ms: 500
-        },
-        temperature: 0.8,
-        max_response_output_tokens: 4096
+          type: "server_vad"
+        }
+        // Omit temperature, max_output_tokens, and transcription for now - use defaults
       }
     };
 
-    console.log("Sending proper session update:", JSON.stringify(sessionConfig, null, 2));
+    console.log("Sending minimal session update:", JSON.stringify(sessionConfig, null, 2));
     this.ws.send(JSON.stringify(sessionConfig));
   }
 
@@ -360,9 +369,16 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
       case "session.updated":
         console.log("Session updated successfully! Now ready for voice input.");
         // Don't call recordSuccess() here - wait for actual AI output
-        // Set the proper status and start recording
-        this.setStatus("listening");
-        this.startRecording();
+        // Now capture microphone after session is ready
+        this.startMicrophoneCapture().then(() => {
+          // Set the proper status and start recording
+          this.setStatus("listening");
+          this.startRecording();
+        }).catch(error => {
+          console.error("Failed to capture microphone:", error);
+          this.setStatus("error");
+          this.config?.onError?.(new Error("Failed to access microphone"));
+        });
         break;
 
       case "response.audio.delta":
@@ -520,7 +536,7 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
     this.emit("statusChange", status);
   }
 
-  private cleanup() {
+  private async cleanup() {
     console.log("Cleaning up voice service...");
     
     this.isRecording = false;
@@ -535,13 +551,23 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
       this.mediaRecorder = null;
     }
 
+    // Explicitly stop all MediaStream tracks to release microphone
     if (this.stream) {
-      this.stream.getTracks().forEach(track => track.stop());
+      this.stream.getTracks().forEach(track => {
+        console.log(`Stopping track: ${track.kind} (${track.label})`);
+        track.stop();
+      });
       this.stream = null;
     }
 
+    // Properly close AudioContext
     if (this.audioContext) {
-      this.audioContext.close();
+      try {
+        await this.audioContext.close();
+        console.log("AudioContext closed successfully");
+      } catch (error) {
+        console.error("Error closing AudioContext:", error);
+      }
       this.audioContext = null;
     }
 
@@ -554,8 +580,8 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
     this.isPlaying = false;
   }
 
-  disconnect() {
-    this.cleanup();
+  async disconnect() {
+    await this.cleanup();
     this.setStatus("disconnected");
   }
 
