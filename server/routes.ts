@@ -3391,6 +3391,8 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   // OpenAI Realtime health check endpoint
   app.get('/api/ai/realtime-health', requireAuth, async (req, res) => {
     console.log('🟢 HEALTH CHECK ENDPOINT CALLED!');
+    let responseAlreadySent = false;
+    
     try {
       // Test minimal Realtime API access by attempting to connect
       const testUrl = 'wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview';
@@ -3407,17 +3409,18 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       // Set a timeout for the test
       const testTimeout = setTimeout(() => {
         testWs.close();
-        res.json({ 
-          ok: false, 
-          error: { 
-            type: 'timeout', 
-            code: 'connection_timeout', 
-            message: 'Unable to connect to OpenAI Realtime API within timeout period' 
-          } 
-        });
+        if (!responseAlreadySent) {
+          res.json({ 
+            ok: false, 
+            error: { 
+              type: 'timeout', 
+              code: 'connection_timeout', 
+              message: 'Unable to connect to OpenAI Realtime API within timeout period' 
+            } 
+          });
+          responseAlreadySent = true;
+        }
       }, 5000);
-
-      let responseAlreadySent = false;
 
       testWs.on('open', () => {
         console.log('✅ Realtime API connection test successful');
@@ -3447,41 +3450,49 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       testWs.on('error', (error) => {
         console.error('❌ Realtime API health check failed:', error);
         clearTimeout(testTimeout);
-        res.json({ 
-          ok: false, 
-          error: { 
-            type: 'connection_error', 
-            code: 'websocket_error', 
-            message: error.message || 'Failed to connect to OpenAI Realtime API' 
-          } 
-        });
+        if (!responseAlreadySent) {
+          res.json({ 
+            ok: false, 
+            error: { 
+              type: 'connection_error', 
+              code: 'websocket_error', 
+              message: error.message || 'Failed to connect to OpenAI Realtime API' 
+            } 
+          });
+          responseAlreadySent = true;
+        }
       });
 
       testWs.on('close', (code, reason) => {
         if (code !== 1000) {
           console.error('❌ Realtime API connection closed unexpectedly:', code, reason.toString());
           clearTimeout(testTimeout);
-          res.json({ 
-            ok: false, 
-            error: { 
-              type: 'connection_closed', 
-              code: `websocket_close_${code}`, 
-              message: `WebSocket closed with code ${code}: ${reason.toString() || 'Unknown reason'}` 
-            } 
-          });
+          if (!responseAlreadySent) {
+            res.json({ 
+              ok: false, 
+              error: { 
+                type: 'connection_closed', 
+                code: `websocket_close_${code}`, 
+                message: `WebSocket closed with code ${code}: ${reason.toString() || 'Unknown reason'}` 
+              } 
+            });
+            responseAlreadySent = true;
+          }
         }
       });
 
     } catch (error) {
       console.error('❌ Realtime API health check error:', error);
-      res.json({ 
-        ok: false, 
-        error: { 
-          type: 'server_error', 
-          code: 'health_check_failed', 
-          message: error instanceof Error ? error.message : 'Health check failed' 
-        } 
-      });
+      if (!responseAlreadySent) {
+        res.json({ 
+          ok: false, 
+          error: { 
+            type: 'server_error', 
+            code: 'health_check_failed', 
+            message: error instanceof Error ? error.message : 'Health check failed' 
+          } 
+        });
+      }
     }
   });
 
