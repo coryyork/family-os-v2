@@ -3781,8 +3781,8 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                 console.log('🔧 Voice AI function call done:', message);
                 
                 try {
-                  // Extract function call details
-                  const { name: functionName, arguments: functionArgs } = message.call;
+                  // Extract function call details - function name and args are directly on message object
+                  const { name: functionName, arguments: functionArgs } = message;
                   console.log(`🛠️ Executing voice function: ${functionName} with args:`, functionArgs);
                   
                   // Parse arguments (they come as a string)
