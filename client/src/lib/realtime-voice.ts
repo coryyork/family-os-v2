@@ -65,6 +65,7 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private lastFailureTime = 0;
   private circuitBreakerTimeout = 60000; // 60 seconds cooldown
   private maxFailures = 3; // Open circuit after 3 consecutive failures
+  private hasRecordedSuccessForSession = false; // Track if we've recorded success for current session
 
   constructor() {
     super();
@@ -82,6 +83,7 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   }
 
   private recordSuccess() {
+    console.log("🔍 DEBUG: recordSuccess() called from:", new Error().stack?.split('\n')[2]?.trim());
     this.failureCount = 0;
     this.retryCount = 0;
     this.circuitBreakerState = "closed";
@@ -116,6 +118,9 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   async connect(config: RealtimeConfig): Promise<void> {
     this.config = config;
     
+    // Reset session success flag for new connection
+    this.hasRecordedSuccessForSession = false;
+    
     // Close any existing connection first to prevent multiple WebSockets
     if (this.ws && this.ws.readyState !== WebSocket.CLOSED) {
       this.ws.close();
@@ -147,10 +152,9 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         // Set to connected when WebSocket opens successfully
         console.log("WebSocket connected, waiting for session configuration...");
         this.setStatus("connected");
-        // Reset retry count, retry flag, and circuit breaker on successful connection
-        this.retryCount = 0;
+        // Don't reset retry count here - only reset on successful session configuration
+        // Don't reset circuit breaker state here - only reset on successful session configuration
         this.isRetrying = false;
-        this.recordSuccess();
         // Don't send session update immediately - wait for session.created from OpenAI
       };
 
@@ -307,12 +311,18 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
 
       case "session.updated":
         console.log("Session updated successfully! Now ready for voice input.");
-        // NOW we're actually ready to listen - set the proper status
+        // Don't call recordSuccess() here - wait for actual AI output
+        // Set the proper status and start recording
         this.setStatus("listening");
         this.startRecording();
         break;
 
       case "response.audio.delta":
+        // First successful response - record success for circuit breaker
+        if (!this.hasRecordedSuccessForSession) {
+          this.recordSuccess();
+          this.hasRecordedSuccessForSession = true;
+        }
         if (message.delta) {
           this.queueAudio(message.delta);
         }
@@ -325,6 +335,11 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         break;
 
       case "response.text.delta":
+        // First successful response - record success for circuit breaker
+        if (!this.hasRecordedSuccessForSession) {
+          this.recordSuccess();
+          this.hasRecordedSuccessForSession = true;
+        }
         if (message.delta) {
           this.config?.onMessage?.(message.delta);
         }
