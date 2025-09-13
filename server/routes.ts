@@ -3388,17 +3388,15 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     }
   });
 
-  // Get ephemeral token for Realtime API
+  // Get simple token for Realtime API (just return a simple identifier)
   app.post("/api/ai/realtime-token", requireAuth, async (req, res, next) => {
     try {
-      // Generate an ephemeral token from OpenAI for realtime API
-      const response = await openai.beta.realtime.sessions.create({
-        model: "gpt-4o-realtime-preview-2024-10-01",
-        voice: "alloy",
-      });
+      // For direct WebSocket authentication, we don't need ephemeral tokens
+      // Just return a simple session identifier for client tracking
+      const sessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
       
       res.json({
-        token: response.client_secret.value,
+        token: sessionId,
         expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString() // 15 minutes from now
       });
     } catch (error) {
