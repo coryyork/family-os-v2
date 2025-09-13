@@ -3641,17 +3641,71 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
         }
       });
       
+      let isSessionConfigured = false; // Track session configuration state
+      
       openaiWs.on('message', (data) => {
         try {
+          // Check if this is a binary frame (audio data)
+          if (data instanceof Buffer && data.length > 100 && data[0] !== 0x7B) { // Not starting with '{'
+            console.log('📡 Received binary audio from OpenAI, size:', data.length);
+            // Relay binary audio data directly to client
+            if (clientWs.readyState === WebSocket.OPEN) {
+              clientWs.send(data);
+            }
+            return;
+          }
+          
           const message = JSON.parse(data.toString());
           console.log('📧 Received from OpenAI:', message.type || 'unknown', message.event_id ? `(${message.event_id})` : '');
           
-          // Log session.created for debugging
+          // Handle session.created - MUST send session.update immediately
           if (message.type === 'session.created') {
             console.log('🎉 OpenAI session created successfully:', message.session?.id);
+            console.log('⚙️ Sending session.update to configure the session...');
+            
+            // Send session.update with proper configuration
+            const sessionUpdate = {
+              type: "session.update",
+              session: {
+                modalities: ["text", "audio"],
+                instructions: "You are Zero, a helpful AI assistant. Be conversational and natural. Keep responses brief and engaging.",
+                voice: "verse", 
+                input_audio_format: "pcm16",
+                output_audio_format: "pcm16",
+                turn_detection: {
+                  type: "server_vad",
+                  threshold: 0.5,
+                  prefix_padding_ms: 300,
+                  silence_duration_ms: 500
+                }
+              }
+            };
+            
+            if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
+              openaiWs.send(JSON.stringify(sessionUpdate));
+              console.log('📤 Sent session.update to OpenAI');
+            } else {
+              console.error('❌ OpenAI WebSocket not ready for session.update');
+            }
+            
+            // Don't relay session.created to client yet - wait for session.updated
+            return;
           }
           
-          // Relay message from OpenAI to client
+          // Handle session.updated - now it's safe for client to send audio
+          if (message.type === 'session.updated') {
+            console.log('✅ Session configured successfully, notifying client');
+            isSessionConfigured = true;
+            // Relay session.updated to client to indicate session is ready
+          }
+          
+          // Handle errors and log them properly
+          if (message.type === 'error') {
+            console.error('🚨 OpenAI API Error:', message.error?.message || 'Unknown error');
+            console.error('Error details:', JSON.stringify(message.error, null, 2));
+          }
+          
+          // Relay all other messages to client (including session.updated)
           if (clientWs.readyState === WebSocket.OPEN) {
             clientWs.send(data);
           }
@@ -3659,7 +3713,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           console.error('❌ Error processing OpenAI message:', error);
           console.log('📧 Raw message from OpenAI:', data.toString().substring(0, 500) + '...');
           
-          // Still relay the message even if parsing fails
+          // Still relay the message even if parsing fails (could be binary)
           if (clientWs.readyState === WebSocket.OPEN) {
             clientWs.send(data);
           }

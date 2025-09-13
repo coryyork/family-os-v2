@@ -342,11 +342,14 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private handleMessage(message: any) {
     switch (message.type) {
       case "session.created":
-        console.log("Session created, using default settings - starting microphone...");
+        console.log("Session created, waiting for server to configure...");
+        // Server will handle session.update, don't start microphone yet
+        break;
+
+      case "session.updated":
+        console.log("Session configured successfully! Starting microphone...");
         
-        // Skip session.update entirely - use OpenAI defaults
-        // Start microphone capture immediately
-        console.log("Starting microphone capture...");
+        // Now it's safe to start microphone capture after session is configured
         this.startMicrophoneCapture().then(() => {
           // Set the proper status and start recording
           this.setStatus("listening");
@@ -360,12 +363,6 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
           this.setStatus("error");
           this.config?.onError?.(new Error("Failed to access microphone"));
         });
-        break;
-
-      case "session.updated":
-        console.log("Session updated successfully!");
-        // Don't call recordSuccess() here - wait for actual AI output
-        // Microphone is already started in session.created
         break;
 
       case "response.audio.delta":
