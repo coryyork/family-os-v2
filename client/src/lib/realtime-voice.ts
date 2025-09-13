@@ -202,7 +202,7 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
     const sessionConfig = {
       type: "session.update",
       session: {
-        model: "gpt-4o-realtime-preview-2024-12-17",
+        model: "gpt-4o-realtime-preview-2024-10-01",
         voice: "alloy",
         modalities: ["text", "audio"],
         input_audio_format: "pcm16",
