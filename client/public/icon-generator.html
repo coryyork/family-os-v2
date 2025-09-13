@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Icon Generator</title>
+</head>
+<body>
+    <canvas id="canvas" style="display: none;"></canvas>
+    <script>
+        // Simple icon generator for PWA icons
+        const sizes = [72, 96, 128, 144, 152, 192, 384, 512];
+        
+        function generateIcon(size) {
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            canvas.width = size;
+            canvas.height = size;
+            
+            // Create gradient background
+            const gradient = ctx.createLinearGradient(0, 0, size, size);
+            gradient.addColorStop(0, '#3b82f6');
+            gradient.addColorStop(0.5, '#1d4ed8');
+            gradient.addColorStop(1, '#1e40af');
+            
+            // Fill background with rounded corners
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, size, size);
+            
+            // Add white circle for target/goal
+            ctx.fillStyle = 'white';
+            ctx.globalAlpha = 0.9;
+            ctx.beginPath();
+            ctx.arc(size/2, size/2, size/6, 0, 2 * Math.PI);
+            ctx.fill();
+            
+            // Add checkmark
+            ctx.strokeStyle = '#1d4ed8';
+            ctx.lineWidth = size/20;
+            ctx.lineCap = 'round';
+            ctx.globalAlpha = 1;
+            ctx.beginPath();
+            ctx.moveTo(size/2 - size/8, size/2);
+            ctx.lineTo(size/2 - size/16, size/2 + size/12);
+            ctx.lineTo(size/2 + size/8, size/2 - size/8);
+            ctx.stroke();
+            
+            // Download the icon
+            const link = document.createElement('a');
+            link.download = `icon-${size}x${size}.png`;
+            link.href = canvas.toDataURL();
+            link.click();
+        }
+        
+        // Generate all icons
+        sizes.forEach(size => {
+            setTimeout(() => generateIcon(size), size);
+        });
+        
+        console.log('Generating PWA icons...');
+    </script>
+</body>
+</html>
