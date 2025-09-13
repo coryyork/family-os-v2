@@ -201,14 +201,16 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           // Convert to PCM16 format as required by OpenAI
           const pcm16Data = this.convertToPCM16(inputData);
           
-          // Send binary audio data to backend proxy
-          const audioMessage = {
-            type: "input_audio_buffer.append",
-            audio: Array.from(pcm16Data) // Convert to regular array for JSON
-          };
-          
+          // CRITICAL FIX: Send audio as BINARY data, not JSON!
+          // OpenAI expects PCM16 audio as binary WebSocket frames
           try {
-            this.ws.send(JSON.stringify(audioMessage));
+            // Send the raw PCM16 binary data directly
+            this.ws.send(pcm16Data.buffer, { binary: true });
+            
+            // Log occasionally to avoid spam (once every 100 frames)
+            if (Math.random() < 0.01) {
+              console.log("🎤 [DEBUG] Sent binary audio to backend (size:", pcm16Data.byteLength, "bytes)");
+            }
           } catch (sendError) {
             console.error("❌ [DEBUG] Failed to send audio data:", sendError);
           }
@@ -287,11 +289,36 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         };
 
         this.ws.onmessage = (event) => {
-          console.log("📨 [DEBUG] WebSocket message received:", {
-            data: typeof event.data === 'string' ? event.data.substring(0, 200) + '...' : '[Binary Data]',
-            timestamp: new Date().toISOString()
-          });
-          this.handleWebSocketMessage(event.data);
+          // Handle both text (JSON) and binary (audio) messages
+          if (typeof event.data === 'string') {
+            // Text message (JSON events)
+            console.log("📝 [DEBUG] WebSocket TEXT message received:", {
+              data: event.data.substring(0, 200) + '...',
+              timestamp: new Date().toISOString()
+            });
+            this.handleWebSocketMessage(event.data);
+          } else if (event.data instanceof Blob) {
+            // Binary message (audio data) - convert Blob to ArrayBuffer
+            console.log("🔊 [DEBUG] WebSocket BINARY message received (Blob):", {
+              size: event.data.size,
+              type: event.data.type,
+              timestamp: new Date().toISOString()
+            });
+            event.data.arrayBuffer().then(buffer => {
+              this.handleBinaryAudioMessage(buffer);
+            }).catch(err => {
+              console.error("❌ Failed to convert Blob to ArrayBuffer:", err);
+            });
+          } else if (event.data instanceof ArrayBuffer) {
+            // Binary message (audio data) - already an ArrayBuffer
+            console.log("🔊 [DEBUG] WebSocket BINARY message received (ArrayBuffer):", {
+              size: event.data.byteLength,
+              timestamp: new Date().toISOString()
+            });
+            this.handleBinaryAudioMessage(event.data);
+          } else {
+            console.warn("⚠️ [DEBUG] Unknown WebSocket message type:", typeof event.data);
+          }
         };
 
         this.ws.onerror = (error) => {
@@ -372,7 +399,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   private handleWebSocketMessage(data: string): void {
     try {
       const message = JSON.parse(data);
-      console.log("📧 Received from backend proxy:", message.type);
+      console.log("📧 Received JSON message from backend proxy:", message.type);
 
       switch (message.type) {
         case "session.created":
@@ -432,6 +459,57 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       }
     } catch (error) {
       console.error("❌ Failed to parse WebSocket message:", error);
+    }
+  }
+
+  private handleBinaryAudioMessage(audioBuffer: ArrayBuffer): void {
+    try {
+      console.log("🎵 [DEBUG] Processing binary audio data:", {
+        byteLength: audioBuffer.byteLength,
+        hasAudioContext: !!this.audioContext,
+        audioContextState: this.audioContext?.state
+      });
+
+      // Play the binary audio data directly
+      this.playBinaryAudio(audioBuffer);
+    } catch (error) {
+      console.error("❌ Failed to handle binary audio message:", error);
+    }
+  }
+
+  private playBinaryAudio(audioBuffer: ArrayBuffer): void {
+    try {
+      if (!this.audioContext) {
+        console.warn("⚠️ No audio context available for playback");
+        return;
+      }
+
+      // Convert PCM16 binary data to audio buffer
+      const int16Array = new Int16Array(audioBuffer);
+      const audioBufferLength = int16Array.length;
+      
+      // Create AudioBuffer (OpenAI uses 24kHz sample rate for output)
+      const outputAudioBuffer = this.audioContext.createBuffer(1, audioBufferLength, 24000);
+      const channelData = outputAudioBuffer.getChannelData(0);
+      
+      // Convert PCM16 to Float32 for Web Audio API
+      for (let i = 0; i < audioBufferLength; i++) {
+        channelData[i] = int16Array[i] / 0x7FFF;
+      }
+
+      // Play the audio
+      const source = this.audioContext.createBufferSource();
+      source.buffer = outputAudioBuffer;
+      source.connect(this.audioContext.destination);
+      source.start();
+      
+      console.log("🔊 [DEBUG] Playing binary audio:", {
+        duration: outputAudioBuffer.duration,
+        sampleRate: outputAudioBuffer.sampleRate,
+        length: outputAudioBuffer.length
+      });
+    } catch (error) {
+      console.error("❌ Failed to play binary audio:", error);
     }
   }
 

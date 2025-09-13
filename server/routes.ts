@@ -3629,9 +3629,19 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
         });
 
         // Forward messages from OpenAI to client
-        openaiWs.on('message', (data: Buffer) => {
+        // CRITICAL: Handle both text (JSON) and binary (audio) frames properly
+        openaiWs.on('message', (data: Buffer, isBinary: boolean) => {
           if (clientWs.readyState === WebSocket.OPEN) {
-            clientWs.send(data);
+            if (isBinary) {
+              // Binary data (audio) - send as binary
+              console.log('🔊 Forwarding binary audio data from OpenAI (size:', data.length, 'bytes)');
+              clientWs.send(data, { binary: true });
+            } else {
+              // Text data (JSON events) - send as text
+              const textData = data.toString();
+              console.log('📝 Forwarding text message from OpenAI:', textData.substring(0, 100));
+              clientWs.send(textData);
+            }
           }
         });
 
@@ -3664,9 +3674,19 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     };
 
     // Forward messages from client to OpenAI
-    clientWs.on('message', (data: Buffer) => {
+    // Handle both text (JSON) and binary (audio) frames
+    clientWs.on('message', (data: Buffer, isBinary: boolean) => {
       if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
-        openaiWs.send(data);
+        if (isBinary) {
+          // Binary data (audio) - forward as binary
+          console.log('🎤 Forwarding binary audio from client (size:', data.length, 'bytes)');
+          openaiWs.send(data, { binary: true });
+        } else {
+          // Text data (JSON commands) - forward as text
+          const textData = data.toString();
+          console.log('📨 Forwarding text message from client:', textData.substring(0, 100));
+          openaiWs.send(textData);
+        }
       }
     });
 
