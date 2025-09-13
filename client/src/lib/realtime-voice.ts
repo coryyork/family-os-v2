@@ -344,23 +344,14 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
       case "session.created":
         console.log("Session created, configuring audio settings...");
         
-        // Send session configuration - this is REQUIRED for the API to work
+        // Send minimal session configuration that's more likely to work
         const sessionUpdate = {
           type: "session.update",
           session: {
             modalities: ["text", "audio"],
-            instructions: "You are Zero, a helpful AI assistant for the Field Force productivity app. Be concise and helpful. Help users manage their tasks, goals, and issues.",
+            instructions: "You are Zero, a helpful AI assistant. Be concise and helpful.",
             voice: "alloy",
-            input_audio_format: "pcm16",
-            output_audio_format: "pcm16",
-            input_audio_transcription: {
-              enabled: false
-            },
-            turn_detection: {
-              type: "none"
-            },
-            temperature: 0.8,
-            max_response_output_tokens: 4096
+            turn_detection: null
           }
         };
         
@@ -434,6 +425,11 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
           const errorMsg = this.circuitBreakerState === "open" 
             ? "Voice service temporarily unavailable due to external service issues. Please try again later."
             : message.error.message;
+          
+          // CRITICAL: Clean up microphone when voice service fails
+          console.log("🔄 Voice mode turned off, auto-cleaning up voice service...");
+          this.cleanup();
+          
           this.config?.onError?.(new Error(errorMsg));
         }
         break;
