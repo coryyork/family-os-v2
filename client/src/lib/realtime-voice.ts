@@ -301,12 +301,15 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         type: "input_audio_buffer.commit"
       }));
 
-      // Request a response with audio configuration using user's preferred voice
+      // Request a response with audio configuration using proper schema
       this.ws.send(JSON.stringify({
         type: "response.create",
         response: {
           modalities: ["text", "audio"],
-          voice: "alloy",
+          audio: {
+            voice: "alloy",
+            format: "pcm16"
+          },
           instructions: "You are Zero, a helpful AI assistant for the Field Force productivity app. Be concise and helpful. Help users manage their tasks, goals, and issues."
         }
       }));
