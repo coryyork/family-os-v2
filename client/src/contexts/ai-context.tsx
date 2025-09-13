@@ -226,7 +226,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
   };
   
-  // Voice functions using RealtimeVoiceService
+  // Voice functions using BrowserVoiceService (Web Speech API)
   const startListening = async () => {
     console.log("🎯 START LISTENING CALLED!");
     const aiSettings = settings as AISettings | null;
@@ -243,34 +243,23 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
     
     try {
-      console.log("🔐 Getting realtime token...");
-      // Get ephemeral token from server
-      const tokenResponse = await fetch('/api/ai/realtime-token', {
-        method: 'POST',
-        credentials: 'include'
-      });
-      
-      if (!tokenResponse.ok) {
-        console.log("❌ Token request failed:", tokenResponse.status);
-        throw new Error('Failed to get realtime token');
-      }
-      
-      const { token } = await tokenResponse.json();
-      console.log("✅ Got token:", token.substring(0, 10) + "...");
-      
-      console.log("📦 Importing RealtimeVoiceService...");
-      // Import and initialize RealtimeVoiceService
-      const { RealtimeVoiceService } = await import('@/lib/realtime-voice');
-      const service = new RealtimeVoiceService();
+      console.log("📦 Initializing browser voice service...");
+      // Import and initialize BrowserVoiceService (no token needed)
+      const { BrowserVoiceService } = await import('@/lib/browser-voice');
+      const service = new BrowserVoiceService();
       setVoiceService(service);
       
-      console.log("🔌 Connecting to voice service...");
-      // Connect to OpenAI Realtime API
+      console.log("🔌 Connecting browser voice service...");
+      // Connect to browser speech APIs
       await service.connect({
-        token,
         onMessage: (message: string) => {
-          // Handle voice transcription/response
-          console.log('Voice message:', message);
+          // Add AI response to chat
+          const assistantMessage: Message = {
+            role: "assistant",
+            content: message,
+            timestamp: new Date().toISOString(),
+          };
+          setMessages(prev => [...prev, assistantMessage]);
         },
         onError: (error: Error) => {
           console.error('Voice error:', error);
@@ -280,27 +269,25 @@ export function AIProvider({ children }: { children: ReactNode }) {
           // Set voice error for inline display instead of toast
           setVoiceError(error.message);
           
-          // Clear error after 30 seconds to allow retry
+          // Clear error after 10 seconds to allow retry
           setTimeout(() => {
             setVoiceError(null);
-          }, 30000);
+          }, 10000);
         },
         onStatusChange: (status) => {
           console.log("📊 Voice status changed to:", status);
-          // Show listening when WebSocket is connected OR when fully ready to record
-          setIsListening(status === 'connected' || status === 'listening');
+          setIsListening(status === 'listening');
         }
       });
       
-      console.log("✅ Voice service connected successfully!");
-      // isListening state is now managed by the status callback
+      // Start listening immediately
+      service.startListening();
+      
+      console.log("✅ Browser voice service ready!");
+      setVoiceError(null);
     } catch (error) {
       console.error('❌ Failed to start voice:', error);
-      toast({
-        title: "Voice error",
-        description: "Failed to start voice mode. Please try again.",
-        variant: "destructive",
-      });
+      setVoiceError(error instanceof Error ? error.message : "Voice not supported in this browser");
     }
   };
   
@@ -311,6 +298,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
     // Properly disconnect and cleanup the voice service
     if (voiceService) {
       console.log("🧹 Calling voice service disconnect...");
+      voiceService.stopListening();
       voiceService.disconnect();
       setVoiceService(null);
     }
