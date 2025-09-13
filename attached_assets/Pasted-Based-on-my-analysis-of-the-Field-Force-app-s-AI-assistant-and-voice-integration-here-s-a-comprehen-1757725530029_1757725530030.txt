@@ -1,0 +1,145 @@
+Based on my analysis of the Field Force app's AI assistant and voice integration, here's a comprehensive breakdown of how it works so you can implement it in your other Replit app:
+
+Architecture Overview
+The system uses a 3-tier architecture:
+
+Frontend Voice Chat Component - Captures audio and manages UI
+Backend WebSocket Proxy - Bridges client ↔ OpenAI Realtime API
+OpenAI Realtime API - Handles voice processing and AI responses
+Core Components
+1. Backend WebSocket Service (server/services/voiceService.ts)
+Key Features:
+
+WebSocket Proxy: Acts as middleware between your client and OpenAI
+Knowledge Base Pre-loading: Loads all company data into AI context on session start
+Function Calling: Configures AI to execute functions like create_task
+Authentication: Verifies user sessions before connecting
+Essential Setup:
+
+// Connect to OpenAI Realtime API
+const OPENAI_REALTIME_URL = 'wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview';
+// WebSocket connection with auth headers
+const openaiWs = new WebSocket(OPENAI_REALTIME_URL, {
+  headers: {
+    'Authorization': `Bearer ${OPENAI_API_KEY}`,
+    'OpenAI-Beta': 'realtime=v1'
+  }
+});
+Knowledge Base Integration:
+
+Pre-loads ALL company data (leads, documents, tasks) into AI context
+Provides complete document content, not summaries
+Configures AI identity and personality from database settings
+2. Frontend Voice Component (client/src/components/ai/voice-chat.tsx)
+Audio Processing:
+
+Uses Web Audio API to capture microphone input
+Converts audio to PCM16 format (required by OpenAI)
+Handles browser compatibility (Chrome/Firefox/mobile)
+Key Audio Setup:
+
+// Audio constraints for OpenAI compatibility
+const audioConstraints = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+  sampleRate: { ideal: 24000, min: 16000, max: 48000 }
+};
+// Audio context setup
+const audioContext = new AudioContext({ sampleRate: 24000 });
+const processor = audioContext.createScriptProcessor(4096, 1, 1);
+WebSocket Connection:
+
+// Connect to your backend proxy (not directly to OpenAI)
+const ws = new WebSocket(`${protocol}//${host}/api/voice/connect`);
+3. WebSocket Route Registration (server/routes.ts)
+Authentication Flow:
+
+// Extract session from cookies
+const sessionId = cookieHeader.split(';')
+  .find(cookie => cookie.trim().startsWith('connect.sid='))
+  ?.split('=')[1]?.replace('s%3A', '')?.split('.')[0];
+// Verify user session before allowing voice access
+sessionStore.get(sessionId, (err, sessionData) => {
+  const userId = sessionData.passport.user;
+  handleVoiceWebSocket(ws, request, userId, companyId);
+});
+Implementation Steps for Your App
+1. Environment Variables Needed:
+OPENAI_API_KEY=your_openai_api_key
+DATABASE_URL=your_database_url
+2. Required Dependencies:
+npm install ws @types/ws openai
+3. Backend Setup:
+Create Voice Service (server/services/voiceService.ts):
+
+Copy the prepareKnowledgeBaseContext() function
+Implement handleVoiceWebSocket() function
+Configure function calling for your specific use cases
+Set up WebSocket proxy to OpenAI
+Register WebSocket Route (server/routes.ts):
+
+Add WebSocket server on /api/voice/connect
+Implement session-based authentication
+Connect to your voice service handler
+4. Frontend Setup:
+Create Voice Chat Component:
+
+Audio capture using Web Audio API
+PCM16 audio processing for OpenAI
+WebSocket connection management
+Browser compatibility handling
+Key Features to Include:
+
+Microphone permission handling
+Audio format conversion (PCM16)
+Connection status management
+Mobile browser optimizations
+5. Function Calling Configuration:
+Example Task Creation Function:
+
+{
+  type: 'function',
+  name: 'create_task',
+  description: 'Create a new task when users make requests',
+  parameters: {
+    type: 'object',
+    properties: {
+      title: { type: 'string', description: 'Task title' },
+      description: { type: 'string', description: 'Task details' },
+      priority: { 
+        type: 'string', 
+        enum: ['low', 'medium', 'high', 'urgent'] 
+      },
+      dueDate: { 
+        type: 'string', 
+        description: 'ISO date format, convert user timezone to UTC' 
+      }
+    }
+  }
+}
+Critical Implementation Notes
+Why Use a Backend Proxy?
+Security: Keeps OpenAI API keys server-side
+Context Management: Pre-loads knowledge base data
+Function Calling: Executes database operations safely
+Session Management: Handles user authentication
+Audio Format Requirements:
+OpenAI Realtime API requires PCM16 format
+Sample rate: 24kHz (preferred)
+Mono audio (single channel)
+Base64 encoding for WebSocket transmission
+Knowledge Base Strategy:
+Load ALL relevant data into AI context on session start
+Provide complete document content (not summaries)
+Update context only when explicitly requested
+Company-scoped data isolation
+Mobile Considerations:
+Audio context needs user interaction to activate
+Smaller buffer sizes for Android (2048 vs 4096)
+Longer connection timeouts for mobile networks
+Fallback to ScriptProcessor (avoid AudioWorklet on mobile)
+This architecture provides real-time voice conversation with full business context and function calling capabilities. The AI can instantly answer questions about your data and execute actions like creating tasks, all through voice commands.
+
+Would you like me to elaborate on any specific part of this implementation?
+

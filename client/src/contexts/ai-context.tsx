@@ -52,6 +52,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
   const [isListening, setIsListening] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [voiceService, setVoiceService] = useState<any>(null);
   
   // Chat state
   const [messages, setMessages] = useState<Message[]>([]);
@@ -90,6 +91,14 @@ export function AIProvider({ children }: { children: ReactNode }) {
       setMessages(conversation.messages as Message[]);
     }
   }, [activeConversation]);
+
+  // Auto-cleanup voice service when voice mode is turned off
+  useEffect(() => {
+    if (!isVoiceMode && voiceService) {
+      console.log("🔄 Voice mode turned off, auto-cleaning up voice service...");
+      stopListening();
+    }
+  }, [isVoiceMode, voiceService]);
   
   // Send message function
   const sendMessage = async (message: string) => {
@@ -252,11 +261,12 @@ export function AIProvider({ children }: { children: ReactNode }) {
       console.log("📦 Importing RealtimeVoiceService...");
       // Import and initialize RealtimeVoiceService
       const { RealtimeVoiceService } = await import('@/lib/realtime-voice');
-      const voiceService = new RealtimeVoiceService();
+      const service = new RealtimeVoiceService();
+      setVoiceService(service);
       
       console.log("🔌 Connecting to voice service...");
       // Connect to OpenAI Realtime API
-      await voiceService.connect({
+      await service.connect({
         token,
         onMessage: (message: string) => {
           // Handle voice transcription/response
@@ -295,8 +305,15 @@ export function AIProvider({ children }: { children: ReactNode }) {
   };
   
   const stopListening = () => {
+    console.log("⏹️ STOP LISTENING CALLED! Voice service:", !!voiceService);
     setIsListening(false);
-    // Voice service cleanup will be handled by the service itself
+    
+    // Properly disconnect and cleanup the voice service
+    if (voiceService) {
+      console.log("🧹 Calling voice service disconnect...");
+      voiceService.disconnect();
+      setVoiceService(null);
+    }
   };
   
   const contextValue: AIContextType = {
