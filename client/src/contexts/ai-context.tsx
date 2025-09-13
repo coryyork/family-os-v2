@@ -359,6 +359,11 @@ export function AIProvider({ children }: { children: ReactNode }) {
       voiceService.disconnect();
       setVoiceService(null);
     }
+    
+    // Force cleanup any lingering microphone access
+    navigator.mediaDevices.getUserMedia({ audio: false }).catch(() => {
+      // Ignore errors - just trying to release microphone
+    });
   };
   
   const contextValue: AIContextType = {

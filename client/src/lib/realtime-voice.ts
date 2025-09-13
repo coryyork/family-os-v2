@@ -283,9 +283,9 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
       // Combine all buffered chunks into a single array for efficiency
       const totalLength = audioBuffer.reduce((sum, chunk) => sum + chunk.length, 0);
       
-      // Check if we have at least 100ms of audio (2400 samples at 24kHz)
-      if (totalLength < 2400) {
-        console.log(`Audio buffer too small: ${totalLength} samples, skipping commit`);
+      // Check if we have at least 500ms of audio (12000 samples at 24kHz) for more reliable speech detection
+      if (totalLength < 12000) {
+        console.log(`Audio buffer too small: ${totalLength} samples (${(totalLength / 24000).toFixed(2)}s), skipping commit`);
         return;
       }
       
@@ -350,8 +350,11 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         this.startMicrophoneCapture().then(() => {
           // Set the proper status and start recording
           this.setStatus("listening");
-          this.startRecording();
-          console.log("Microphone capture started successfully, now listening for voice input");
+          // Add a small delay before starting recording to ensure everything is ready
+          setTimeout(() => {
+            this.startRecording();
+            console.log("Microphone capture started successfully, now listening for voice input");
+          }, 100);
         }).catch(error => {
           console.error("Failed to capture microphone:", error);
           this.setStatus("error");
