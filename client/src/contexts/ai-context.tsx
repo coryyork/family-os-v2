@@ -243,6 +243,46 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
     
     try {
+      // First, check if OpenAI Realtime API is accessible
+      console.log("🩺 Checking OpenAI Realtime API access...");
+      
+      const healthResponse = await fetch("/api/ai/realtime-health", {
+        method: "GET",
+        credentials: "include",
+      });
+
+      if (!healthResponse.ok) {
+        throw new Error("Failed to check Realtime API access");
+      }
+
+      const healthResult = await healthResponse.json();
+      
+      if (!healthResult.ok) {
+        console.error("❌ Realtime API access check failed:", healthResult.error);
+        
+        let errorMessage = "OpenAI Realtime API access required.";
+        let description = "Your OpenAI API key needs Realtime API permissions.";
+        
+        if (healthResult.error?.type === 'connection_error' || healthResult.error?.type === 'connection_closed') {
+          errorMessage = "Realtime API Access Required";
+          description = "Your OpenAI account doesn't have access to the Realtime API. Please enable this feature in your OpenAI account settings.";
+        } else if (healthResult.error?.type === 'timeout') {
+          errorMessage = "Connection Timeout";
+          description = "Could not connect to OpenAI Realtime API. Please check your internet connection.";
+        }
+        
+        toast({
+          title: errorMessage,
+          description: description,
+          variant: "destructive",
+        });
+        
+        setVoiceError(description);
+        return;
+      }
+
+      console.log("✅ Realtime API access confirmed!");
+
       console.log("🔐 Getting realtime token...");
       // Get ephemeral token from server
       const tokenResponse = await fetch('/api/ai/realtime-token', {
@@ -298,7 +338,14 @@ export function AIProvider({ children }: { children: ReactNode }) {
       console.log("✅ OpenAI Realtime service connected!");
     } catch (error) {
       console.error('❌ Failed to start voice:', error);
-      setVoiceError("OpenAI Realtime API access required. Your account needs special permissions for voice features.");
+      
+      toast({
+        title: "Voice Connection Failed",
+        description: "Could not connect to voice service. Please try again.",
+        variant: "destructive",
+      });
+      
+      setVoiceError("Failed to connect to voice service. Please try again.");
     }
   };
   
@@ -309,7 +356,6 @@ export function AIProvider({ children }: { children: ReactNode }) {
     // Properly disconnect and cleanup the voice service
     if (voiceService) {
       console.log("🧹 Calling voice service disconnect...");
-      voiceService.stopListening();
       voiceService.disconnect();
       setVoiceService(null);
     }

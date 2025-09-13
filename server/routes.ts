@@ -3388,6 +3388,96 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     }
   });
 
+  // OpenAI Realtime health check endpoint
+  app.get('/api/ai/realtime-health', requireAuth, async (req, res) => {
+    try {
+      // Test minimal Realtime API access by attempting to connect
+      const testUrl = 'wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview';
+      
+      console.log('🩺 Testing Realtime API access...');
+      
+      const testWs = new WebSocket(testUrl, {
+        headers: {
+          'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+          'OpenAI-Beta': 'realtime=v1'
+        }
+      });
+
+      // Set a timeout for the test
+      const testTimeout = setTimeout(() => {
+        testWs.close();
+        res.json({ 
+          ok: false, 
+          error: { 
+            type: 'timeout', 
+            code: 'connection_timeout', 
+            message: 'Unable to connect to OpenAI Realtime API within timeout period' 
+          } 
+        });
+      }, 5000);
+
+      testWs.on('open', () => {
+        console.log('✅ Realtime API connection test successful');
+        clearTimeout(testTimeout);
+        testWs.close();
+        res.json({ ok: true });
+      });
+
+      testWs.on('message', (data) => {
+        try {
+          const event = JSON.parse(data.toString());
+          if (event.type === 'session.created') {
+            console.log('✅ Realtime API session creation successful');
+            clearTimeout(testTimeout);
+            testWs.close();
+            res.json({ ok: true });
+          }
+        } catch (err) {
+          console.error('❌ Failed to parse Realtime API response:', err);
+        }
+      });
+
+      testWs.on('error', (error) => {
+        console.error('❌ Realtime API health check failed:', error);
+        clearTimeout(testTimeout);
+        res.json({ 
+          ok: false, 
+          error: { 
+            type: 'connection_error', 
+            code: 'websocket_error', 
+            message: error.message || 'Failed to connect to OpenAI Realtime API' 
+          } 
+        });
+      });
+
+      testWs.on('close', (code, reason) => {
+        if (code !== 1000) {
+          console.error('❌ Realtime API connection closed unexpectedly:', code, reason.toString());
+          clearTimeout(testTimeout);
+          res.json({ 
+            ok: false, 
+            error: { 
+              type: 'connection_closed', 
+              code: `websocket_close_${code}`, 
+              message: `WebSocket closed with code ${code}: ${reason.toString() || 'Unknown reason'}` 
+            } 
+          });
+        }
+      });
+
+    } catch (error) {
+      console.error('❌ Realtime API health check error:', error);
+      res.json({ 
+        ok: false, 
+        error: { 
+          type: 'server_error', 
+          code: 'health_check_failed', 
+          message: error instanceof Error ? error.message : 'Health check failed' 
+        } 
+      });
+    }
+  });
+
   // Get simple token for Realtime API (just return a simple identifier)
   app.post("/api/ai/realtime-token", requireAuth, async (req, res, next) => {
     try {
@@ -3501,7 +3591,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     
     try {
       // Create WebSocket connection to OpenAI with proper authentication
-      const openaiUrl = `wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-10-01`;
+      const openaiUrl = `wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview`;
       console.log('🔗 Connecting to OpenAI Realtime API:', openaiUrl);
       
       // Create WebSocket with proper headers and timeout
