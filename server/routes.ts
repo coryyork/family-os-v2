@@ -3667,6 +3667,11 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
               const message = JSON.parse(textData);
               console.log('📝 OpenAI Event:', message.type);
               
+              // Debug function call events specifically
+              if (message.type?.includes('function_call')) {
+                console.log('🔍 FUNCTION CALL DEBUG - Full message:', JSON.stringify(message, null, 2));
+              }
+              
               // SPEECH DETECTION EVENTS - Track speech state for smart buffer commits
               if (message.type === 'input_audio_buffer.speech_started') {
                 console.log('🎤 Speech detected - starting');
@@ -3767,11 +3772,11 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
               } else if (message.type === 'session.updated') {
                 console.log('✅ Session updated successfully');
                 clientWs.send(textData);
-              } else if (message.type === 'response.function_call_delta') {
+              } else if (message.type === 'response.function_call_arguments.delta') {
                 // Handle function call from voice AI
                 console.log('🔧 Voice AI function call delta:', message);
                 clientWs.send(textData);
-              } else if (message.type === 'response.function_call_done') {
+              } else if (message.type === 'response.function_call_arguments.done') {
                 // Handle function call completion from voice AI
                 console.log('🔧 Voice AI function call done:', message);
                 
