@@ -208,21 +208,13 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private sendSessionUpdate() {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 
-    // Send minimal session configuration with correct format as required by OpenAI Realtime API
+    // Send minimal session configuration with only supported fields
     const sessionConfig = {
       type: "session.update",
       session: {
-        modalities: ["text", "audio"],
         instructions: "You are Zero, a helpful AI assistant for the Field Force productivity app. Be concise and helpful. Help users manage their tasks, goals, and issues.",
-        voice: "alloy",
-        // Use simple string format for audio formats as required by OpenAI
-        input_audio_format: "pcm16",
-        output_audio_format: "pcm16",
-        // Keep turn detection minimal - only type required
-        turn_detection: {
-          type: "server_vad"
-        }
-        // Omit temperature, max_output_tokens, and transcription for now - use defaults
+        input_audio_format: "pcm16"
+        // Only include instructions and input_audio_format - other fields moved to response.create
       }
     };
 
@@ -319,9 +311,16 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         type: "input_audio_buffer.commit"
       }));
 
-      // Request a response
+      // Request a response with audio configuration
       this.ws.send(JSON.stringify({
-        type: "response.create"
+        type: "response.create",
+        response: {
+          modalities: ["text", "audio"],
+          audio: {
+            voice: "verse",
+            format: "pcm16"
+          }
+        }
       }));
 
       console.log(`Committed audio buffer: ${totalLength} samples (${(totalLength / 24000).toFixed(2)}s)`);
@@ -599,9 +598,16 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
       }
     }));
 
-    // Request a response
+    // Request a response with audio configuration
     this.ws.send(JSON.stringify({
-      type: "response.create"
+      type: "response.create",
+      response: {
+        modalities: ["text", "audio"],
+        audio: {
+          voice: "verse",
+          format: "pcm16"
+        }
+      }
     }));
   }
 
