@@ -226,7 +226,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
   };
   
-  // Voice functions using OpenAI Realtime API
+  // Voice functions using OpenAI Realtime API with WebRTC
   const startListening = async () => {
     console.log("🎯 START LISTENING CALLED!");
     const aiSettings = settings as AISettings | null;
@@ -243,86 +243,67 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
     
     try {
-      // First, check if OpenAI Realtime API is accessible
-      console.log("🩺 Checking OpenAI Realtime API access...");
-      
-      const healthResponse = await fetch("/api/ai/realtime-health", {
-        method: "GET",
-        credentials: "include",
-      });
-
-      if (!healthResponse.ok) {
-        throw new Error("Failed to check Realtime API access");
-      }
-
-      const healthResult = await healthResponse.json();
-      
-      if (!healthResult.ok) {
-        console.error("❌ Realtime API access check failed:", healthResult.error);
-        
-        let errorMessage = "OpenAI Realtime API access required.";
-        let description = "Your OpenAI API key needs Realtime API permissions.";
-        
-        if (healthResult.error?.type === 'connection_error' || healthResult.error?.type === 'connection_closed') {
-          errorMessage = "Realtime API Access Required";
-          description = "Your OpenAI account doesn't have access to the Realtime API. Please enable this feature in your OpenAI account settings.";
-        } else if (healthResult.error?.type === 'timeout') {
-          errorMessage = "Connection Timeout";
-          description = "Could not connect to OpenAI Realtime API. Please check your internet connection.";
-        }
-        
-        toast({
-          title: errorMessage,
-          description: description,
-          variant: "destructive",
-        });
-        
-        setVoiceError(description);
-        return;
-      }
-
-      console.log("✅ Realtime API access confirmed!");
-
-      console.log("🔐 Getting realtime token...");
-      // Get ephemeral token from server
-      const tokenResponse = await fetch('/api/ai/realtime-token', {
+      console.log("🔐 Getting ephemeral session token...");
+      // Get ephemeral session token from server
+      const sessionResponse = await fetch('/api/ai/realtime-session', {
         method: 'POST',
         credentials: 'include'
       });
       
-      if (!tokenResponse.ok) {
-        console.log("❌ Token request failed:", tokenResponse.status);
-        throw new Error('Failed to get realtime token');
+      if (!sessionResponse.ok) {
+        console.log("❌ Session request failed:", sessionResponse.status);
+        const errorData = await sessionResponse.json().catch(() => ({}));
+        throw new Error(errorData.message || 'Failed to create realtime session');
       }
       
-      const { token } = await tokenResponse.json();
-      console.log("✅ Got token:", token.substring(0, 10) + "...");
+      const { session_token } = await sessionResponse.json();
+      console.log("✅ Got ephemeral session token");
       
-      console.log("📦 Importing RealtimeVoiceService...");
-      // Import and initialize RealtimeVoiceService
-      const { RealtimeVoiceService } = await import('@/lib/realtime-voice');
-      const service = new RealtimeVoiceService();
+      console.log("📦 Importing WebRTCVoiceService...");
+      // Import and initialize WebRTCVoiceService
+      const { WebRTCVoiceService } = await import('@/lib/webrtc-voice');
+      const service = new WebRTCVoiceService();
       setVoiceService(service);
       
-      console.log("🔌 Connecting to OpenAI Realtime API...");
-      // Connect to OpenAI Realtime API
+      console.log("🔌 Connecting to OpenAI Realtime API via WebRTC...");
+      // Connect to OpenAI Realtime API using WebRTC
       await service.connect({
-        token,
+        sessionToken: session_token,
         onMessage: (message: string) => {
           // Handle voice transcription/response
           console.log('Voice message:', message);
+          
+          // Add AI response to messages
+          setMessages(prev => [...prev, {
+            role: "assistant",
+            content: message,
+            timestamp: new Date().toISOString(),
+          }]);
         },
         onError: (error: Error) => {
           console.error('Voice error:', error);
           setIsListening(false);
           setIsVoiceMode(false);
           
-          // Show specific error about OpenAI access
-          if (error.message.includes('server_error')) {
-            setVoiceError("Your OpenAI account doesn't have access to Realtime API features. Contact OpenAI support to enable voice functionality.");
-          } else {
-            setVoiceError(error.message);
+          // Show specific error messages
+          let errorMessage = "Voice Connection Error";
+          let description = error.message;
+          
+          if (error.message.includes('Microphone access')) {
+            errorMessage = "Microphone Access Required";
+            description = "Please allow microphone access to use voice chat.";
+          } else if (error.message.includes('ephemeral')) {
+            errorMessage = "OpenAI API Error";
+            description = "Your OpenAI account may not have access to Realtime API features.";
           }
+          
+          toast({
+            title: errorMessage,
+            description: description,
+            variant: "destructive",
+          });
+          
+          setVoiceError(description);
           
           // Clear error after 30 seconds to allow retry
           setTimeout(() => {
@@ -335,7 +316,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
         }
       });
       
-      console.log("✅ OpenAI Realtime service connected!");
+      console.log("✅ WebRTC voice service connected!");
     } catch (error) {
       console.error('❌ Failed to start voice:', error);
       
