@@ -3657,9 +3657,12 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
                 speechStarted = false;
                 
                 // Trigger immediate commit when speech stops (if we have audio)
-                // CRITICAL FIX: Don't commit if response is complete
-                if (!responseComplete && hasAudioToCommit && audioChunkCount > 0) {
-                  console.log(`🚀 Speech-triggered commit (chunks: ${audioChunkCount})`);
+                // CRITICAL FIX: Don't commit if response is complete OR insufficient duration
+                const estimatedDurationMs = audioChunkCount * 85; // ~85ms per 4096-byte chunk at 24kHz PCM16
+                const hasMinDuration = estimatedDurationMs >= MIN_DURATION_MS;
+                
+                if (!responseComplete && hasAudioToCommit && audioChunkCount > 0 && hasMinDuration) {
+                  console.log(`🚀 Speech-triggered commit (chunks: ${audioChunkCount}, duration: ${estimatedDurationMs}ms)`);
                   // Cancel the timer since we're committing now
                   if (audioBufferTimer) {
                     clearTimeout(audioBufferTimer);
@@ -3710,6 +3713,10 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
                   audioBufferTimer = null;
                 }
                 
+                // Clear OpenAI's audio buffer to prevent empty commits
+                console.log('🧹 Clearing OpenAI audio buffer to prevent empty commits');
+                openaiWs.send(JSON.stringify({ type: 'input_audio_buffer.clear' }));
+                
                 // Reset audio tracking variables
                 hasAudioToCommit = false;
                 audioChunkCount = 0;
@@ -3718,8 +3725,19 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
                 
                 clientWs.send(textData);
               } else if (message.type === 'error') {
-                // Log and forward errors
+                // Handle OpenAI errors
                 console.error('🚨 OpenAI Error:', message.error);
+                
+                // CRITICAL FIX: Treat empty buffer commit errors as non-fatal
+                // This happens when OpenAI's VAD tries to commit an empty buffer after conversation ends
+                if (message.error?.code === 'input_audio_buffer_commit_empty' || 
+                    message.error?.message?.includes('buffer too small')) {
+                  console.log('⚠️ Non-fatal empty buffer error - ignoring to prevent disconnection');
+                  // Don't forward this benign error to client, just log it
+                  return;
+                }
+                
+                // Forward other errors to client
                 clientWs.send(textData);
               } else if (message.type === 'session.created') {
                 console.log('✅ Session created with ID:', message.session?.id);
@@ -3783,6 +3801,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     let responseComplete = false; // Track if audio response is complete - CRITICAL FIX
     
     const MIN_CHUNKS_BEFORE_COMMIT = 8; // Minimum chunks before allowing commit (~320ms at 4096 byte chunks)
+    const MIN_DURATION_MS = 120; // Minimum audio duration required (to prevent OpenAI buffer-too-small errors)
     const COMMIT_DELAY_MS = 1000; // Increased from 100ms to 1000ms for better audio accumulation
     
     clientWs.on('message', (data: Buffer, isBinary: boolean) => {
@@ -3822,12 +3841,14 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           if (!responseComplete) {
             audioBufferTimer = setTimeout(() => {
               if (openaiWs && openaiWs.readyState === WebSocket.OPEN && hasAudioToCommit && !responseComplete) {
-                // Only commit if we have enough audio chunks OR if speech was detected and stopped
+                // Only commit if we have enough audio chunks AND duration to prevent empty buffer errors
                 const hasEnoughAudio = audioChunkCount >= MIN_CHUNKS_BEFORE_COMMIT;
                 const speechStopped = speechDetected && !speechStarted;
+                const estimatedDurationMs = audioChunkCount * 85; // ~85ms per 4096-byte chunk at 24kHz PCM16
+                const hasMinDuration = estimatedDurationMs >= MIN_DURATION_MS;
                 
-                if (hasEnoughAudio || speechStopped) {
-                  console.log(`📤 Committing audio buffer (chunks: ${audioChunkCount}, speechDetected: ${speechDetected}, speechStarted: ${speechStarted})`);
+                if ((hasEnoughAudio || speechStopped) && hasMinDuration) {
+                  console.log(`📤 Committing audio buffer (chunks: ${audioChunkCount}, duration: ${estimatedDurationMs}ms, speechDetected: ${speechDetected}, speechStarted: ${speechStarted})`);
                   openaiWs.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
                   
                   // Reset tracking variables
