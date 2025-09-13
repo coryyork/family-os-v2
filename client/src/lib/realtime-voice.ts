@@ -56,11 +56,61 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private audioProcessor: ScriptProcessorNode | null = null;
   private isRecording = false;
   private retryCount = 0;
-  private maxRetries = 5;
+  private maxRetries = 3; // Reduced for circuit breaker
   private isRetrying = false;
+  
+  // Circuit breaker properties
+  private circuitBreakerState: "closed" | "open" | "half-open" = "closed";
+  private failureCount = 0;
+  private lastFailureTime = 0;
+  private circuitBreakerTimeout = 60000; // 60 seconds cooldown
+  private maxFailures = 3; // Open circuit after 3 consecutive failures
 
   constructor() {
     super();
+  }
+
+  // Circuit breaker methods
+  private recordFailure() {
+    this.failureCount++;
+    this.lastFailureTime = Date.now();
+    
+    if (this.failureCount >= this.maxFailures) {
+      this.circuitBreakerState = "open";
+      console.log(`🔴 Circuit breaker OPENED after ${this.failureCount} failures. Cooldown: ${this.circuitBreakerTimeout}ms`);
+    }
+  }
+
+  private recordSuccess() {
+    this.failureCount = 0;
+    this.retryCount = 0;
+    this.circuitBreakerState = "closed";
+    console.log("🟢 Circuit breaker CLOSED - service restored");
+  }
+
+  private canRetry(): boolean {
+    const now = Date.now();
+    
+    switch (this.circuitBreakerState) {
+      case "closed":
+        return this.retryCount < this.maxRetries;
+      
+      case "open":
+        // Check if cooldown period has passed
+        if (now - this.lastFailureTime > this.circuitBreakerTimeout) {
+          this.circuitBreakerState = "half-open";
+          console.log("🟡 Circuit breaker HALF-OPEN - attempting test connection");
+          return true;
+        }
+        return false;
+      
+      case "half-open":
+        // Allow one retry in half-open state
+        return this.retryCount === 0;
+      
+      default:
+        return false;
+    }
   }
 
   async connect(config: RealtimeConfig): Promise<void> {
@@ -97,9 +147,10 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         // Set to connected when WebSocket opens successfully
         console.log("WebSocket connected, waiting for session configuration...");
         this.setStatus("connected");
-        // Reset retry count and retry flag on successful connection
+        // Reset retry count, retry flag, and circuit breaker on successful connection
         this.retryCount = 0;
         this.isRetrying = false;
+        this.recordSuccess();
         // Don't send session update immediately - wait for session.created from OpenAI
       };
 
@@ -286,14 +337,19 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
 
       case "error":
         console.error("Realtime API error:", message.error);
-        if (this.retryCount < this.maxRetries) {
+        this.recordFailure();
+        
+        if (this.canRetry()) {
           // Don't let WebSocket close trigger disconnect status during retry
           this.isRetrying = true;
           this.retryWithBackoff();
         } else {
-          // Exhausted all retries, clear retry flag and report error
+          // Circuit breaker is open or retries exhausted
           this.isRetrying = false;
-          this.config?.onError?.(new Error(message.error.message));
+          const errorMsg = this.circuitBreakerState === "open" 
+            ? "Voice service temporarily unavailable due to external service issues. Please try again later."
+            : message.error.message;
+          this.config?.onError?.(new Error(errorMsg));
         }
         break;
     }

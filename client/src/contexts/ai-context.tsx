@@ -33,6 +33,7 @@ interface AIContextType {
   isListening: boolean;
   startListening: () => void;
   stopListening: () => void;
+  voiceError: string | null;
   
   // Loading states
   isLoading: boolean;
@@ -50,6 +51,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
   const [isVoiceMode, setIsVoiceMode] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   
   // Chat state
   const [messages, setMessages] = useState<Message[]>([]);
@@ -262,12 +264,16 @@ export function AIProvider({ children }: { children: ReactNode }) {
         },
         onError: (error: Error) => {
           console.error('Voice error:', error);
-          toast({
-            title: "Voice error",
-            description: error.message,
-            variant: "destructive",
-          });
           setIsListening(false);
+          setIsVoiceMode(false);
+          
+          // Set voice error for inline display instead of toast
+          setVoiceError(error.message);
+          
+          // Clear error after 30 seconds to allow retry
+          setTimeout(() => {
+            setVoiceError(null);
+          }, 30000);
         },
         onStatusChange: (status) => {
           console.log("📊 Voice status changed to:", status);
@@ -313,6 +319,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
     stopListening,
     isLoading: settingsLoading || conversationLoading,
     isSending,
+    voiceError,
   };
   
   return <AIContext.Provider value={contextValue}>{children}</AIContext.Provider>;

@@ -19,7 +19,8 @@ import {
   Volume2,
   Settings,
   Trash2,
-  MessageSquare
+  MessageSquare,
+  AlertCircle
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +41,7 @@ export function AIChatWidget() {
     isLoading,
     isSending,
     settings,
+    voiceError,
   } = useAI();
   const { toast } = useToast();
   
@@ -206,6 +208,21 @@ export function AIChatWidget() {
               </Button>
             </div>
           </CardHeader>
+          
+          {/* Voice service status banner */}
+          {voiceError && (
+            <div className="mx-4 mt-2 p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-lg">
+              <div className="flex items-center space-x-2 text-amber-800 dark:text-amber-200">
+                <AlertCircle className="h-4 w-4" />
+                <span className="text-sm font-medium">Voice temporarily unavailable</span>
+              </div>
+              <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
+                {voiceError.includes("external service") 
+                  ? "External service issues detected. Voice will return when service is restored."
+                  : "Voice service is currently experiencing issues. Please try again later."}
+              </p>
+            </div>
+          )}
           
           {/* Messages */}
           <CardContent className="flex-1 p-0 min-h-0">
