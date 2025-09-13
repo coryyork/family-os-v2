@@ -290,13 +290,10 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         offset += chunk.length;
       }
 
-      // Convert PCM16 to WAV format for OpenAI compatibility
-      const wavBuffer = this.pcm16ToWav(combinedBuffer, 24000, 1);
-
-      // Send the WAV-encoded audio as a single append
+      // Send raw PCM16 audio (OpenAI's expected format)
       this.ws.send(JSON.stringify({
         type: "input_audio_buffer.append",
-        audio: this.arrayBufferToBase64(wavBuffer)
+        audio: this.arrayBufferToBase64(combinedBuffer.buffer)
       }));
 
       // Commit the buffer
@@ -317,7 +314,7 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
         }
       }));
 
-      console.log(`Committed WAV audio buffer: ${totalLength} samples (${(totalLength / 24000).toFixed(2)}s)`);
+      console.log(`Committed PCM16 audio buffer: ${totalLength} samples (${(totalLength / 24000).toFixed(2)}s)`);
     } catch (error) {
       console.error("Error committing audio buffer:", error);
     }
@@ -346,11 +343,18 @@ export class RealtimeVoiceService extends SimpleEventEmitter {
   private handleMessage(message: any) {
     switch (message.type) {
       case "session.created":
-        console.log("Session created, skipping session update to avoid server errors...");
+        console.log("Session created, configuring for PCM16 audio input...");
         
-        // Skip session update entirely - put instructions in response.create instead
+        // Configure session for PCM16 audio input - minimal config to avoid server errors
+        this.ws?.send(JSON.stringify({
+          type: "session.update",
+          session: {
+            input_audio_format: "pcm16",
+            output_audio_format: "pcm16"
+          }
+        }));
+        
         // Start microphone capture immediately
-        // Don't wait for session.updated since OpenAI might not send it
         console.log("Starting microphone capture...");
         this.startMicrophoneCapture().then(() => {
           // Set the proper status and start recording
