@@ -13,7 +13,7 @@ import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { ObjectPermission } from "./objectAcl";
 import OpenAI from "openai";
-import { getToolDefinitions, executeTool } from "./ai-tools";
+import { getToolDefinitions, getRealtimeToolDefinitions, executeTool } from "./ai-tools";
 import { googleCalendarService } from "./google-calendar-service";
 
 const scryptAsync = promisify(scrypt);
@@ -3639,8 +3639,8 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
               temperature: 0.8,
               // Limit response length for better performance
               max_response_output_tokens: 4096,
-              // CRITICAL: Add function calling tools so voice AI can create todos
-              tools: getToolDefinitions()
+              // CRITICAL: Add function calling tools so voice AI can create todos (Realtime API format)
+              tools: getRealtimeToolDefinitions()
             }
           };
           

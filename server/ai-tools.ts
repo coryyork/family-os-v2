@@ -525,7 +525,7 @@ export const aiToolFunctions: ToolFunction[] = [
   }
 ];
 
-// Helper function to get tool definitions for OpenAI
+// Helper function to get tool definitions for OpenAI Chat Completions API
 export function getToolDefinitions() {
   return aiToolFunctions.map(tool => ({
     type: "function" as const,
@@ -534,6 +534,16 @@ export function getToolDefinitions() {
       description: tool.description,
       parameters: tool.parameters
     }
+  }));
+}
+
+// Helper function to get tool definitions for OpenAI Realtime API (flatter format)
+export function getRealtimeToolDefinitions() {
+  return aiToolFunctions.map(tool => ({
+    type: "function" as const,
+    name: tool.name,
+    description: tool.description,
+    parameters: tool.parameters
   }));
 }
 
