@@ -3651,6 +3651,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
           };
           
           console.log('📤 Sending session configuration to OpenAI:', JSON.stringify(sessionConfig, null, 2));
+          console.log('🔧 Tools being sent to OpenAI:', JSON.stringify(getRealtimeToolDefinitions(), null, 2));
           openaiWs!.send(JSON.stringify(sessionConfig));
           console.log('⚙️ Session configuration sent successfully');
         });
