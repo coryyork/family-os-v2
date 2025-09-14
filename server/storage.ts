@@ -334,6 +334,8 @@ export interface IStorage {
   // Meeting Attendee methods
   addMeetingAttendees(meetingId: string, userIds: string[]): Promise<MeetingAttendee[]>;
   getMeetingAttendees(meetingId: string): Promise<(MeetingAttendee & { user: Pick<User, 'id' | 'name'> })[]>;
+  getMeetingAttendee(attendeeId: string): Promise<MeetingAttendee | undefined>;
+  getMeetingSession(sessionId: string): Promise<MeetingSession | undefined>;
   updateAttendeeStatus(attendeeId: string, status: 'invited' | 'accepted' | 'declined' | 'attended'): Promise<MeetingAttendee>;
   recordAttendeeJoin(attendeeId: string): Promise<MeetingAttendee>;
   recordAttendeeLeave(attendeeId: string): Promise<MeetingAttendee>;
@@ -3591,6 +3593,28 @@ export class DatabaseStorage implements IStorage {
       .where(eq(meetingAttendees.id, attendeeId))
       .returning();
     return attendee;
+  }
+
+  // SECURITY: Get individual attendee by ID for authorization checks
+  async getMeetingAttendee(attendeeId: string): Promise<MeetingAttendee | undefined> {
+    const [result] = await db
+      .select()
+      .from(meetingAttendees)
+      .where(eq(meetingAttendees.id, attendeeId))
+      .limit(1);
+    
+    return result;
+  }
+
+  // SECURITY: Get individual session by ID for authorization checks
+  async getMeetingSession(sessionId: string): Promise<MeetingSession | undefined> {
+    const [result] = await db
+      .select()
+      .from(meetingSessions)
+      .where(eq(meetingSessions.id, sessionId))
+      .limit(1);
+    
+    return result;
   }
 
   // Meeting Analytics and History methods

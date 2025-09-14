@@ -4,7 +4,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import multer from 'multer';
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, User } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
@@ -62,6 +62,182 @@ export function registerRoutes(app: Express): Server {
     }
     next();
   };
+
+  // SECURITY: Authorization helpers to prevent cross-tenant data access
+  async function checkUserAccessToTeam(userId: string, teamId: string, userCompanyId: string): Promise<boolean> {
+    try {
+      // First check if team belongs to user's company
+      const team = await storage.getTeam(teamId);
+      if (!team || team.companyId !== userCompanyId) {
+        return false;
+      }
+      
+      // Then check if user is a member of the team
+      const userTeams = await storage.getUserTeams(userId);
+      return userTeams.some(userTeam => userTeam.id === teamId);
+    } catch (error) {
+      console.error('Error checking team access:', error);
+      return false;
+    }
+  }
+
+  async function checkUserAccessToMeeting(userId: string, meetingId: string, userCompanyId: string): Promise<boolean> {
+    try {
+      const meeting = await storage.getMeetingById(meetingId);
+      if (!meeting) {
+        return false;
+      }
+      
+      // CRITICAL: First ensure meeting's team belongs to user's company
+      const team = await storage.getTeam(meeting.teamId);
+      if (!team || team.companyId !== userCompanyId) {
+        return false;
+      }
+      
+      // Check if user has access to the meeting's team
+      const hasTeamAccess = await checkUserAccessToTeam(userId, meeting.teamId, userCompanyId);
+      if (hasTeamAccess) {
+        return true;
+      }
+      
+      // Check if user is an attendee of the meeting (only if team is in same company)
+      const attendees = await storage.getMeetingAttendees(meetingId);
+      return attendees.some(attendee => attendee.userId === userId);
+    } catch (error) {
+      console.error('Error checking meeting access:', error);
+      return false;
+    }
+  }
+
+  // SECURITY: Centralized middleware for meeting authorization
+  async function loadMeetingAndAuthorize(req: any, res: any, next: any) {
+    try {
+      const meetingId = req.params.id || req.params.meetingId;
+      if (!meetingId) {
+        return res.status(400).json({ message: "Meeting ID is required" });
+      }
+
+      const userId = req.user?.id;
+      const userCompanyId = req.user?.companyId;
+      
+      if (!userId || !userCompanyId) {
+        return res.status(401).json({ message: "Authentication required" });
+      }
+
+      // Check authorization with company boundary enforcement
+      const hasAccess = await checkUserAccessToMeeting(userId, meetingId, userCompanyId);
+      if (!hasAccess) {
+        return res.status(403).json({ 
+          message: "Access denied. You can only access meetings within your company." 
+        });
+      }
+
+      // Load the meeting for use in the route handler
+      const meeting = await storage.getMeetingById(meetingId);
+      if (!meeting) {
+        return res.status(404).json({ message: "Meeting not found" });
+      }
+
+      req.meeting = meeting;
+      next();
+    } catch (error) {
+      console.error('Authorization error:', error);
+      res.status(500).json({ message: "Authorization check failed" });
+    }
+  }
+
+  // SECURITY: Middleware for session authorization (resolves session -> meeting)
+  async function loadSessionAndAuthorize(req: any, res: any, next: any) {
+    try {
+      const sessionId = req.params.sessionId;
+      if (!sessionId) {
+        return res.status(400).json({ message: "Session ID is required" });
+      }
+
+      const session = await storage.getMeetingSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      const userId = req.user?.id;
+      const userCompanyId = req.user?.companyId;
+      
+      if (!userId || !userCompanyId) {
+        return res.status(401).json({ message: "Authentication required" });
+      }
+
+      // Check meeting access (which enforces company boundaries)
+      const hasAccess = await checkUserAccessToMeeting(userId, session.meetingId, userCompanyId);
+      if (!hasAccess) {
+        return res.status(403).json({ 
+          message: "Access denied. You can only access sessions within your company." 
+        });
+      }
+
+      req.session = session;
+      next();
+    } catch (error) {
+      console.error('Session authorization error:', error);
+      res.status(500).json({ message: "Session authorization check failed" });
+    }
+  }
+
+  // SECURITY: Middleware for attendee authorization (resolves attendee -> meeting)
+  async function loadAttendeeAndAuthorize(req: any, res: any, next: any) {
+    try {
+      const attendeeId = req.params.attendeeId;
+      if (!attendeeId) {
+        return res.status(400).json({ message: "Attendee ID is required" });
+      }
+
+      const attendee = await storage.getMeetingAttendee(attendeeId);
+      if (!attendee) {
+        return res.status(404).json({ message: "Attendee not found" });
+      }
+
+      const userId = req.user?.id;
+      const userCompanyId = req.user?.companyId;
+      
+      if (!userId || !userCompanyId) {
+        return res.status(401).json({ message: "Authentication required" });
+      }
+
+      // Check meeting access (which enforces company boundaries)
+      const hasAccess = await checkUserAccessToMeeting(userId, attendee.meetingId, userCompanyId);
+      if (!hasAccess) {
+        return res.status(403).json({ 
+          message: "Access denied. You can only access attendees within your company." 
+        });
+      }
+
+      req.attendee = attendee;
+      next();
+    } catch (error) {
+      console.error('Attendee authorization error:', error);
+      res.status(500).json({ message: "Attendee authorization check failed" });
+    }
+  }
+
+  // SECURITY: State transition validation helpers
+  function validateMeetingStateTransition(currentStatus: string, targetStatus: string, action: string): { valid: boolean; error?: string } {
+    const validTransitions: Record<string, string[]> = {
+      'start': ['scheduled'],
+      'pause': ['in_progress'],
+      'resume': ['paused'],
+      'complete': ['in_progress', 'paused'],
+      'cancel': ['scheduled', 'in_progress', 'paused']
+    };
+    
+    const allowedFromStates = validTransitions[action];
+    if (!allowedFromStates || !allowedFromStates.includes(currentStatus)) {
+      return {
+        valid: false,
+        error: `Cannot ${action} meeting from '${currentStatus}' status. Valid states: ${allowedFromStates?.join(', ') || 'none'}`
+      };
+    }
+    
+    return { valid: true };
+  }
 
   // Dashboard stats
   app.get("/api/dashboard/stats/:teamId", requireAuth, async (req, res, next) => {
@@ -4304,6 +4480,633 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       const userId = req.user!.id;
       await storage.deleteGoogleCalendarConnection(userId);
       res.json({ success: true, message: "Google Calendar disconnected successfully" });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ===== MEETING SYSTEM API ENDPOINTS =====
+
+  // 1. MEETING TYPES ENDPOINTS
+  app.get("/api/meeting-types", requireAuth, async (req, res, next) => {
+    try {
+      const meetingTypes = await storage.getMeetingTypes();
+      res.json(meetingTypes);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/meeting-types/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const meetingType = await storage.getMeetingTypeById(id);
+      
+      if (!meetingType) {
+        return res.status(404).json({ message: "Meeting type not found" });
+      }
+      
+      res.json(meetingType);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/meeting-types", requireAuth, async (req, res, next) => {
+    try {
+      const validatedData = insertMeetingTypeSchema.parse(req.body);
+      const meetingType = await storage.createMeetingType(validatedData);
+      res.status(201).json(meetingType);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // 2. CORE MEETING ENDPOINTS
+  app.post("/api/meetings", requireAuth, async (req, res, next) => {
+    try {
+      const { attendeeIds, ...meetingData } = req.body;
+      const validatedData = insertMeetingSchema.parse(meetingData);
+      const userId = req.user!.id;
+      
+      // SECURITY: Check user access to team before creating meeting
+      if (!await checkUserAccessToTeam(userId, validatedData.teamId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
+      // Create meeting
+      const meeting = await storage.createMeeting(validatedData, userId);
+      
+      // Add attendees if provided
+      if (attendeeIds && Array.isArray(attendeeIds) && attendeeIds.length > 0) {
+        await storage.addMeetingAttendees(meeting.id, attendeeIds);
+      }
+      
+      // Return complete meeting with sessions and attendees
+      const completeMeeting = await storage.getMeetingById(meeting.id);
+      res.status(201).json(completeMeeting);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/meetings/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      
+      // SECURITY: Check user access to meeting before fetching details
+      if (!await checkUserAccessToMeeting(userId, id)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      const meeting = await storage.getMeetingById(id);
+      
+      if (!meeting) {
+        return res.status(404).json({ message: "Meeting not found" });
+      }
+      
+      res.json(meeting);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/teams/:teamId/meetings", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const { status, limit = 10, offset = 0 } = req.query;
+      const userId = req.user!.id;
+      
+      // SECURITY: Check user access to team before fetching meetings
+      if (!await checkUserAccessToTeam(userId, teamId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
+      const options: any = {
+        limit: parseInt(limit as string),
+        offset: parseInt(offset as string)
+      };
+      
+      if (status) {
+        options.status = (status as string).split(',');
+      }
+      
+      const meetings = await storage.getTeamMeetings(teamId, options);
+      res.json(meetings);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/meetings/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      const userId = req.user!.id;
+      
+      // SECURITY: Check user access to meeting before updating
+      if (!await checkUserAccessToMeeting(userId, id)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      // Check meeting exists
+      const existingMeeting = await storage.getMeetingById(id);
+      if (!existingMeeting) {
+        return res.status(404).json({ message: "Meeting not found" });
+      }
+      
+      const updatedMeeting = await storage.updateMeeting(id, updates);
+      res.json(updatedMeeting);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/meetings/:id/start", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      
+      // SECURITY: Check user access to meeting before starting
+      if (!await checkUserAccessToMeeting(userId, id)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      // Check meeting exists
+      const existingMeeting = await storage.getMeetingById(id);
+      if (!existingMeeting) {
+        return res.status(404).json({ message: "Meeting not found" });
+      }
+      
+      // SECURITY: Validate state transition
+      if (!existingMeeting.status) {
+        return res.status(400).json({ message: "Meeting status is invalid" });
+      }
+      const stateValidation = validateMeetingStateTransition(existingMeeting.status, 'in_progress', 'start');
+      if (!stateValidation.valid) {
+        return res.status(409).json({ message: stateValidation.error });
+      }
+      
+      const meeting = await storage.startMeeting(id);
+      res.json(meeting);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/meetings/:id/pause", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      
+      // SECURITY: Check user access to meeting before pausing
+      if (!await checkUserAccessToMeeting(userId, id)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      // Check meeting exists
+      const existingMeeting = await storage.getMeetingById(id);
+      if (!existingMeeting) {
+        return res.status(404).json({ message: "Meeting not found" });
+      }
+      
+      // SECURITY: Validate state transition
+      if (!existingMeeting.status) {
+        return res.status(400).json({ message: "Meeting status is invalid" });
+      }
+      const stateValidation = validateMeetingStateTransition(existingMeeting.status, 'paused', 'pause');
+      if (!stateValidation.valid) {
+        return res.status(409).json({ message: stateValidation.error });
+      }
+      
+      const meeting = await storage.pauseMeeting(id);
+      res.json(meeting);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/meetings/:id/resume", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      
+      // SECURITY: Check user access to meeting before resuming
+      if (!await checkUserAccessToMeeting(userId, id)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      // Check meeting exists
+      const existingMeeting = await storage.getMeetingById(id);
+      if (!existingMeeting) {
+        return res.status(404).json({ message: "Meeting not found" });
+      }
+      
+      // SECURITY: Validate state transition
+      if (!existingMeeting.status) {
+        return res.status(400).json({ message: "Meeting status is invalid" });
+      }
+      const stateValidation = validateMeetingStateTransition(existingMeeting.status, 'in_progress', 'resume');
+      if (!stateValidation.valid) {
+        return res.status(409).json({ message: stateValidation.error });
+      }
+      
+      const meeting = await storage.resumeMeeting(id);
+      res.json(meeting);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/meetings/:id/complete", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const { notes } = req.body;
+      const userId = req.user!.id;
+      
+      // SECURITY: Check user access to meeting before completing
+      if (!await checkUserAccessToMeeting(userId, id)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      // Check meeting exists
+      const existingMeeting = await storage.getMeetingById(id);
+      if (!existingMeeting) {
+        return res.status(404).json({ message: "Meeting not found" });
+      }
+      
+      // SECURITY: Validate state transition
+      if (!existingMeeting.status) {
+        return res.status(400).json({ message: "Meeting status is invalid" });
+      }
+      const stateValidation = validateMeetingStateTransition(existingMeeting.status, 'completed', 'complete');
+      if (!stateValidation.valid) {
+        return res.status(409).json({ message: stateValidation.error });
+      }
+      
+      const meeting = await storage.completeMeeting(id, notes);
+      res.json(meeting);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/meetings/:id/cancel", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      
+      // SECURITY: Check user access to meeting before canceling
+      if (!await checkUserAccessToMeeting(userId, id)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      // Check meeting exists
+      const existingMeeting = await storage.getMeetingById(id);
+      if (!existingMeeting) {
+        return res.status(404).json({ message: "Meeting not found" });
+      }
+      
+      // SECURITY: Validate state transition
+      if (!existingMeeting.status) {
+        return res.status(400).json({ message: "Meeting status is invalid" });
+      }
+      const stateValidation = validateMeetingStateTransition(existingMeeting.status, 'cancelled', 'cancel');
+      if (!stateValidation.valid) {
+        return res.status(409).json({ message: stateValidation.error });
+      }
+      
+      const meeting = await storage.cancelMeeting(id);
+      res.json(meeting);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // 3. MEETING SESSION/AGENDA ENDPOINTS
+  app.get("/api/meetings/:meetingId/sessions", requireAuth, async (req, res, next) => {
+    try {
+      const { meetingId } = req.params;
+      const userId = req.user!.id;
+      
+      // SECURITY: Check user access to meeting before fetching sessions
+      if (!await checkUserAccessToMeeting(userId, meetingId)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      // Check meeting exists
+      const meeting = await storage.getMeetingById(meetingId);
+      if (!meeting) {
+        return res.status(404).json({ message: "Meeting not found" });
+      }
+      
+      const sessions = await storage.getMeetingSessions(meetingId);
+      res.json(sessions);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/meetings/:meetingId/sessions", requireAuth, async (req, res, next) => {
+    try {
+      const { meetingId } = req.params;
+      const agendaSections = req.body;
+      const userId = req.user!.id;
+      
+      // SECURITY: Check user access to meeting before creating sessions
+      if (!await checkUserAccessToMeeting(userId, meetingId)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      // Check meeting exists
+      const meeting = await storage.getMeetingById(meetingId);
+      if (!meeting) {
+        return res.status(404).json({ message: "Meeting not found" });
+      }
+      
+      // Validate each agenda section
+      const validatedSections = agendaSections.map((section: any) => 
+        insertMeetingSessionSchema.parse({ ...section, meetingId })
+      );
+      
+      const sessions = await storage.createMeetingSessions(meetingId, validatedSections);
+      res.status(201).json(sessions);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/sessions/:sessionId/start", requireAuth, async (req, res, next) => {
+    try {
+      const { sessionId } = req.params;
+      const userId = req.user!.id;
+      
+      // SECURITY: Get session to check meeting access
+      const existingSession = await storage.getMeetingSession(sessionId);
+      if (!existingSession) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      
+      // SECURITY: Check user access to meeting before starting session
+      if (!await checkUserAccessToMeeting(userId, existingSession.meetingId)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      const session = await storage.startMeetingSession(sessionId);
+      res.json(session);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/sessions/:sessionId/complete", requireAuth, async (req, res, next) => {
+    try {
+      const { sessionId } = req.params;
+      const { notes } = req.body;
+      const userId = req.user!.id;
+      
+      // SECURITY: Get session to check meeting access
+      const existingSession = await storage.getMeetingSession(sessionId);
+      if (!existingSession) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      
+      // SECURITY: Check user access to meeting before completing session
+      if (!await checkUserAccessToMeeting(userId, existingSession.meetingId)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      const session = await storage.completeMeetingSession(sessionId, notes);
+      res.json(session);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/sessions/:sessionId/notes", requireAuth, async (req, res, next) => {
+    try {
+      const { sessionId } = req.params;
+      const { notes } = req.body;
+      const userId = req.user!.id;
+      
+      // SECURITY: Validate input
+      if (typeof notes !== 'string') {
+        return res.status(400).json({ message: "Notes must be a string" });
+      }
+      
+      // SECURITY: Get session to check meeting access
+      const existingSession = await storage.getMeetingSession(sessionId);
+      if (!existingSession) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      
+      // SECURITY: Check user access to meeting before updating notes
+      if (!await checkUserAccessToMeeting(userId, existingSession.meetingId)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      const session = await storage.updateMeetingSessionNotes(sessionId, notes);
+      res.json(session);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // 4. MEETING ATTENDEE ENDPOINTS
+  app.get("/api/meetings/:meetingId/attendees", requireAuth, async (req, res, next) => {
+    try {
+      const { meetingId } = req.params;
+      const userId = req.user!.id;
+      
+      // SECURITY: Check user access to meeting before fetching attendees
+      if (!await checkUserAccessToMeeting(userId, meetingId)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      // Check meeting exists
+      const meeting = await storage.getMeetingById(meetingId);
+      if (!meeting) {
+        return res.status(404).json({ message: "Meeting not found" });
+      }
+      
+      const attendees = await storage.getMeetingAttendees(meetingId);
+      res.json(attendees);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/meetings/:meetingId/attendees", requireAuth, async (req, res, next) => {
+    try {
+      const { meetingId } = req.params;
+      const { userIds } = req.body;
+      const userId = req.user!.id;
+      
+      // SECURITY: Validate input
+      if (!Array.isArray(userIds) || userIds.length === 0) {
+        return res.status(400).json({ message: "userIds must be a non-empty array" });
+      }
+      
+      // SECURITY: Check user access to meeting before adding attendees
+      if (!await checkUserAccessToMeeting(userId, meetingId)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      // Check meeting exists
+      const meeting = await storage.getMeetingById(meetingId);
+      if (!meeting) {
+        return res.status(404).json({ message: "Meeting not found" });
+      }
+      
+      const attendees = await storage.addMeetingAttendees(meetingId, userIds);
+      res.status(201).json(attendees);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch("/api/attendees/:attendeeId/status", requireAuth, async (req, res, next) => {
+    try {
+      const { attendeeId } = req.params;
+      const { status } = req.body;
+      const userId = req.user!.id;
+      
+      // SECURITY: Validate input
+      if (!status || !['invited', 'accepted', 'declined', 'attended'].includes(status)) {
+        return res.status(400).json({ message: "Invalid status" });
+      }
+      
+      // SECURITY: Get attendee to check meeting access
+      const existingAttendee = await storage.getMeetingAttendee(attendeeId);
+      if (!existingAttendee) {
+        return res.status(404).json({ message: "Attendee not found" });
+      }
+      
+      // SECURITY: Check user access to meeting before updating attendee status
+      if (!await checkUserAccessToMeeting(userId, existingAttendee.meetingId)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      const attendee = await storage.updateAttendeeStatus(attendeeId, status);
+      res.json(attendee);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/attendees/:attendeeId/join", requireAuth, async (req, res, next) => {
+    try {
+      const { attendeeId } = req.params;
+      const userId = req.user!.id;
+      
+      // SECURITY: Get attendee to check meeting access
+      const existingAttendee = await storage.getMeetingAttendee(attendeeId);
+      if (!existingAttendee) {
+        return res.status(404).json({ message: "Attendee not found" });
+      }
+      
+      // SECURITY: Check user access to meeting before joining
+      if (!await checkUserAccessToMeeting(userId, existingAttendee.meetingId)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      const attendee = await storage.recordAttendeeJoin(attendeeId);
+      res.json(attendee);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/attendees/:attendeeId/leave", requireAuth, async (req, res, next) => {
+    try {
+      const { attendeeId } = req.params;
+      const userId = req.user!.id;
+      
+      // SECURITY: Get attendee to check meeting access
+      const existingAttendee = await storage.getMeetingAttendee(attendeeId);
+      if (!existingAttendee) {
+        return res.status(404).json({ message: "Attendee not found" });
+      }
+      
+      // SECURITY: Check user access to meeting before leaving
+      if (!await checkUserAccessToMeeting(userId, existingAttendee.meetingId)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      const attendee = await storage.recordAttendeeLeave(attendeeId);
+      res.json(attendee);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // 5. MEETING ANALYTICS & HISTORY ENDPOINTS
+  app.get("/api/teams/:teamId/meetings/history", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const { limit = 20 } = req.query;
+      const userId = req.user!.id;
+      
+      // SECURITY: Check user access to team before fetching meeting history
+      if (!await checkUserAccessToTeam(userId, teamId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
+      const history = await storage.getMeetingHistory(teamId, parseInt(limit as string));
+      res.json(history);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/teams/:teamId/meetings/stats", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const { start, end } = req.query;
+      const userId = req.user!.id;
+      
+      // SECURITY: Validate input
+      if (!start || !end) {
+        return res.status(400).json({ message: "Start and end dates required" });
+      }
+      
+      // SECURITY: Check user access to team before fetching meeting stats
+      if (!await checkUserAccessToTeam(userId, teamId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
+      const stats = await storage.getMeetingStats(teamId, {
+        start: new Date(start as string),
+        end: new Date(end as string)
+      });
+      res.json(stats);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // 6. TEAM DATA INTEGRATION ENDPOINT
+  app.get("/api/teams/:teamId/meeting-data", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      
+      // Fetch comprehensive team data for meeting context
+      const [goals, todos, scorecards, headlines, teamStats] = await Promise.all([
+        storage.getGoalsByTeam(teamId),
+        storage.getTodosByTeam(teamId),
+        storage.getScorecardsByTeam(teamId),
+        storage.getHeadlines([teamId]),
+        storage.getDashboardStats(teamId)
+      ]);
+      
+      res.json({
+        goals,
+        todos,
+        scorecards,
+        headlines,
+        teamStats
+      });
     } catch (error) {
       next(error);
     }
