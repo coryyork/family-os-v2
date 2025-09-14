@@ -79,10 +79,10 @@ export default function MeetingsPage() {
 
   // Create meeting mutation
   const createMeetingMutation = useMutation({
-    mutationFn: async ({ title, type }: { title: string; type: string }) => {
+    mutationFn: async ({ title, meetingTypeId }: { title: string; meetingTypeId: string }) => {
       const response = await apiRequest("POST", "/api/meetings", {
         title,
-        type,
+        meetingTypeId,
         teamId: selectedTeamId,
       });
       return response.json();
@@ -104,7 +104,7 @@ export default function MeetingsPage() {
     },
   });
 
-  const handleStartMeeting = () => {
+  const handleStartMeeting = async () => {
     if (!selectedTeamId) {
       toast({
         title: "No team selected",
@@ -114,11 +114,28 @@ export default function MeetingsPage() {
       return;
     }
 
-    const meetingTypeInfo = getMeetingTypeInfo(selectedMeetingType);
-    createMeetingMutation.mutate({
-      title: meetingTypeInfo.label,
-      type: selectedMeetingType,
-    });
+    try {
+      // First, create or get the meeting type
+      const meetingTypeInfo = getMeetingTypeInfo(selectedMeetingType);
+      const meetingTypeResponse = await apiRequest("POST", "/api/meeting-types", {
+        name: meetingTypeInfo.label,
+        description: `${meetingTypeInfo.label} meeting`,
+        defaultDuration: parseInt(meetingTypeInfo.duration.replace(' min', '')),
+      });
+      const meetingType = await meetingTypeResponse.json();
+
+      // Then create the meeting with the meeting type ID
+      createMeetingMutation.mutate({
+        title: meetingTypeInfo.label,
+        meetingTypeId: meetingType.id,
+      });
+    } catch (error) {
+      toast({
+        title: "Failed to start meeting",
+        description: "Could not create meeting type. Please try again.",
+        variant: "destructive",
+      });
+    }
   };
 
   const getMeetingTypeInfo = (type: string) => {
