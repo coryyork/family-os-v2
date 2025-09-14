@@ -807,7 +807,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "hidden sm:flex h-7 w-7 p-0 text-xs font-medium text-green-600 hover:bg-green-50 transition-all shrink-0 rounded-sm",
+                            "h-6 w-6 sm:h-7 sm:w-7 p-0 text-xs font-medium text-green-600 hover:bg-green-50 transition-all shrink-0 rounded-sm",
                             rescheduleLoading[todo.id] === 'nextMonday' && "bg-green-100 animate-pulse"
                           )}
                           onClick={(e) => {
@@ -828,7 +828,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "hidden sm:flex h-7 w-7 p-0 text-xs font-medium text-purple-600 hover:bg-purple-50 transition-all shrink-0 rounded-sm",
+                            "h-6 w-6 sm:h-7 sm:w-7 p-0 text-xs font-medium text-purple-600 hover:bg-purple-50 transition-all shrink-0 rounded-sm",
                             rescheduleLoading[todo.id] === 'nextWeek' && "bg-purple-100 animate-pulse"
                           )}
                           onClick={(e) => {
