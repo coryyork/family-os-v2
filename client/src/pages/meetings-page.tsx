@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +12,8 @@ import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { Video, Play, Calendar, Users, Clock, MoreHorizontal } from "lucide-react";
 import { format } from "date-fns";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import type { User } from "@shared/schema";
 
 // Meeting type options
@@ -57,8 +60,10 @@ const mockPastMeetings = [
 export default function MeetingsPage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
-  const [selectedMeetingType, setSelectedMeetingType] = useState("daily-standup");
+  const [selectedMeetingType, setSelectedMeetingType] = useState("weekly-pulse");
   const [showNewMeetingDialog, setShowNewMeetingDialog] = useState(false);
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
 
   // Fetch team members for current team
   const { data: teamMembers, isLoading: teamMembersLoading } = useQuery<User[]>({
@@ -66,18 +71,54 @@ export default function MeetingsPage() {
     enabled: !!selectedTeamId
   });
 
-  // Mock meetings query - in real implementation this would fetch from API
-  const { data: pastMeetings = mockPastMeetings, isLoading: meetingsLoading } = useQuery({
+  // Fetch real meetings from API
+  const { data: pastMeetings = [], isLoading: meetingsLoading } = useQuery<any[]>({
     queryKey: ["/api/teams", selectedTeamId, "meetings"],
-    queryFn: () => Promise.resolve(mockPastMeetings),
     enabled: !!selectedTeamId
   });
 
+  // Create meeting mutation
+  const createMeetingMutation = useMutation({
+    mutationFn: async ({ title, type }: { title: string; type: string }) => {
+      const response = await apiRequest("POST", "/api/meetings", {
+        title,
+        type,
+        teamId: selectedTeamId,
+      });
+      return response.json();
+    },
+    onSuccess: (newMeeting: any) => {
+      toast({
+        title: "Meeting started!",
+        description: `${newMeeting.title} has been started successfully.`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "meetings"] });
+      setLocation(`/meetings/${newMeeting.id}`);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to start meeting",
+        description: error.message || "Something went wrong. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleStartMeeting = () => {
-    // This would integrate with a video calling service in real implementation
-    console.log(`Starting ${selectedMeetingType} meeting`);
-    // For now, just show an alert
-    alert(`Starting ${meetingTypes.find(t => t.value === selectedMeetingType)?.label} meeting`);
+    if (!selectedTeamId) {
+      toast({
+        title: "No team selected",
+        description: "Please select a team to start a meeting.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const meetingTypeInfo = getMeetingTypeInfo(selectedMeetingType);
+    createMeetingMutation.mutate({
+      title: meetingTypeInfo.label,
+      type: selectedMeetingType,
+    });
   };
 
   const getMeetingTypeInfo = (type: string) => {
@@ -198,11 +239,12 @@ export default function MeetingsPage() {
                     <div className="flex gap-2">
                       <Button 
                         onClick={handleStartMeeting}
+                        disabled={createMeetingMutation.isPending}
                         className="flex-1"
                         data-testid="button-start-meeting"
                       >
                         <Video className="h-4 w-4 mr-2" />
-                        Start Meeting
+                        {createMeetingMutation.isPending ? "Starting..." : "Start Meeting"}
                       </Button>
                       <Button 
                         variant="outline"
