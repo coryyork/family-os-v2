@@ -10,10 +10,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Video, Play, Calendar, Users, Clock, MoreHorizontal } from "lucide-react";
+import { Video, Play, Calendar, Users, Clock, MoreHorizontal, Square } from "lucide-react";
 import { format, isValid } from "date-fns";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import type { User } from "@shared/schema";
 
 // Meeting type options
@@ -115,6 +116,37 @@ export default function MeetingsPage() {
       console.error("Meeting creation failed:", error);
       toast({
         title: "Failed to start meeting",
+        description: error.message || "Something went wrong. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Complete/suspend meeting mutation
+  const completeMeetingMutation = useMutation({
+    mutationFn: async (meetingId: string) => {
+      const response = await apiRequest("POST", `/api/meetings/${meetingId}/complete`, {
+        notes: "Meeting suspended from meetings page"
+      });
+      
+      if (!response.ok) {
+        const errorData = await response.text();
+        throw new Error(`Failed to suspend meeting: ${response.status} - ${errorData}`);
+      }
+      
+      return response.json();
+    },
+    onSuccess: (completedMeeting: any) => {
+      toast({
+        title: "Meeting suspended",
+        description: `${completedMeeting.title} has been suspended successfully.`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "meetings"] });
+    },
+    onError: (error: any) => {
+      console.error("Meeting suspension failed:", error);
+      toast({
+        title: "Failed to suspend meeting",
         description: error.message || "Something went wrong. Please try again.",
         variant: "destructive",
       });
@@ -380,6 +412,38 @@ export default function MeetingsPage() {
                           >
                             {meeting.status === "in_progress" || meeting.status === "paused" ? "Rejoin" : "Start"} Meeting
                           </Button>
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button 
+                                variant="destructive" 
+                                size="sm" 
+                                data-testid={`button-suspend-meeting-${meeting.id}`}
+                              >
+                                <Square className="h-4 w-4 mr-1" />
+                                Suspend
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Suspend Meeting</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  Are you sure you want to suspend "{meeting.title}"? This will end the meeting and move it to the past meetings section.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel data-testid={`button-cancel-suspend-${meeting.id}`}>
+                                  Cancel
+                                </AlertDialogCancel>
+                                <AlertDialogAction 
+                                  onClick={() => completeMeetingMutation.mutate(meeting.id)}
+                                  data-testid={`button-confirm-suspend-${meeting.id}`}
+                                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                >
+                                  {completeMeetingMutation.isPending ? "Suspending..." : "Suspend Meeting"}
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
                         </div>
                       </div>
                     ))}
