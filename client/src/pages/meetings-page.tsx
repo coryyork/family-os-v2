@@ -122,6 +122,11 @@ export default function MeetingsPage() {
         description: `${meetingTypeInfo.label} meeting`,
         defaultDuration: parseInt(meetingTypeInfo.duration.replace(' min', '')),
       });
+      
+      if (!meetingTypeResponse.ok) {
+        throw new Error(`Failed to create meeting type: ${meetingTypeResponse.status}`);
+      }
+      
       const meetingType = await meetingTypeResponse.json();
 
       // Then create the meeting with the meeting type ID
@@ -129,10 +134,11 @@ export default function MeetingsPage() {
         title: meetingTypeInfo.label,
         meetingTypeId: meetingType.id,
       });
-    } catch (error) {
+    } catch (error: any) {
+      console.error("Failed to create meeting type:", error);
       toast({
         title: "Failed to start meeting",
-        description: "Could not create meeting type. Please try again.",
+        description: error?.message || "Could not create meeting type. Please try again.",
         variant: "destructive",
       });
     }
