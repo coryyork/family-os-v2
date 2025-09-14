@@ -214,7 +214,10 @@ export default function MeetingRoomPage() {
   });
 
   const resumeMeetingMutation = useMutation({
-    mutationFn: () => apiRequest(`/api/meetings/${meetingId}/resume`, "POST"),
+    mutationFn: async () => {
+      const response = await apiRequest(`/api/meetings/${meetingId}/resume`, "POST");
+      return response.json();
+    },
     onSuccess: (updatedMeeting) => {
       // CRITICAL: On resume, update pausedTime with server's totalPausedMs
       const totalPausedMs = Math.max(0, updatedMeeting?.totalPausedMs || 0); // DEFENSIVE: Ensure non-negative

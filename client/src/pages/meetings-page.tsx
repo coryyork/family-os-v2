@@ -11,7 +11,7 @@ import { Separator } from "@/components/ui/separator";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { Video, Play, Calendar, Users, Clock, MoreHorizontal } from "lucide-react";
-import { format } from "date-fns";
+import { format, isValid } from "date-fns";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { User } from "@shared/schema";
@@ -334,7 +334,10 @@ export default function MeetingsPage() {
                             </h4>
                             <div className="flex items-center space-x-4 text-sm text-muted-foreground">
                               <span data-testid={`meeting-date-${meeting.id}`}>
-                                {format(meeting.date, "MMM d, yyyy 'at' h:mm a")}
+                                {meeting.date && isValid(new Date(meeting.date)) 
+                                  ? format(new Date(meeting.date), "MMM d, yyyy 'at' h:mm a")
+                                  : "Date unavailable"
+                                }
                               </span>
                               <span data-testid={`meeting-duration-${meeting.id}`}>
                                 {meeting.duration} min
