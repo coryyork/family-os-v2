@@ -8,6 +8,15 @@ Preferred communication style: Simple, everyday language.
 
 # Recent Changes
 
+## September 14, 2025 - SendGrid Email Integration Setup
+- **ADDED**: Complete SendGrid integration for inbound email processing to create todos automatically
+- **IMPLEMENTED**: Webhook endpoint `/api/email/inbound` with comprehensive email parsing and validation
+- **ADDED**: Support for SendGrid Inbound Parse with multipart/form-data payload processing
+- **IMPLEMENTED**: Security features including IP allowlist verification and token-based authentication
+- **ADDED**: Idempotency handling to prevent duplicate email processing using message IDs
+- **ADDED**: Automatic todo creation from emails with timezone-aware due date setting
+- **CONFIGURED**: Environment variables for SendGrid API key, IP verification, and token security
+
 ## September 12, 2025 - Google Calendar Integration Implementation
 - **IMPLEMENTED**: Complete Google Calendar read-only integration allowing users to view calendar events alongside todos/goals
 - **ADDED**: Secure OAuth2 flow with state/CSRF protection and AES-256-GCM token encryption for production security
@@ -89,3 +98,32 @@ Preferred communication style: Simple, everyday language.
 - **wouter**: Lightweight routing library
 - **cmdk**: Command palette component
 - **embla-carousel-react**: Carousel component
+
+## Email Integration
+- **@sendgrid/mail**: SendGrid email service integration for outbound emails
+- **multer**: Multipart form data handling for inbound email webhooks
+
+# Environment Configuration
+
+## Required Environment Variables
+- `DATABASE_URL`: PostgreSQL database connection string (automatically configured in Replit)
+
+## SendGrid Email Integration (Optional)
+Configure these environment variables to enable email-to-todo functionality:
+
+- `SENDGRID_API_KEY`: Your SendGrid API key for sending emails (already configured)
+- `SENDGRID_INBOUND_IP_VERIFICATION`: Set to 'true' to enable IP allowlist verification (recommended for production)
+- `INBOUND_EMAIL_SECRET`: Secret key for HMAC token hashing (recommended for production)
+
+### SendGrid Inbound Parse Setup
+To enable email-to-todo functionality, configure SendGrid Inbound Parse:
+
+1. **Domain Setup**: Configure a subdomain (e.g., `inbound.yourdomain.com`) with MX records pointing to SendGrid
+2. **Webhook URL**: Set the webhook URL to `https://your-repl-domain.replit.dev/api/email/inbound`
+3. **Email Format**: Users send emails to `u-{userId}-{token}@inbound.yourdomain.com` to create todos
+
+### Security Features
+- **IP Allowlist**: Webhook endpoint verifies SendGrid IP ranges when `SENDGRID_INBOUND_IP_VERIFICATION=true`
+- **Token Authentication**: Each user has a unique inbound email token for security
+- **Message ID Tracking**: Prevents duplicate processing of the same email
+- **Content Sanitization**: Email content is sanitized to prevent XSS attacks

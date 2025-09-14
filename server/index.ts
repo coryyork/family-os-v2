@@ -7,11 +7,26 @@ import { recurringTodoScheduler } from "./recurring-todo-scheduler";
 // Validate required environment variables before starting
 function validateEnvironment() {
   const requiredVars = ['DATABASE_URL'];
+  const optionalVars = [
+    'SENDGRID_API_KEY',
+    'SENDGRID_INBOUND_IP_VERIFICATION', 
+    'INBOUND_EMAIL_SECRET'
+  ];
+  
   const missingVars = requiredVars.filter(varName => !process.env[varName]);
   
   if (missingVars.length > 0) {
     throw new Error(`Missing required environment variables: ${missingVars.join(', ')}`);
   }
+  
+  // Log optional environment variable status for SendGrid integration
+  optionalVars.forEach(varName => {
+    if (process.env[varName]) {
+      log(`✓ ${varName} is configured`);
+    } else {
+      log(`ℹ ${varName} not set (optional for SendGrid integration)`);
+    }
+  });
   
   log('✓ All required environment variables are set');
 }
