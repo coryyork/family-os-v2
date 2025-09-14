@@ -17,6 +17,7 @@ import type { User } from "@shared/schema";
 const meetingTypes = [
   { value: "daily-standup", label: "Daily Standup", duration: "15 min" },
   { value: "weekly-sync", label: "Weekly Team Sync", duration: "30 min" },
+  { value: "weekly-pulse", label: "Team Weekly Pulse", duration: "90 min" },
   { value: "monthly-review", label: "Monthly Review", duration: "60 min" },
   { value: "one-on-one", label: "One-on-One", duration: "30 min" },
   { value: "custom", label: "Custom Meeting", duration: "Variable" }
@@ -103,7 +104,7 @@ export default function MeetingsPage() {
         />
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center">
-            <VideoCamera className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
+            <Video className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
             <h3 className="text-lg font-medium text-muted-foreground">Loading meetings...</h3>
           </div>
         </div>
@@ -133,7 +134,7 @@ export default function MeetingsPage() {
             {/* Page Title */}
             <div className="border-b border-border pb-4">
               <h1 className="text-3xl sm:text-4xl font-bold text-foreground flex items-center gap-3">
-                <VideoCamera className="h-8 w-8 text-blue-500" />
+                <Video className="h-8 w-8 text-blue-500" />
                 Meetings
               </h1>
               <div className="flex items-center justify-between mt-3">
@@ -200,7 +201,7 @@ export default function MeetingsPage() {
                         className="flex-1"
                         data-testid="button-start-meeting"
                       >
-                        <VideoCamera className="h-4 w-4 mr-2" />
+                        <Video className="h-4 w-4 mr-2" />
                         Start Meeting
                       </Button>
                       <Button 
@@ -250,7 +251,7 @@ export default function MeetingsPage() {
                   </div>
                 ) : pastMeetings.length === 0 ? (
                   <div className="text-center py-8">
-                    <VideoCamera className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
+                    <Video className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
                     <h3 className="text-lg font-medium text-muted-foreground">No meetings yet</h3>
                     <p className="text-sm text-muted-foreground">
                       Start your first team meeting to see history here.
@@ -266,7 +267,7 @@ export default function MeetingsPage() {
                       >
                         <div className="flex items-center space-x-4">
                           <div className="w-10 h-10 bg-blue-100 dark:bg-blue-900 rounded-lg flex items-center justify-center">
-                            <VideoCamera className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                            <Video className="h-5 w-5 text-blue-600 dark:text-blue-400" />
                           </div>
                           <div>
                             <h4 className="font-medium text-foreground" data-testid={`meeting-title-${meeting.id}`}>

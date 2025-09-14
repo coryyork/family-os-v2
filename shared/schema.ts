@@ -23,6 +23,11 @@ export const scorecardPeriodEnum = pgEnum("scorecard_period", ["daily", "weekly"
 export const unitTypeEnum = pgEnum("unit_type", ["number", "currency", "percentage", "yes_no", "time", "total"]);
 export const orientationRuleEnum = pgEnum("orientation_rule", ["greater_than_or_equal", "less_than_or_equal", "equal_to"]);
 
+// Meeting system enums
+export const meetingStatusEnum = pgEnum("meeting_status", ["scheduled", "in_progress", "paused", "completed", "cancelled"]);
+export const meetingSessionStatusEnum = pgEnum("meeting_session_status", ["pending", "in_progress", "completed", "skipped"]);
+export const meetingAttendeeStatusEnum = pgEnum("meeting_attendee_status", ["invited", "accepted", "declined", "attended"]);
+
 // Companies table
 export const companies = pgTable("companies", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -396,6 +401,63 @@ export const orgChartRoles = pgTable("org_chart_roles", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Meeting system tables
+
+// Meeting Types table - defines meeting templates and configurations
+export const meetingTypes = pgTable("meeting_types", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  description: text("description"),
+  defaultDuration: integer("default_duration"), // in minutes
+  agendaTemplate: json("agenda_template"), // structured agenda sections
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Meetings table - main meeting records
+export const meetings = pgTable("meetings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  meetingTypeId: varchar("meeting_type_id").references(() => meetingTypes.id).notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  status: meetingStatusEnum("status").default("scheduled"),
+  startedAt: timestamp("started_at"),
+  endedAt: timestamp("ended_at"),
+  plannedDuration: integer("planned_duration"), // in minutes
+  actualDuration: integer("actual_duration"), // in minutes
+  createdBy: varchar("created_by").references(() => users.id).notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Meeting Sessions table - tracks agenda sections within meetings
+export const meetingSessions = pgTable("meeting_sessions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  meetingId: varchar("meeting_id").references(() => meetings.id).notNull(),
+  sectionName: text("section_name").notNull(),
+  sectionOrder: integer("section_order").notNull(),
+  plannedDuration: integer("planned_duration"), // in minutes
+  actualDuration: integer("actual_duration"), // in minutes
+  startedAt: timestamp("started_at"),
+  endedAt: timestamp("ended_at"),
+  notes: text("notes"),
+  status: meetingSessionStatusEnum("status").default("pending"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Meeting Attendees table - tracks who attends meetings
+export const meetingAttendees = pgTable("meeting_attendees", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  meetingId: varchar("meeting_id").references(() => meetings.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  status: meetingAttendeeStatusEnum("status").default("invited"),
+  joinedAt: timestamp("joined_at"),
+  leftAt: timestamp("left_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Relations
 export const companiesRelations = relations(companies, ({ many }) => ({
   users: many(users),
@@ -426,6 +488,8 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   createdHeadlines: many(headlines),
   assignedSeats: many(orgChartSeats),
   inboundEmailEvents: many(inboundEmailEvents),
+  createdMeetings: many(meetings, { relationName: "creator" }),
+  meetingAttendances: many(meetingAttendees),
 }));
 
 export const teamsRelations = relations(teams, ({ one, many }) => ({
@@ -443,6 +507,7 @@ export const teamsRelations = relations(teams, ({ one, many }) => ({
   issues: many(issues),
   activities: many(teamActivities),
   scorecards: many(scorecards),
+  meetings: many(meetings),
 }));
 
 export const teamMembersRelations = relations(teamMembers, ({ one }) => ({
@@ -687,6 +752,46 @@ export const issueCommentsRelations = relations(issueComments, ({ one }) => ({
   }),
   user: one(users, {
     fields: [issueComments.userId],
+    references: [users.id],
+  }),
+}));
+
+// Meeting system relations
+export const meetingTypesRelations = relations(meetingTypes, ({ many }) => ({
+  meetings: many(meetings),
+}));
+
+export const meetingsRelations = relations(meetings, ({ one, many }) => ({
+  team: one(teams, {
+    fields: [meetings.teamId],
+    references: [teams.id],
+  }),
+  meetingType: one(meetingTypes, {
+    fields: [meetings.meetingTypeId],
+    references: [meetingTypes.id],
+  }),
+  createdBy: one(users, {
+    fields: [meetings.createdBy],
+    references: [users.id],
+  }),
+  sessions: many(meetingSessions),
+  attendees: many(meetingAttendees),
+}));
+
+export const meetingSessionsRelations = relations(meetingSessions, ({ one }) => ({
+  meeting: one(meetings, {
+    fields: [meetingSessions.meetingId],
+    references: [meetings.id],
+  }),
+}));
+
+export const meetingAttendeesRelations = relations(meetingAttendees, ({ one }) => ({
+  meeting: one(meetings, {
+    fields: [meetingAttendees.meetingId],
+    references: [meetings.id],
+  }),
+  user: one(users, {
+    fields: [meetingAttendees.userId],
     references: [users.id],
   }),
 }));
@@ -983,6 +1088,39 @@ export type ScorecardLineItemAssignment = typeof scorecardLineItemAssignments.$i
 export type InsertScorecardLineItemAssignment = z.infer<typeof insertScorecardLineItemAssignmentSchema>;
 export type ScorecardEntry = typeof scorecardEntries.$inferSelect;
 export type InsertScorecardEntry = z.infer<typeof insertScorecardEntrySchema>;
+
+// Meeting system insert schemas
+export const insertMeetingTypeSchema = createInsertSchema(meetingTypes).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertMeetingSchema = createInsertSchema(meetings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  createdBy: true, // We'll set this server-side
+});
+
+export const insertMeetingSessionSchema = createInsertSchema(meetingSessions).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertMeetingAttendeeSchema = createInsertSchema(meetingAttendees).omit({
+  id: true,
+  createdAt: true,
+});
+
+// Meeting system types
+export type MeetingType = typeof meetingTypes.$inferSelect;
+export type InsertMeetingType = z.infer<typeof insertMeetingTypeSchema>;
+export type Meeting = typeof meetings.$inferSelect;
+export type InsertMeeting = z.infer<typeof insertMeetingSchema>;
+export type MeetingSession = typeof meetingSessions.$inferSelect;
+export type InsertMeetingSession = z.infer<typeof insertMeetingSessionSchema>;
+export type MeetingAttendee = typeof meetingAttendees.$inferSelect;
+export type InsertMeetingAttendee = z.infer<typeof insertMeetingAttendeeSchema>;
 
 // AI Assistant Enums
 export const knowledgeScopeEnum = pgEnum("knowledge_scope", ["company", "team", "private"]);
