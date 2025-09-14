@@ -40,6 +40,10 @@ export const users = pgTable("users", {
   role: userRoleEnum("role").default("team_member"),
   profilePhotoPath: text("profile_photo_path"),
   phoneNumber: text("phone_number"),
+  timezone: text("timezone"), // IANA timezone strings like "America/New_York"
+  inboundEmailToken: text("inbound_email_token").unique(), // unguessable token for email address generation
+  inboundEmailEnabled: boolean("inbound_email_enabled").default(true), // allow users to disable feature
+  inboundEmailRotatedAt: timestamp("inbound_email_rotated_at"), // track when token was last rotated
   lastLogin: timestamp("last_login"),
   isOnline: boolean("is_online").default(false),
   lastSeen: timestamp("last_seen").defaultNow(),
@@ -421,6 +425,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   scorecardEntries: many(scorecardEntries),
   createdHeadlines: many(headlines),
   assignedSeats: many(orgChartSeats),
+  inboundEmailEvents: many(inboundEmailEvents),
 }));
 
 export const teamsRelations = relations(teams, ({ one, many }) => ({
@@ -1050,6 +1055,21 @@ export const googleCalendarConnections = pgTable("google_calendar_connections", 
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Inbound Email Events table for logging and deduplication
+export const inboundEmailEvents = pgTable("inbound_email_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  provider: text("provider").notNull(), // email provider name like "sendgrid"
+  messageId: text("message_id").unique().notNull(), // for deduplication
+  receivedAt: timestamp("received_at").notNull(),
+  recipient: text("recipient").notNull(), // the email address that received the message
+  fromEmail: text("from_email").notNull(), // sender's email
+  subject: text("subject"), // email subject
+  status: text("status").default("processed"), // processing status
+  error: text("error"), // any error message if processing failed
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // AI Knowledge Items schema and types
 export const insertAIKnowledgeItemSchema = createInsertSchema(aiKnowledgeItems).omit({
   id: true,
@@ -1098,3 +1118,20 @@ export const insertGoogleCalendarConnectionSchema = createInsertSchema(googleCal
 
 export type GoogleCalendarConnection = typeof googleCalendarConnections.$inferSelect;
 export type InsertGoogleCalendarConnection = z.infer<typeof insertGoogleCalendarConnectionSchema>;
+
+// Inbound Email Events relations
+export const inboundEmailEventsRelations = relations(inboundEmailEvents, ({ one }) => ({
+  user: one(users, {
+    fields: [inboundEmailEvents.userId],
+    references: [users.id],
+  }),
+}));
+
+// Inbound Email Events schema and types
+export const insertInboundEmailEventSchema = createInsertSchema(inboundEmailEvents).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InboundEmailEvent = typeof inboundEmailEvents.$inferSelect;
+export type InsertInboundEmailEvent = z.infer<typeof insertInboundEmailEventSchema>;
