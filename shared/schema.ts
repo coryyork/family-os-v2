@@ -424,6 +424,8 @@ export const meetings = pgTable("meetings", {
   status: meetingStatusEnum("status").default("scheduled"),
   startedAt: timestamp("started_at"),
   endedAt: timestamp("ended_at"),
+  pausedAt: timestamp("paused_at"), // when meeting was last paused
+  totalPausedMs: integer("total_paused_ms").default(0), // accumulated paused time in milliseconds
   plannedDuration: integer("planned_duration"), // in minutes
   actualDuration: integer("actual_duration"), // in minutes
   createdBy: varchar("created_by").references(() => users.id).notNull(),
@@ -442,6 +444,8 @@ export const meetingSessions = pgTable("meeting_sessions", {
   actualDuration: integer("actual_duration"), // in minutes
   startedAt: timestamp("started_at"),
   endedAt: timestamp("ended_at"),
+  pausedAt: timestamp("paused_at"), // when section was last paused
+  totalPausedMs: integer("total_paused_ms").default(0), // accumulated paused time for this section in milliseconds
   notes: text("notes"),
   status: meetingSessionStatusEnum("status").default("pending"),
   createdAt: timestamp("created_at").defaultNow(),

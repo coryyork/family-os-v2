@@ -1,0 +1,478 @@
+import { useQuery } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { 
+  Target, 
+  CheckCircle, 
+  Clock, 
+  User,
+  BarChart3,
+  TrendingUp,
+  TrendingDown,
+  Newspaper,
+  CheckSquare,
+  AlertCircle,
+  Calendar
+} from "lucide-react";
+import { format, formatDistanceToNow } from "date-fns";
+import type { Goal, Todo, Scorecard, Headline, Meeting } from "@shared/schema";
+
+interface TeamDataSectionsProps {
+  meeting: Meeting;
+  section: "goals" | "scorecard" | "headlines" | "todos";
+}
+
+interface TeamMeetingData {
+  goals: Goal[];
+  todos: Todo[];
+  scorecards: Scorecard[];
+  headlines: Headline[];
+  stats: {
+    totalGoals: number;
+    completedGoals: number;
+    activeTodos: number;
+    overdueTodos: number;
+    openIssues: number;
+    completedIssues: number;
+  };
+}
+
+export function TeamDataSections({ meeting, section }: TeamDataSectionsProps) {
+  // Fetch team data for meeting context
+  const { data: teamData, isLoading: teamDataLoading, error } = useQuery<TeamMeetingData>({
+    queryKey: ["/api/teams", meeting.teamId, "meeting-data"],
+    enabled: !!meeting.teamId
+  });
+
+  if (teamDataLoading) {
+    return (
+      <div className="text-center py-8">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
+        <div className="text-muted-foreground">Loading team data...</div>
+      </div>
+    );
+  }
+
+  if (error || !teamData) {
+    return (
+      <div className="text-center py-8">
+        <AlertCircle className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
+        <div className="text-muted-foreground">Unable to load team data</div>
+      </div>
+    );
+  }
+
+  // Render the appropriate section based on the section prop
+  switch (section) {
+    case "goals":
+      return <GoalsSection goals={teamData.goals} stats={teamData.stats} />;
+    case "scorecard":
+      return <ScorecardSection scorecards={teamData.scorecards} />;
+    case "headlines":
+      return <HeadlinesSection headlines={teamData.headlines} />;
+    case "todos":
+      return <TodosSection todos={teamData.todos} stats={teamData.stats} />;
+    default:
+      return <div>Section not found</div>;
+  }
+}
+
+// Goals Review Section
+function GoalsSection({ goals, stats }: { goals: Goal[]; stats: TeamMeetingData['stats'] }) {
+  const getGoalStatusColor = (status: string) => {
+    switch (status) {
+      case "completed": return "text-green-600 dark:text-green-400";
+      case "in_progress": return "text-blue-600 dark:text-blue-400";
+      case "on_hold": return "text-yellow-600 dark:text-yellow-400";
+      default: return "text-gray-600 dark:text-gray-400";
+    }
+  };
+
+  const getGoalStatusBadge = (status: string) => {
+    switch (status) {
+      case "completed": return <Badge variant="default" className="bg-green-100 text-green-800">Completed</Badge>;
+      case "in_progress": return <Badge variant="default" className="bg-blue-100 text-blue-800">In Progress</Badge>;
+      case "on_hold": return <Badge variant="secondary">On Hold</Badge>;
+      default: return <Badge variant="outline">Not Started</Badge>;
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Goals Overview */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-blue-100 dark:bg-blue-900 rounded-lg">
+                <Target className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+              </div>
+              <div>
+                <div className="text-2xl font-bold">{stats.totalGoals}</div>
+                <div className="text-sm text-muted-foreground">Total Goals</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-green-100 dark:bg-green-900 rounded-lg">
+                <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
+              </div>
+              <div>
+                <div className="text-2xl font-bold">{stats.completedGoals}</div>
+                <div className="text-sm text-muted-foreground">Completed</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-primary/10 rounded-lg">
+                <BarChart3 className="h-5 w-5 text-primary" />
+              </div>
+              <div>
+                <div className="text-2xl font-bold">
+                  {stats.totalGoals > 0 ? Math.round((stats.completedGoals / stats.totalGoals) * 100) : 0}%
+                </div>
+                <div className="text-sm text-muted-foreground">Completion Rate</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Goals List */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Target className="h-5 w-5" />
+            Team Goals
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ScrollArea className="h-[400px]">
+            <div className="space-y-4">
+              {goals.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  No goals found for this team
+                </div>
+              ) : (
+                goals.map((goal) => (
+                  <div key={goal.id} className="border rounded-lg p-4" data-testid={`goal-${goal.id}`}>
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex-1">
+                        <h4 className="font-medium text-foreground mb-1">{goal.title}</h4>
+                        {goal.description && (
+                          <p className="text-sm text-muted-foreground line-clamp-2">
+                            {goal.description}
+                          </p>
+                        )}
+                      </div>
+                      {getGoalStatusBadge(goal.status || 'not_started')}
+                    </div>
+                    
+                    <div className="flex items-center justify-between text-sm">
+                      <div className="flex items-center gap-4">
+                        {goal.assigneeId && (
+                          <div className="flex items-center gap-2">
+                            <User className="h-4 w-4 text-muted-foreground" />
+                            <span className="text-muted-foreground">Assigned</span>
+                          </div>
+                        )}
+                        {goal.dueDate && (
+                          <div className="flex items-center gap-2">
+                            <Calendar className="h-4 w-4 text-muted-foreground" />
+                            <span className="text-muted-foreground">
+                              Due {format(new Date(goal.dueDate), 'MMM d, yyyy')}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                      <div className="text-muted-foreground">
+                        {goal.priority && (
+                          <Badge variant="outline" className="text-xs">
+                            Priority {goal.priority}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </ScrollArea>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// Scorecard Section
+function ScorecardSection({ scorecards }: { scorecards: Scorecard[] }) {
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <BarChart3 className="h-5 w-5" />
+            Team Scorecard
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {scorecards.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              No scorecards found for this team
+            </div>
+          ) : (
+            <ScrollArea className="h-[400px]">
+              <div className="space-y-4">
+                {scorecards.map((scorecard) => (
+                  <div key={scorecard.id} className="border rounded-lg p-4" data-testid={`scorecard-${scorecard.id}`}>
+                    <div className="flex items-center justify-between mb-3">
+                      <h4 className="font-medium text-foreground">{scorecard.name}</h4>
+                      <Badge variant="outline" className="text-xs">
+                        {scorecard.period}
+                      </Badge>
+                    </div>
+                    
+                    {scorecard.description && (
+                      <p className="text-sm text-muted-foreground mb-4">
+                        {scorecard.description}
+                      </p>
+                    )}
+                    
+                    <div className="text-sm text-muted-foreground">
+                      Last updated {scorecard.updatedAt ? formatDistanceToNow(new Date(scorecard.updatedAt)) : 'unknown'} ago
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </ScrollArea>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// Headlines Section
+function HeadlinesSection({ headlines }: { headlines: Headline[] }) {
+  const getPriorityColor = (priority: number) => {
+    switch (priority) {
+      case 1: return "text-red-600 dark:text-red-400";
+      case 2: return "text-orange-600 dark:text-orange-400";
+      case 3: return "text-yellow-600 dark:text-yellow-400";
+      case 4: return "text-blue-600 dark:text-blue-400";
+      case 5: return "text-green-600 dark:text-green-400";
+      default: return "text-muted-foreground";
+    }
+  };
+
+  const getPriorityLabel = (priority: number) => {
+    switch (priority) {
+      case 1: return "Critical";
+      case 2: return "High";
+      case 3: return "Medium";
+      case 4: return "Low";
+      case 5: return "FYI";
+      default: return "Normal";
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Newspaper className="h-5 w-5" />
+            Team Headlines
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {headlines.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              No headlines for this team
+            </div>
+          ) : (
+            <ScrollArea className="h-[400px]">
+              <div className="space-y-4">
+                {headlines.map((headline) => (
+                  <div key={headline.id} className="border rounded-lg p-4" data-testid={`headline-${headline.id}`}>
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex-1">
+                        <h4 className="font-medium text-foreground mb-1">{headline.title}</h4>
+                        {headline.description && (
+                          <p className="text-sm text-muted-foreground">
+                            {headline.description}
+                          </p>
+                        )}
+                      </div>
+                      <Badge variant="outline" className="text-xs">
+                        News
+                      </Badge>
+                    </div>
+                    
+                    <div className="text-xs text-muted-foreground">
+                      {headline.createdAt ? formatDistanceToNow(new Date(headline.createdAt)) : 'unknown'} ago
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </ScrollArea>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// Todos Section
+function TodosSection({ todos, stats }: { todos: Todo[]; stats: TeamMeetingData['stats'] }) {
+  const activeTodos = todos.filter(todo => todo.status === 'not_started' || todo.status === 'in_progress');
+  const overdueTodos = todos.filter(todo => 
+    (todo.status === 'not_started' || todo.status === 'in_progress') && todo.dueDate && new Date(todo.dueDate) < new Date()
+  );
+
+  const getPriorityColor = (priority: string) => {
+    switch (priority) {
+      case "1": return "text-red-600 dark:text-red-400";
+      case "2": return "text-orange-600 dark:text-orange-400";
+      case "3": return "text-yellow-600 dark:text-yellow-400";
+      case "4": return "text-blue-600 dark:text-blue-400";
+      case "5": return "text-green-600 dark:text-green-400";
+      default: return "text-muted-foreground";
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Todos Overview */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-blue-100 dark:bg-blue-900 rounded-lg">
+                <CheckSquare className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+              </div>
+              <div>
+                <div className="text-2xl font-bold">{stats.activeTodos}</div>
+                <div className="text-sm text-muted-foreground">Active Todos</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-red-100 dark:bg-red-900 rounded-lg">
+                <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400" />
+              </div>
+              <div>
+                <div className="text-2xl font-bold">{stats.overdueTodos}</div>
+                <div className="text-sm text-muted-foreground">Overdue</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-green-100 dark:bg-green-900 rounded-lg">
+                <TrendingUp className="h-5 w-5 text-green-600 dark:text-green-400" />
+              </div>
+              <div>
+                <div className="text-2xl font-bold">
+                  {overdueTodos.length === 0 ? '✓' : overdueTodos.length}
+                </div>
+                <div className="text-sm text-muted-foreground">
+                  {overdueTodos.length === 0 ? 'On Track' : 'Need Attention'}
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Active Todos List */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <CheckSquare className="h-5 w-5" />
+            Active Action Items
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ScrollArea className="h-[400px]">
+            <div className="space-y-4">
+              {activeTodos.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  No active todos for this team
+                </div>
+              ) : (
+                activeTodos.map((todo) => (
+                  <div key={todo.id} className="border rounded-lg p-4" data-testid={`todo-${todo.id}`}>
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex-1">
+                        <h4 className="font-medium text-foreground mb-1">{todo.title}</h4>
+                        {todo.description && (
+                          <p className="text-sm text-muted-foreground line-clamp-2">
+                            {todo.description}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {todo.priority && (
+                          <Badge 
+                            variant="outline" 
+                            className={`text-xs ${getPriorityColor(todo.priority)}`}
+                          >
+                            P{todo.priority}
+                          </Badge>
+                        )}
+                        {todo.dueDate && new Date(todo.dueDate) < new Date() && (
+                          <Badge variant="destructive" className="text-xs">
+                            Overdue
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                    
+                    <div className="flex items-center justify-between text-sm">
+                      <div className="flex items-center gap-4">
+                        {todo.assigneeId && (
+                          <div className="flex items-center gap-2">
+                            <User className="h-4 w-4 text-muted-foreground" />
+                            <span className="text-muted-foreground">Assigned</span>
+                          </div>
+                        )}
+                        {todo.dueDate && (
+                          <div className="flex items-center gap-2">
+                            <Calendar className="h-4 w-4 text-muted-foreground" />
+                            <span className="text-muted-foreground">
+                              Due {format(new Date(todo.dueDate), 'MMM d')}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </ScrollArea>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

@@ -327,7 +327,11 @@ export interface IStorage {
   // Meeting Session methods
   createMeetingSessions(meetingId: string, agendaSections: { sectionName: string; sectionOrder: number; plannedDuration?: number; }[]): Promise<MeetingSession[]>;
   getMeetingSessions(meetingId: string): Promise<MeetingSession[]>;
+  ensureWeeklyPulseSessions(meetingId: string): Promise<MeetingSession[]>;
   startMeetingSession(sessionId: string): Promise<MeetingSession>;
+  pauseMeetingSession(sessionId: string): Promise<MeetingSession>;
+  resumeMeetingSession(sessionId: string): Promise<MeetingSession>;
+  skipMeetingSession(sessionId: string): Promise<MeetingSession>;
   completeMeetingSession(sessionId: string, notes?: string): Promise<MeetingSession>;
   updateMeetingSessionNotes(sessionId: string, notes: string): Promise<MeetingSession>;
 
@@ -3359,6 +3363,8 @@ export class DatabaseStorage implements IStorage {
       .set({ 
         status: 'in_progress', 
         startedAt: new Date(),
+        totalPausedMs: 0, // Reset paused time on start
+        pausedAt: null,
         updatedAt: new Date()
       })
       .where(eq(meetings.id, id))
@@ -3371,6 +3377,7 @@ export class DatabaseStorage implements IStorage {
       .update(meetings)
       .set({ 
         status: 'paused',
+        pausedAt: new Date(), // CRITICAL: Store when paused
         updatedAt: new Date()
       })
       .where(eq(meetings.id, id))
@@ -3379,10 +3386,28 @@ export class DatabaseStorage implements IStorage {
   }
 
   async resumeMeeting(id: string): Promise<Meeting> {
+    // CRITICAL: First get current meeting to calculate paused duration
+    const [currentMeeting] = await db
+      .select()
+      .from(meetings)
+      .where(eq(meetings.id, id));
+      
+    if (!currentMeeting) {
+      throw new Error("Meeting not found");
+    }
+    
+    let additionalPausedMs = 0;
+    if (currentMeeting.pausedAt) {
+      // Calculate how long the meeting was paused
+      additionalPausedMs = Date.now() - new Date(currentMeeting.pausedAt).getTime();
+    }
+    
     const [meeting] = await db
       .update(meetings)
       .set({ 
         status: 'in_progress',
+        totalPausedMs: (currentMeeting.totalPausedMs || 0) + additionalPausedMs, // CRITICAL: Accumulate paused time
+        pausedAt: null, // Clear paused timestamp
         updatedAt: new Date()
       })
       .where(eq(meetings.id, id))
@@ -3461,11 +3486,24 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getMeetingSessions(meetingId: string): Promise<MeetingSession[]> {
-    return await db
+    const sessions = await db
       .select()
       .from(meetingSessions)
       .where(eq(meetingSessions.meetingId, meetingId))
       .orderBy(meetingSessions.sectionOrder);
+    
+    // CRITICAL: Auto-create Weekly Pulse sessions if none exist
+    if (sessions.length === 0) {
+      await this.ensureWeeklyPulseSessions(meetingId);
+      // Refetch after auto-creation
+      return await db
+        .select()
+        .from(meetingSessions)
+        .where(eq(meetingSessions.meetingId, meetingId))
+        .orderBy(meetingSessions.sectionOrder);
+    }
+    
+    return sessions;
   }
 
   async startMeetingSession(sessionId: string): Promise<MeetingSession> {
@@ -3473,7 +3511,9 @@ export class DatabaseStorage implements IStorage {
       .update(meetingSessions)
       .set({ 
         status: 'in_progress',
-        startedAt: new Date()
+        startedAt: new Date(),
+        totalPausedMs: 0, // Reset paused time on start
+        pausedAt: null
       })
       .where(eq(meetingSessions.id, sessionId))
       .returning();
@@ -3495,7 +3535,9 @@ export class DatabaseStorage implements IStorage {
 
     let actualDuration: number | undefined;
     if (currentSession.startedAt) {
-      actualDuration = Math.round((now.getTime() - currentSession.startedAt.getTime()) / 60000); // duration in minutes
+      // CRITICAL: Subtract paused time from actual duration
+      const elapsedMs = now.getTime() - currentSession.startedAt.getTime() - (currentSession.totalPausedMs || 0);
+      actualDuration = Math.round(elapsedMs / 60000); // duration in minutes
     }
 
     const updateData: any = {
@@ -3523,6 +3565,61 @@ export class DatabaseStorage implements IStorage {
     const [session] = await db
       .update(meetingSessions)
       .set({ notes })
+      .where(eq(meetingSessions.id, sessionId))
+      .returning();
+    return session;
+  }
+  
+  // CRITICAL: Add missing session pause/resume/skip methods
+  async pauseMeetingSession(sessionId: string): Promise<MeetingSession> {
+    const [session] = await db
+      .update(meetingSessions)
+      .set({ 
+        // Keep status as in_progress but mark when paused
+        pausedAt: new Date()
+      })
+      .where(eq(meetingSessions.id, sessionId))
+      .returning();
+    return session;
+  }
+  
+  async resumeMeetingSession(sessionId: string): Promise<MeetingSession> {
+    // First get current session to calculate paused duration
+    const [currentSession] = await db
+      .select()
+      .from(meetingSessions)
+      .where(eq(meetingSessions.id, sessionId));
+      
+    if (!currentSession) {
+      throw new Error("Session not found");
+    }
+    
+    let additionalPausedMs = 0;
+    if (currentSession.pausedAt) {
+      // Calculate how long the session was paused
+      additionalPausedMs = Date.now() - new Date(currentSession.pausedAt).getTime();
+    }
+    
+    const [session] = await db
+      .update(meetingSessions)
+      .set({ 
+        status: 'in_progress',
+        totalPausedMs: (currentSession.totalPausedMs || 0) + additionalPausedMs,
+        pausedAt: null // Clear paused timestamp
+      })
+      .where(eq(meetingSessions.id, sessionId))
+      .returning();
+    return session;
+  }
+  
+  async skipMeetingSession(sessionId: string): Promise<MeetingSession> {
+    const [session] = await db
+      .update(meetingSessions)
+      .set({ 
+        status: 'skipped',
+        endedAt: new Date(),
+        pausedAt: null // Clear paused timestamp
+      })
       .where(eq(meetingSessions.id, sessionId))
       .returning();
     return session;
@@ -3757,6 +3854,43 @@ export class DatabaseStorage implements IStorage {
     });
 
     return weeklyPulseMeetingType;
+  }
+
+  // CRITICAL: Auto-create Weekly Pulse sessions for meetings
+  async ensureWeeklyPulseSessions(meetingId: string): Promise<MeetingSession[]> {
+    try {
+      // Get meeting to check if it's a Weekly Pulse meeting
+      const meeting = await this.getMeetingById(meetingId);
+      if (!meeting) {
+        throw new Error('Meeting not found');
+      }
+      
+      // Get the meeting type to check if it's Weekly Pulse
+      const meetingType = await this.getMeetingType(meeting.meetingTypeId);
+      if (!meetingType || meetingType.name !== 'Team Weekly Pulse') {
+        return []; // Only auto-create for Weekly Pulse meetings
+      }
+      
+      // Create Weekly Pulse sessions using the template
+      const weeklyPulseAgenda = [
+        { sectionName: 'Segue', sectionOrder: 1, plannedDuration: 5 },
+        { sectionName: 'Scorecard', sectionOrder: 2, plannedDuration: 5 },
+        { sectionName: 'Goals', sectionOrder: 3, plannedDuration: 5 },
+        { sectionName: 'Headlines', sectionOrder: 4, plannedDuration: 5 },
+        { sectionName: 'ToDos', sectionOrder: 5, plannedDuration: 5 },
+        { sectionName: 'IDS (Issues)', sectionOrder: 6, plannedDuration: 60 },
+        { sectionName: 'Conclude', sectionOrder: 7, plannedDuration: 5 }
+      ];
+      
+      console.log(`🔄 Auto-creating Weekly Pulse sessions for meeting ${meetingId}`);
+      const sessions = await this.createMeetingSessions(meetingId, weeklyPulseAgenda);
+      console.log(`✅ Created ${sessions.length} Weekly Pulse sessions`);
+      
+      return sessions;
+    } catch (error) {
+      console.error('❌ Error creating Weekly Pulse sessions:', error);
+      throw error;
+    }
   }
 
   // Initialize default meeting types (can be called during app startup)

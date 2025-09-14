@@ -1,0 +1,584 @@
+import { useState, useEffect, useCallback } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Textarea } from "@/components/ui/textarea";
+import { Separator } from "@/components/ui/separator";
+import { useToast } from "@/hooks/use-toast";
+import { 
+  Play, 
+  Pause, 
+  CheckCircle, 
+  Circle, 
+  Timer,
+  Clock,
+  FileText,
+  Edit3,
+  Save,
+  SkipForward
+} from "lucide-react";
+import { format, formatDuration, intervalToDuration } from "date-fns";
+import type { Meeting, MeetingSession } from "@shared/schema";
+
+interface AgendaSidebarProps {
+  meeting: Meeting;
+  className?: string;
+}
+
+interface SectionTimer {
+  isRunning: boolean;
+  elapsedTime: number;
+}
+
+interface SectionTimers {
+  [sectionId: string]: SectionTimer;
+}
+
+interface AgendaSection {
+  id: string;
+  name: string;
+  plannedDuration: number; // in minutes
+  order: number;
+  status: "pending" | "in_progress" | "completed" | "skipped";
+  notes?: string;
+}
+
+export function AgendaSidebar({ meeting, className = "" }: AgendaSidebarProps) {
+  const { toast } = useToast();
+  const [sectionTimers, setSectionTimers] = useState<SectionTimers>({});
+  const [activeSection, setActiveSection] = useState<string | null>(null);
+  const [editingNotes, setEditingNotes] = useState<string | null>(null);
+  const [sectionNotes, setSectionNotes] = useState<Record<string, string>>({});
+
+  // Fetch meeting sessions (agenda items)
+  const { data: sessions = [], isLoading: sessionsLoading } = useQuery<MeetingSession[]>({
+    queryKey: ["/api/meetings", meeting.id, "sessions"],
+    enabled: !!meeting.id
+  });
+
+  // COMPLETE Weekly Pulse template (7 sections) if no sessions exist
+  const defaultAgenda: AgendaSection[] = [
+    { id: "segue", name: "Segue", plannedDuration: 5, order: 1, status: "pending" },
+    { id: "scorecard", name: "Scorecard Review", plannedDuration: 5, order: 2, status: "pending" },
+    { id: "goals", name: "Goals Review", plannedDuration: 5, order: 3, status: "pending" },
+    { id: "headlines", name: "Headlines", plannedDuration: 5, order: 4, status: "pending" },
+    { id: "todos", name: "To-Do List", plannedDuration: 5, order: 5, status: "pending" },
+    { id: "ids", name: "IDS (Issues/Discussions)", plannedDuration: 60, order: 6, status: "pending" },
+    { id: "conclude", name: "Conclude", plannedDuration: 5, order: 7, status: "pending" }
+  ];
+
+  // Convert sessions to agenda sections or use default
+  const agendaSections: AgendaSection[] = sessions.length > 0 
+    ? sessions.map(session => ({
+        id: session.id,
+        name: session.sectionName,
+        plannedDuration: session.plannedDuration || 5,
+        order: session.sectionOrder,
+        status: session.status as "pending" | "in_progress" | "completed" | "skipped",
+        notes: session.notes || ""
+      })).sort((a, b) => a.order - b.order)
+    : defaultAgenda;
+
+  // FIXED: Timer calculation using server state
+  const calculateSectionElapsedTime = useCallback((session: any): number => {
+    if (!session.startedAt) return 0;
+    
+    const startTime = new Date(session.startedAt).getTime();
+    const totalPausedMs = session.totalPausedMs || 0;
+    
+    if (session.status === 'completed') {
+      // Use actual duration if completed
+      return session.actualDuration ? session.actualDuration * 60 * 1000 : 0;
+    } else if (session.status === 'in_progress' && session.pausedAt) {
+      // Session is paused - calculate up to pause time
+      const pausedTime = new Date(session.pausedAt).getTime();
+      return Math.max(0, (pausedTime - startTime) - totalPausedMs);
+    } else if (session.status === 'in_progress') {
+      // Session is running - calculate current elapsed time
+      return Math.max(0, (Date.now() - startTime) - totalPausedMs);
+    }
+    
+    return 0;
+  }, []);
+
+  // Timer effects for running sections
+  useEffect(() => {
+    const intervals: Record<string, NodeJS.Timeout> = {};
+    
+    // Find sessions that are actively running (not paused)
+    const runningSessions = sessions.filter(session => 
+      session.status === 'in_progress' && !session.pausedAt
+    );
+    
+    runningSessions.forEach(session => {
+      intervals[session.id] = setInterval(() => {
+        setSectionTimers(prev => ({
+          ...prev,
+          [session.id]: {
+            ...prev[session.id],
+            isRunning: true,
+            elapsedTime: calculateSectionElapsedTime(session)
+          }
+        }));
+      }, 1000);
+    });
+    
+    return () => {
+      Object.values(intervals).forEach(interval => clearInterval(interval));
+    };
+  }, [sessions, calculateSectionElapsedTime]);
+
+  // CRITICAL: Initialize section timers and notes from server state (STATE REHYDRATION)
+  useEffect(() => {
+    const timers: SectionTimers = {};
+    const notes: Record<string, string> = {};
+    
+    sessions.forEach(session => {
+      // Initialize notes
+      if (session.notes) {
+        notes[session.id] = session.notes;
+      }
+      
+      // CRITICAL: Initialize timers from server state
+      const isRunning = session.status === 'in_progress' && !session.pausedAt;
+      timers[session.id] = {
+        isRunning,
+        elapsedTime: calculateSectionElapsedTime(session)
+      };
+      
+      // Track active section
+      if (isRunning) {
+        setActiveSection(session.id);
+      }
+    });
+    
+    setSectionTimers(timers);
+    setSectionNotes(notes);
+  }, [sessions, calculateSectionElapsedTime]);
+
+  // Section control mutations
+  const startSectionMutation = useMutation({
+    mutationFn: (sectionId: string) => 
+      apiRequest(`/api/sessions/${sectionId}/start`, "POST"),
+    onSuccess: (_, sectionId) => {
+      // Timer state will be updated via server state rehydration
+      setActiveSection(sectionId);
+      queryClient.invalidateQueries({ queryKey: ["/api/meetings", meeting.id, "sessions"] });
+      toast({ title: "Section started" });
+    }
+  });
+
+  const completeSectionMutation = useMutation({
+    mutationFn: (sectionId: string) => 
+      apiRequest(`/api/sessions/${sectionId}/complete`, "POST"),
+    onSuccess: (_, sectionId) => {
+      // Timer state will be updated via server state rehydration
+      setActiveSection(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/meetings", meeting.id, "sessions"] });
+      toast({ title: "Section completed" });
+    }
+  });
+
+  const saveNotesMutation = useMutation({
+    mutationFn: ({ sectionId, notes }: { sectionId: string; notes: string }) =>
+      apiRequest(`/api/sessions/${sectionId}/notes`, "PATCH", { notes }),
+    onSuccess: () => {
+      setEditingNotes(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/meetings", meeting.id, "sessions"] });
+      toast({ title: "Notes saved" });
+    }
+  });
+
+  // CRITICAL: Add missing pause/resume/skip session mutations
+  const pauseSectionMutation = useMutation({
+    mutationFn: (sectionId: string) => 
+      apiRequest(`/api/sessions/${sectionId}/pause`, "POST"),
+    onSuccess: (_, sectionId) => {
+      // Timer state will be updated via server state rehydration
+      queryClient.invalidateQueries({ queryKey: ["/api/meetings", meeting.id, "sessions"] });
+      toast({ title: "Section paused" });
+    },
+    onError: () => {
+      toast({ title: "Failed to pause section", variant: "destructive" });
+    }
+  });
+
+  const resumeSectionMutation = useMutation({
+    mutationFn: (sectionId: string) => 
+      apiRequest(`/api/sessions/${sectionId}/resume`, "POST"),
+    onSuccess: (_, sectionId) => {
+      // Timer state will be updated via server state rehydration
+      setActiveSection(sectionId);
+      queryClient.invalidateQueries({ queryKey: ["/api/meetings", meeting.id, "sessions"] });
+      toast({ title: "Section resumed" });
+    },
+    onError: () => {
+      toast({ title: "Failed to resume section", variant: "destructive" });
+    }
+  });
+
+  const skipSectionMutation = useMutation({
+    mutationFn: (sectionId: string) => 
+      apiRequest(`/api/sessions/${sectionId}/skip`, "POST"),
+    onSuccess: (_, sectionId) => {
+      // Timer state will be updated via server state rehydration
+      setActiveSection(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/meetings", meeting.id, "sessions"] });
+      toast({ title: "Section skipped" });
+    },
+    onError: () => {
+      toast({ title: "Failed to skip section", variant: "destructive" });
+    }
+  });
+
+  // Format timer display
+  const formatSectionTimer = useCallback((milliseconds: number): string => {
+    const duration = intervalToDuration({ start: 0, end: milliseconds });
+    const minutes = duration.minutes || 0;
+    const seconds = duration.seconds || 0;
+    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+  }, []);
+
+  // Calculate overall progress
+  const calculateProgress = () => {
+    const completed = agendaSections.filter(s => s.status === "completed").length;
+    const total = agendaSections.length;
+    return (completed / total) * 100;
+  };
+
+  // Get status color and icon
+  const getStatusDisplay = (status: string, isActive: boolean = false) => {
+    switch (status) {
+      case "completed":
+        return { 
+          icon: <CheckCircle className="h-4 w-4 text-green-600" />, 
+          color: "text-green-600",
+          badge: "default" as const
+        };
+      case "in_progress":
+        return { 
+          icon: <Timer className="h-4 w-4 text-blue-600" />, 
+          color: "text-blue-600",
+          badge: "default" as const
+        };
+      case "skipped":
+        return { 
+          icon: <SkipForward className="h-4 w-4 text-gray-400" />, 
+          color: "text-gray-400",
+          badge: "secondary" as const
+        };
+      default:
+        return { 
+          icon: <Circle className="h-4 w-4 text-gray-400" />, 
+          color: isActive ? "text-primary" : "text-gray-400",
+          badge: "outline" as const
+        };
+    }
+  };
+
+  // Handle section start
+  const handleStartSection = (section: AgendaSection) => {
+    // Complete any currently active section first
+    if (activeSection && activeSection !== section.id) {
+      const currentTimer = sectionTimers[activeSection];
+      if (currentTimer?.isRunning) {
+        setSectionTimers(prev => ({
+          ...prev,
+          [activeSection]: {
+            ...prev[activeSection],
+            isRunning: false
+          }
+        }));
+      }
+    }
+    
+    startSectionMutation.mutate(section.id);
+  };
+
+  const handleCompleteSection = (section: AgendaSection) => {
+    completeSectionMutation.mutate(section.id);
+  };
+
+  const handleSaveNotes = (sectionId: string) => {
+    const notes = sectionNotes[sectionId] || "";
+    saveNotesMutation.mutate({ sectionId, notes });
+  };
+
+  return (
+    <div className={`w-80 border-l border-border bg-card flex flex-col h-full ${className}`}>
+      {/* Header */}
+      <div className="p-4 border-b border-border">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="font-semibold text-foreground">Meeting Agenda</h3>
+          <Badge variant="outline" className="text-xs">
+            {agendaSections.filter(s => s.status === "completed").length}/{agendaSections.length}
+          </Badge>
+        </div>
+        
+        {/* Overall Progress */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-muted-foreground">Overall Progress</span>
+            <span className="text-muted-foreground">{Math.round(calculateProgress())}%</span>
+          </div>
+          <Progress value={calculateProgress()} className="h-2" />
+        </div>
+      </div>
+
+      {/* Agenda Sections */}
+      <ScrollArea className="flex-1">
+        <div className="p-4 space-y-4">
+          {agendaSections.map((section) => {
+            const timer = sectionTimers[section.id];
+            const statusDisplay = getStatusDisplay(section.status, activeSection === section.id);
+            const isActive = activeSection === section.id;
+            const isEditing = editingNotes === section.id;
+            
+            return (
+              <Card 
+                key={section.id} 
+                className={`transition-all ${isActive ? 'ring-2 ring-primary border-primary' : ''}`}
+                data-testid={`agenda-section-${section.id}`}
+              >
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      {statusDisplay.icon}
+                      <div>
+                        <h4 className="font-medium text-sm">{section.name}</h4>
+                        <p className="text-xs text-muted-foreground">
+                          {section.plannedDuration} min planned
+                        </p>
+                      </div>
+                    </div>
+                    <Badge variant={statusDisplay.badge} className="text-xs">
+                      {section.status.replace('_', ' ')}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                
+                <CardContent className="pt-0 space-y-3">
+                  {/* Timer Display */}
+                  {timer && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between p-2 bg-muted/50 rounded-md">
+                        <div className="flex items-center gap-2">
+                          <Clock className="h-4 w-4 text-muted-foreground" />
+                          <span className="text-sm font-mono">
+                            {formatSectionTimer(timer.elapsedTime)}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            / {section.plannedDuration}m
+                          </span>
+                        </div>
+                        {timer.isRunning && (
+                          <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+                        )}
+                      </div>
+                      
+                      {/* Section Progress Bar */}
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-xs">
+                          <span className="text-muted-foreground">Progress</span>
+                          <span className={`font-medium ${
+                            timer.elapsedTime > section.plannedDuration * 60 * 1000
+                              ? 'text-red-600 dark:text-red-400' 
+                              : 'text-muted-foreground'
+                          }`}>
+                            {Math.round((timer.elapsedTime / (section.plannedDuration * 60 * 1000)) * 100)}%
+                          </span>
+                        </div>
+                        <Progress 
+                          value={Math.min((timer.elapsedTime / (section.plannedDuration * 60 * 1000)) * 100, 100)}
+                          className={`h-1 ${
+                            timer.elapsedTime > section.plannedDuration * 60 * 1000
+                              ? '[&>div]:bg-red-500' 
+                              : ''
+                          }`}
+                        />
+                        {/* Time Warning */}
+                        {timer.elapsedTime > section.plannedDuration * 60 * 1000 && (
+                          <p className="text-xs text-red-600 dark:text-red-400 font-medium">
+                            ⚠️ Over planned time by {formatSectionTimer(timer.elapsedTime - (section.plannedDuration * 60 * 1000))}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  
+                  {/* Section Controls */}
+                  <div className="flex gap-2">
+                    {section.status === "pending" && (
+                      <Button
+                        onClick={() => handleStartSection(section)}
+                        disabled={startSectionMutation.isPending}
+                        size="sm"
+                        className="flex-1"
+                        data-testid={`button-start-section-${section.id}`}
+                      >
+                        <Play className="h-3 w-3 mr-1" />
+                        Start
+                      </Button>
+                    )}
+                    
+                    {section.status === "in_progress" && (
+                      <div className="flex gap-1">
+                        <Button
+                          onClick={() => pauseSectionMutation.mutate(section.id)}
+                          disabled={pauseSectionMutation.isPending}
+                          size="sm"
+                          variant="outline"
+                          className="flex-1"
+                          data-testid={`button-pause-section-${section.id}`}
+                        >
+                          <Pause className="h-3 w-3 mr-1" />
+                          Pause
+                        </Button>
+                        <Button
+                          onClick={() => skipSectionMutation.mutate(section.id)}
+                          disabled={skipSectionMutation.isPending}
+                          size="sm"
+                          variant="outline"
+                          className="flex-1"
+                          data-testid={`button-skip-section-${section.id}`}
+                        >
+                          <SkipForward className="h-3 w-3 mr-1" />
+                          Skip
+                        </Button>
+                        <Button
+                          onClick={() => handleCompleteSection(section)}
+                          disabled={completeSectionMutation.isPending}
+                          size="sm"
+                          variant="default"
+                          className="flex-1"
+                          data-testid={`button-complete-section-${section.id}`}
+                        >
+                          <CheckCircle className="h-3 w-3 mr-1" />
+                          Complete
+                        </Button>
+                      </div>
+                    )}
+                    
+                    {section.status === "completed" && (
+                      <Badge variant="default" className="flex-1 justify-center text-xs">
+                        <CheckCircle className="h-3 w-3 mr-1" />
+                        Completed
+                      </Badge>
+                    )}
+                    
+                    {section.status === "skipped" && (
+                      <Badge variant="secondary" className="flex-1 justify-center text-xs">
+                        <SkipForward className="h-3 w-3 mr-1" />
+                        Skipped
+                      </Badge>
+                    )}
+                    
+                    {/* CRITICAL: Add paused section controls */}
+                    {section.status === "in_progress" && timer && !timer.isRunning && (
+                      <div className="flex gap-1">
+                        <Button
+                          onClick={() => resumeSectionMutation.mutate(section.id)}
+                          disabled={resumeSectionMutation.isPending}
+                          size="sm"
+                          variant="default"
+                          className="flex-1"
+                          data-testid={`button-resume-section-${section.id}`}
+                        >
+                          <Play className="h-3 w-3 mr-1" />
+                          Resume
+                        </Button>
+                        <Button
+                          onClick={() => skipSectionMutation.mutate(section.id)}
+                          disabled={skipSectionMutation.isPending}
+                          size="sm"
+                          variant="outline"
+                          className="flex-1"
+                          data-testid={`button-skip-section-${section.id}`}
+                        >
+                          <SkipForward className="h-3 w-3 mr-1" />
+                          Skip
+                        </Button>
+                        <Button
+                          onClick={() => handleCompleteSection(section)}
+                          disabled={completeSectionMutation.isPending}
+                          size="sm"
+                          variant="outline"
+                          className="flex-1"
+                          data-testid={`button-complete-section-${section.id}`}
+                        >
+                          <CheckCircle className="h-3 w-3 mr-1" />
+                          Complete
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                  
+                  {/* Section Notes */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-medium text-muted-foreground">Notes</label>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          if (isEditing) {
+                            handleSaveNotes(section.id);
+                          } else {
+                            setEditingNotes(section.id);
+                          }
+                        }}
+                        className="h-6 px-2 text-xs"
+                        data-testid={`button-edit-notes-${section.id}`}
+                      >
+                        {isEditing ? (
+                          <>
+                            <Save className="h-3 w-3 mr-1" />
+                            Save
+                          </>
+                        ) : (
+                          <>
+                            <Edit3 className="h-3 w-3 mr-1" />
+                            Edit
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                    
+                    {isEditing ? (
+                      <Textarea
+                        value={sectionNotes[section.id] || ""}
+                        onChange={(e) => setSectionNotes(prev => ({
+                          ...prev,
+                          [section.id]: e.target.value
+                        }))}
+                        placeholder="Add notes for this section..."
+                        className="text-xs min-h-[60px] resize-none"
+                        data-testid={`textarea-notes-${section.id}`}
+                      />
+                    ) : (
+                      <div className="p-2 bg-muted/20 rounded-md min-h-[60px]">
+                        {sectionNotes[section.id] || section.notes ? (
+                          <p className="text-xs text-muted-foreground whitespace-pre-wrap">
+                            {sectionNotes[section.id] || section.notes}
+                          </p>
+                        ) : (
+                          <p className="text-xs text-muted-foreground/60 italic">
+                            No notes yet
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      </ScrollArea>
+    </div>
+  );
+}

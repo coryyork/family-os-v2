@@ -4913,6 +4913,73 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     }
   });
 
+  // CRITICAL: Add missing session pause/resume/skip endpoints
+  app.post("/api/sessions/:sessionId/pause", requireAuth, async (req, res, next) => {
+    try {
+      const { sessionId } = req.params;
+      const userId = req.user!.id;
+      
+      const existingSession = await storage.getMeetingSession(sessionId);
+      if (!existingSession) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      
+      // SECURITY: Check user access to meeting before pausing session
+      if (!await checkUserAccessToMeeting(userId, existingSession.meetingId, req.user!.companyId)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      const session = await storage.pauseMeetingSession(sessionId);
+      res.json(session);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/sessions/:sessionId/resume", requireAuth, async (req, res, next) => {
+    try {
+      const { sessionId } = req.params;
+      const userId = req.user!.id;
+      
+      const existingSession = await storage.getMeetingSession(sessionId);
+      if (!existingSession) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      
+      // SECURITY: Check user access to meeting before resuming session
+      if (!await checkUserAccessToMeeting(userId, existingSession.meetingId, req.user!.companyId)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      const session = await storage.resumeMeetingSession(sessionId);
+      res.json(session);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/sessions/:sessionId/skip", requireAuth, async (req, res, next) => {
+    try {
+      const { sessionId } = req.params;
+      const userId = req.user!.id;
+      
+      const existingSession = await storage.getMeetingSession(sessionId);
+      if (!existingSession) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      
+      // SECURITY: Check user access to meeting before skipping session
+      if (!await checkUserAccessToMeeting(userId, existingSession.meetingId, req.user!.companyId)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      const session = await storage.skipMeetingSession(sessionId);
+      res.json(session);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // 4. MEETING ATTENDEE ENDPOINTS
   app.get("/api/meetings/:meetingId/attendees", requireAuth, async (req, res, next) => {
     try {
