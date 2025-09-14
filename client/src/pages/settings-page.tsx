@@ -12,6 +12,7 @@ import { Camera, User, Loader2, Bot, Calendar } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { Team } from "@shared/schema";
+import EmailToTodoSettings from "@/components/email-to-todo-settings";
 
 interface User {
   id: string;
@@ -399,6 +400,9 @@ export default function SettingsPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Email to Todo Settings */}
+      <EmailToTodoSettings />
 
       {/* Google Calendar Integration */}
       <Card className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50">

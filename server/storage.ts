@@ -297,6 +297,7 @@ export interface IStorage {
   generateInboundEmailToken(userId: string): Promise<string>;
   rotateInboundEmailToken(userId: string): Promise<string>;
   updateUserTimezone(userId: string, timezone: string): Promise<User>;
+  getUserEmailSettings(userId: string): Promise<{ inboundEmailEnabled: boolean; timezone: string | null; emailAddress: string | null; tokenRotatedAt: Date | null; }>;
 
   // Inbound Email Event Logging methods
   createInboundEmailEvent(event: InsertInboundEmailEvent): Promise<InboundEmailEvent>;
@@ -3080,6 +3081,44 @@ export class DatabaseStorage implements IStorage {
     }
     
     return user;
+  }
+
+  async getUserEmailSettings(userId: string): Promise<{ inboundEmailEnabled: boolean; timezone: string | null; emailAddress: string | null; tokenRotatedAt: Date | null; }> {
+    const [user] = await db.select({
+      id: users.id,
+      inboundEmailEnabled: users.inboundEmailEnabled,
+      timezone: users.timezone,
+      inboundEmailTokenHash: users.inboundEmailTokenHash,
+      inboundEmailRotatedAt: users.inboundEmailRotatedAt
+    }).from(users).where(eq(users.id, userId));
+    
+    if (!user) {
+      throw new Error('User not found');
+    }
+    
+    // If user has a token, generate their email address
+    let emailAddress = null;
+    if (user.inboundEmailTokenHash && user.inboundEmailEnabled) {
+      // Get the domain from environment or use default
+      const inboundDomain = process.env.INBOUND_EMAIL_DOMAIN || 'inbound.yourdomain.com';
+      // For security, we don't return the actual token, but indicate an email address exists
+      emailAddress = `u-${userId}-***@${inboundDomain}`;
+    }
+    
+    return {
+      inboundEmailEnabled: user.inboundEmailEnabled || false,
+      timezone: user.timezone,
+      emailAddress,
+      tokenRotatedAt: user.inboundEmailRotatedAt
+    };
+  }
+
+  async generateInboundEmailTokenWithAddress(userId: string): Promise<{ token: string; fullEmailAddress: string }> {
+    const token = await this.generateInboundEmailToken(userId);
+    const inboundDomain = process.env.INBOUND_EMAIL_DOMAIN || 'inbound.yourdomain.com';
+    const fullEmailAddress = `u-${userId}-${token}@${inboundDomain}`;
+    
+    return { token, fullEmailAddress };
   }
 
   // Inbound Email Event Logging methods

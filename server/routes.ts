@@ -695,6 +695,68 @@ export function registerRoutes(app: Express): Server {
     }
   });
   
+  // Email Settings endpoints
+  
+  // Get current user's email settings
+  app.get("/api/user/email-settings", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const emailSettings = await storage.getUserEmailSettings(userId);
+      res.json(emailSettings);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update user's email settings
+  app.patch("/api/user/email-settings", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Create Zod schema for email settings updates
+      const emailSettingsUpdateSchema = z.object({
+        inboundEmailEnabled: z.boolean().optional(),
+        timezone: z.string().min(1).max(100).optional(),
+      });
+      
+      const validatedData = emailSettingsUpdateSchema.parse(req.body);
+      
+      if (Object.keys(validatedData).length === 0) {
+        return res.status(400).json({ error: "No valid updates provided" });
+      }
+      
+      const updates: Partial<User> = validatedData;
+      const updatedUser = await storage.updateUser(userId, updates);
+      
+      // Return updated email settings
+      const emailSettings = await storage.getUserEmailSettings(userId);
+      res.json(emailSettings);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Regenerate user's inbound email token
+  app.post("/api/user/regenerate-email-token", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Generate new token and get full email address
+      const { token, fullEmailAddress } = await storage.generateInboundEmailTokenWithAddress(userId);
+      
+      // Get updated email settings
+      const emailSettings = await storage.getUserEmailSettings(userId);
+      
+      res.json({ 
+        message: "Email token regenerated successfully",
+        emailSettings,
+        fullEmailAddress // Return the actual usable email address
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Get company users for dropdown
   app.get("/api/companies/users", requireAuth, async (req, res, next) => {
     try {
