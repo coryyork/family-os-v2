@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
+import multer from 'multer';
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema } from "@shared/schema";
@@ -15,6 +16,18 @@ import { ObjectPermission } from "./objectAcl";
 import OpenAI from "openai";
 import { getToolDefinitions, getRealtimeToolDefinitions, executeTool } from "./ai-tools";
 import { googleCalendarService } from "./google-calendar-service";
+import { 
+  parseSendGridInboundParse, 
+  extractTokenFromEmail, 
+  extractTextContent, 
+  createTodoDueDate, 
+  sanitizeContent, 
+  validateEmailData, 
+  verifyInboundParseIP,
+  isIPVerificationEnabled,
+  getClientIP
+} from "./email-inbound";
+import { insertInboundEmailEventSchema } from "@shared/schema";
 
 const scryptAsync = promisify(scrypt);
 
@@ -30,6 +43,15 @@ async function hashPassword(password: string) {
 }
 
 export function registerRoutes(app: Express): Server {
+  // Configure multer for handling multipart/form-data from SendGrid
+  const upload = multer({ 
+    limits: { 
+      fileSize: 10 * 1024 * 1024, // 10MB limit
+      fieldSize: 1024 * 1024,     // 1MB per field
+      fields: 50                  // Max 50 fields
+    }
+  });
+  
   // Setup authentication routes
   setupAuth(app);
 
@@ -3724,7 +3746,9 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                   }
                   
                   // Commit immediately when speech stops
-                  openaiWs.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
+                  if (openaiWs) {
+                    openaiWs.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
+                  }
                   
                   // Reset tracking variables
                   hasAudioToCommit = false;
@@ -3769,7 +3793,9 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                 
                 // Clear OpenAI's audio buffer to prevent empty commits
                 console.log('🧹 Clearing OpenAI audio buffer to prevent empty commits');
-                openaiWs.send(JSON.stringify({ type: 'input_audio_buffer.clear' }));
+                if (openaiWs) {
+                  openaiWs.send(JSON.stringify({ type: 'input_audio_buffer.clear' }));
+                }
                 
                 // Reset audio tracking variables
                 hasAudioToCommit = false;
@@ -3832,14 +3858,18 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                   };
                   
                   console.log('📤 Sending function result to OpenAI:', result);
-                  openaiWs.send(JSON.stringify(functionResponse));
+                  if (openaiWs) {
+                    openaiWs.send(JSON.stringify(functionResponse));
+                  }
                   
                   // Trigger a new response so AI can acknowledge the completed action
                   const responseCreate = {
                     type: 'response.create'
                   };
                   console.log('🔄 Triggering new response for AI acknowledgment');
-                  openaiWs.send(JSON.stringify(responseCreate));
+                  if (openaiWs) {
+                    openaiWs.send(JSON.stringify(responseCreate));
+                  }
                   
                 } catch (error) {
                   console.error('❌ Error executing voice function:', error);
@@ -3854,14 +3884,18 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                     }
                   };
                   
-                  openaiWs.send(JSON.stringify(errorResponse));
+                  if (openaiWs) {
+                    openaiWs.send(JSON.stringify(errorResponse));
+                  }
                   
                   // Trigger a new response so AI can acknowledge the error
                   const responseCreate = {
                     type: 'response.create'
                   };
                   console.log('🔄 Triggering new response for error acknowledgment');
-                  openaiWs.send(JSON.stringify(responseCreate));
+                  if (openaiWs) {
+                    openaiWs.send(JSON.stringify(responseCreate));
+                  }
                 }
                 
                 clientWs.send(textData);
@@ -4210,6 +4244,284 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       res.json({ success: true, message: "Google Calendar disconnected successfully" });
     } catch (error) {
       next(error);
+    }
+  });
+
+  // Inbound Email Webhook Endpoint for SendGrid Inbound Parse
+  app.post("/api/email/inbound", upload.any(), async (req, res, next) => {
+    const startTime = Date.now();
+    let parsedEmail: any = null;
+    let user: any = null;
+    
+    try {
+      console.log("[WEBHOOK] Received SendGrid Inbound Parse webhook request");
+      const clientIP = getClientIP(req);
+      console.log("[WEBHOOK] Request details:", {
+        contentType: req.headers['content-type'],
+        clientIP: clientIP,
+        bodyKeys: Object.keys(req.body || {}),
+        filesCount: req.files ? req.files.length : 0
+      });
+      
+      // Verify IP allowlist if enabled
+      if (isIPVerificationEnabled()) {
+        const isValidIP = verifyInboundParseIP(clientIP);
+        if (!isValidIP) {
+          console.error(`[WEBHOOK] Unauthorized IP: ${clientIP}`);
+          return res.status(403).json({ error: "Unauthorized IP", status: "failed" });
+        }
+        console.log(`[WEBHOOK] IP verification passed for ${clientIP}`);
+      } else {
+        console.warn("[WEBHOOK] IP verification disabled - set SENDGRID_INBOUND_IP_VERIFICATION=true to enable");
+      }
+      
+      // Log form data structure for debugging
+      console.log("[WEBHOOK] Multipart form data received:", {
+        bodyKeys: Object.keys(req.body || {}),
+        hasAttachments: req.files && (Array.isArray(req.files) ? req.files.length > 0 : Object.keys(req.files).length > 0)
+      });
+      
+      // Parse SendGrid Inbound Parse payload (multipart/form-data)
+      parsedEmail = parseSendGridInboundParse(req.body);
+      if (!parsedEmail) {
+        console.error("[WEBHOOK] Failed to parse SendGrid Inbound Parse payload");
+        return res.status(200).json({ error: "Invalid payload format", status: "failed" });
+      }
+      
+      console.log("[WEBHOOK] Parsed email:", {
+        messageId: parsedEmail.messageId,
+        recipient: parsedEmail.recipient,
+        sender: parsedEmail.sender,
+        subject: parsedEmail.subject,
+        provider: parsedEmail.provider
+      });
+      
+      // Validate email data
+      const validationErrors = validateEmailData(parsedEmail);
+      if (validationErrors.length > 0) {
+        console.error("[WEBHOOK] Email validation failed:", validationErrors);
+        return res.status(200).json({ 
+          error: `Validation failed: ${validationErrors.join(', ')}`, 
+          status: "failed" 
+        });
+      }
+      
+      // Check for duplicate processing (idempotency)
+      const existingEvent = await storage.getInboundEmailEventByMessageId(parsedEmail.messageId);
+      if (existingEvent) {
+        console.log("[WEBHOOK] Email already processed (messageId:", parsedEmail.messageId, ")");
+        return res.status(200).json({ 
+          message: "Email already processed", 
+          status: "duplicate",
+          todoId: null 
+        });
+      }
+      
+      // Extract user token from recipient email
+      const tokenData = extractTokenFromEmail(parsedEmail.recipient);
+      if (!tokenData) {
+        console.error("[WEBHOOK] Invalid recipient email format:", parsedEmail.recipient);
+        
+        // Log the failed event
+        await storage.createInboundEmailEvent({
+          userId: 'unknown',
+          provider: parsedEmail.provider,
+          messageId: parsedEmail.messageId,
+          receivedAt: parsedEmail.timestamp,
+          recipient: parsedEmail.recipient,
+          fromEmail: parsedEmail.sender,
+          subject: parsedEmail.subject,
+          status: 'failed',
+          error: 'Invalid recipient email format'
+        });
+        
+        return res.status(200).json({ 
+          error: "Invalid recipient email format", 
+          status: "failed" 
+        });
+      }
+      
+      // Find user by inbound email token
+      user = await storage.getUserByInboundToken(tokenData.token);
+      if (!user) {
+        console.error("[WEBHOOK] User not found or inbound email disabled for token");
+        
+        // Log the failed event
+        await storage.createInboundEmailEvent({
+          userId: tokenData.userId,
+          provider: parsedEmail.provider,
+          messageId: parsedEmail.messageId,
+          receivedAt: parsedEmail.timestamp,
+          recipient: parsedEmail.recipient,
+          fromEmail: parsedEmail.sender,
+          subject: parsedEmail.subject,
+          status: 'failed',
+          error: 'User not found or inbound email disabled'
+        });
+        
+        return res.status(200).json({ 
+          error: "User not found or inbound email disabled", 
+          status: "failed" 
+        });
+      }
+      
+      // Verify token matches user ID (additional security check)
+      if (user.id !== tokenData.userId) {
+        console.error("[WEBHOOK] User ID mismatch in token");
+        
+        await storage.createInboundEmailEvent({
+          userId: tokenData.userId,
+          provider: parsedEmail.provider,
+          messageId: parsedEmail.messageId,
+          receivedAt: parsedEmail.timestamp,
+          recipient: parsedEmail.recipient,
+          fromEmail: parsedEmail.sender,
+          subject: parsedEmail.subject,
+          status: 'failed',
+          error: 'User ID mismatch in token'
+        });
+        
+        return res.status(200).json({ 
+          error: "Authentication failed", 
+          status: "failed" 
+        });
+      }
+      
+      console.log("[WEBHOOK] Found user:", { id: user.id, name: user.name, timezone: user.timezone });
+      
+      // Get user's teams to find private team
+      const userTeams = await storage.getUserTeams(user.id);
+      if (userTeams.length === 0) {
+        console.error("[WEBHOOK] User has no teams:", user.id);
+        
+        await storage.createInboundEmailEvent({
+          userId: user.id,
+          provider: parsedEmail.provider,
+          messageId: parsedEmail.messageId,
+          receivedAt: parsedEmail.timestamp,
+          recipient: parsedEmail.recipient,
+          fromEmail: parsedEmail.sender,
+          subject: parsedEmail.subject,
+          status: 'failed',
+          error: 'User has no teams assigned'
+        });
+        
+        return res.status(200).json({ 
+          error: "User has no teams assigned", 
+          status: "failed" 
+        });
+      }
+      
+      // Find user's private team (or use first team as fallback)
+      const privateTeam = userTeams.find(t => 
+        t.name.toLowerCase().includes("private") || 
+        t.isPrivate === true ||
+        t.leaderId === user.id
+      ) || userTeams[0]; // Fallback to first team
+      
+      console.log("[WEBHOOK] Selected team:", { id: privateTeam.id, name: privateTeam.name });
+      
+      // Extract and clean email content
+      const textContent = extractTextContent(parsedEmail.textBody, parsedEmail.htmlBody);
+      const cleanedContent = sanitizeContent(textContent);
+      const cleanedSubject = sanitizeContent(parsedEmail.subject);
+      
+      // Create due date (5 PM on the same day in user's timezone, converted to UTC)
+      const userTimezone = user.timezone || 'UTC';
+      const dueDate = createTodoDueDate(parsedEmail.timestamp, userTimezone);
+      
+      console.log("[WEBHOOK] Creating todo:", {
+        userId: user.id,
+        subject: parsedEmail.subject,
+        dueDate: dueDate.toISOString(),
+        priority: 'medium',
+        userTimezone,
+        receivedAt: parsedEmail.timestamp.toISOString()
+      });
+      
+      // Create the todo
+      const newTodo = await storage.createTodo({
+        title: cleanedSubject,
+        description: cleanedContent || `Email from: ${parsedEmail.sender}`,
+        priority: "3" as const, // Medium priority
+        status: "not_started" as const,
+        teamId: privateTeam.id,
+        assigneeId: user.id,
+        createdBy: user.id,
+        dueDate
+      });
+      
+      console.log("[WEBHOOK] Created todo:", { id: newTodo.id, title: newTodo.title });
+      
+      // Create activity log for the todo
+      try {
+        await storage.createTodoActivity({
+          todoId: newTodo.id,
+          userId: user.id,
+          action: 'created',
+          changes: JSON.stringify({ 
+            created_via: 'inbound_email',
+            sender: parsedEmail.sender,
+            messageId: parsedEmail.messageId,
+            subject: parsedEmail.subject
+          })
+        });
+      } catch (activityError) {
+        console.warn("[WEBHOOK] Failed to create todo activity:", activityError);
+        // Don't fail the entire request for activity logging issues
+      }
+      
+      // Log successful processing
+      const processingTime = Date.now() - startTime;
+      await storage.createInboundEmailEvent({
+        userId: user.id,
+        provider: parsedEmail.provider,
+        messageId: parsedEmail.messageId,
+        receivedAt: parsedEmail.timestamp,
+        recipient: parsedEmail.recipient,
+        fromEmail: parsedEmail.sender,
+        subject: parsedEmail.subject,
+        status: 'success'
+      });
+      
+      console.log(`[WEBHOOK] Successfully processed inbound email in ${processingTime}ms - Created todo ${newTodo.id}`);
+      
+      return res.status(200).json({ 
+        message: "Todo created successfully from inbound email", 
+        status: "success",
+        todoId: newTodo.id,
+        processingTimeMs: processingTime
+      });
+      
+    } catch (error) {
+      const processingTime = Date.now() - startTime;
+      console.error("[WEBHOOK] Error processing inbound email:", error);
+      
+      // Log the error event if we have enough info
+      if (parsedEmail && user) {
+        try {
+          await storage.createInboundEmailEvent({
+            userId: user.id,
+            provider: parsedEmail.provider,
+            messageId: parsedEmail.messageId,
+            receivedAt: parsedEmail.timestamp,
+            recipient: parsedEmail.recipient,
+            fromEmail: parsedEmail.sender,
+            subject: parsedEmail.subject,
+            status: 'failed',
+            error: error instanceof Error ? error.message : 'Unknown error'
+          });
+        } catch (logError) {
+          console.error("[WEBHOOK] Failed to log error event:", logError);
+        }
+      }
+      
+      // Always return 200 OK to prevent webhook retries
+      return res.status(200).json({ 
+        error: "Internal processing error", 
+        status: "failed",
+        processingTimeMs: processingTime
+      });
     }
   });
 
