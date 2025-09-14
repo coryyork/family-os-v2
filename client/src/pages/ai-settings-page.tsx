@@ -265,10 +265,26 @@ export default function AISettingsPage() {
               </div>
               
               <div className="space-y-2">
+                <Label htmlFor="custom-name">Assistant Name</Label>
+                <Input
+                  id="custom-name"
+                  placeholder="Give your AI assistant a name (e.g., Alex, Jamie, Zero)..."
+                  value={(settings as AISettings | null)?.customName || "Zero"}
+                  onChange={(e) =>
+                    updateSettingsMutation.mutate({ customName: e.target.value })
+                  }
+                  data-testid="input-custom-name"
+                />
+                <p className="text-xs text-muted-foreground">
+                  This is how your AI assistant will introduce itself in conversations
+                </p>
+              </div>
+              
+              <div className="space-y-2">
                 <Label htmlFor="custom-intro">Custom Conversation Intro</Label>
                 <Textarea
                   id="custom-intro"
-                  placeholder="Customize how Zero greets you at the start of each conversation..."
+                  placeholder={`Customize how ${(settings as AISettings | null)?.customName || "your AI assistant"} greets you at the start of each conversation...`}
                   value={(settings as AISettings | null)?.customIntro || ""}
                   onChange={(e) =>
                     updateSettingsMutation.mutate({ customIntro: e.target.value })

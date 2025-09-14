@@ -1016,6 +1016,7 @@ export const aiSettings = pgTable("ai_settings", {
   userId: varchar("user_id").references(() => users.id).unique().notNull(),
   enableVoice: boolean("enable_voice").default(true),
   preferredVoice: text("preferred_voice").default("alloy"),
+  customName: text("custom_name").default("Zero"),
   systemPrompt: text("system_prompt"),
   customIntro: text("custom_intro"),
   allowZeroWrite: boolean("allow_zero_write").default(true),

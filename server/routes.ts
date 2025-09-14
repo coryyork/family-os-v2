@@ -3179,7 +3179,8 @@ export function registerRoutes(app: Express): Server {
       
       // Create personalized system prompt
       const userName = fullUser?.name || user.name || "there";
-      const baseSystemPrompt = settings?.systemPrompt || "You are Zero, a helpful AI assistant for the DayZero productivity platform. You can help users manage their goals, todos, issues, time tracking, and team collaboration. When users ask you to perform actions, use the available tools to interact with their data.";
+      const aiName = settings?.customName || "Zero";
+      const baseSystemPrompt = settings?.systemPrompt || `You are ${aiName}, a helpful AI assistant for the DayZero productivity platform. You can help users manage their goals, todos, issues, time tracking, and team collaboration. When users ask you to perform actions, use the available tools to interact with their data.`;
       const systemPrompt = `${baseSystemPrompt}
 
 You are currently assisting ${userName}. Always address them by name when appropriate and provide personalized assistance based on their work context. Remember that you're helping them manage their productivity and collaborate with their team effectively.
@@ -3634,7 +3635,8 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           const aiSettings = await storage.getAISettings(userId);
           
           // Build the instruction with custom intro if available
-          let instructions = `You are Zero, a helpful AI assistant for the DayZero productivity platform. You are currently assisting ${userName}.`;
+          const aiName = aiSettings?.customName || "Zero";
+          let instructions = `You are ${aiName}, a helpful AI assistant for the DayZero productivity platform. You are currently assisting ${userName}.`;
           
           // Add custom intro if user has configured one
           if (aiSettings?.customIntro) {
