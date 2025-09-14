@@ -140,7 +140,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
   return (
     <>
       {/* Mobile Menu Button */}
-      <div className="md:hidden fixed top-[18px] left-4 z-[60]">
+      <div className="lg:hidden fixed top-[18px] left-4 z-[60]">
         <Button 
           variant="ghost" 
           size="icon"
@@ -153,7 +153,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
       </div>
 
       {/* Desktop Sidebar */}
-      <div className="hidden md:flex w-64 bg-card border-r border-border flex-col h-screen overflow-hidden">
+      <div className="hidden lg:flex w-64 bg-card border-r border-border flex-col h-screen overflow-hidden">
         <div className="flex-1 overflow-auto">
           <SidebarContent 
             user={user}
@@ -173,7 +173,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
 
       {/* Mobile Sidebar Overlay */}
       {isMobileMenuOpen && (
-        <div className="md:hidden fixed inset-0 z-[70] bg-black/50" onClick={closeMobileMenu}>
+        <div className="lg:hidden fixed inset-0 z-[70] bg-black/50" onClick={closeMobileMenu}>
           <div 
             className="fixed left-0 top-0 h-full w-72 max-w-[85vw] bg-card border-r border-border flex flex-col overflow-hidden shadow-xl"
             onClick={(e) => e.stopPropagation()}
