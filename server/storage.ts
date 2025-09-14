@@ -3,7 +3,7 @@ import {
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, teamActivities, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
-  inboundEmailEvents,
+  inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -34,7 +34,11 @@ import {
   type AISettings, type InsertAISettings,
   type AIConversation, type InsertAIConversation,
   type GoogleCalendarConnection, type InsertGoogleCalendarConnection,
-  type InboundEmailEvent, type InsertInboundEmailEvent
+  type InboundEmailEvent, type InsertInboundEmailEvent,
+  type MeetingType, type InsertMeetingType,
+  type Meeting, type InsertMeeting,
+  type MeetingSession, type InsertMeetingSession,
+  type MeetingAttendee, type InsertMeetingAttendee
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -303,6 +307,43 @@ export interface IStorage {
   createInboundEmailEvent(event: InsertInboundEmailEvent): Promise<InboundEmailEvent>;
   getInboundEmailEventByMessageId(messageId: string): Promise<InboundEmailEvent | undefined>;
   getInboundEmailEvents(userId: string, limit?: number): Promise<InboundEmailEvent[]>;
+
+  // Meeting Type methods
+  getMeetingTypes(): Promise<MeetingType[]>;
+  getMeetingTypeById(id: string): Promise<MeetingType | undefined>;
+  createMeetingType(data: InsertMeetingType): Promise<MeetingType>;
+
+  // Core Meeting methods
+  createMeeting(data: InsertMeeting, createdBy: string): Promise<Meeting>;
+  getMeetingById(id: string): Promise<(Meeting & { meetingType: MeetingType; createdBy: Pick<User, 'id' | 'name'>; sessions: MeetingSession[]; attendees: (MeetingAttendee & { user: Pick<User, 'id' | 'name'> })[] }) | undefined>;
+  getTeamMeetings(teamId: string, options?: { status?: string[]; limit?: number; offset?: number; }): Promise<(Meeting & { meetingType: MeetingType; createdBy: Pick<User, 'id' | 'name'> })[]>;
+  updateMeeting(id: string, updates: Partial<InsertMeeting>): Promise<Meeting>;
+  startMeeting(id: string): Promise<Meeting>;
+  pauseMeeting(id: string): Promise<Meeting>;
+  resumeMeeting(id: string): Promise<Meeting>;
+  completeMeeting(id: string, notes?: string): Promise<Meeting>;
+  cancelMeeting(id: string): Promise<Meeting>;
+
+  // Meeting Session methods
+  createMeetingSessions(meetingId: string, agendaSections: { sectionName: string; sectionOrder: number; plannedDuration?: number; }[]): Promise<MeetingSession[]>;
+  getMeetingSessions(meetingId: string): Promise<MeetingSession[]>;
+  startMeetingSession(sessionId: string): Promise<MeetingSession>;
+  completeMeetingSession(sessionId: string, notes?: string): Promise<MeetingSession>;
+  updateMeetingSessionNotes(sessionId: string, notes: string): Promise<MeetingSession>;
+
+  // Meeting Attendee methods
+  addMeetingAttendees(meetingId: string, userIds: string[]): Promise<MeetingAttendee[]>;
+  getMeetingAttendees(meetingId: string): Promise<(MeetingAttendee & { user: Pick<User, 'id' | 'name'> })[]>;
+  updateAttendeeStatus(attendeeId: string, status: 'invited' | 'accepted' | 'declined' | 'attended'): Promise<MeetingAttendee>;
+  recordAttendeeJoin(attendeeId: string): Promise<MeetingAttendee>;
+  recordAttendeeLeave(attendeeId: string): Promise<MeetingAttendee>;
+
+  // Meeting Analytics and History methods
+  getMeetingHistory(teamId: string, limit?: number): Promise<(Meeting & { meetingType: MeetingType; createdBy: Pick<User, 'id' | 'name'> })[]>;
+  getMeetingStats(teamId: string, dateRange?: { start: Date; end: Date; }): Promise<{ totalMeetings: number; averageDuration: number; completionRate: number; attendanceRate: number; }>;
+
+  // Team Meeting Data Integration methods
+  getTeamMeetingData(teamId: string): Promise<{ goals: Goal[]; todos: Todo[]; scorecards: any[]; headlines: Headline[]; teamStats: any; }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3168,6 +3209,614 @@ export class DatabaseStorage implements IStorage {
       .where(eq(inboundEmailEvents.userId, userId))
       .orderBy(desc(inboundEmailEvents.createdAt))
       .limit(Math.min(limit, 1000)); // Cap at 1000 for safety
+  }
+
+  // Meeting Type methods
+  async getMeetingTypes(): Promise<MeetingType[]> {
+    return await db
+      .select()
+      .from(meetingTypes)
+      .where(eq(meetingTypes.isActive, true))
+      .orderBy(meetingTypes.name);
+  }
+
+  async getMeetingTypeById(id: string): Promise<MeetingType | undefined> {
+    const [meetingType] = await db
+      .select()
+      .from(meetingTypes)
+      .where(eq(meetingTypes.id, id));
+    return meetingType || undefined;
+  }
+
+  async createMeetingType(data: InsertMeetingType): Promise<MeetingType> {
+    const [meetingType] = await db
+      .insert(meetingTypes)
+      .values(data)
+      .returning();
+    return meetingType;
+  }
+
+  // Core Meeting methods
+  async createMeeting(data: InsertMeeting, createdBy: string): Promise<Meeting> {
+    const [meeting] = await db
+      .insert(meetings)
+      .values({ ...data, createdBy })
+      .returning();
+    return meeting;
+  }
+
+  async getMeetingById(id: string): Promise<(Meeting & { meetingType: MeetingType; createdBy: Pick<User, 'id' | 'name'>; sessions: MeetingSession[]; attendees: (MeetingAttendee & { user: Pick<User, 'id' | 'name'> })[] }) | undefined> {
+    const [meetingResult] = await db
+      .select({
+        meeting: meetings,
+        meetingType: meetingTypes,
+        createdBy: {
+          id: users.id,
+          name: users.name
+        }
+      })
+      .from(meetings)
+      .innerJoin(meetingTypes, eq(meetings.meetingTypeId, meetingTypes.id))
+      .innerJoin(users, eq(meetings.createdBy, users.id))
+      .where(eq(meetings.id, id));
+
+    if (!meetingResult) return undefined;
+
+    // Get sessions
+    const sessions = await db
+      .select()
+      .from(meetingSessions)
+      .where(eq(meetingSessions.meetingId, id))
+      .orderBy(meetingSessions.sectionOrder);
+
+    // Get attendees with user info
+    const attendeesResult = await db
+      .select({
+        attendee: meetingAttendees,
+        user: {
+          id: users.id,
+          name: users.name
+        }
+      })
+      .from(meetingAttendees)
+      .innerJoin(users, eq(meetingAttendees.userId, users.id))
+      .where(eq(meetingAttendees.meetingId, id));
+
+    const attendees = attendeesResult.map(({ attendee, user }) => ({
+      ...attendee,
+      user
+    }));
+
+    return {
+      ...meetingResult.meeting,
+      meetingType: meetingResult.meetingType,
+      createdBy: meetingResult.createdBy,
+      sessions,
+      attendees
+    } as Meeting & { meetingType: MeetingType; createdBy: Pick<User, 'id' | 'name'>; sessions: MeetingSession[]; attendees: (MeetingAttendee & { user: Pick<User, 'id' | 'name'> })[] };
+  }
+
+  async getTeamMeetings(teamId: string, options: { status?: string[]; limit?: number; offset?: number; } = {}): Promise<(Meeting & { meetingType: MeetingType; createdBy: Pick<User, 'id' | 'name'> })[]> {
+    const { status, limit = 50, offset = 0 } = options;
+
+    let query = db
+      .select({
+        meeting: meetings,
+        meetingType: meetingTypes,
+        createdBy: {
+          id: users.id,
+          name: users.name
+        }
+      })
+      .from(meetings)
+      .innerJoin(meetingTypes, eq(meetings.meetingTypeId, meetingTypes.id))
+      .innerJoin(users, eq(meetings.createdBy, users.id))
+      .where(eq(meetings.teamId, teamId));
+
+    if (status && status.length > 0) {
+      // Apply status filter in the main where clause
+      query = db
+        .select({
+          meeting: meetings,
+          meetingType: meetingTypes,
+          createdBy: {
+            id: users.id,
+            name: users.name
+          }
+        })
+        .from(meetings)
+        .innerJoin(meetingTypes, eq(meetings.meetingTypeId, meetingTypes.id))
+        .innerJoin(users, eq(meetings.createdBy, users.id))
+        .where(and(eq(meetings.teamId, teamId), inArray(meetings.status, status as any)));
+    }
+
+    const results = await query
+      .orderBy(desc(meetings.createdAt))
+      .limit(limit)
+      .offset(offset);
+
+    return results.map(({ meeting, meetingType, createdBy }) => ({
+      ...meeting,
+      meetingType,
+      createdBy
+    } as Meeting & { meetingType: MeetingType; createdBy: Pick<User, 'id' | 'name'> }));
+  }
+
+  async updateMeeting(id: string, updates: Partial<InsertMeeting>): Promise<Meeting> {
+    const [meeting] = await db
+      .update(meetings)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(meetings.id, id))
+      .returning();
+    return meeting;
+  }
+
+  async startMeeting(id: string): Promise<Meeting> {
+    const [meeting] = await db
+      .update(meetings)
+      .set({ 
+        status: 'in_progress', 
+        startedAt: new Date(),
+        updatedAt: new Date()
+      })
+      .where(eq(meetings.id, id))
+      .returning();
+    return meeting;
+  }
+
+  async pauseMeeting(id: string): Promise<Meeting> {
+    const [meeting] = await db
+      .update(meetings)
+      .set({ 
+        status: 'paused',
+        updatedAt: new Date()
+      })
+      .where(eq(meetings.id, id))
+      .returning();
+    return meeting;
+  }
+
+  async resumeMeeting(id: string): Promise<Meeting> {
+    const [meeting] = await db
+      .update(meetings)
+      .set({ 
+        status: 'in_progress',
+        updatedAt: new Date()
+      })
+      .where(eq(meetings.id, id))
+      .returning();
+    return meeting;
+  }
+
+  async completeMeeting(id: string, notes?: string): Promise<Meeting> {
+    const now = new Date();
+    
+    // Get current meeting to calculate duration
+    const [currentMeeting] = await db
+      .select()
+      .from(meetings)
+      .where(eq(meetings.id, id));
+
+    if (!currentMeeting) {
+      throw new Error('Meeting not found');
+    }
+
+    let actualDuration: number | undefined;
+    if (currentMeeting.startedAt) {
+      actualDuration = Math.round((now.getTime() - currentMeeting.startedAt.getTime()) / 60000); // duration in minutes
+    }
+
+    const updateData: any = {
+      status: 'completed',
+      endedAt: now,
+      updatedAt: now
+    };
+
+    if (actualDuration) {
+      updateData.actualDuration = actualDuration;
+    }
+
+    if (notes) {
+      updateData.notes = notes;
+    }
+
+    const [meeting] = await db
+      .update(meetings)
+      .set(updateData)
+      .where(eq(meetings.id, id))
+      .returning();
+    return meeting;
+  }
+
+  async cancelMeeting(id: string): Promise<Meeting> {
+    const [meeting] = await db
+      .update(meetings)
+      .set({ 
+        status: 'cancelled',
+        updatedAt: new Date()
+      })
+      .where(eq(meetings.id, id))
+      .returning();
+    return meeting;
+  }
+
+  // Meeting Session methods
+  async createMeetingSessions(meetingId: string, agendaSections: { sectionName: string; sectionOrder: number; plannedDuration?: number; }[]): Promise<MeetingSession[]> {
+    const sessionsData = agendaSections.map(section => ({
+      meetingId,
+      sectionName: section.sectionName,
+      sectionOrder: section.sectionOrder,
+      plannedDuration: section.plannedDuration,
+      status: 'pending' as const
+    }));
+
+    const sessions = await db
+      .insert(meetingSessions)
+      .values(sessionsData)
+      .returning();
+    
+    return sessions;
+  }
+
+  async getMeetingSessions(meetingId: string): Promise<MeetingSession[]> {
+    return await db
+      .select()
+      .from(meetingSessions)
+      .where(eq(meetingSessions.meetingId, meetingId))
+      .orderBy(meetingSessions.sectionOrder);
+  }
+
+  async startMeetingSession(sessionId: string): Promise<MeetingSession> {
+    const [session] = await db
+      .update(meetingSessions)
+      .set({ 
+        status: 'in_progress',
+        startedAt: new Date()
+      })
+      .where(eq(meetingSessions.id, sessionId))
+      .returning();
+    return session;
+  }
+
+  async completeMeetingSession(sessionId: string, notes?: string): Promise<MeetingSession> {
+    const now = new Date();
+    
+    // Get current session to calculate duration
+    const [currentSession] = await db
+      .select()
+      .from(meetingSessions)
+      .where(eq(meetingSessions.id, sessionId));
+
+    if (!currentSession) {
+      throw new Error('Meeting session not found');
+    }
+
+    let actualDuration: number | undefined;
+    if (currentSession.startedAt) {
+      actualDuration = Math.round((now.getTime() - currentSession.startedAt.getTime()) / 60000); // duration in minutes
+    }
+
+    const updateData: any = {
+      status: 'completed',
+      endedAt: now
+    };
+
+    if (actualDuration) {
+      updateData.actualDuration = actualDuration;
+    }
+
+    if (notes) {
+      updateData.notes = notes;
+    }
+
+    const [session] = await db
+      .update(meetingSessions)
+      .set(updateData)
+      .where(eq(meetingSessions.id, sessionId))
+      .returning();
+    return session;
+  }
+
+  async updateMeetingSessionNotes(sessionId: string, notes: string): Promise<MeetingSession> {
+    const [session] = await db
+      .update(meetingSessions)
+      .set({ notes })
+      .where(eq(meetingSessions.id, sessionId))
+      .returning();
+    return session;
+  }
+
+  // Meeting Attendee methods
+  async addMeetingAttendees(meetingId: string, userIds: string[]): Promise<MeetingAttendee[]> {
+    const attendeesData = userIds.map(userId => ({
+      meetingId,
+      userId,
+      status: 'invited' as const
+    }));
+
+    const attendees = await db
+      .insert(meetingAttendees)
+      .values(attendeesData)
+      .returning();
+    
+    return attendees;
+  }
+
+  async getMeetingAttendees(meetingId: string): Promise<(MeetingAttendee & { user: Pick<User, 'id' | 'name'> })[]> {
+    const attendeesResult = await db
+      .select({
+        attendee: meetingAttendees,
+        user: {
+          id: users.id,
+          name: users.name
+        }
+      })
+      .from(meetingAttendees)
+      .innerJoin(users, eq(meetingAttendees.userId, users.id))
+      .where(eq(meetingAttendees.meetingId, meetingId));
+
+    return attendeesResult.map(({ attendee, user }) => ({
+      ...attendee,
+      user
+    }));
+  }
+
+  async updateAttendeeStatus(attendeeId: string, status: 'invited' | 'accepted' | 'declined' | 'attended'): Promise<MeetingAttendee> {
+    const [attendee] = await db
+      .update(meetingAttendees)
+      .set({ status })
+      .where(eq(meetingAttendees.id, attendeeId))
+      .returning();
+    return attendee;
+  }
+
+  async recordAttendeeJoin(attendeeId: string): Promise<MeetingAttendee> {
+    const [attendee] = await db
+      .update(meetingAttendees)
+      .set({ 
+        status: 'attended',
+        joinedAt: new Date()
+      })
+      .where(eq(meetingAttendees.id, attendeeId))
+      .returning();
+    return attendee;
+  }
+
+  async recordAttendeeLeave(attendeeId: string): Promise<MeetingAttendee> {
+    const [attendee] = await db
+      .update(meetingAttendees)
+      .set({ 
+        leftAt: new Date()
+      })
+      .where(eq(meetingAttendees.id, attendeeId))
+      .returning();
+    return attendee;
+  }
+
+  // Meeting Analytics and History methods
+  async getMeetingHistory(teamId: string, limit: number = 50): Promise<(Meeting & { meetingType: MeetingType; createdBy: Pick<User, 'id' | 'name'> })[]> {
+    const results = await db
+      .select({
+        meeting: meetings,
+        meetingType: meetingTypes,
+        createdBy: {
+          id: users.id,
+          name: users.name
+        }
+      })
+      .from(meetings)
+      .innerJoin(meetingTypes, eq(meetings.meetingTypeId, meetingTypes.id))
+      .innerJoin(users, eq(meetings.createdBy, users.id))
+      .where(eq(meetings.teamId, teamId))
+      .orderBy(desc(meetings.createdAt))
+      .limit(limit);
+
+    return results.map(({ meeting, meetingType, createdBy }) => ({
+      ...meeting,
+      meetingType,
+      createdBy
+    } as Meeting & { meetingType: MeetingType; createdBy: Pick<User, 'id' | 'name'> }));
+  }
+
+  async getMeetingStats(teamId: string, dateRange?: { start: Date; end: Date; }): Promise<{ totalMeetings: number; averageDuration: number; completionRate: number; attendanceRate: number; }> {
+    // Build base query conditions
+    const baseConditions = dateRange 
+      ? and(
+          eq(meetings.teamId, teamId),
+          gte(meetings.createdAt, dateRange.start),
+          lte(meetings.createdAt, dateRange.end)
+        )
+      : eq(meetings.teamId, teamId);
+
+    // Get meetings data
+    const meetingsData = await db
+      .select({
+        id: meetings.id,
+        status: meetings.status,
+        actualDuration: meetings.actualDuration,
+        plannedDuration: meetings.plannedDuration,
+        createdAt: meetings.createdAt
+      })
+      .from(meetings)
+      .where(baseConditions);
+
+    // Get attendee data for attendance calculation  
+    const attendeeData = await db
+      .select({
+        meetingId: meetingAttendees.meetingId,
+        status: meetingAttendees.status,
+        userId: meetingAttendees.userId
+      })
+      .from(meetingAttendees)
+      .innerJoin(meetings, eq(meetingAttendees.meetingId, meetings.id))
+      .where(baseConditions);
+
+    const totalMeetings = meetingsData.length;
+    const completedMeetings = meetingsData.filter(m => m.status === 'completed').length;
+    const meetingsWithDuration = meetingsData.filter(m => m.actualDuration && m.actualDuration > 0);
+    const averageDuration = meetingsWithDuration.length > 0 
+      ? meetingsWithDuration.reduce((sum, m) => sum + (m.actualDuration || 0), 0) / meetingsWithDuration.length 
+      : 0;
+
+    const completionRate = totalMeetings > 0 ? (completedMeetings / totalMeetings) * 100 : 0;
+
+    // Calculate attendance rate
+    const totalInvited = attendeeData.length;
+    const attendedCount = attendeeData.filter((a: any) => a.status === 'attended').length;
+    const attendanceRate = totalInvited > 0 ? (attendedCount / totalInvited) * 100 : 0;
+
+    return {
+      totalMeetings,
+      averageDuration: Math.round(averageDuration),
+      completionRate: Math.round(completionRate * 100) / 100,
+      attendanceRate: Math.round(attendanceRate * 100) / 100
+    };
+  }
+
+  // Default Meeting Type Creation
+  async createDefaultWeeklyPulseMeetingType(): Promise<MeetingType> {
+    // Check if Weekly Pulse meeting type already exists
+    const existingTypes = await db
+      .select()
+      .from(meetingTypes)
+      .where(eq(meetingTypes.name, 'Team Weekly Pulse'));
+
+    if (existingTypes.length > 0) {
+      return existingTypes[0];
+    }
+
+    // Create the Weekly Pulse meeting type with proper agenda template
+    const weeklyPulseAgenda = [
+      {
+        sectionName: 'Segue',
+        plannedDuration: 5,
+        description: 'Good news sharing and personal updates'
+      },
+      {
+        sectionName: 'Scorecard',
+        plannedDuration: 5,
+        description: 'Review key metrics and performance indicators'
+      },
+      {
+        sectionName: 'Goals',
+        plannedDuration: 5,
+        description: 'Review progress on quarterly and annual goals'
+      },
+      {
+        sectionName: 'Headlines',
+        plannedDuration: 5,
+        description: 'Share important updates and announcements'
+      },
+      {
+        sectionName: 'ToDos',
+        plannedDuration: 5,
+        description: 'Review action items and commitments'
+      },
+      {
+        sectionName: 'IDS (Issues)',
+        plannedDuration: 60,
+        description: 'Identify, Discuss, and Solve issues using IDS process'
+      },
+      {
+        sectionName: 'Conclude',
+        plannedDuration: 5,
+        description: 'Recap decisions and next steps'
+      }
+    ];
+
+    const weeklyPulseMeetingType = await this.createMeetingType({
+      name: 'Team Weekly Pulse',
+      description: 'Weekly team meeting following the EOS Level 10 Meeting format',
+      defaultDuration: 90, // Total of all section durations
+      agendaTemplate: weeklyPulseAgenda,
+      isActive: true
+    });
+
+    return weeklyPulseMeetingType;
+  }
+
+  // Initialize default meeting types (can be called during app startup)
+  async initializeDefaultMeetingTypes(): Promise<void> {
+    try {
+      await this.createDefaultWeeklyPulseMeetingType();
+      console.log('✅ Default meeting types initialized successfully');
+    } catch (error) {
+      console.error('❌ Error initializing default meeting types:', error);
+      throw error;
+    }
+  }
+
+  // Team Meeting Data Integration methods
+  async getTeamMeetingData(teamId: string): Promise<{ goals: Goal[]; todos: Todo[]; scorecards: any[]; headlines: Headline[]; teamStats: any; }> {
+    // Get active goals for the team
+    const teamGoals = await db
+      .select()
+      .from(goals)
+      .where(and(
+        eq(goals.teamId, teamId),
+        eq(goals.archived, false)
+      ))
+      .orderBy(desc(goals.createdAt));
+
+    // Get pending todos for the team
+    const teamTodos = await db
+      .select()
+      .from(todos)
+      .where(and(
+        eq(todos.teamId, teamId),
+        eq(todos.archived, false),
+        ne(todos.status, 'completed')
+      ))
+      .orderBy(desc(todos.createdAt));
+
+    // Get recent scorecard entries for the team
+    const teamScorecards = await db
+      .select({
+        scorecard: scorecards,
+        entries: sql<any[]>`
+          COALESCE(
+            json_agg(
+              json_build_object(
+                'id', ${scorecardEntries.id},
+                'lineItemId', ${scorecardEntries.lineItemId},
+                'value', ${scorecardEntries.value},
+                'periodStart', ${scorecardEntries.periodStart},
+                'periodEnd', ${scorecardEntries.periodEnd}
+              )
+            ) FILTER (WHERE ${scorecardEntries.id} IS NOT NULL),
+            '[]'::json
+          )
+        `
+      })
+      .from(scorecards)
+      .leftJoin(scorecardEntries, eq(scorecards.id, scorecardEntries.scorecardId))
+      .where(and(
+        eq(scorecards.teamId, teamId),
+        eq(scorecards.isActive, true)
+      ))
+      .groupBy(scorecards.id)
+      .orderBy(desc(scorecards.createdAt));
+
+    // Get active headlines visible to the team
+    const teamHeadlines = await db
+      .select()
+      .from(headlines)
+      .where(and(
+        sql`${teamId} = ANY(${headlines.teamIds})`,
+        eq(headlines.status, 'active')
+      ))
+      .orderBy(desc(headlines.createdAt));
+
+    // Get basic team stats
+    const teamStats = await this.getDashboardStats(teamId);
+
+    return {
+      goals: teamGoals,
+      todos: teamTodos,
+      scorecards: teamScorecards,
+      headlines: teamHeadlines,
+      teamStats
+    };
   }
 }
 
