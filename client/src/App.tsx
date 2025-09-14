@@ -33,6 +33,7 @@ import HeadlinesPage from "@/pages/headlines-page";
 import AccountabilityChartPage from "@/pages/accountability-chart-page";
 import CalendarPage from "@/pages/calendar-page";
 import AISettingsPage from "@/pages/ai-settings-page";
+import KnowledgeBasePage from "@/pages/knowledge-base-page";
 
 function Router() {
   const { user } = useAuth();
@@ -56,6 +57,7 @@ function Router() {
         <ProtectedRoute path="/headlines" component={HeadlinesPage} />
         <ProtectedRoute path="/accountability-chart" component={AccountabilityChartPage} />
         <ProtectedRoute path="/calendar" component={CalendarPage} />
+        <ProtectedRoute path="/knowledge-base" component={KnowledgeBasePage} />
         <ProtectedRoute path="/timesheets" component={TimesheetsPage} />
         <ProtectedRoute path="/settings" component={SettingsPage} />
         <ProtectedRoute path="/settings/ai" component={AISettingsPage} />

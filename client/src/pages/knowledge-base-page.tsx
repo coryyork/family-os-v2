@@ -1,0 +1,395 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/use-auth";
+import { 
+  Plus, 
+  FileText, 
+  HelpCircle, 
+  Building2, 
+  Users, 
+  Lock,
+  Trash2,
+  Edit,
+  Brain
+} from "lucide-react";
+import type { AIKnowledgeItem } from "@shared/schema";
+
+interface KnowledgeFormData {
+  title: string;
+  content: string;
+  type: "faq" | "document";
+}
+
+export default function KnowledgeBasePage() {
+  const { user } = useAuth();
+  
+  // Fetch teams
+  const { data: teams } = useQuery({
+    queryKey: ["/api/teams"],
+  });
+  const { toast } = useToast();
+  
+  const [activeTab, setActiveTab] = useState<"company" | "team" | "private">("company");
+  const [selectedTeamId, setSelectedTeamId] = useState<string>("");
+  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<AIKnowledgeItem | null>(null);
+  const [formData, setFormData] = useState<KnowledgeFormData>({
+    title: "",
+    content: "",
+    type: "faq"
+  });
+  
+  // Fetch knowledge items based on scope
+  const { data: knowledgeItems, isLoading: itemsLoading } = useQuery({
+    queryKey: ["/api/ai/knowledge", { scope: activeTab, teamId: selectedTeamId }],
+    queryFn: async () => {
+      const params = new URLSearchParams({ scope: activeTab });
+      if (activeTab === "team" && selectedTeamId) {
+        params.append("teamId", selectedTeamId);
+      }
+      const res = await apiRequest("GET", `/api/ai/knowledge?${params}`);
+      return await res.json();
+    },
+  });
+  
+  // Create/Update knowledge item mutation
+  const saveKnowledgeItemMutation = useMutation({
+    mutationFn: async (data: { id?: string; item: any }) => {
+      if (data.id) {
+        const res = await apiRequest("PATCH", `/api/ai/knowledge/${data.id}`, data.item);
+        return await res.json();
+      } else {
+        const res = await apiRequest("POST", "/api/ai/knowledge", data.item);
+        return await res.json();
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge"] });
+      setIsAddDialogOpen(false);
+      setEditingItem(null);
+      setFormData({ title: "", content: "", type: "faq" });
+      toast({
+        title: editingItem ? "Item updated" : "Item created",
+        description: editingItem ? "Knowledge item has been updated." : "New knowledge item has been added.",
+      });
+    },
+  });
+  
+  // Delete knowledge item mutation
+  const deleteKnowledgeItemMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await apiRequest("DELETE", `/api/ai/knowledge/${id}`);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge"] });
+      toast({
+        title: "Item deleted",
+        description: "Knowledge item has been removed.",
+      });
+    },
+  });
+  
+  const handleSaveKnowledgeItem = () => {
+    const item = {
+      ...formData,
+      scope: activeTab,
+      teamId: activeTab === "team" ? selectedTeamId : undefined,
+    };
+    
+    saveKnowledgeItemMutation.mutate({
+      id: editingItem?.id,
+      item: editingItem ? formData : item,
+    });
+  };
+  
+  const handleEditItem = (item: AIKnowledgeItem) => {
+    setEditingItem(item);
+    setFormData({
+      title: item.title,
+      content: item.content,
+      type: item.type as "faq" | "document",
+    });
+    setIsAddDialogOpen(true);
+  };
+  
+  const handleDeleteItem = (id: string) => {
+    if (confirm("Are you sure you want to delete this knowledge item?")) {
+      deleteKnowledgeItemMutation.mutate(id);
+    }
+  };
+  
+  const getScopeIcon = (scope: string) => {
+    switch (scope) {
+      case "company":
+        return <Building2 className="h-4 w-4" />;
+      case "team":
+        return <Users className="h-4 w-4" />;
+      case "private":
+        return <Lock className="h-4 w-4" />;
+      default:
+        return null;
+    }
+  };
+  
+  function renderKnowledgeItems(scope: string): JSX.Element {
+    if (itemsLoading) {
+      return (
+        <div className="space-y-2">
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
+        </div>
+      );
+    }
+    
+    const items = knowledgeItems as AIKnowledgeItem[] | null;
+    if (!items || items.length === 0) {
+      return (
+        <div className="text-center py-8 text-muted-foreground">
+          <FileText className="h-12 w-12 mx-auto mb-4 opacity-50" />
+          <p>No knowledge items yet</p>
+          <p className="text-sm mt-2">
+            Add information to help your AI assistant understand your {scope === "private" ? "preferences" : scope}
+          </p>
+        </div>
+      );
+    }
+    
+    return (
+      <div className="space-y-2">
+        {items.map((item: AIKnowledgeItem) => (
+          <Card key={item.id} className="p-4">
+            <div className="flex items-start justify-between">
+              <div className="flex-1">
+                <div className="flex items-center gap-2 mb-1">
+                  {item.type === "faq" ? (
+                    <HelpCircle className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <FileText className="h-4 w-4 text-muted-foreground" />
+                  )}
+                  <h3 className="font-medium">{item.title}</h3>
+                  <Badge variant="secondary" className="text-xs">
+                    {item.type.toUpperCase()}
+                  </Badge>
+                </div>
+                <p className="text-sm text-muted-foreground line-clamp-2">
+                  {item.content}
+                </p>
+                <p className="text-xs text-muted-foreground mt-2">
+                  Added {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : 'Unknown'}
+                </p>
+              </div>
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => handleEditItem(item)}
+                  data-testid={`button-edit-${item.id}`}
+                >
+                  <Edit className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => handleDeleteItem(item.id)}
+                  data-testid={`button-delete-${item.id}`}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
+    );
+  }
+  
+  return (
+    <div className="container max-w-6xl mx-auto py-8 px-4">
+      <div className="mb-8">
+        <h1 className="text-3xl font-bold flex items-center gap-2">
+          <Brain className="h-8 w-8" />
+          Knowledge Base
+        </h1>
+        <p className="text-muted-foreground mt-2">
+          Teach your AI assistant about your company, teams, and personal preferences.
+        </p>
+      </div>
+      
+      {/* Knowledge Base Card */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <FileText className="h-5 w-5" />
+                AI Knowledge Management
+              </CardTitle>
+              <CardDescription>
+                Add information that your AI assistant can reference when helping you
+              </CardDescription>
+            </div>
+            <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+              <DialogTrigger asChild>
+                <Button
+                  onClick={() => {
+                    setEditingItem(null);
+                    setFormData({ title: "", content: "", type: "faq" });
+                  }}
+                  data-testid="button-add-knowledge"
+                >
+                  <Plus className="h-4 w-4 mr-2" />
+                  Add Knowledge
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-[525px]">
+                <DialogHeader>
+                  <DialogTitle>
+                    {editingItem ? "Edit" : "Add"} Knowledge Item
+                  </DialogTitle>
+                  <DialogDescription>
+                    Add information that your AI assistant can reference when helping you
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="type">Type</Label>
+                    <Select
+                      value={formData.type}
+                      onValueChange={(value: "faq" | "document") =>
+                        setFormData({ ...formData, type: value })
+                      }
+                      disabled={!!editingItem}
+                    >
+                      <SelectTrigger id="type" data-testid="select-knowledge-type">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="faq">
+                          <div className="flex items-center gap-2">
+                            <HelpCircle className="h-4 w-4" />
+                            FAQ
+                          </div>
+                        </SelectItem>
+                        <SelectItem value="document">
+                          <div className="flex items-center gap-2">
+                            <FileText className="h-4 w-4" />
+                            Document
+                          </div>
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  
+                  <div className="grid gap-2">
+                    <Label htmlFor="title">Title</Label>
+                    <Input
+                      id="title"
+                      value={formData.title}
+                      onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                      placeholder="Enter a descriptive title..."
+                      data-testid="input-knowledge-title"
+                    />
+                  </div>
+                  
+                  <div className="grid gap-2">
+                    <Label htmlFor="content">Content</Label>
+                    <Textarea
+                      id="content"
+                      value={formData.content}
+                      onChange={(e) => setFormData({ ...formData, content: e.target.value })}
+                      placeholder="Enter the information or document content..."
+                      className="min-h-[150px]"
+                      data-testid="input-knowledge-content"
+                    />
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button
+                    onClick={handleSaveKnowledgeItem}
+                    disabled={!formData.title || !formData.content || saveKnowledgeItemMutation.isPending}
+                    data-testid="button-save-knowledge"
+                  >
+                    {saveKnowledgeItemMutation.isPending ? "Saving..." : (editingItem ? "Update" : "Add")}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)}>
+            <TabsList className="grid w-full grid-cols-3">
+              <TabsTrigger value="company" className="flex items-center gap-2">
+                <Building2 className="h-4 w-4" />
+                Company
+              </TabsTrigger>
+              <TabsTrigger value="team" className="flex items-center gap-2">
+                <Users className="h-4 w-4" />
+                Team
+              </TabsTrigger>
+              <TabsTrigger value="private" className="flex items-center gap-2">
+                <Lock className="h-4 w-4" />
+                Private
+              </TabsTrigger>
+            </TabsList>
+            
+            <TabsContent value="company" className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Knowledge shared across your entire company
+              </p>
+              {renderKnowledgeItems("company")}
+            </TabsContent>
+            
+            <TabsContent value="team" className="space-y-4">
+              {teams && Array.isArray(teams) && teams.length > 0 ? (
+                <div className="space-y-2">
+                  <Label>Select Team</Label>
+                  <Select
+                    value={selectedTeamId}
+                    onValueChange={setSelectedTeamId}
+                  >
+                    <SelectTrigger data-testid="select-team">
+                      <SelectValue placeholder="Choose a team" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {teams.map((team: any) => (
+                        <SelectItem key={team.id} value={team.id}>
+                          {team.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
+              <p className="text-sm text-muted-foreground">
+                Knowledge shared within a specific team
+              </p>
+              {selectedTeamId && renderKnowledgeItems("team")}
+            </TabsContent>
+            
+            <TabsContent value="private" className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Your personal knowledge, only visible to you
+              </p>
+              {renderKnowledgeItems("private")}
+            </TabsContent>
+          </Tabs>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
