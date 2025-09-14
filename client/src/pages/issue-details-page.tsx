@@ -1,7 +1,10 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Issue, Team, User, IssueFile } from "@shared/schema";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Issue, Team, User, IssueFile, insertTodoSchema, type InsertTodo } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation, useParams } from "wouter";
@@ -13,6 +16,11 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -31,7 +39,8 @@ import {
   MessageCircle, 
   Plus, 
   CheckCircle2,
-  Calendar,
+  CalendarIcon,
+  RefreshCw,
   Download,
   FileText,
   MoreVertical,
@@ -40,6 +49,7 @@ import {
   Upload
 } from "lucide-react";
 import { format } from "date-fns";
+import { cn } from "@/lib/utils";
 import IssueActivityFeed from "@/components/issue-activity-feed";
 import { ObjectUploader } from "@/components/ObjectUploader";
 
@@ -65,9 +75,6 @@ export default function IssueDetailsPage() {
   
   // Todo creation states
   const [showCreateTodo, setShowCreateTodo] = useState(false);
-  const [todoTitle, setTodoTitle] = useState("");
-  const [todoDescription, setTodoDescription] = useState("");
-  const [todoAssigneeId, setTodoAssigneeId] = useState("");
 
   // File upload state
   const [isUploadingFile, setIsUploadingFile] = useState(false);
@@ -236,18 +243,117 @@ export default function IssueDetailsPage() {
     },
   });
 
+  // Todo form schema
+  const todoFormSchema = insertTodoSchema.extend({
+    teamId: z.string().min(1, "Team is required"),
+    assigneeId: z.string().min(1, "Assignee is required"),
+    dueDate: z.date().optional().nullable(),
+  });
+
+  type TodoFormData = z.infer<typeof todoFormSchema>;
+
+  // Todo form setup
+  const todoForm = useForm<TodoFormData>({
+    resolver: zodResolver(todoFormSchema),
+    defaultValues: {
+      title: "",
+      description: "",
+      teamId: issue?.teamId || "",
+      assigneeId: user?.id || "",
+      createdBy: user?.id || "",
+      priority: "3",
+      status: "not_started",
+      archived: false,
+      dueDate: null,
+      recurrenceType: "none",
+      recurrenceInterval: 1,
+      recurrenceWeekdaysOnly: false,
+      recurrenceCreationStrategy: "all_at_once",
+      isRecurringInstance: false,
+      issueId: issueId,
+    },
+  });
+
+  // Watch form values for dynamic updates
+  const selectedTeamId = todoForm.watch("teamId");
+  const selectedDate = todoForm.watch("dueDate");
+  const [selectedTime, setSelectedTime] = useState({ hours: "17", minutes: "00", period: "PM" });
+
+  // Fetch team members for selected team
+  const { data: selectedTeamMembers = [] } = useQuery<User[]>({
+    queryKey: ["/api/teams", selectedTeamId, "members"],
+    enabled: !!selectedTeamId && showCreateTodo,
+  });
+
+  // Update assignee when team changes
+  useEffect(() => {
+    if (selectedTeamId && selectedTeamMembers.length > 0) {
+      const currentAssignee = todoForm.getValues("assigneeId");
+      const isCurrentAssigneeInTeam = selectedTeamMembers.some(member => member.id === currentAssignee);
+      
+      if (!isCurrentAssigneeInTeam) {
+        // If current user is in the team, select them, otherwise select first team member
+        const userInTeam = selectedTeamMembers.find(member => member.id === user?.id);
+        const defaultAssignee = userInTeam ? user!.id : selectedTeamMembers[0]?.id;
+        
+        if (defaultAssignee) {
+          todoForm.setValue("assigneeId", defaultAssignee);
+        }
+      }
+    }
+  }, [selectedTeamId, selectedTeamMembers, user?.id]);
+
+  // Reset form when opening/closing
+  useEffect(() => {
+    if (showCreateTodo) {
+      todoForm.reset({
+        title: "",
+        description: "",
+        teamId: issue?.teamId || "",
+        assigneeId: user?.id || "",
+        createdBy: user?.id || "",
+        priority: "3",
+        status: "not_started",
+        archived: false,
+        dueDate: null,
+        recurrenceType: "none",
+        recurrenceInterval: 1,
+        recurrenceWeekdaysOnly: false,
+        recurrenceCreationStrategy: "all_at_once",
+        isRecurringInstance: false,
+        issueId: issueId,
+      });
+    }
+  }, [showCreateTodo, issue?.teamId, user?.id, issueId]);
+
   // Create todo from issue mutation
   const createTodoMutation = useMutation({
-    mutationFn: async (todoData: { title: string; description?: string; assigneeId?: string }) => {
-      const res = await apiRequest("POST", `/api/issues/${issueId}/todos`, todoData);
+    mutationFn: async (todoData: TodoFormData) => {
+      // Combine date and time if date is selected
+      let finalDueDate = null;
+      if (todoData.dueDate) {
+        const [hours24, period] = selectedTime.period === "AM" ? 
+          [selectedTime.hours === "12" ? "0" : selectedTime.hours, ""] :
+          [selectedTime.hours === "12" ? "12" : String(parseInt(selectedTime.hours) + 12), ""];
+        
+        finalDueDate = new Date(todoData.dueDate);
+        finalDueDate.setHours(parseInt(hours24), parseInt(selectedTime.minutes), 0, 0);
+      }
+
+      const payload = {
+        ...todoData,
+        dueDate: finalDueDate?.toISOString() || null,
+      };
+
+      const res = await apiRequest("POST", "/api/todos", payload);
       return await res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId, "activities"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "todos"] });
       setShowCreateTodo(false);
-      setTodoTitle("");
-      setTodoDescription("");
-      setTodoAssigneeId("");
+      todoForm.reset();
       toast({
         title: "Success",
         description: "Todo created successfully from this issue",
@@ -319,7 +425,7 @@ export default function IssueDetailsPage() {
 
   const getAssigneeName = (assigneeId: string | null) => {
     if (!assigneeId) return "Unassigned";
-    const assignee = teamMembers?.find(member => member.id === assigneeId);
+    const assignee = teamMembers?.find((member: User) => member.id === assigneeId);
     return assignee?.name || "Unknown";
   };
 
@@ -376,14 +482,14 @@ export default function IssueDetailsPage() {
     setIsEditingDescription(false);
   };
 
-  const handleCreateTodo = () => {
-    if (!todoTitle.trim()) return;
-    
-    createTodoMutation.mutate({
-      title: todoTitle.trim(),
-      description: todoDescription.trim() || undefined,
-      assigneeId: todoAssigneeId || undefined,
-    });
+  // Todo form handlers
+  const onTodoSubmit = (data: TodoFormData) => {
+    createTodoMutation.mutate(data);
+  };
+
+  const handleCancelTodo = () => {
+    setShowCreateTodo(false);
+    todoForm.reset();
   };
 
   if (issueLoading) {
@@ -497,9 +603,9 @@ export default function IssueDetailsPage() {
                     >
                       <SelectValue>
                         <div className="flex items-center gap-2">
-                          {getStatusIcon(issue.status)}
+                          {getStatusIcon(issue?.status || "open")}
                           <span className="font-medium">
-                            {formatStatus(issue.status)}
+                            {formatStatus(issue?.status || "open")}
                           </span>
                         </div>
                       </SelectValue>
@@ -546,8 +652,8 @@ export default function IssueDetailsPage() {
                       data-testid="select-priority-trigger"
                     >
                       <SelectValue>
-                        <Badge variant={getLevelBadgeVariant(issue.priority || '3')} className="font-medium">
-                          {getLevelLabel(issue.priority || '3')}
+                        <Badge variant={getLevelBadgeVariant(issue?.priority || '3')} className="font-medium">
+                          {getLevelLabel(issue?.priority || '3')}
                         </Badge>
                       </SelectValue>
                     </SelectTrigger>
@@ -737,69 +843,275 @@ export default function IssueDetailsPage() {
                         Create Todo from Issue
                       </Button>
                     ) : (
-                      <div className="space-y-3">
-                        <div>
-                          <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Todo Title</label>
-                          <input
-                            type="text"
-                            value={todoTitle}
-                            onChange={(e) => setTodoTitle(e.target.value)}
-                            placeholder="Enter todo title..."
-                            className="w-full mt-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
-                            data-testid="input-todo-title"
+                      <Form {...todoForm}>
+                        <form onSubmit={todoForm.handleSubmit(onTodoSubmit)} className="space-y-4">
+                          {/* Todo Title */}
+                          <FormField
+                            control={todoForm.control}
+                            name="title"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Todo Title</FormLabel>
+                                <FormControl>
+                                  <Input
+                                    placeholder="Enter todo title..."
+                                    data-testid="input-todo-title"
+                                    {...field}
+                                  />
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
                           />
-                        </div>
-                        <div>
-                          <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Description (Optional)</label>
-                          <Textarea
-                            value={todoDescription}
-                            onChange={(e) => setTodoDescription(e.target.value)}
-                            placeholder="Enter todo description..."
-                            className="w-full mt-1"
-                            rows={2}
-                            data-testid="textarea-todo-description"
+
+                          {/* Todo Description */}
+                          <FormField
+                            control={todoForm.control}
+                            name="description"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Description (Optional)</FormLabel>
+                                <FormControl>
+                                  <Textarea
+                                    placeholder="Enter todo description..."
+                                    className="resize-none"
+                                    rows={2}
+                                    data-testid="textarea-todo-description"
+                                    {...field}
+                                    value={field.value || ""}
+                                  />
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
                           />
-                        </div>
-                        <div>
-                          <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Assignee</label>
-                          <Select value={todoAssigneeId} onValueChange={setTodoAssigneeId}>
-                            <SelectTrigger className="w-full mt-1" data-testid="select-todo-assignee">
-                              <SelectValue placeholder="Select assignee" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="">Unassigned</SelectItem>
-                              {teamMembers?.map((member) => (
-                                <SelectItem key={member.id} value={member.id}>
-                                  {member.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="flex gap-2">
-                          <Button 
-                            onClick={handleCreateTodo} 
-                            disabled={!todoTitle.trim() || createTodoMutation.isPending}
-                            className="flex-1"
-                            data-testid="button-save-todo"
-                          >
-                            <CheckCircle2 className="h-4 w-4 mr-2" />
-                            Create
-                          </Button>
-                          <Button 
-                            variant="outline" 
-                            onClick={() => {
-                              setShowCreateTodo(false);
-                              setTodoTitle("");
-                              setTodoDescription("");
-                              setTodoAssigneeId("");
-                            }}
-                            data-testid="button-cancel-todo"
-                          >
-                            <X className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
+
+                          {/* Team Selection */}
+                          <FormField
+                            control={todoForm.control}
+                            name="teamId"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Team</FormLabel>
+                                <Select onValueChange={field.onChange} value={field.value}>
+                                  <FormControl>
+                                    <SelectTrigger data-testid="select-todo-team">
+                                      <SelectValue placeholder="Select team" />
+                                    </SelectTrigger>
+                                  </FormControl>
+                                  <SelectContent>
+                                    {teams?.map((team) => (
+                                      <SelectItem 
+                                        key={team.id} 
+                                        value={team.id}
+                                        data-testid={`select-team-${team.id}`}
+                                      >
+                                        {team.name}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+
+                          {/* Assignee Selection */}
+                          <FormField
+                            control={todoForm.control}
+                            name="assigneeId"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Assignee</FormLabel>
+                                <Select onValueChange={field.onChange} value={field.value}>
+                                  <FormControl>
+                                    <SelectTrigger data-testid="select-todo-assignee">
+                                      <SelectValue placeholder="Select assignee" />
+                                    </SelectTrigger>
+                                  </FormControl>
+                                  <SelectContent>
+                                    {selectedTeamMembers?.map((member) => (
+                                      <SelectItem 
+                                        key={member.id} 
+                                        value={member.id}
+                                        data-testid={`select-assignee-${member.id}`}
+                                      >
+                                        <div className="flex items-center gap-2">
+                                          <Avatar className="h-6 w-6">
+                                            <AvatarImage src={`/api/avatar/${member.id}`} alt={member.name} />
+                                            <AvatarFallback className="text-xs">
+                                              {getUserInitials(member.name)}
+                                            </AvatarFallback>
+                                          </Avatar>
+                                          {member.name}
+                                        </div>
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+
+                          {/* Priority Selection */}
+                          <FormField
+                            control={todoForm.control}
+                            name="priority"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Priority</FormLabel>
+                                <Select onValueChange={field.onChange} value={field.value || "3"}>
+                                  <FormControl>
+                                    <SelectTrigger data-testid="select-todo-priority">
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                  </FormControl>
+                                  <SelectContent>
+                                    <SelectItem value="5" data-testid="select-priority-5">
+                                      <Badge variant="destructive" className="font-medium">Level 5 (Highest)</Badge>
+                                    </SelectItem>
+                                    <SelectItem value="4" data-testid="select-priority-4">
+                                      <Badge variant="default" className="font-medium">Level 4</Badge>
+                                    </SelectItem>
+                                    <SelectItem value="3" data-testid="select-priority-3">
+                                      <Badge variant="secondary" className="font-medium">Level 3</Badge>
+                                    </SelectItem>
+                                    <SelectItem value="2" data-testid="select-priority-2">
+                                      <Badge variant="outline" className="font-medium">Level 2</Badge>
+                                    </SelectItem>
+                                    <SelectItem value="1" data-testid="select-priority-1">
+                                      <Badge variant="outline" className="font-medium">Level 1 (Lowest)</Badge>
+                                    </SelectItem>
+                                  </SelectContent>
+                                </Select>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+
+                          {/* Due Date Selection */}
+                          <FormField
+                            control={todoForm.control}
+                            name="dueDate"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Due Date (Optional)</FormLabel>
+                                <Popover>
+                                  <PopoverTrigger asChild>
+                                    <FormControl>
+                                      <Button
+                                        variant="outline"
+                                        className={cn(
+                                          "w-full pl-3 text-left font-normal",
+                                          !field.value && "text-muted-foreground"
+                                        )}
+                                        data-testid="button-select-date"
+                                      >
+                                        {field.value ? (
+                                          format(field.value, "PPP")
+                                        ) : (
+                                          <span>Pick a date</span>
+                                        )}
+                                        <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                                      </Button>
+                                    </FormControl>
+                                  </PopoverTrigger>
+                                  <PopoverContent className="w-auto p-0" align="start">
+                                    <Calendar
+                                      mode="single"
+                                      selected={field.value || undefined}
+                                      onSelect={field.onChange}
+                                      disabled={(date) =>
+                                        date < new Date(new Date().setHours(0, 0, 0, 0))
+                                      }
+                                      initialFocus
+                                      data-testid="calendar-due-date"
+                                    />
+                                  </PopoverContent>
+                                </Popover>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+
+                          {/* Time Selection (only show if date is selected) */}
+                          {selectedDate && (
+                            <div className="space-y-2">
+                              <Label>Due Time</Label>
+                              <div className="flex gap-2">
+                                <Select 
+                                  value={selectedTime.hours} 
+                                  onValueChange={(value) => setSelectedTime(prev => ({ ...prev, hours: value }))}
+                                >
+                                  <SelectTrigger className="w-24" data-testid="select-time-hours">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {Array.from({ length: 12 }, (_, i) => i + 1).map(hour => (
+                                      <SelectItem key={hour} value={hour.toString()}>
+                                        {hour}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                                <Select 
+                                  value={selectedTime.minutes} 
+                                  onValueChange={(value) => setSelectedTime(prev => ({ ...prev, minutes: value }))}
+                                >
+                                  <SelectTrigger className="w-24" data-testid="select-time-minutes">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {["00", "15", "30", "45"].map(minute => (
+                                      <SelectItem key={minute} value={minute}>
+                                        {minute}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                                <Select 
+                                  value={selectedTime.period} 
+                                  onValueChange={(value) => setSelectedTime(prev => ({ ...prev, period: value as "AM" | "PM" }))}
+                                >
+                                  <SelectTrigger className="w-20" data-testid="select-time-period">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="AM">AM</SelectItem>
+                                    <SelectItem value="PM">PM</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Action Buttons */}
+                          <div className="flex gap-2 pt-2">
+                            <Button 
+                              type="submit" 
+                              disabled={createTodoMutation.isPending}
+                              className="flex-1"
+                              data-testid="button-save-todo"
+                            >
+                              {createTodoMutation.isPending ? (
+                                <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="h-4 w-4 mr-2" />
+                              )}
+                              Create Todo
+                            </Button>
+                            <Button 
+                              type="button"
+                              variant="outline" 
+                              onClick={handleCancelTodo}
+                              data-testid="button-cancel-todo"
+                            >
+                              <X className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </form>
+                      </Form>
                     )}
                   </CardContent>
                 </Card>
@@ -817,27 +1129,14 @@ export default function IssueDetailsPage() {
                     <div className="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-4">
                       <ObjectUploader
                         onGetUploadParameters={getUploadParameters}
-                        onUploadComplete={handleFileUploadComplete}
-                        restrictions={{
-                          maxFileSize: 50 * 1024 * 1024, // 50MB
-                          maxNumberOfFiles: 10,
-                        }}
-                        uppy={{
-                          autoProceed: false,
-                          allowMultipleUploadBatches: true,
-                        }}
-                        dashboard={{
-                          inline: true,
-                          height: 200,
-                          hideUploadButton: false,
-                          hideCancelButton: false,
-                          hideRetryButton: false,
-                          hidePauseResumeButton: false,
-                          showSelectedFiles: true,
-                          showRemoveButtonAfterComplete: true,
-                          note: 'Upload files related to this issue',
-                        }}
-                      />
+                        onComplete={handleFileUploadComplete}
+                        maxFileSize={50 * 1024 * 1024} // 50MB
+                        maxNumberOfFiles={10}
+                        buttonClassName="w-full"
+                      >
+                        <Upload className="h-4 w-4 mr-2" />
+                        Upload Files
+                      </ObjectUploader>
                     </div>
 
                     {/* Uploaded Files List */}

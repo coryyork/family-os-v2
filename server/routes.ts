@@ -1840,7 +1840,7 @@ export function registerRoutes(app: Express): Server {
       // Validate assignee belongs to the team if provided
       if (assigneeId && finalTeamId) {
         const teamMembers = await storage.getTeamMembers(finalTeamId);
-        const isValidAssignee = teamMembers.some(member => member.userId === assigneeId);
+        const isValidAssignee = teamMembers.some(member => member.id === assigneeId);
         if (!isValidAssignee) {
           return res.status(400).json({ error: "Assignee must be a member of the selected team" });
         }
