@@ -85,9 +85,16 @@ export default function MeetingsPage() {
         meetingTypeId,
         teamId: selectedTeamId,
       });
+      
+      if (!response.ok) {
+        const errorData = await response.text();
+        throw new Error(`Failed to create meeting: ${response.status} - ${errorData}`);
+      }
+      
       return response.json();
     },
     onSuccess: (newMeeting: any) => {
+      console.log("Meeting created successfully:", newMeeting);
       toast({
         title: "Meeting started!",
         description: `${newMeeting.title} has been started successfully.`,
@@ -96,6 +103,7 @@ export default function MeetingsPage() {
       setLocation(`/meetings/${newMeeting.id}`);
     },
     onError: (error: any) => {
+      console.error("Meeting creation failed:", error);
       toast({
         title: "Failed to start meeting",
         description: error.message || "Something went wrong. Please try again.",
@@ -117,17 +125,23 @@ export default function MeetingsPage() {
     try {
       // First, create or get the meeting type
       const meetingTypeInfo = getMeetingTypeInfo(selectedMeetingType);
+      console.log("Creating meeting type:", meetingTypeInfo);
+      
       const meetingTypeResponse = await apiRequest("POST", "/api/meeting-types", {
         name: meetingTypeInfo.label,
         description: `${meetingTypeInfo.label} meeting`,
         defaultDuration: parseInt(meetingTypeInfo.duration.replace(' min', '')),
       });
       
+      console.log("Meeting type response:", meetingTypeResponse.status, meetingTypeResponse.ok);
+      
       if (!meetingTypeResponse.ok) {
-        throw new Error(`Failed to create meeting type: ${meetingTypeResponse.status}`);
+        const errorText = await meetingTypeResponse.text();
+        throw new Error(`Failed to create meeting type: ${meetingTypeResponse.status} - ${errorText}`);
       }
       
       const meetingType = await meetingTypeResponse.json();
+      console.log("Meeting type created:", meetingType);
 
       // Then create the meeting with the meeting type ID
       createMeetingMutation.mutate({
