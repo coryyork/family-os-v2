@@ -4530,7 +4530,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       const userId = req.user!.id;
       
       // SECURITY: Check user access to team before creating meeting
-      if (!await checkUserAccessToTeam(userId, validatedData.teamId)) {
+      if (!await checkUserAccessToTeam(userId, validatedData.teamId, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this team" });
       }
       
@@ -4556,7 +4556,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       const userId = req.user!.id;
       
       // SECURITY: Check user access to meeting before fetching details
-      if (!await checkUserAccessToMeeting(userId, id)) {
+      if (!await checkUserAccessToMeeting(userId, id, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this meeting" });
       }
       
@@ -4579,7 +4579,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       const userId = req.user!.id;
       
       // SECURITY: Check user access to team before fetching meetings
-      if (!await checkUserAccessToTeam(userId, teamId)) {
+      if (!await checkUserAccessToTeam(userId, teamId, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this team" });
       }
       
@@ -4606,7 +4606,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       const userId = req.user!.id;
       
       // SECURITY: Check user access to meeting before updating
-      if (!await checkUserAccessToMeeting(userId, id)) {
+      if (!await checkUserAccessToMeeting(userId, id, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this meeting" });
       }
       
@@ -4629,7 +4629,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       const userId = req.user!.id;
       
       // SECURITY: Check user access to meeting before starting
-      if (!await checkUserAccessToMeeting(userId, id)) {
+      if (!await checkUserAccessToMeeting(userId, id, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this meeting" });
       }
       
@@ -4661,7 +4661,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       const userId = req.user!.id;
       
       // SECURITY: Check user access to meeting before pausing
-      if (!await checkUserAccessToMeeting(userId, id)) {
+      if (!await checkUserAccessToMeeting(userId, id, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this meeting" });
       }
       
@@ -4693,7 +4693,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       const userId = req.user!.id;
       
       // SECURITY: Check user access to meeting before resuming
-      if (!await checkUserAccessToMeeting(userId, id)) {
+      if (!await checkUserAccessToMeeting(userId, id, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this meeting" });
       }
       
@@ -4726,7 +4726,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       const userId = req.user!.id;
       
       // SECURITY: Check user access to meeting before completing
-      if (!await checkUserAccessToMeeting(userId, id)) {
+      if (!await checkUserAccessToMeeting(userId, id, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this meeting" });
       }
       
@@ -4758,7 +4758,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       const userId = req.user!.id;
       
       // SECURITY: Check user access to meeting before canceling
-      if (!await checkUserAccessToMeeting(userId, id)) {
+      if (!await checkUserAccessToMeeting(userId, id, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this meeting" });
       }
       
@@ -4791,7 +4791,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       const userId = req.user!.id;
       
       // SECURITY: Check user access to meeting before fetching sessions
-      if (!await checkUserAccessToMeeting(userId, meetingId)) {
+      if (!await checkUserAccessToMeeting(userId, meetingId, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this meeting" });
       }
       
@@ -4815,7 +4815,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       const userId = req.user!.id;
       
       // SECURITY: Check user access to meeting before creating sessions
-      if (!await checkUserAccessToMeeting(userId, meetingId)) {
+      if (!await checkUserAccessToMeeting(userId, meetingId, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this meeting" });
       }
       
@@ -4849,7 +4849,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       }
       
       // SECURITY: Check user access to meeting before starting session
-      if (!await checkUserAccessToMeeting(userId, existingSession.meetingId)) {
+      if (!await checkUserAccessToMeeting(userId, existingSession.meetingId, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this meeting" });
       }
       
@@ -4873,7 +4873,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       }
       
       // SECURITY: Check user access to meeting before completing session
-      if (!await checkUserAccessToMeeting(userId, existingSession.meetingId)) {
+      if (!await checkUserAccessToMeeting(userId, existingSession.meetingId, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this meeting" });
       }
       
@@ -4902,7 +4902,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       }
       
       // SECURITY: Check user access to meeting before updating notes
-      if (!await checkUserAccessToMeeting(userId, existingSession.meetingId)) {
+      if (!await checkUserAccessToMeeting(userId, existingSession.meetingId, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this meeting" });
       }
       
@@ -4920,7 +4920,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       const userId = req.user!.id;
       
       // SECURITY: Check user access to meeting before fetching attendees
-      if (!await checkUserAccessToMeeting(userId, meetingId)) {
+      if (!await checkUserAccessToMeeting(userId, meetingId, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this meeting" });
       }
       
@@ -4949,7 +4949,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       }
       
       // SECURITY: Check user access to meeting before adding attendees
-      if (!await checkUserAccessToMeeting(userId, meetingId)) {
+      if (!await checkUserAccessToMeeting(userId, meetingId, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this meeting" });
       }
       
@@ -4984,7 +4984,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       }
       
       // SECURITY: Check user access to meeting before updating attendee status
-      if (!await checkUserAccessToMeeting(userId, existingAttendee.meetingId)) {
+      if (!await checkUserAccessToMeeting(userId, existingAttendee.meetingId, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this meeting" });
       }
       
@@ -5007,7 +5007,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       }
       
       // SECURITY: Check user access to meeting before joining
-      if (!await checkUserAccessToMeeting(userId, existingAttendee.meetingId)) {
+      if (!await checkUserAccessToMeeting(userId, existingAttendee.meetingId, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this meeting" });
       }
       
@@ -5030,7 +5030,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       }
       
       // SECURITY: Check user access to meeting before leaving
-      if (!await checkUserAccessToMeeting(userId, existingAttendee.meetingId)) {
+      if (!await checkUserAccessToMeeting(userId, existingAttendee.meetingId, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this meeting" });
       }
       
@@ -5049,7 +5049,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       const userId = req.user!.id;
       
       // SECURITY: Check user access to team before fetching meeting history
-      if (!await checkUserAccessToTeam(userId, teamId)) {
+      if (!await checkUserAccessToTeam(userId, teamId, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this team" });
       }
       
@@ -5072,7 +5072,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       }
       
       // SECURITY: Check user access to team before fetching meeting stats
-      if (!await checkUserAccessToTeam(userId, teamId)) {
+      if (!await checkUserAccessToTeam(userId, teamId, req.user!.companyId)) {
         return res.status(403).json({ message: "Access denied to this team" });
       }
       
