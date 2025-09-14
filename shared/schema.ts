@@ -1017,6 +1017,7 @@ export const aiSettings = pgTable("ai_settings", {
   enableVoice: boolean("enable_voice").default(true),
   preferredVoice: text("preferred_voice").default("alloy"),
   systemPrompt: text("system_prompt"),
+  customIntro: text("custom_intro"),
   allowZeroWrite: boolean("allow_zero_write").default(true),
   defaultTeamId: varchar("default_team_id").references(() => teams.id), // nullable
   createdAt: timestamp("created_at").defaultNow(),

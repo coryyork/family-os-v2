@@ -265,6 +265,23 @@ export default function AISettingsPage() {
               </div>
               
               <div className="space-y-2">
+                <Label htmlFor="custom-intro">Custom Conversation Intro</Label>
+                <Textarea
+                  id="custom-intro"
+                  placeholder="Customize how Zero greets you at the start of each conversation..."
+                  value={(settings as AISettings | null)?.customIntro || ""}
+                  onChange={(e) =>
+                    updateSettingsMutation.mutate({ customIntro: e.target.value })
+                  }
+                  className="min-h-[80px]"
+                  data-testid="input-custom-intro"
+                />
+                <p className="text-xs text-muted-foreground">
+                  This message will be used when Zero starts a new conversation with you
+                </p>
+              </div>
+              
+              <div className="space-y-2">
                 <Label htmlFor="system-prompt">Custom Instructions</Label>
                 <Textarea
                   id="system-prompt"

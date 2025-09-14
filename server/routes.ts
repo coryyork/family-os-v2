@@ -3628,19 +3628,32 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
         openaiWs.on('open', async () => {
           console.log('✅ Connected to OpenAI Realtime API');
           
-          // Get user information for personalization
+          // Get user information and AI settings for personalization
           const user = await storage.getUser(userId);
           const userName = user?.name || "there";
+          const aiSettings = await storage.getAISettings(userId);
+          
+          // Build the instruction with custom intro if available
+          let instructions = `You are Zero, a helpful AI assistant for the DayZero productivity platform. You are currently assisting ${userName}.`;
+          
+          // Add custom intro if user has configured one
+          if (aiSettings?.customIntro) {
+            instructions += ` ${aiSettings.customIntro}`;
+          } else {
+            instructions += ` Be conversational and natural, address them by name when appropriate, and keep responses brief and engaging.`;
+          }
+          
+          instructions += ` You can help users create todos, set goals, manage projects, and other tasks. 
+
+CRITICAL: When users ask you to create, add, make, or want something new (like todos, tasks, goals, issues), you MUST call the appropriate function to actually do it. DO NOT just respond with text - always use the tools available to you to perform the requested actions.`;
           
           // Send initial session configuration to OpenAI
           const sessionConfig = {
             type: "session.update",
             session: {
               modalities: ["text", "audio"],
-              instructions: `You are Zero, a helpful AI assistant for the DayZero productivity platform. You are currently assisting ${userName}. Be conversational and natural, address them by name when appropriate, and keep responses brief and engaging. You can help users create todos, set goals, manage projects, and other tasks. 
-
-CRITICAL: When users ask you to create, add, make, or want something new (like todos, tasks, goals, issues), you MUST call the appropriate function to actually do it. DO NOT just respond with text - always use the tools available to you to perform the requested actions.`,
-              voice: "alloy",
+              instructions,
+              voice: aiSettings?.preferredVoice || "alloy",
               input_audio_format: "pcm16",
               output_audio_format: "pcm16",
               // Specify sample rates explicitly
