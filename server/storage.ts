@@ -3,6 +3,7 @@ import {
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, teamActivities, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
+  inboundEmailEvents,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -32,13 +33,16 @@ import {
   type AIKnowledgeFile, type InsertAIKnowledgeFile,
   type AISettings, type InsertAISettings,
   type AIConversation, type InsertAIConversation,
-  type GoogleCalendarConnection, type InsertGoogleCalendarConnection
+  type GoogleCalendarConnection, type InsertGoogleCalendarConnection,
+  type InboundEmailEvent, type InsertInboundEmailEvent
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
 import { encryptToken, decryptToken } from "./token-encryption";
+import { hashInboundEmailToken, generateInboundEmailTokenAndHash, verifyInboundEmailToken } from "./token-hashing";
+import { randomBytes } from "crypto";
 
 const PostgresSessionStore = connectPg(session);
 
@@ -287,6 +291,17 @@ export interface IStorage {
   getGoogleCalendarConnection(userId: string): Promise<GoogleCalendarConnection | undefined>;
   updateGoogleCalendarConnection(userId: string, updates: Partial<GoogleCalendarConnection>): Promise<GoogleCalendarConnection>;
   deleteGoogleCalendarConnection(userId: string): Promise<void>;
+
+  // Inbound Email Token Management methods
+  getUserByInboundToken(token: string): Promise<User | undefined>;
+  generateInboundEmailToken(userId: string): Promise<string>;
+  rotateInboundEmailToken(userId: string): Promise<string>;
+  updateUserTimezone(userId: string, timezone: string): Promise<User>;
+
+  // Inbound Email Event Logging methods
+  createInboundEmailEvent(event: InsertInboundEmailEvent): Promise<InboundEmailEvent>;
+  getInboundEmailEventByMessageId(messageId: string): Promise<InboundEmailEvent | undefined>;
+  getInboundEmailEvents(userId: string, limit?: number): Promise<InboundEmailEvent[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2977,6 +2992,143 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(googleCalendarConnections)
       .where(eq(googleCalendarConnections.userId, userId));
+  }
+
+  // Inbound Email Token Management methods
+  async getUserByInboundToken(token: string): Promise<User | undefined> {
+    if (!token) return undefined;
+    
+    try {
+      // Hash the provided token to compare with stored hash
+      const tokenHash = hashInboundEmailToken(token);
+      
+      const [user] = await db.select()
+        .from(users)
+        .where(and(
+          eq(users.inboundEmailTokenHash, tokenHash),
+          eq(users.inboundEmailEnabled, true)
+        ));
+        
+      return user || undefined;
+    } catch (error) {
+      console.error('Error looking up user by inbound token:', error);
+      return undefined;
+    }
+  }
+
+  async generateInboundEmailToken(userId: string): Promise<string> {
+    const maxRetries = 5;
+    let attempts = 0;
+    
+    while (attempts < maxRetries) {
+      try {
+        // Generate a new token and its hash
+        const { token, hash } = generateInboundEmailTokenAndHash();
+        
+        // Try to update the user with the new token hash
+        const [updatedUser] = await db
+          .update(users)
+          .set({
+            inboundEmailTokenHash: hash,
+            inboundEmailRotatedAt: new Date(),
+            inboundEmailEnabled: true
+          })
+          .where(eq(users.id, userId))
+          .returning();
+          
+        if (!updatedUser) {
+          throw new Error('User not found');
+        }
+        
+        // Return the plaintext token (not the hash) to the user
+        return token;
+      } catch (error: any) {
+        // Check if it's a unique constraint violation on the hash
+        if (error.code === '23505' && error.constraint === 'users_inbound_email_token_hash_unique') {
+          attempts++;
+          if (attempts >= maxRetries) {
+            throw new Error('Unable to generate unique inbound email token after multiple attempts');
+          }
+          // Continue the loop to try again with a new token
+          continue;
+        }
+        
+        // Re-throw other errors
+        throw error;
+      }
+    }
+    
+    throw new Error('Failed to generate inbound email token');
+  }
+
+  async rotateInboundEmailToken(userId: string): Promise<string> {
+    return await this.generateInboundEmailToken(userId);
+  }
+
+  async updateUserTimezone(userId: string, timezone: string): Promise<User> {
+    const [user] = await db
+      .update(users)
+      .set({ 
+        timezone: timezone || 'UTC',
+        lastSeen: new Date()
+      })
+      .where(eq(users.id, userId))
+      .returning();
+      
+    if (!user) {
+      throw new Error('User not found');
+    }
+    
+    return user;
+  }
+
+  // Inbound Email Event Logging methods
+  async createInboundEmailEvent(event: InsertInboundEmailEvent): Promise<InboundEmailEvent> {
+    try {
+      // Use upsert logic - if messageId already exists, return the existing row
+      const [result] = await db
+        .insert(inboundEmailEvents)
+        .values({
+          ...event,
+          createdAt: new Date()
+        })
+        .onConflictDoNothing({ target: inboundEmailEvents.messageId })
+        .returning();
+        
+      // If no result from insert (conflict occurred), fetch the existing record
+      if (!result) {
+        const existing = await this.getInboundEmailEventByMessageId(event.messageId);
+        if (existing) {
+          return existing;
+        }
+        throw new Error(`Failed to create or retrieve email event with message ID ${event.messageId}`);
+      }
+        
+      return result;
+    } catch (error: any) {
+      console.error('Error creating inbound email event:', error);
+      throw error;
+    }
+  }
+
+  async getInboundEmailEventByMessageId(messageId: string): Promise<InboundEmailEvent | undefined> {
+    if (!messageId) return undefined;
+    
+    const [event] = await db
+      .select()
+      .from(inboundEmailEvents)
+      .where(eq(inboundEmailEvents.messageId, messageId));
+      
+    return event || undefined;
+  }
+
+  async getInboundEmailEvents(userId: string, limit: number = 100): Promise<InboundEmailEvent[]> {
+    return await db
+      .select()
+      .from(inboundEmailEvents)
+      .where(eq(inboundEmailEvents.userId, userId))
+      .orderBy(desc(inboundEmailEvents.createdAt))
+      .limit(Math.min(limit, 1000)); // Cap at 1000 for safety
   }
 }
 
