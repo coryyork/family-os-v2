@@ -72,10 +72,19 @@ export default function MeetingsPage() {
   });
 
   // Fetch real meetings from API
-  const { data: pastMeetings = [], isLoading: meetingsLoading } = useQuery<any[]>({
+  const { data: allMeetings = [], isLoading: meetingsLoading } = useQuery<any[]>({
     queryKey: ["/api/teams", selectedTeamId, "meetings"],
     enabled: !!selectedTeamId
   });
+
+  // Separate active and past meetings
+  const activeMeetings = allMeetings.filter(meeting => 
+    meeting.status === "scheduled" || meeting.status === "in_progress" || meeting.status === "paused"
+  );
+  
+  const pastMeetings = allMeetings.filter(meeting => 
+    meeting.status === "completed" || meeting.status === "cancelled"
+  );
 
   // Create meeting mutation
   const createMeetingMutation = useMutation({
@@ -314,6 +323,70 @@ export default function MeetingsPage() {
                 )}
               </CardContent>
             </Card>
+
+            {/* Active Meetings Section */}
+            {activeMeetings.length > 0 && (
+              <Card className="border-blue-200 dark:border-blue-800">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse"></div>
+                    Active Meetings
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {activeMeetings.map((meeting) => (
+                      <div
+                        key={meeting.id}
+                        className="flex items-center justify-between p-4 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg"
+                        data-testid={`active-meeting-${meeting.id}`}
+                      >
+                        <div className="flex items-center space-x-4">
+                          <div className="w-10 h-10 bg-blue-100 dark:bg-blue-900 rounded-lg flex items-center justify-center">
+                            <Video className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                          </div>
+                          <div>
+                            <h4 className="font-medium text-foreground" data-testid={`meeting-title-${meeting.id}`}>
+                              {meeting.title}
+                            </h4>
+                            <div className="flex items-center space-x-4 text-sm text-muted-foreground">
+                              <span data-testid={`meeting-date-${meeting.id}`}>
+                                Created {meeting.createdAt && isValid(new Date(meeting.createdAt)) 
+                                  ? format(new Date(meeting.createdAt), "MMM d, yyyy 'at' h:mm a")
+                                  : "Date unavailable"
+                                }
+                              </span>
+                              <span data-testid={`meeting-status-${meeting.id}`}>
+                                {meeting.status === "in_progress" ? "In Progress" : 
+                                 meeting.status === "paused" ? "Paused" : "Ready to Start"}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <Badge 
+                            variant="default"
+                            className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-400"
+                            data-testid={`meeting-status-badge-${meeting.id}`}
+                          >
+                            {meeting.status === "in_progress" ? "In Progress" : 
+                             meeting.status === "paused" ? "Paused" : "Ready"}
+                          </Badge>
+                          <Button 
+                            variant="default" 
+                            size="sm" 
+                            onClick={() => setLocation(`/meetings/${meeting.id}`)}
+                            data-testid={`button-join-meeting-${meeting.id}`}
+                          >
+                            {meeting.status === "in_progress" || meeting.status === "paused" ? "Rejoin" : "Start"} Meeting
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             {/* Past Meetings Section */}
             <Card>
