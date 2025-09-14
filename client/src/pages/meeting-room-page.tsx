@@ -97,13 +97,13 @@ export default function MeetingRoomPage() {
   // Fetch meeting data
   const { data: meeting, isLoading: meetingLoading, error: meetingError } = useQuery<Meeting>({
     queryKey: ["/api/meetings", meetingId],
-    enabled: !!meetingId
+    enabled: !!meetingId && !!user // Wait for authentication to be ready
   });
 
   // Fetch meeting attendees
   const { data: attendees = [], isLoading: attendeesLoading } = useQuery<MeetingAttendee[]>({
     queryKey: ["/api/meetings", meetingId, "attendees"],
-    enabled: !!meetingId
+    enabled: !!meetingId && !!user // Wait for authentication to be ready
   });
 
   // Fetch team data for meeting context
