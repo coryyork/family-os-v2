@@ -111,9 +111,22 @@ export const aiToolFunctions: ToolFunction[] = [
             throw new Error(`Team "${params.teamId}" not found. Available teams: ${teamOptions}`);
           }
         } else {
-          // No team specified - return error with available teams  
-          const teamOptions = userTeams.map(t => `"${t.name}" (ID: ${t.id})`).join(", ");
-          throw new Error(`Please specify which team for this goal. Available teams: ${teamOptions}`);
+          // No team specified - for personal goals, default to user's private team
+          if (params.priority === "personal") {
+            // Find user's private team (contains "Private" in name or is the first team)
+            const privateTeam = userTeams.find(t => 
+              t.name.toLowerCase().includes("private") || 
+              t.name.toLowerCase().includes(context.userId) ||
+              t.isPrivate
+            ) || userTeams[0]; // Fall back to first team if no private team found
+            
+            teamId = privateTeam.id;
+            console.log(`create_goal: Auto-selected private team "${privateTeam.name}" (${privateTeam.id}) for personal goal`);
+          } else {
+            // For non-personal goals, require explicit team selection
+            const teamOptions = userTeams.map(t => `"${t.name}" (ID: ${t.id})`).join(", ");
+            throw new Error(`Please specify which team for this goal. Available teams: ${teamOptions}`);
+          }
         }
       }
 
