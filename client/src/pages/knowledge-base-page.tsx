@@ -13,6 +13,9 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
+import { useTeam } from "@/contexts/team-context";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
 import { 
   Plus, 
   FileText, 
@@ -34,15 +37,11 @@ interface KnowledgeFormData {
 
 export default function KnowledgeBasePage() {
   const { user } = useAuth();
-  
-  // Fetch teams
-  const { data: teams } = useQuery({
-    queryKey: ["/api/teams"],
-  });
+  const { selectedTeamId, teams, handleTeamChange } = useTeam();
   const { toast } = useToast();
   
   const [activeTab, setActiveTab] = useState<"company" | "team" | "private">("company");
-  const [selectedTeamId, setSelectedTeamId] = useState<string>("");
+  const [knowledgeTeamId, setKnowledgeTeamId] = useState<string>("");
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<AIKnowledgeItem | null>(null);
   const [formData, setFormData] = useState<KnowledgeFormData>({
@@ -53,11 +52,11 @@ export default function KnowledgeBasePage() {
   
   // Fetch knowledge items based on scope
   const { data: knowledgeItems, isLoading: itemsLoading } = useQuery({
-    queryKey: ["/api/ai/knowledge", { scope: activeTab, teamId: selectedTeamId }],
+    queryKey: ["/api/ai/knowledge", { scope: activeTab, teamId: knowledgeTeamId }],
     queryFn: async () => {
       const params = new URLSearchParams({ scope: activeTab });
-      if (activeTab === "team" && selectedTeamId) {
-        params.append("teamId", selectedTeamId);
+      if (activeTab === "team" && knowledgeTeamId) {
+        params.append("teamId", knowledgeTeamId);
       }
       const res = await apiRequest("GET", `/api/ai/knowledge?${params}`);
       return await res.json();
@@ -106,7 +105,7 @@ export default function KnowledgeBasePage() {
     const item = {
       ...formData,
       scope: activeTab,
-      teamId: activeTab === "team" ? selectedTeamId : undefined,
+      teamId: activeTab === "team" ? knowledgeTeamId : undefined,
     };
     
     saveKnowledgeItemMutation.mutate({
@@ -218,16 +217,34 @@ export default function KnowledgeBasePage() {
   }
   
   return (
-    <div className="container max-w-6xl mx-auto py-8 px-4">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold flex items-center gap-2">
-          <Brain className="h-8 w-8" />
-          Knowledge Base
-        </h1>
-        <p className="text-muted-foreground mt-2">
-          Teach your AI assistant about your company, teams, and personal preferences.
-        </p>
-      </div>
+    <div className="flex h-screen overflow-hidden bg-background">
+      <Sidebar 
+        user={user!} 
+        teams={teams || []} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={handleTeamChange}
+      />
+      
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <Header 
+          onNewItem={() => {}} 
+          teams={teams || []}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={handleTeamChange}
+          user={user}
+        />
+        
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="container max-w-6xl mx-auto">
+            <div className="mb-8">
+              <h1 className="text-3xl font-bold flex items-center gap-2">
+                <Brain className="h-8 w-8" />
+                Knowledge Base
+              </h1>
+              <p className="text-muted-foreground mt-2">
+                Teach your AI assistant about your company, teams, and personal preferences.
+              </p>
+            </div>
       
       {/* Knowledge Base Card */}
       <Card>
@@ -359,14 +376,14 @@ export default function KnowledgeBasePage() {
                 <div className="space-y-2">
                   <Label>Select Team</Label>
                   <Select
-                    value={selectedTeamId}
-                    onValueChange={setSelectedTeamId}
+                    value={knowledgeTeamId}
+                    onValueChange={setKnowledgeTeamId}
                   >
                     <SelectTrigger data-testid="select-team">
                       <SelectValue placeholder="Choose a team" />
                     </SelectTrigger>
                     <SelectContent>
-                      {teams.map((team: any) => (
+                      {teams && teams.map((team: any) => (
                         <SelectItem key={team.id} value={team.id}>
                           {team.name}
                         </SelectItem>
@@ -378,7 +395,7 @@ export default function KnowledgeBasePage() {
               <p className="text-sm text-muted-foreground">
                 Knowledge shared within a specific team
               </p>
-              {selectedTeamId && renderKnowledgeItems("team")}
+              {knowledgeTeamId && renderKnowledgeItems("team")}
             </TabsContent>
             
             <TabsContent value="private" className="space-y-4">
@@ -390,6 +407,9 @@ export default function KnowledgeBasePage() {
           </Tabs>
         </CardContent>
       </Card>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }
