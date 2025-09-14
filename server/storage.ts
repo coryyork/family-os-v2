@@ -3100,7 +3100,7 @@ export class DatabaseStorage implements IStorage {
     let emailAddress = null;
     if (user.inboundEmailTokenHash && user.inboundEmailEnabled) {
       // Get the domain from environment or use default
-      const inboundDomain = process.env.INBOUND_EMAIL_DOMAIN || 'inbound.yourdomain.com';
+      const inboundDomain = process.env.INBOUND_EMAIL_DOMAIN || 'inbound.day0.team';
       // For security, we don't return the actual token, but indicate an email address exists
       emailAddress = `u-${userId}-***@${inboundDomain}`;
     }
@@ -3115,7 +3115,7 @@ export class DatabaseStorage implements IStorage {
 
   async generateInboundEmailTokenWithAddress(userId: string): Promise<{ token: string; fullEmailAddress: string }> {
     const token = await this.generateInboundEmailToken(userId);
-    const inboundDomain = process.env.INBOUND_EMAIL_DOMAIN || 'inbound.yourdomain.com';
+    const inboundDomain = process.env.INBOUND_EMAIL_DOMAIN || 'inbound.day0.team';
     const fullEmailAddress = `u-${userId}-${token}@${inboundDomain}`;
     
     return { token, fullEmailAddress };

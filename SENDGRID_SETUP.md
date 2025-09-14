@@ -33,7 +33,7 @@ INBOUND_EMAIL_SECRET=your-secret-key-here-change-in-production
 ## Step 2: Domain Setup
 
 ### 2.1 Choose a Subdomain
-Choose a subdomain for inbound emails (e.g., `inbound.yourdomain.com`)
+Choose a subdomain for inbound emails (e.g., `inbound.day0.team`)
 
 ### 2.2 Configure MX Records
 Add MX records to your domain's DNS settings:
@@ -59,7 +59,7 @@ Priority: 10
 
 ### 3.2 Configure the Webhook
 - **Subdomain**: Enter your subdomain (e.g., `inbound`)
-- **Domain**: Enter your domain (e.g., `yourdomain.com`)
+- **Domain**: Enter your domain (e.g., `day0.team`)
 - **Destination URL**: Enter your webhook URL: `https://your-repl-domain.replit.dev/api/email/inbound`
 - **Check Spam**: ☑️ (recommended)
 - **Send Raw**: ☐ (leave unchecked)

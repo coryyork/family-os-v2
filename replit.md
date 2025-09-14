@@ -118,9 +118,9 @@ Configure these environment variables to enable email-to-todo functionality:
 ### SendGrid Inbound Parse Setup
 To enable email-to-todo functionality, configure SendGrid Inbound Parse:
 
-1. **Domain Setup**: Configure a subdomain (e.g., `inbound.yourdomain.com`) with MX records pointing to SendGrid
+1. **Domain Setup**: Configure a subdomain (e.g., `inbound.day0.team`) with MX records pointing to SendGrid
 2. **Webhook URL**: Set the webhook URL to `https://your-repl-domain.replit.dev/api/email/inbound`
-3. **Email Format**: Users send emails to `u-{userId}-{token}@inbound.yourdomain.com` to create todos
+3. **Email Format**: Users send emails to `u-{userId}-{token}@inbound.day0.team` to create todos
 
 ### Security Features
 - **IP Allowlist**: Webhook endpoint verifies SendGrid IP ranges when `SENDGRID_INBOUND_IP_VERIFICATION=true`
