@@ -1,0 +1,310 @@
+import { useState } from "react";
+import { useAuth } from "@/hooks/use-auth";
+import { useTeam } from "@/contexts/team-context";
+import { useQuery } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
+import { Video, Play, Calendar, Users, Clock, MoreHorizontal } from "lucide-react";
+import { format } from "date-fns";
+import type { User } from "@shared/schema";
+
+// Meeting type options
+const meetingTypes = [
+  { value: "daily-standup", label: "Daily Standup", duration: "15 min" },
+  { value: "weekly-sync", label: "Weekly Team Sync", duration: "30 min" },
+  { value: "monthly-review", label: "Monthly Review", duration: "60 min" },
+  { value: "one-on-one", label: "One-on-One", duration: "30 min" },
+  { value: "custom", label: "Custom Meeting", duration: "Variable" }
+];
+
+// Mock past meetings data - this would come from an API in a real implementation
+const mockPastMeetings = [
+  {
+    id: "1",
+    title: "Daily Standup",
+    type: "daily-standup",
+    date: new Date(Date.now() - 86400000), // Yesterday
+    duration: 15,
+    attendees: 4,
+    status: "completed"
+  },
+  {
+    id: "2", 
+    title: "Weekly Team Sync",
+    type: "weekly-sync",
+    date: new Date(Date.now() - 2 * 86400000), // 2 days ago
+    duration: 30,
+    attendees: 6,
+    status: "completed"
+  },
+  {
+    id: "3",
+    title: "Product Planning",
+    type: "custom",
+    date: new Date(Date.now() - 7 * 86400000), // 1 week ago
+    duration: 60,
+    attendees: 8,
+    status: "completed"
+  }
+];
+
+export default function MeetingsPage() {
+  const { user } = useAuth();
+  const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
+  const [selectedMeetingType, setSelectedMeetingType] = useState("daily-standup");
+  const [showNewMeetingDialog, setShowNewMeetingDialog] = useState(false);
+
+  // Fetch team members for current team
+  const { data: teamMembers, isLoading: teamMembersLoading } = useQuery<User[]>({
+    queryKey: ["/api/teams", selectedTeamId, "members"],
+    enabled: !!selectedTeamId
+  });
+
+  // Mock meetings query - in real implementation this would fetch from API
+  const { data: pastMeetings = mockPastMeetings, isLoading: meetingsLoading } = useQuery({
+    queryKey: ["/api/teams", selectedTeamId, "meetings"],
+    queryFn: () => Promise.resolve(mockPastMeetings),
+    enabled: !!selectedTeamId
+  });
+
+  const handleStartMeeting = () => {
+    // This would integrate with a video calling service in real implementation
+    console.log(`Starting ${selectedMeetingType} meeting`);
+    // For now, just show an alert
+    alert(`Starting ${meetingTypes.find(t => t.value === selectedMeetingType)?.label} meeting`);
+  };
+
+  const getMeetingTypeInfo = (type: string) => {
+    return meetingTypes.find(t => t.value === type) || meetingTypes[0];
+  };
+
+  const getStatusBadgeVariant = (status: string) => {
+    switch (status) {
+      case "completed": return "default" as const;
+      case "in-progress": return "secondary" as const;
+      case "cancelled": return "destructive" as const;
+      default: return "outline" as const;
+    }
+  };
+
+  if (teamsLoading || !selectedTeamId) {
+    return (
+      <div className="flex h-screen overflow-hidden bg-background">
+        <Sidebar 
+          user={user} 
+          teams={teams || []} 
+          selectedTeamId={selectedTeamId} 
+          onTeamChange={handleTeamChange}
+        />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center">
+            <VideoCamera className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
+            <h3 className="text-lg font-medium text-muted-foreground">Loading meetings...</h3>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-background">
+      <Sidebar 
+        user={user} 
+        teams={teams || []} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={handleTeamChange}
+      />
+      
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <Header 
+          onNewItem={() => setShowNewMeetingDialog(true)} 
+          teams={teams || []}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={handleTeamChange}
+        />
+        
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="w-full space-y-4 sm:space-y-6">
+            {/* Page Title */}
+            <div className="border-b border-border pb-4">
+              <h1 className="text-3xl sm:text-4xl font-bold text-foreground flex items-center gap-3">
+                <VideoCamera className="h-8 w-8 text-blue-500" />
+                Meetings
+              </h1>
+              <div className="flex items-center justify-between mt-3">
+                <p className="text-muted-foreground text-base">
+                  Start team meetings and view meeting history
+                </p>
+                <div className="flex items-center space-x-2 text-muted-foreground">
+                  <Users className="h-5 w-5" />
+                  <span className="text-sm font-medium">
+                    {teamMembers?.length || 0} team member{(teamMembers?.length || 0) !== 1 ? 's' : ''}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Start New Meeting Section */}
+            <Card className="border-2 border-blue-200 bg-blue-50/50 dark:border-blue-800 dark:bg-blue-950/20">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-blue-700 dark:text-blue-300">
+                  <Play className="h-5 w-5" />
+                  Start New Meeting
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-foreground">
+                      Meeting Type
+                    </label>
+                    <Select 
+                      value={selectedMeetingType} 
+                      onValueChange={setSelectedMeetingType}
+                      data-testid="select-meeting-type"
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select meeting type" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {meetingTypes.map((type) => (
+                          <SelectItem 
+                            key={type.value} 
+                            value={type.value}
+                            data-testid={`meeting-type-${type.value}`}
+                          >
+                            <div className="flex justify-between items-center w-full">
+                              <span>{type.label}</span>
+                              <Badge variant="outline" className="ml-2 text-xs">
+                                {type.duration}
+                              </Badge>
+                            </div>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-foreground">
+                      Quick Actions
+                    </label>
+                    <div className="flex gap-2">
+                      <Button 
+                        onClick={handleStartMeeting}
+                        className="flex-1"
+                        data-testid="button-start-meeting"
+                      >
+                        <VideoCamera className="h-4 w-4 mr-2" />
+                        Start Meeting
+                      </Button>
+                      <Button 
+                        variant="outline"
+                        onClick={() => setShowNewMeetingDialog(true)}
+                        data-testid="button-schedule-meeting"
+                      >
+                        <Calendar className="h-4 w-4 mr-2" />
+                        Schedule
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+                
+                {selectedMeetingType && (
+                  <div className="mt-4 p-3 bg-background rounded-md border">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h4 className="font-medium text-foreground">
+                          {getMeetingTypeInfo(selectedMeetingType).label}
+                        </h4>
+                        <p className="text-sm text-muted-foreground">
+                          Estimated duration: {getMeetingTypeInfo(selectedMeetingType).duration}
+                        </p>
+                      </div>
+                      <Badge variant="secondary" data-testid="text-meeting-duration">
+                        {getMeetingTypeInfo(selectedMeetingType).duration}
+                      </Badge>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Past Meetings Section */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Clock className="h-5 w-5" />
+                  Past Meetings
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {meetingsLoading ? (
+                  <div className="text-center py-8">
+                    <div className="text-muted-foreground">Loading meetings...</div>
+                  </div>
+                ) : pastMeetings.length === 0 ? (
+                  <div className="text-center py-8">
+                    <VideoCamera className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
+                    <h3 className="text-lg font-medium text-muted-foreground">No meetings yet</h3>
+                    <p className="text-sm text-muted-foreground">
+                      Start your first team meeting to see history here.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {pastMeetings.map((meeting) => (
+                      <div
+                        key={meeting.id}
+                        className="flex items-center justify-between p-4 border border-border rounded-lg hover:bg-muted/50 transition-colors"
+                        data-testid={`meeting-${meeting.id}`}
+                      >
+                        <div className="flex items-center space-x-4">
+                          <div className="w-10 h-10 bg-blue-100 dark:bg-blue-900 rounded-lg flex items-center justify-center">
+                            <VideoCamera className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                          </div>
+                          <div>
+                            <h4 className="font-medium text-foreground" data-testid={`meeting-title-${meeting.id}`}>
+                              {meeting.title}
+                            </h4>
+                            <div className="flex items-center space-x-4 text-sm text-muted-foreground">
+                              <span data-testid={`meeting-date-${meeting.id}`}>
+                                {format(meeting.date, "MMM d, yyyy 'at' h:mm a")}
+                              </span>
+                              <span data-testid={`meeting-duration-${meeting.id}`}>
+                                {meeting.duration} min
+                              </span>
+                              <span data-testid={`meeting-attendees-${meeting.id}`}>
+                                {meeting.attendees} attendees
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <Badge 
+                            variant={getStatusBadgeVariant(meeting.status)}
+                            data-testid={`meeting-status-${meeting.id}`}
+                          >
+                            {meeting.status}
+                          </Badge>
+                          <Button variant="ghost" size="sm" data-testid={`meeting-menu-${meeting.id}`}>
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

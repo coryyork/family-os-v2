@@ -21,7 +21,8 @@ import {
   Newspaper,
   Calendar,
   Plus,
-  Brain
+  Brain,
+  Video
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,6 +50,7 @@ const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 
   { name: "Scorecards", icon: ClipboardList, href: "/scorecards", count: null },
   { name: "Headlines", icon: Newspaper, href: "/headlines", count: null },
   { name: "Calendar", icon: Calendar, href: "/calendar", count: null },
+  { name: "Meetings", icon: Video, href: "/meetings", count: null },
 ];
 
 const management = [
