@@ -224,7 +224,7 @@ export function registerRoutes(app: Express): Server {
       'start': ['scheduled'],
       'pause': ['in_progress'],
       'resume': ['paused'],
-      'complete': ['in_progress', 'paused'],
+      'complete': ['in_progress', 'paused'], // Only complete meetings that were actually started
       'cancel': ['scheduled', 'in_progress', 'paused']
     };
     

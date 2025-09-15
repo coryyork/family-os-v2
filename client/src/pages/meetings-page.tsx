@@ -122,12 +122,19 @@ export default function MeetingsPage() {
     },
   });
 
-  // Complete/suspend meeting mutation
-  const completeMeetingMutation = useMutation({
-    mutationFn: async (meetingId: string) => {
-      const response = await apiRequest("POST", `/api/meetings/${meetingId}/complete`, {
-        notes: "Meeting suspended from meetings page"
-      });
+  // Suspend meeting mutation - uses appropriate endpoint based on status
+  const suspendMeetingMutation = useMutation({
+    mutationFn: async ({ meetingId, status }: { meetingId: string; status: string }) => {
+      // Use appropriate endpoint based on meeting status
+      const endpoint = status === "scheduled" 
+        ? `/api/meetings/${meetingId}/cancel`
+        : `/api/meetings/${meetingId}/complete`;
+      
+      const body = status === "scheduled" 
+        ? {} // Cancel doesn't need notes
+        : { notes: "Meeting suspended from meetings page" }; // Complete needs notes
+      
+      const response = await apiRequest("POST", endpoint, body);
       
       if (!response.ok) {
         const errorData = await response.text();
@@ -136,10 +143,10 @@ export default function MeetingsPage() {
       
       return response.json();
     },
-    onSuccess: (completedMeeting: any) => {
+    onSuccess: (suspendedMeeting: any) => {
       toast({
         title: "Meeting suspended",
-        description: `${completedMeeting.title} has been suspended successfully.`,
+        description: `${suspendedMeeting.title} has been suspended successfully.`,
       });
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "meetings"] });
     },
@@ -435,11 +442,11 @@ export default function MeetingsPage() {
                                   Cancel
                                 </AlertDialogCancel>
                                 <AlertDialogAction 
-                                  onClick={() => completeMeetingMutation.mutate(meeting.id)}
+                                  onClick={() => suspendMeetingMutation.mutate({ meetingId: meeting.id, status: meeting.status })}
                                   data-testid={`button-confirm-suspend-${meeting.id}`}
                                   className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                                 >
-                                  {completeMeetingMutation.isPending ? "Suspending..." : "Suspend Meeting"}
+                                  {suspendMeetingMutation.isPending ? "Suspending..." : "Suspend Meeting"}
                                 </AlertDialogAction>
                               </AlertDialogFooter>
                             </AlertDialogContent>
