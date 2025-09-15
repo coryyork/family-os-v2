@@ -46,7 +46,7 @@ export const users = pgTable("users", {
   profilePhotoPath: text("profile_photo_path"),
   phoneNumber: text("phone_number"),
   timezone: text("timezone"), // IANA timezone strings like "America/New_York"
-  inboundEmailTokenHash: text("inbound_email_token_hash").unique(), // HMAC-SHA256 hash of inbound email token
+  inboundEmailTokenHash: text("inbound_email_token_hash"), // HMAC-SHA256 hash of inbound email token (uniqueness enforced by partial index)
   inboundEmailEnabled: boolean("inbound_email_enabled").default(true), // allow users to disable feature
   inboundEmailRotatedAt: timestamp("inbound_email_rotated_at"), // track when token was last rotated
   lastLogin: timestamp("last_login"),
@@ -103,7 +103,7 @@ export const todos = pgTable("todos", {
   status: todoStatusEnum("status").default("not_started"),
   archived: boolean("archived").default(false),
   startDate: timestamp("start_date"),
-  dueDate: timestamp("due_date", { withTimezone: true }), // Enhanced to support timezone-aware timestamps
+  dueDate: timestamp("due_date"), // Using timestamp without timezone to match existing database
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   assigneeId: varchar("assignee_id").references(() => users.id),
   createdBy: varchar("created_by").references(() => users.id).notNull(),
