@@ -14,8 +14,16 @@ export class PWAManager {
   }
 
   async init(): Promise<void> {
+    // Check if we're in a secure context (required for service workers)
+    if (!window.isSecureContext && location.hostname !== 'localhost') {
+      console.log('⚠️ Not in secure context, service worker registration skipped');
+      console.log('📱 PWA features may be limited but app will still function');
+      return;
+    }
+
     if (!('serviceWorker' in navigator)) {
-      console.log('❌ Service workers not supported');
+      console.log('❌ Service workers not supported in this browser');
+      console.log('📱 PWA features may be limited but app will still function');
       return;
     }
 
@@ -115,7 +123,7 @@ export class PWAManager {
   async registerSync(tag: string): Promise<void> {
     if (this.registration && 'sync' in this.registration) {
       try {
-        await this.registration.sync.register(tag);
+        await (this.registration as any).sync.register(tag);
         console.log(`✅ Background sync registered: ${tag}`);
       } catch (error) {
         console.error(`❌ Failed to register background sync: ${tag}`, error);
@@ -198,8 +206,22 @@ export class PWAManager {
   }
 
   isInstalled(): boolean {
-    return window.matchMedia('(display-mode: standalone)').matches || 
-           (window.navigator as any).standalone === true;
+    // Check if running in standalone mode (PWA installed)
+    if (window.matchMedia('(display-mode: standalone)').matches) {
+      return true;
+    }
+    
+    // Check iOS standalone mode
+    if ((window.navigator as any).standalone === true) {
+      return true;
+    }
+    
+    // Check for window.navigator.getInstalledRelatedApps (if available)
+    if ('getInstalledRelatedApps' in navigator) {
+      return false; // Will be determined async, but assume not installed for now
+    }
+    
+    return false;
   }
 
   getInstallationState(): 'installed' | 'installable' | 'not-installable' {
@@ -211,12 +233,91 @@ export class PWAManager {
       return 'installable';
     }
     
+    // Check if we meet PWA criteria even without install prompt
+    if (this.registration && window.isSecureContext) {
+      return 'installable';
+    }
+    
     return 'not-installable';
+  }
+
+  async checkPWAInstallability(): Promise<{installable: boolean, reasons: string[]}> {
+    const reasons: string[] = [];
+    let installable = true;
+
+    // Check secure context
+    if (!window.isSecureContext && location.hostname !== 'localhost') {
+      installable = false;
+      reasons.push('Not served over HTTPS');
+    }
+
+    // Check service worker
+    if (!this.registration) {
+      installable = false;
+      reasons.push('Service worker not registered');
+    }
+
+    // Check manifest
+    try {
+      const response = await fetch('/manifest.json');
+      if (!response.ok) {
+        installable = false;
+        reasons.push('Manifest not found');
+      } else {
+        const manifest = await response.json();
+        if (!manifest.name) {
+          reasons.push('Manifest missing name');
+        }
+        if (!manifest.icons || manifest.icons.length === 0) {
+          reasons.push('Manifest missing icons');
+        }
+        if (manifest.display !== 'standalone' && manifest.display !== 'fullscreen') {
+          reasons.push('Manifest display mode not standalone');
+        }
+      }
+    } catch (error) {
+      installable = false;
+      reasons.push('Failed to fetch manifest');
+    }
+
+    return { installable, reasons };
   }
 }
 
 // Export singleton instance
 export const pwaManager = PWAManager.getInstance();
+
+// Global PWA utilities
+export const PWAUtils = {
+  async isAppInstallable(): Promise<boolean> {
+    const result = await pwaManager.checkPWAInstallability();
+    return result.installable;
+  },
+
+  async getInstallabilityReasons(): Promise<string[]> {
+    const result = await pwaManager.checkPWAInstallability();
+    return result.reasons;
+  },
+
+  isRunningStandalone(): boolean {
+    return pwaManager.isInstalled();
+  },
+
+  async requestInstallation(): Promise<boolean> {
+    const installPrompt = pwaManager.getInstallPrompt();
+    if (installPrompt) {
+      try {
+        await installPrompt.prompt();
+        const result = await installPrompt.userChoice;
+        return result.outcome === 'accepted';
+      } catch (error) {
+        console.error('Failed to prompt for installation:', error);
+        return false;
+      }
+    }
+    return false;
+  }
+};
 
 // Types for better TypeScript support
 export interface BeforeInstallPromptEvent extends Event {

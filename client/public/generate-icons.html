@@ -1,0 +1,103 @@
+
+<!DOCTYPE html>
+<html>
+<head><title>Generate PNG Icons</title></head>
+<body>
+<canvas id='canvas' style='display: none;'></canvas>
+<div id='status'>Generating icons...</div>
+<script>
+const sizes = [72, 96, 128, 144, 152, 180, 192, 384, 512];
+let completed = 0;
+
+function generateIcon(size) {
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  
+  canvas.width = size;
+  canvas.height = size;
+  
+  // Create gradient background
+  const gradient = ctx.createLinearGradient(0, 0, size, size);
+  gradient.addColorStop(0, '#3b82f6');
+  gradient.addColorStop(0.5, '#1d4ed8');
+  gradient.addColorStop(1, '#1e40af');
+  
+  // Fill rounded rectangle
+  ctx.fillStyle = gradient;
+  roundRect(ctx, 0, 0, size, size, size/8);
+  ctx.fill();
+  
+  // Add circles (target effect)
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+  ctx.lineWidth = size/42;
+  ctx.beginPath();
+  ctx.arc(size/2, size/2, size/4.3, 0, 2 * Math.PI);
+  ctx.stroke();
+  
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+  ctx.lineWidth = size/64;
+  ctx.beginPath();
+  ctx.arc(size/2, size/2, size/6.4, 0, 2 * Math.PI);
+  ctx.stroke();
+  
+  // Center dot
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.beginPath();
+  ctx.arc(size/2, size/2, size/12.8, 0, 2 * Math.PI);
+  ctx.fill();
+  
+  // Checkmark
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = size/24;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(size/2 - size/12, size/2);
+  ctx.lineTo(size/2 - size/24, size/2 + size/16);
+  ctx.lineTo(size/2 + size/8, size/2 - size/12);
+  ctx.stroke();
+  
+  return canvas;
+}
+
+function roundRect(ctx, x, y, width, height, radius) {
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + width - radius, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+  ctx.lineTo(x + width, y + height - radius);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+  ctx.lineTo(x + radius, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+async function generateAllIcons() {
+  for (const size of sizes) {
+    const canvas = generateIcon(size);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    const url = URL.createObjectURL(blob);
+    
+    // Download the icon
+    const link = document.createElement('a');
+    link.download = `icon-${size}x${size}.png`;
+    link.href = url;
+    link.click();
+    
+    completed++;
+    document.getElementById('status').textContent = `Generated ${completed}/${sizes.length} icons`;
+    
+    // Small delay to allow download
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  
+  document.getElementById('status').textContent = 'All icons generated! Check your downloads folder.';
+}
+
+generateAllIcons();
+</script>
+</body>
+</html>
+
