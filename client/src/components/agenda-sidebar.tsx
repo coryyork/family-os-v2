@@ -10,7 +10,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { 
-  Play, 
   Pause, 
   CheckCircle, 
   Circle, 
@@ -412,18 +411,7 @@ export function AgendaSidebar({ meeting, className = "" }: AgendaSidebarProps) {
                   
                   {/* Section Controls */}
                   <div className="flex gap-2">
-                    {section.status === "pending" && (
-                      <Button
-                        onClick={() => handleStartSection(section)}
-                        disabled={startSectionMutation.isPending}
-                        size="sm"
-                        className="flex-1"
-                        data-testid={`button-start-section-${section.id}`}
-                      >
-                        <Play className="h-3 w-3 mr-1" />
-                        Start
-                      </Button>
-                    )}
+                    {/* Individual start buttons removed - use main meeting timer to start the meeting */}
                     
                     {section.status === "in_progress" && (
                       <div className="flex gap-1">
@@ -477,20 +465,9 @@ export function AgendaSidebar({ meeting, className = "" }: AgendaSidebarProps) {
                       </Badge>
                     )}
                     
-                    {/* CRITICAL: Add paused section controls */}
+                    {/* CRITICAL: Add paused section controls - removed individual resume button */}
                     {section.status === "in_progress" && timer && !timer.isRunning && (
                       <div className="flex gap-1">
-                        <Button
-                          onClick={() => resumeSectionMutation.mutate(section.id)}
-                          disabled={resumeSectionMutation.isPending}
-                          size="sm"
-                          variant="default"
-                          className="flex-1"
-                          data-testid={`button-resume-section-${section.id}`}
-                        >
-                          <Play className="h-3 w-3 mr-1" />
-                          Resume
-                        </Button>
                         <Button
                           onClick={() => skipSectionMutation.mutate(section.id)}
                           disabled={skipSectionMutation.isPending}
