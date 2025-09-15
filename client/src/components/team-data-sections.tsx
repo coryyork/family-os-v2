@@ -83,6 +83,16 @@ export function TeamDataSections({ meeting, section }: TeamDataSectionsProps) {
 
 // Goals Review Section
 function GoalsSection({ goals, stats }: { goals: Goal[]; stats: TeamMeetingData['stats'] }) {
+  // DEFENSIVE: Ensure stats object has all required properties
+  const safeStats = {
+    totalGoals: stats?.totalGoals ?? 0,
+    completedGoals: stats?.completedGoals ?? 0,
+    activeTodos: stats?.activeTodos ?? 0,
+    overdueTodos: stats?.overdueTodos ?? 0,
+    openIssues: stats?.openIssues ?? 0,
+    completedIssues: stats?.completedIssues ?? 0,
+  };
+
   const getGoalStatusColor = (status: string) => {
     switch (status) {
       case "completed": return "text-green-600 dark:text-green-400";
@@ -112,7 +122,7 @@ function GoalsSection({ goals, stats }: { goals: Goal[]; stats: TeamMeetingData[
                 <Target className="h-5 w-5 text-blue-600 dark:text-blue-400" />
               </div>
               <div>
-                <div className="text-2xl font-bold">{stats.totalGoals}</div>
+                <div className="text-2xl font-bold">{safeStats.totalGoals}</div>
                 <div className="text-sm text-muted-foreground">Total Goals</div>
               </div>
             </div>
@@ -126,7 +136,7 @@ function GoalsSection({ goals, stats }: { goals: Goal[]; stats: TeamMeetingData[
                 <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
               </div>
               <div>
-                <div className="text-2xl font-bold">{stats.completedGoals}</div>
+                <div className="text-2xl font-bold">{safeStats.completedGoals}</div>
                 <div className="text-sm text-muted-foreground">Completed</div>
               </div>
             </div>
@@ -141,7 +151,7 @@ function GoalsSection({ goals, stats }: { goals: Goal[]; stats: TeamMeetingData[
               </div>
               <div>
                 <div className="text-2xl font-bold">
-                  {stats.totalGoals > 0 ? Math.round((stats.completedGoals / stats.totalGoals) * 100) : 0}%
+                  {safeStats.totalGoals > 0 ? Math.round((safeStats.completedGoals / safeStats.totalGoals) * 100) : 0}%
                 </div>
                 <div className="text-sm text-muted-foreground">Completion Rate</div>
               </div>
