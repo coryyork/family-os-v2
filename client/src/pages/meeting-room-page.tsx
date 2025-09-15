@@ -95,10 +95,6 @@ export default function MeetingRoomPage() {
   const [sectionNotes, setSectionNotes] = useState<Record<string, string>>({});
 
   // Fetch meeting data
-  console.log("🔍 Meeting Room Debug - meetingId from useParams:", meetingId);
-  console.log("🔍 Meeting Room Debug - user:", !!user);
-  console.log("🔍 Meeting Room Debug - query enabled:", !!meetingId && !!user);
-  
   const { data: meeting, isLoading: meetingLoading, error: meetingError } = useQuery<Meeting>({
     queryKey: ["/api/meetings", meetingId],
     enabled: !!meetingId && !!user // Wait for authentication to be ready
