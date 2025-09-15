@@ -332,7 +332,15 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         if (this.config?.userId) params.append('userId', this.config.userId);
         if (this.config?.companyId) params.append('companyId', this.config.companyId);
         
-        const wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/realtime-voice?${params.toString()}`;
+        // Fix for undefined port issue - ensure we have a proper host:port combination
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        let host = window.location.host;
+        if (host.includes(':undefined') || !host.includes(':')) {
+          // Default to port 5000 for development, or use hostname without port for production
+          const hostname = window.location.hostname;
+          host = hostname === 'localhost' ? 'localhost:5000' : hostname;
+        }
+        const wsUrl = `${protocol}//${host}/realtime-voice?${params.toString()}`;
         console.log("🚀 [DEBUG] Connecting to backend proxy:", wsUrl);
         console.log("🚀 [DEBUG] Connection details:", {
           protocol: window.location.protocol,

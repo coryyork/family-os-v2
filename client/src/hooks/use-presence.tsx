@@ -28,7 +28,14 @@ export function usePresence(): UsePresenceReturn {
     }
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${protocol}//${window.location.host}/ws?userId=${user.id}&companyId=${user.companyId}`;
+    // Fix for undefined port issue - ensure we have a proper host:port combination
+    let host = window.location.host;
+    if (host.includes(':undefined') || !host.includes(':')) {
+      // Default to port 5000 for development, or use hostname without port for production
+      const hostname = window.location.hostname;
+      host = hostname === 'localhost' ? 'localhost:5000' : hostname;
+    }
+    const wsUrl = `${protocol}//${host}/ws?userId=${user.id}&companyId=${user.companyId}`;
     
     try {
       const ws = new WebSocket(wsUrl);
