@@ -42,6 +42,9 @@ import InstallPage from "@/pages/install-page";
 function Router() {
   const { user } = useAuth();
   
+  // Router debugging
+  console.log("🔍 Router - Current user:", !!user);
+  
   return (
     <>
       <Switch>

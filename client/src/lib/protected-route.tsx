@@ -10,6 +10,11 @@ export function ProtectedRoute({
   component: () => React.JSX.Element;
 }) {
   const { user, isLoading } = useAuth();
+  
+  // Debug protected route
+  if (path.includes("meetingId")) {
+    console.log(`🔍 ProtectedRoute - Path: ${path}, User: ${!!user}, Loading: ${isLoading}`);
+  }
 
   if (isLoading) {
     return (
