@@ -334,6 +334,11 @@ export interface IStorage {
   skipMeetingSession(sessionId: string): Promise<MeetingSession>;
   completeMeetingSession(sessionId: string, notes?: string): Promise<MeetingSession>;
   updateMeetingSessionNotes(sessionId: string, notes: string): Promise<MeetingSession>;
+  
+  // Automatic Section Timing methods
+  getMeetingSectionTimes(meetingId: string): Promise<{sectionKey: string, totalMs: number, plannedDurationMin: number | null, status: string, lastStartedAt: Date | null}[]>;
+  enterSection(meetingId: string, sectionKey: string, now: Date): Promise<MeetingSession>;
+  leaveSection(meetingId: string, sectionKey: string, now: Date): Promise<MeetingSession>;
 
   // Meeting Attendee methods
   addMeetingAttendees(meetingId: string, userIds: string[]): Promise<MeetingAttendee[]>;
@@ -2550,10 +2555,10 @@ export class DatabaseStorage implements IStorage {
       .from(headlines)
       .innerJoin(users, eq(headlines.createdBy, users.id))
       .where(and(
-        sql`EXISTS (
-          SELECT 1 FROM unnest(${headlines.teamIds}) AS team_id
-          WHERE team_id = ANY(${teamIds})
-        )`,
+        inArray(
+          sql`(SELECT unnest(${headlines.teamIds}))`,
+          teamIds
+        ),
         statusFilter
       ))
       .orderBy(desc(headlines.createdAt));
@@ -3623,6 +3628,148 @@ export class DatabaseStorage implements IStorage {
       .where(eq(meetingSessions.id, sessionId))
       .returning();
     return session;
+  }
+
+  // Automatic Section Timing methods
+  async getMeetingSectionTimes(meetingId: string): Promise<{sectionKey: string, totalMs: number, plannedDurationMin: number | null, status: string, lastStartedAt: Date | null}[]> {
+    const sessions = await db
+      .select()
+      .from(meetingSessions)
+      .where(eq(meetingSessions.meetingId, meetingId))
+      .orderBy(meetingSessions.sectionOrder);
+
+    return sessions.map(session => ({
+      sectionKey: session.sectionName.toLowerCase(),
+      totalMs: session.totalMs || 0,
+      plannedDurationMin: session.plannedDuration,
+      status: session.status ?? 'pending',
+      lastStartedAt: session.lastStartedAt
+    }));
+  }
+
+  async enterSection(meetingId: string, sectionKey: string, now: Date): Promise<MeetingSession> {
+    // Normalize section key for consistent handling
+    const normalizedKey = sectionKey.toLowerCase();
+    
+    // Validate sectionKey
+    const validSections = ['overview', 'goals', 'scorecard', 'headlines', 'todos', 'segue'];
+    if (!validSections.includes(normalizedKey)) {
+      throw new Error(`Invalid section key: ${sectionKey}. Must be one of: ${validSections.join(', ')}`);
+    }
+
+    // Check if meeting is in progress
+    const [meeting] = await db
+      .select()
+      .from(meetings)
+      .where(eq(meetings.id, meetingId));
+
+    if (!meeting) {
+      throw new Error('Meeting not found');
+    }
+
+    if (meeting.status !== 'in_progress') {
+      throw new Error('Cannot enter section: meeting is not in progress');
+    }
+
+    // Find existing session or create new one
+    const [existingSession] = await db
+      .select()
+      .from(meetingSessions)
+      .where(
+        and(
+          eq(meetingSessions.meetingId, meetingId),
+          eq(meetingSessions.sectionName, normalizedKey)
+        )
+      );
+
+    if (existingSession) {
+      // If already in progress, do nothing
+      if (existingSession.status === 'in_progress') {
+        return existingSession;
+      }
+
+      // Update existing session
+      const [updatedSession] = await db
+        .update(meetingSessions)
+        .set({
+          status: 'in_progress',
+          lastStartedAt: now
+        })
+        .where(eq(meetingSessions.id, existingSession.id))
+        .returning();
+
+      return updatedSession;
+    } else {
+      // Create new session (upsert)
+      const [newSession] = await db
+        .insert(meetingSessions)
+        .values({
+          meetingId,
+          sectionName: normalizedKey,
+          sectionOrder: 0, // Default order, can be updated later
+          status: 'in_progress',
+          lastStartedAt: now,
+          totalMs: 0
+        })
+        .returning();
+
+      return newSession;
+    }
+  }
+
+  async leaveSection(meetingId: string, sectionKey: string, now: Date): Promise<MeetingSession> {
+    // Normalize section key for consistent handling
+    const normalizedKey = sectionKey.toLowerCase();
+    
+    // Validate sectionKey
+    const validSections = ['overview', 'goals', 'scorecard', 'headlines', 'todos', 'segue'];
+    if (!validSections.includes(normalizedKey)) {
+      throw new Error(`Invalid section key: ${sectionKey}. Must be one of: ${validSections.join(', ')}`);
+    }
+
+    // Find existing session
+    const [existingSession] = await db
+      .select()
+      .from(meetingSessions)
+      .where(
+        and(
+          eq(meetingSessions.meetingId, meetingId),
+          eq(meetingSessions.sectionName, normalizedKey)
+        )
+      );
+
+    if (!existingSession) {
+      throw new Error(`Session not found for section: ${sectionKey}`);
+    }
+
+    // Only calculate elapsed time if session was in progress AND had a valid start time
+    let additionalMs = 0;
+    if (existingSession.status === 'in_progress' && existingSession.lastStartedAt) {
+      additionalMs = now.getTime() - new Date(existingSession.lastStartedAt).getTime();
+      // Ensure non-negative timing (guard against clock skew)
+      additionalMs = Math.max(0, additionalMs);
+    }
+
+    // Check meeting status to determine new session status
+    const [meeting] = await db
+      .select()
+      .from(meetings)
+      .where(eq(meetings.id, meetingId));
+
+    const newStatus = meeting?.status === 'completed' ? 'completed' : 'pending';
+
+    // Update session - only add time if we calculated it
+    const [updatedSession] = await db
+      .update(meetingSessions)
+      .set({
+        status: newStatus,
+        lastStartedAt: null,
+        totalMs: (existingSession.totalMs || 0) + additionalMs
+      })
+      .where(eq(meetingSessions.id, existingSession.id))
+      .returning();
+
+    return updatedSession;
   }
 
   // Meeting Attendee methods

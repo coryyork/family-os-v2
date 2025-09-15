@@ -1,5 +1,5 @@
 import { sql, relations } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, integer, boolean, pgEnum, json } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, integer, boolean, pgEnum, json, bigint } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -442,10 +442,13 @@ export const meetingSessions = pgTable("meeting_sessions", {
   sectionOrder: integer("section_order").notNull(),
   plannedDuration: integer("planned_duration"), // in minutes
   actualDuration: integer("actual_duration"), // in minutes
-  startedAt: timestamp("started_at"),
+  startedAt: timestamp("started_at"), // first time section was started
   endedAt: timestamp("ended_at"),
   pausedAt: timestamp("paused_at"), // when section was last paused
   totalPausedMs: integer("total_paused_ms").default(0), // accumulated paused time for this section in milliseconds
+  // New fields for automatic section timing
+  totalMs: integer("total_ms").default(0), // accumulated time for this section in milliseconds
+  lastStartedAt: timestamp("last_started_at"), // when current timing session started
   notes: text("notes"),
   status: meetingSessionStatusEnum("status").default("pending"),
   createdAt: timestamp("created_at").defaultNow(),
@@ -1109,6 +1112,8 @@ export const insertMeetingSchema = createInsertSchema(meetings).omit({
 export const insertMeetingSessionSchema = createInsertSchema(meetingSessions).omit({
   id: true,
   createdAt: true,
+  totalMs: true, // Server-managed
+  lastStartedAt: true, // Server-managed
 });
 
 export const insertMeetingAttendeeSchema = createInsertSchema(meetingAttendees).omit({
