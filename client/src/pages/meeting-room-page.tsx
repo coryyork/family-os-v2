@@ -93,6 +93,10 @@ export default function MeetingRoomPage() {
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [activeSection, setActiveSection] = useState<string | null>(null);
   const [sectionNotes, setSectionNotes] = useState<Record<string, string>>({});
+  
+  // Section timing state
+  const [currentActiveSection, setCurrentActiveSection] = useState<string | null>("overview"); // Initialize to default tab
+  const [isInitialLoad, setIsInitialLoad] = useState(true);
 
   // Fetch meeting data
   const { data: meeting, isLoading: meetingLoading, error: meetingError } = useQuery<Meeting>({
@@ -270,6 +274,80 @@ export default function MeetingRoomPage() {
     }
   });
 
+  // Section timing mutations
+  const enterSectionMutation = useMutation({
+    mutationFn: (sectionKey: string) => 
+      apiRequest(`/api/meetings/${meetingId}/sections/enter`, "POST", { sectionKey }),
+    onError: (error: any) => {
+      console.error("Failed to enter section:", error);
+      // Don't show toast to avoid interrupting user flow
+    }
+  });
+
+  const leaveSectionMutation = useMutation({
+    mutationFn: (sectionKey: string) => 
+      apiRequest(`/api/meetings/${meetingId}/sections/leave`, "POST", { sectionKey }),
+    onError: (error: any) => {
+      console.error("Failed to leave section:", error);
+      // Don't show toast to avoid interrupting user flow
+    }
+  });
+
+  // Section change handler
+  const handleSectionChange = useCallback((newSectionKey: string) => {
+    const previousSection = currentActiveSection;
+    
+    // Update current section immediately for UI responsiveness
+    setCurrentActiveSection(newSectionKey);
+    
+    // Handle initial load: don't trigger timing APIs on first render
+    if (isInitialLoad) {
+      setIsInitialLoad(false);
+      return;
+    }
+
+    // Only trigger timing when meeting is in progress
+    if (meeting?.status !== "in_progress") {
+      return;
+    }
+
+    // Handle API calls for section timing
+    if (previousSection && previousSection !== newSectionKey) {
+      // Leave previous section
+      leaveSectionMutation.mutate(previousSection);
+    }
+    
+    // Enter new section (handle both first navigation and subsequent ones)
+    if (previousSection !== newSectionKey) {
+      enterSectionMutation.mutate(newSectionKey);
+    }
+  }, [
+    isInitialLoad, 
+    meeting?.status, 
+    currentActiveSection, 
+    leaveSectionMutation, 
+    enterSectionMutation
+  ]);
+
+  // Handle meeting status transitions to "in_progress"
+  useEffect(() => {
+    // When meeting transitions to in_progress, auto-enter current section
+    if (meeting?.status === "in_progress" && currentActiveSection && !isInitialLoad) {
+      enterSectionMutation.mutate(currentActiveSection);
+    }
+  }, [meeting?.status, currentActiveSection, isInitialLoad, enterSectionMutation]);
+
+  // Handle initial load state reset
+  useEffect(() => {
+    if (meeting && isInitialLoad) {
+      // Reset initial load flag after first render
+      const timer = setTimeout(() => {
+        setIsInitialLoad(false);
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [meeting, isInitialLoad]);
+
   // Format timer display
   const formatTimer = useCallback((milliseconds: number): string => {
     const duration = intervalToDuration({ start: 0, end: milliseconds });
@@ -408,7 +486,7 @@ export default function MeetingRoomPage() {
 
               {/* Content Tabs */}
               <div className="flex-1 overflow-hidden p-4">
-                <Tabs defaultValue="overview" className="h-full flex flex-col">
+                <Tabs defaultValue="overview" onValueChange={handleSectionChange} className="h-full flex flex-col">
                   <TabsList className="grid w-full grid-cols-5">
                     <TabsTrigger value="overview" data-testid="tab-overview">
                       <FileText className="h-4 w-4 mr-2" />

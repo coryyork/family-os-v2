@@ -1458,7 +1458,8 @@ export default function GoalDetailsPage() {
                           placeholder="Enter goal description..."
                           className="min-h-32"
                           data-testid="textarea-edit-description"
-
+                          onFocus={handleFocus}
+                          onBlur={handleBlur}
                         />
                         <div className="flex gap-2">
                           <Button 
