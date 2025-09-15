@@ -328,7 +328,7 @@ export default function MeetingsPage() {
                         onClick={handleStartMeeting}
                         disabled={createMeetingMutation.isPending}
                         className="flex-1"
-                        data-testid="button-start-meeting"
+                        data-testid="button-quick-start-meeting"
                       >
                         <Video className="h-4 w-4 mr-2" />
                         {createMeetingMutation.isPending ? "Starting..." : "Start Meeting"}
