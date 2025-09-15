@@ -105,6 +105,8 @@ export default function MeetingsPage() {
     },
     onSuccess: (newMeeting: any) => {
       console.log("Meeting created successfully:", newMeeting);
+      console.log("Full meeting ID:", newMeeting.id);
+      console.log("Redirecting to:", `/meetings/${newMeeting.id}`);
       toast({
         title: "Meeting started!",
         description: `${newMeeting.title} has been started successfully.`,
