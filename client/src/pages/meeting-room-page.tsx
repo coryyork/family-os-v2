@@ -474,7 +474,7 @@ export default function MeetingRoomPage() {
         <main className="flex-1 overflow-hidden">
           <div className="h-full flex">
             {/* Main Content Area */}
-            <div className="flex-1 flex flex-col overflow-hidden">
+            <div className="flex-1 flex flex-col overflow-hidden xl:mr-0">
               {/* Meeting Header */}
               <div className="border-b border-border bg-card p-4">
                 <div className="flex items-center justify-between mb-4">

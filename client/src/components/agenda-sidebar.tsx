@@ -308,7 +308,7 @@ export function AgendaSidebar({ meeting, className = "" }: AgendaSidebarProps) {
   };
 
   return (
-    <div className={`w-80 border-l border-border bg-card flex flex-col h-full ${className}`}>
+    <div className={`hidden xl:flex xl:w-80 border-l border-border bg-card flex-col h-full ${className}`}>
       {/* Header */}
       <div className="p-4 border-b border-border">
         <div className="flex items-center justify-between mb-3">
