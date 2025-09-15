@@ -3866,7 +3866,7 @@ export class DatabaseStorage implements IStorage {
       }
       
       // Get the meeting type to check if it's Weekly Pulse
-      const meetingType = await this.getMeetingType(meeting.meetingTypeId);
+      const meetingType = await this.getMeetingTypeById(meeting.meetingTypeId);
       if (!meetingType || meetingType.name !== 'Team Weekly Pulse') {
         return []; // Only auto-create for Weekly Pulse meetings
       }
