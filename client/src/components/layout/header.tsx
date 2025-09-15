@@ -1,8 +1,10 @@
 import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
+import { Plus, Download } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { usePWAInstall } from "@/hooks/use-pwa-install";
+import { Link } from "wouter";
 import type { User, Team } from "@shared/schema";
 
 interface HeaderProps {
@@ -14,6 +16,8 @@ interface HeaderProps {
 }
 
 export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamChange, user }: HeaderProps) {
+  const pwa = usePWAInstall();
+
   return (
     <header className="sticky top-0 z-50 bg-card border-b border-border">
       <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4">
@@ -28,6 +32,21 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
         {/* Right section - Actions */}
         <div className="flex items-center space-x-1 sm:space-x-3 flex-shrink-0">
           <ThemeToggle />
+          {/* Install App Button - only show when PWA can be installed */}
+          {pwa.canInstall && pwa.showPrompt && (
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="border-primary/20 hover:border-primary/40"
+              data-testid="button-install-header"
+            >
+              <Link href="/install">
+                <Download className="w-4 h-4 sm:mr-2" />
+                <span className="hidden sm:inline">Install App</span>
+              </Link>
+            </Button>
+          )}
           <Button 
             onClick={onNewItem}
             className="bg-primary text-primary-foreground hover:opacity-90"

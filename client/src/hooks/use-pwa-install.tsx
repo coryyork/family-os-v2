@@ -184,17 +184,14 @@ export function usePWAInstall(): PWAInstallState {
     const newWindow = window.open(currentUrl, '_blank');
     
     if (!newWindow || newWindow.closed) {
-      // Fallback: Show instructions if popup was blocked
-      const instructions = platform === 'ios'
-        ? "To install this app:\n1. Copy this URL: " + currentUrl + "\n2. Open Safari and paste the URL\n3. Tap the Share button (□↗)\n4. Select 'Add to Home Screen'"
-        : "To install this app:\n1. Copy this URL: " + currentUrl + "\n2. Open your main browser (Chrome, Firefox, etc.)\n3. Look for 'Add to Home Screen' or 'Install App' option";
-      
-      alert(instructions);
+      // Fallback: Redirect to install page with better instructions
+      window.location.href = '/install';
+      return;
     }
     
     // Snooze for 1 hour after attempting to open system browser
     snooze(1);
-  }, [platform, snooze]);
+  }, [snooze]);
 
   // Dismiss permanently
   const dismiss = useCallback((): void => {
@@ -205,10 +202,9 @@ export function usePWAInstall(): PWAInstallState {
 
   // Show platform-specific instructions
   const showInstallInstructions = useCallback((): void => {
-    const instructions = getInstallInstructions(platform, isInAppBrowser);
-    alert(instructions);
-    snooze(1); // Snooze for 1 hour after showing instructions
-  }, [platform, isInAppBrowser, snooze]);
+    // Redirect to dedicated install page for better UX
+    window.location.href = '/install';
+  }, []);
 
   return {
     platform,
