@@ -331,7 +331,7 @@ export default function MeetingsPage() {
                         data-testid="button-start-meeting"
                       >
                         <Video className="h-4 w-4 mr-2" />
-                        {createMeetingMutation.isPending ? "Creating..." : "Create & Start"}
+                        {createMeetingMutation.isPending ? "Starting..." : "Start Meeting"}
                       </Button>
                       <Button 
                         variant="outline"
@@ -419,7 +419,7 @@ export default function MeetingsPage() {
                             onClick={() => setLocation(`/meetings/${meeting.id}`)}
                             data-testid={`button-join-meeting-${meeting.id}`}
                           >
-                            {meeting.status === "in_progress" || meeting.status === "paused" ? "Rejoin" : "Enter"} Meeting
+                            {meeting.status === "in_progress" || meeting.status === "paused" ? "Rejoin" : "Start"} Meeting
                           </Button>
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
