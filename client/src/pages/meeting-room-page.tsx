@@ -16,6 +16,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { MeetingTimer } from "@/components/meeting-timer";
+import { TimerChip } from "@/components/timer-chip";
 import { AgendaSidebar } from "@/components/agenda-sidebar";
 import { TeamDataSections } from "@/components/team-data-sections";
 import { useToast } from "@/hooks/use-toast";
@@ -73,6 +74,14 @@ interface TeamMeetingData {
   };
 }
 
+interface SectionTiming {
+  sectionKey: string;
+  totalMs: number;
+  plannedDurationMin: number | null;
+  status: string;
+  lastStartedAt: Date | null;
+}
+
 export default function MeetingRoomPage() {
   const { meetingId } = useParams<{ meetingId: string }>();
   const [, setLocation] = useLocation();
@@ -114,6 +123,13 @@ export default function MeetingRoomPage() {
   const { data: teamData, isLoading: teamDataLoading } = useQuery<TeamMeetingData>({
     queryKey: ["/api/teams", meeting?.teamId, "meeting-data"],
     enabled: !!meeting?.teamId
+  });
+
+  // Fetch section timing data
+  const { data: sectionTimings = [], isLoading: sectionTimingsLoading } = useQuery<SectionTiming[]>({
+    queryKey: ["/api/meetings", meetingId, "sections"],
+    enabled: !!meetingId && !!user && meeting?.status === "in_progress",
+    refetchInterval: meeting?.status === "in_progress" ? 1000 : false, // Real-time updates during active meetings
   });
 
   // Timer effect
@@ -274,10 +290,19 @@ export default function MeetingRoomPage() {
     }
   });
 
+  // Helper function to get section timing by key
+  const getSectionTiming = useCallback((sectionKey: string): SectionTiming | undefined => {
+    return sectionTimings.find(timing => timing.sectionKey === sectionKey);
+  }, [sectionTimings]);
+
   // Section timing mutations
   const enterSectionMutation = useMutation({
     mutationFn: (sectionKey: string) => 
       apiRequest(`/api/meetings/${meetingId}/sections/enter`, "POST", { sectionKey }),
+    onSuccess: () => {
+      // Invalidate section timings to get fresh data
+      queryClient.invalidateQueries({ queryKey: ["/api/meetings", meetingId, "sections"] });
+    },
     onError: (error: any) => {
       console.error("Failed to enter section:", error);
       // Don't show toast to avoid interrupting user flow
@@ -287,6 +312,10 @@ export default function MeetingRoomPage() {
   const leaveSectionMutation = useMutation({
     mutationFn: (sectionKey: string) => 
       apiRequest(`/api/meetings/${meetingId}/sections/leave`, "POST", { sectionKey }),
+    onSuccess: () => {
+      // Invalidate section timings to get fresh data
+      queryClient.invalidateQueries({ queryKey: ["/api/meetings", meetingId, "sections"] });
+    },
     onError: (error: any) => {
       console.error("Failed to leave section:", error);
       // Don't show toast to avoid interrupting user flow
@@ -488,25 +517,65 @@ export default function MeetingRoomPage() {
               <div className="flex-1 overflow-hidden p-4">
                 <Tabs defaultValue="overview" onValueChange={handleSectionChange} className="h-full flex flex-col">
                   <TabsList className="grid w-full grid-cols-5">
-                    <TabsTrigger value="overview" data-testid="tab-overview">
-                      <FileText className="h-4 w-4 mr-2" />
-                      Overview
+                    <TabsTrigger value="overview" data-testid="tab-overview" className="flex items-center justify-center">
+                      <div className="flex items-center">
+                        <FileText className="h-4 w-4 mr-2" />
+                        Overview
+                        <TimerChip 
+                          totalMs={getSectionTiming("overview")?.totalMs || 0}
+                          plannedDurationMin={getSectionTiming("overview")?.plannedDurationMin}
+                          isActive={meeting?.status === "in_progress" && currentActiveSection === "overview"}
+                          data-testid="timer-overview"
+                        />
+                      </div>
                     </TabsTrigger>
-                    <TabsTrigger value="goals" data-testid="tab-goals">
-                      <Target className="h-4 w-4 mr-2" />
-                      Goals
+                    <TabsTrigger value="goals" data-testid="tab-goals" className="flex items-center justify-center">
+                      <div className="flex items-center">
+                        <Target className="h-4 w-4 mr-2" />
+                        Goals
+                        <TimerChip 
+                          totalMs={getSectionTiming("goals")?.totalMs || 0}
+                          plannedDurationMin={getSectionTiming("goals")?.plannedDurationMin}
+                          isActive={meeting?.status === "in_progress" && currentActiveSection === "goals"}
+                          data-testid="timer-goals"
+                        />
+                      </div>
                     </TabsTrigger>
-                    <TabsTrigger value="scorecard" data-testid="tab-scorecard">
-                      <BarChart3 className="h-4 w-4 mr-2" />
-                      Scorecard
+                    <TabsTrigger value="scorecard" data-testid="tab-scorecard" className="flex items-center justify-center">
+                      <div className="flex items-center">
+                        <BarChart3 className="h-4 w-4 mr-2" />
+                        Scorecard
+                        <TimerChip 
+                          totalMs={getSectionTiming("scorecard")?.totalMs || 0}
+                          plannedDurationMin={getSectionTiming("scorecard")?.plannedDurationMin}
+                          isActive={meeting?.status === "in_progress" && currentActiveSection === "scorecard"}
+                          data-testid="timer-scorecard"
+                        />
+                      </div>
                     </TabsTrigger>
-                    <TabsTrigger value="headlines" data-testid="tab-headlines">
-                      <Newspaper className="h-4 w-4 mr-2" />
-                      Headlines
+                    <TabsTrigger value="headlines" data-testid="tab-headlines" className="flex items-center justify-center">
+                      <div className="flex items-center">
+                        <Newspaper className="h-4 w-4 mr-2" />
+                        Headlines
+                        <TimerChip 
+                          totalMs={getSectionTiming("headlines")?.totalMs || 0}
+                          plannedDurationMin={getSectionTiming("headlines")?.plannedDurationMin}
+                          isActive={meeting?.status === "in_progress" && currentActiveSection === "headlines"}
+                          data-testid="timer-headlines"
+                        />
+                      </div>
                     </TabsTrigger>
-                    <TabsTrigger value="todos" data-testid="tab-todos">
-                      <CheckSquare className="h-4 w-4 mr-2" />
-                      Action Items
+                    <TabsTrigger value="todos" data-testid="tab-todos" className="flex items-center justify-center">
+                      <div className="flex items-center">
+                        <CheckSquare className="h-4 w-4 mr-2" />
+                        Action Items
+                        <TimerChip 
+                          totalMs={getSectionTiming("todos")?.totalMs || 0}
+                          plannedDurationMin={getSectionTiming("todos")?.plannedDurationMin}
+                          isActive={meeting?.status === "in_progress" && currentActiveSection === "todos"}
+                          data-testid="timer-todos"
+                        />
+                      </div>
                     </TabsTrigger>
                   </TabsList>
 
