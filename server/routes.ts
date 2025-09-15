@@ -4980,7 +4980,110 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     }
   });
 
-  // 4. MEETING ATTENDEE ENDPOINTS
+  // 4. MEETING SECTION TIMING ENDPOINTS
+  const sectionKeySchema = z.object({
+    sectionKey: z.enum(['overview', 'goals', 'scorecard', 'headlines', 'todos', 'segue'])
+  });
+
+  app.post("/api/meetings/:meetingId/sections/enter", requireAuth, async (req, res, next) => {
+    try {
+      const { meetingId } = req.params;
+      const userId = req.user!.id;
+      
+      // Validate meetingId parameter exists
+      if (!meetingId) {
+        return res.status(400).json({ message: "Meeting ID is required" });
+      }
+      
+      // Validate request body
+      const validatedData = sectionKeySchema.parse(req.body);
+      const { sectionKey } = validatedData;
+      
+      // SECURITY: Check user access to meeting before tracking section
+      if (!await checkUserAccessToMeeting(userId, meetingId, req.user!.companyId)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      // Check meeting exists
+      const meeting = await storage.getMeetingById(meetingId);
+      if (!meeting) {
+        return res.status(404).json({ message: "Meeting not found" });
+      }
+      
+      const sectionData = await storage.enterSection(meetingId, sectionKey, new Date());
+      res.json(sectionData);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid section key", errors: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  app.post("/api/meetings/:meetingId/sections/leave", requireAuth, async (req, res, next) => {
+    try {
+      const { meetingId } = req.params;
+      const userId = req.user!.id;
+      
+      // Validate meetingId parameter exists
+      if (!meetingId) {
+        return res.status(400).json({ message: "Meeting ID is required" });
+      }
+      
+      // Validate request body
+      const validatedData = sectionKeySchema.parse(req.body);
+      const { sectionKey } = validatedData;
+      
+      // SECURITY: Check user access to meeting before tracking section
+      if (!await checkUserAccessToMeeting(userId, meetingId, req.user!.companyId)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      // Check meeting exists
+      const meeting = await storage.getMeetingById(meetingId);
+      if (!meeting) {
+        return res.status(404).json({ message: "Meeting not found" });
+      }
+      
+      const sectionData = await storage.leaveSection(meetingId, sectionKey, new Date());
+      res.json(sectionData);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid section key", errors: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  app.get("/api/meetings/:meetingId/sections", requireAuth, async (req, res, next) => {
+    try {
+      const { meetingId } = req.params;
+      const userId = req.user!.id;
+      
+      // Validate meetingId parameter exists
+      if (!meetingId) {
+        return res.status(400).json({ message: "Meeting ID is required" });
+      }
+      
+      // SECURITY: Check user access to meeting before fetching section data
+      if (!await checkUserAccessToMeeting(userId, meetingId, req.user!.companyId)) {
+        return res.status(403).json({ message: "Access denied to this meeting" });
+      }
+      
+      // Check meeting exists
+      const meeting = await storage.getMeetingById(meetingId);
+      if (!meeting) {
+        return res.status(404).json({ message: "Meeting not found" });
+      }
+      
+      const sectionTimes = await storage.getMeetingSectionTimes(meetingId);
+      res.json(sectionTimes);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // 5. MEETING ATTENDEE ENDPOINTS
   app.get("/api/meetings/:meetingId/attendees", requireAuth, async (req, res, next) => {
     try {
       const { meetingId } = req.params;
