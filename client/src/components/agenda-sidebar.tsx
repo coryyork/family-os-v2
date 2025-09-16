@@ -481,59 +481,22 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
                   
                   {/* Section Controls */}
                   <div className="flex gap-2">
-                    {/* Individual start buttons removed - use main meeting timer to start the meeting */}
-                    
-                    {section.status === "in_progress" && (
-                      <div className="space-y-2">
-                        <div className="flex gap-1">
-                          <Button
-                            onClick={() => pauseSectionMutation.mutate(section.id)}
-                            disabled={pauseSectionMutation.isPending}
-                            size="sm"
-                            variant="outline"
-                            className="flex-1"
-                            data-testid={`button-pause-section-${section.id}`}
-                          >
-                            <Pause className="h-3 w-3 mr-1" />
-                            Pause
-                          </Button>
-                          <Button
-                            onClick={() => skipSectionMutation.mutate(section.id)}
-                            disabled={skipSectionMutation.isPending}
-                            size="sm"
-                            variant="outline"
-                            className="flex-1"
-                            data-testid={`button-skip-section-${section.id}`}
-                          >
-                            <SkipForward className="h-3 w-3 mr-1" />
-                            Skip
-                          </Button>
-                          <Button
-                            onClick={() => handleCompleteSection(section)}
-                            disabled={completeSectionMutation.isPending}
-                            size="sm"
-                            variant="outline"
-                            className="flex-1"
-                            data-testid={`button-complete-section-${section.id}`}
-                          >
-                            <CheckCircle className="h-3 w-3 mr-1" />
-                            Complete
-                          </Button>
-                        </div>
-                        <Button
-                          onClick={() => handleCompleteAndMoveNext(section)}
-                          disabled={completeSectionMutation.isPending}
-                          size="sm"
-                          variant="default"
-                          className="w-full"
-                          data-testid={`button-complete-next-${section.id}`}
-                        >
-                          <CheckCircle className="h-3 w-3 mr-2" />
-                          Complete & Next Section
-                        </Button>
-                      </div>
+                    {/* Always show Mark Complete button for pending/in_progress sections */}
+                    {(section.status === "pending" || section.status === "in_progress") && (
+                      <Button
+                        onClick={() => handleCompleteAndMoveNext(section)}
+                        disabled={completeSectionMutation.isPending}
+                        size="sm"
+                        variant="default"
+                        className="w-full"
+                        data-testid={`button-mark-complete-${section.id}`}
+                      >
+                        <CheckCircle className="h-3 w-3 mr-2" />
+                        {completeSectionMutation.isPending ? "Completing..." : "Mark Complete & Next"}
+                      </Button>
                     )}
                     
+                    {/* Show completed status */}
                     {section.status === "completed" && (
                       <Badge variant="default" className="flex-1 justify-center text-xs">
                         <CheckCircle className="h-3 w-3 mr-1" />
@@ -541,39 +504,12 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
                       </Badge>
                     )}
                     
+                    {/* Show skipped status */}
                     {section.status === "skipped" && (
                       <Badge variant="secondary" className="flex-1 justify-center text-xs">
                         <SkipForward className="h-3 w-3 mr-1" />
                         Skipped
                       </Badge>
-                    )}
-                    
-                    {/* CRITICAL: Add paused section controls - removed individual resume button */}
-                    {section.status === "in_progress" && timer && !timer.isRunning && (
-                      <div className="flex gap-1">
-                        <Button
-                          onClick={() => skipSectionMutation.mutate(section.id)}
-                          disabled={skipSectionMutation.isPending}
-                          size="sm"
-                          variant="outline"
-                          className="flex-1"
-                          data-testid={`button-skip-section-${section.id}`}
-                        >
-                          <SkipForward className="h-3 w-3 mr-1" />
-                          Skip
-                        </Button>
-                        <Button
-                          onClick={() => handleCompleteSection(section)}
-                          disabled={completeSectionMutation.isPending}
-                          size="sm"
-                          variant="outline"
-                          className="flex-1"
-                          data-testid={`button-complete-section-${section.id}`}
-                        >
-                          <CheckCircle className="h-3 w-3 mr-1" />
-                          Complete
-                        </Button>
-                      </div>
                     )}
                   </div>
                   

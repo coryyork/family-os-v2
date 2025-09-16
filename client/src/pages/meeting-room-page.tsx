@@ -360,11 +360,14 @@ export default function MeetingRoomPage() {
 
   // Handle meeting status transitions to "in_progress"
   useEffect(() => {
-    // When meeting transitions to in_progress, auto-enter first agenda section
+    // When meeting transitions to in_progress, auto-start first agenda section
     if (meeting?.status === "in_progress" && !isInitialLoad && sectionTimings?.length > 0) {
       // Get the first agenda section that's not completed
-      const firstSection = sectionTimings.find((s: any) => s.status === "pending" || s.status === "in_progress");
+      const firstSection = sectionTimings.find((s: any) => s.status === "pending");
       if (firstSection) {
+        // Start the actual first agenda section (e.g., "segue")
+        const sectionKey = firstSection.sectionKey;
+        
         // Map agenda section to view section and navigate
         const sectionMap: Record<string, string> = {
           "segue": "overview",
@@ -375,9 +378,11 @@ export default function MeetingRoomPage() {
           "ids": "todos",
           "conclude": "overview"
         };
-        const viewSection = sectionMap[firstSection.sectionKey] || "overview";
+        const viewSection = sectionMap[sectionKey] || "overview";
         setCurrentViewSection(viewSection);
-        enterSectionMutation.mutate(viewSection);
+        
+        // Start the agenda section timer by entering the actual section key
+        enterSectionMutation.mutate(sectionKey);
       }
     }
   }, [meeting?.status, isInitialLoad, sectionTimings]);
