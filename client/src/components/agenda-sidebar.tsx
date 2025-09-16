@@ -378,7 +378,25 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
       {/* Agenda Sections */}
       <ScrollArea className="flex-1">
         <div className="p-4 space-y-4">
-          {agendaSections.map((section) => {
+          {agendaSections
+            // Remove duplicates based on section ID
+            .filter((section, index, array) => 
+              array.findIndex(s => s.id === section.id) === index
+            )
+            // Sort: pending and in_progress first, then completed and skipped
+            .sort((a, b) => {
+              const getStatusOrder = (status: string) => {
+                switch (status) {
+                  case "in_progress": return 0;
+                  case "pending": return 1;
+                  case "completed": return 2;
+                  case "skipped": return 3;
+                  default: return 4;
+                }
+              };
+              return getStatusOrder(a.status) - getStatusOrder(b.status);
+            })
+            .map((section) => {
             const timer = sectionTimers[section.id];
             const statusDisplay = getStatusDisplay(section.status, activeSection === section.id);
             const isActive = activeSection === section.id;
@@ -387,7 +405,13 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
             return (
               <Card 
                 key={section.id} 
-                className={`transition-all ${isActive ? 'ring-2 ring-primary border-primary' : ''}`}
+                className={`transition-all ${
+                  isActive ? 'ring-2 ring-primary border-primary' : ''
+                } ${
+                  section.status === 'completed' ? 'opacity-60 bg-muted/30' : ''
+                } ${
+                  section.status === 'skipped' ? 'opacity-50 bg-muted/20' : ''
+                }`}
                 data-testid={`agenda-section-${section.id}`}
               >
                 <CardHeader className="pb-3">
