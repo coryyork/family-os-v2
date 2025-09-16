@@ -831,6 +831,14 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/users/:userId/todos", requireAuth, async (req, res, next) => {
     try {
       const { userId } = req.params;
+      const currentUserId = req.user!.id;
+      
+      // Allow users to see their own todos
+      if (userId === currentUserId) {
+        const todos = await storage.getUserTodos(userId);
+        return res.json(todos);
+      }
+      
       const user = await storage.getUser(userId);
       
       if (!user) {
@@ -840,6 +848,12 @@ export function registerRoutes(app: Express): Server {
       // Check if user has access (same company)
       if (user.companyId !== req.user!.companyId) {
         return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // SECURITY FIX: Check if users share any teams
+      const shareTeams = await storage.usersShareTeams(currentUserId, userId);
+      if (!shareTeams) {
+        return res.status(403).json({ error: "Access denied - users must share at least one team" });
       }
       
       const todos = await storage.getUserTodos(userId);
@@ -1056,7 +1070,7 @@ export function registerRoutes(app: Express): Server {
           const activityPromises = teamIdsArray.map(teamId => 
             storage.createTeamActivity({
               teamId,
-              userId: req.user.id,
+              userId: req.user!.id,
               action: 'created_goal',
               entityType: 'goal',
               entityId: goal.id,

@@ -4273,6 +4273,32 @@ export class DatabaseStorage implements IStorage {
       teamStats
     };
   }
+
+  // Check if two users share any teams (for authorization)
+  async usersShareTeams(userId1: string, userId2: string): Promise<boolean> {
+    // Get teams for user1
+    const user1Teams = await db
+      .select({ teamId: teamMembers.teamId })
+      .from(teamMembers)
+      .where(eq(teamMembers.userId, userId1));
+    
+    if (user1Teams.length === 0) {
+      return false;
+    }
+    
+    // Check if user2 is in any of user1's teams
+    const user1TeamIds = user1Teams.map(t => t.teamId);
+    const sharedTeam = await db
+      .select({ teamId: teamMembers.teamId })
+      .from(teamMembers)
+      .where(and(
+        eq(teamMembers.userId, userId2),
+        inArray(teamMembers.teamId, user1TeamIds)
+      ))
+      .limit(1);
+    
+    return sharedTeam.length > 0;
+  }
 }
 
 export const storage = new DatabaseStorage();
