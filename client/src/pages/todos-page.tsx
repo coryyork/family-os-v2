@@ -50,12 +50,16 @@ import type { Todo, Team, User, Goal } from "@shared/schema";
 import ManageRecurringDialog from "@/components/manage-recurring-dialog";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 
-// Simple schema for quick todo creation
-const quickTodoSchema = z.object({
+// Enhanced schema for comprehensive todo creation
+const enhancedTodoSchema = z.object({
   title: z.string().min(1, "Title is required"),
+  assigneeId: z.string().optional(),
+  teamId: z.string().min(1, "Team is required"),
+  dueDate: z.string().optional(),
+  priority: z.string().optional(),
 });
 
-type QuickTodoFormData = z.infer<typeof quickTodoSchema>;
+type EnhancedTodoFormData = z.infer<typeof enhancedTodoSchema>;
 
 export default function TodosPage() {
   const { user } = useAuth();
@@ -70,7 +74,6 @@ export default function TodosPage() {
   const shouldShowNewTodo = urlParams.get('new') === '1';
   const sourceIssueId = urlParams.get('issueId');
   
-  const [quickTodoTitle, setQuickTodoTitle] = useState("");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
@@ -176,21 +179,47 @@ export default function TodosPage() {
     ...missingUsers
   ], [teamMembers, missingUsers]);
 
-  // Quick todo creation mutation
-  const quickCreateTodoMutation = useMutation({
-    mutationFn: async (title: string) => {
-      if (!selectedTeamId) {
-        throw new Error("No team selected");
+  // Enhanced todo creation form
+  const enhancedTodoForm = useForm<EnhancedTodoFormData>({
+    resolver: zodResolver(enhancedTodoSchema),
+    defaultValues: {
+      title: "",
+      assigneeId: user?.id || "",
+      teamId: selectedTeamId || "",
+      priority: "3",
+    },
+  });
+
+  // Update form defaults when selectedTeamId changes
+  React.useEffect(() => {
+    if (selectedTeamId) {
+      enhancedTodoForm.setValue("teamId", selectedTeamId);
+    }
+  }, [selectedTeamId, enhancedTodoForm]);
+
+  // Auto-update assigneeId when user becomes available (for async user loading)
+  React.useEffect(() => {
+    if (user?.id) {
+      const currentAssigneeId = enhancedTodoForm.getValues("assigneeId");
+      // Only update if assigneeId is empty to avoid overriding user's manual selection
+      if (!currentAssigneeId) {
+        enhancedTodoForm.setValue("assigneeId", user.id);
       }
-      
+    }
+  }, [user?.id, enhancedTodoForm]);
+
+  // Enhanced todo creation mutation
+  const enhancedCreateTodoMutation = useMutation({
+    mutationFn: async (data: EnhancedTodoFormData) => {
       const todoData = {
-        title,
+        title: data.title,
         description: "",
-        priority: "3",
-        teamId: selectedTeamId,
-        assigneeId: user?.id,
+        priority: data.priority || "3",
+        teamId: data.teamId,
+        assigneeId: data.assigneeId || user?.id || null,
         goalId: null,
-        dueDate: new Date().toISOString(),
+        dueDate: data.dueDate ? new Date(data.dueDate).toISOString() : null,
+        createdBy: user?.id || "",
       };
       
       const res = await apiRequest("POST", "/api/todos", todoData);
@@ -198,13 +227,22 @@ export default function TodosPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
-      setQuickTodoTitle("");
+      enhancedTodoForm.reset({
+        title: "",
+        assigneeId: user?.id || "",
+        teamId: selectedTeamId || "",
+        priority: "3",
+      });
       toast({
         title: "Success",
         description: "Todo created successfully",
       });
     },
   });
+
+  const handleEnhancedTodoSubmit = (data: EnhancedTodoFormData) => {
+    enhancedCreateTodoMutation.mutate(data);
+  };
 
   const updateTodoMutation = useMutation({
     mutationFn: async ({ todoId, updates }: { todoId: string; updates: any }) => {
@@ -381,26 +419,326 @@ export default function TodosPage() {
 
             {selectedTeamId ? (
               <div className="space-y-4">
-                {/* Quick Todo Creation */}
-                <div className="flex gap-2">
-                  <Input
-                    placeholder="Add a quick todo..."
-                    value={quickTodoTitle}
-                    onChange={(e) => setQuickTodoTitle(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && quickTodoTitle.trim()) {
-                        quickCreateTodoMutation.mutate(quickTodoTitle.trim());
-                      }
-                    }}
-                    className="flex-1"
-                  />
-                  <Button 
-                    onClick={() => quickTodoTitle.trim() && quickCreateTodoMutation.mutate(quickTodoTitle.trim())}
-                    disabled={!quickTodoTitle.trim() || quickCreateTodoMutation.isPending}
-                  >
-                    <Plus className="h-4 w-4" />
-                  </Button>
-                </div>
+                {/* Enhanced Todo Creation Form */}
+                <Card className="bg-muted/30 border-2 border-dashed border-primary/20">
+                  <CardContent className="p-4">
+                    <Form {...enhancedTodoForm}>
+                      <form onSubmit={enhancedTodoForm.handleSubmit(handleEnhancedTodoSubmit)} className="space-y-4">
+                        {/* Title Input - Primary field */}
+                        <FormField
+                          control={enhancedTodoForm.control}
+                          name="title"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormControl>
+                                <Input
+                                  {...field}
+                                  placeholder="What needs to be done?"
+                                  className="text-lg font-medium h-12"
+                                  data-testid="input-todo-title"
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                        {/* Secondary Fields Row */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                          {/* Assignee Selection */}
+                          <FormField
+                            control={enhancedTodoForm.control}
+                            name="assigneeId"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel className="text-sm font-medium text-muted-foreground">Assigned to</FormLabel>
+                                <FormControl>
+                                  <Select
+                                    value={field.value || ""}
+                                    onValueChange={field.onChange}
+                                    data-testid="select-assignee"
+                                  >
+                                    <SelectTrigger className="h-10">
+                                      <SelectValue placeholder="Select assignee">
+                                        {field.value && teamMembers ? (
+                                          <div className="flex items-center gap-2">
+                                            {(() => {
+                                              const assignee = teamMembers.find(m => m.id === field.value);
+                                              return assignee ? (
+                                                <>
+                                                  {assignee.profilePhotoPath ? (
+                                                    <img 
+                                                      src={assignee.profilePhotoPath} 
+                                                      alt={assignee.name}
+                                                      className="w-5 h-5 rounded-full object-cover"
+                                                    />
+                                                  ) : (
+                                                    <div className="w-5 h-5 rounded-full bg-primary/20 flex items-center justify-center text-xs font-semibold">
+                                                      {getUserInitials(assignee.name)}
+                                                    </div>
+                                                  )}
+                                                  <span className="truncate">{assignee.name}</span>
+                                                </>
+                                              ) : (
+                                                <span>Select assignee</span>
+                                              );
+                                            })()}
+                                          </div>
+                                        ) : (
+                                          <span>Select assignee</span>
+                                        )}
+                                      </SelectValue>
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="">Unassigned</SelectItem>
+                                      {teamMembers?.map((member) => (
+                                        <SelectItem key={member.id} value={member.id}>
+                                          <div className="flex items-center gap-2">
+                                            {member.profilePhotoPath ? (
+                                              <img 
+                                                src={member.profilePhotoPath} 
+                                                alt={member.name}
+                                                className="w-5 h-5 rounded-full object-cover"
+                                              />
+                                            ) : (
+                                              <div className="w-5 h-5 rounded-full bg-primary/20 flex items-center justify-center text-xs font-semibold">
+                                                {getUserInitials(member.name)}
+                                              </div>
+                                            )}
+                                            <span>{member.name}</span>
+                                          </div>
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                          
+                          {/* Due Date with Time */}
+                          <FormField
+                            control={enhancedTodoForm.control}
+                            name="dueDate"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel className="text-sm font-medium text-muted-foreground">Due date</FormLabel>
+                                <FormControl>
+                                  <Popover>
+                                    <PopoverTrigger asChild>
+                                      <Button
+                                        variant="outline"
+                                        className={cn(
+                                          "h-10 justify-start text-left font-normal",
+                                          !field.value && "text-muted-foreground"
+                                        )}
+                                        data-testid="button-due-date"
+                                      >
+                                        <Calendar className="mr-2 h-4 w-4" />
+                                        {field.value 
+                                          ? format(new Date(field.value), "MMM d, yyyy 'at' h:mm a")
+                                          : "Pick a date"
+                                        }
+                                      </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-auto p-0" align="start">
+                                      <div className="p-3 space-y-3">
+                                        <CalendarComponent
+                                          mode="single"
+                                          selected={field.value ? new Date(field.value) : undefined}
+                                          onSelect={(date) => {
+                                            if (date) {
+                                              const currentTime = field.value ? new Date(field.value) : new Date();
+                                              const newDate = new Date(date);
+                                              newDate.setHours(currentTime.getHours(), currentTime.getMinutes());
+                                              field.onChange(newDate.toISOString());
+                                            } else {
+                                              field.onChange("");
+                                            }
+                                          }}
+                                          initialFocus
+                                        />
+                                        <div className="flex items-center gap-2 px-3">
+                                          <Clock className="h-4 w-4 text-muted-foreground" />
+                                          <Input
+                                            type="time"
+                                            value={field.value ? format(new Date(field.value), "HH:mm") : ""}
+                                            onChange={(e) => {
+                                              if (e.target.value && field.value) {
+                                                const date = new Date(field.value);
+                                                const [hours, minutes] = e.target.value.split(":").map(Number);
+                                                date.setHours(hours, minutes);
+                                                field.onChange(date.toISOString());
+                                              } else if (e.target.value) {
+                                                const today = new Date();
+                                                const [hours, minutes] = e.target.value.split(":").map(Number);
+                                                today.setHours(hours, minutes);
+                                                field.onChange(today.toISOString());
+                                              }
+                                            }}
+                                            className="flex-1 h-8"
+                                            data-testid="input-due-time"
+                                          />
+                                        </div>
+                                        {field.value && (
+                                          <div className="px-3">
+                                            <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              onClick={() => field.onChange("")}
+                                              className="h-6 text-xs text-muted-foreground hover:text-foreground"
+                                            >
+                                              Clear date
+                                            </Button>
+                                          </div>
+                                        )}
+                                      </div>
+                                    </PopoverContent>
+                                  </Popover>
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                          
+                          {/* Team Selection */}
+                          <FormField
+                            control={enhancedTodoForm.control}
+                            name="teamId"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel className="text-sm font-medium text-muted-foreground">Team</FormLabel>
+                                <FormControl>
+                                  <Select
+                                    value={field.value}
+                                    onValueChange={(value) => {
+                                      field.onChange(value);
+                                      setSelectedTeamId(value);
+                                      localStorage.setItem('selectedTeamId', value);
+                                    }}
+                                    data-testid="select-team"
+                                  >
+                                    <SelectTrigger className="h-10">
+                                      <SelectValue placeholder="Select team">
+                                        {field.value && teams ? (
+                                          teams.find(t => t.id === field.value)?.name || "Select team"
+                                        ) : (
+                                          "Select team"
+                                        )}
+                                      </SelectValue>
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {teams?.map((team) => (
+                                        <SelectItem key={team.id} value={team.id}>
+                                          {team.name}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                          
+                          {/* Priority Selection */}
+                          <FormField
+                            control={enhancedTodoForm.control}
+                            name="priority"
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel className="text-sm font-medium text-muted-foreground">Priority</FormLabel>
+                                <FormControl>
+                                  <Select
+                                    value={field.value || "3"}
+                                    onValueChange={field.onChange}
+                                    data-testid="select-priority"
+                                  >
+                                    <SelectTrigger className="h-10">
+                                      <SelectValue>
+                                        {(() => {
+                                          const { text, variant } = getPriorityDisplay(field.value || "3");
+                                          return (
+                                            <div className="flex items-center gap-2">
+                                              <div className={cn(
+                                                "w-2 h-2 rounded-full",
+                                                variant === "destructive" ? "bg-red-500" :
+                                                variant === "default" ? "bg-orange-500" :
+                                                variant === "secondary" ? "bg-blue-500" :
+                                                "bg-gray-400"
+                                              )} />
+                                              <span>{text}</span>
+                                            </div>
+                                          );
+                                        })()}
+                                      </SelectValue>
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="1">
+                                        <div className="flex items-center gap-2">
+                                          <div className="w-2 h-2 rounded-full bg-red-500" />
+                                          <span>Critical</span>
+                                        </div>
+                                      </SelectItem>
+                                      <SelectItem value="2">
+                                        <div className="flex items-center gap-2">
+                                          <div className="w-2 h-2 rounded-full bg-orange-500" />
+                                          <span>High</span>
+                                        </div>
+                                      </SelectItem>
+                                      <SelectItem value="3">
+                                        <div className="flex items-center gap-2">
+                                          <div className="w-2 h-2 rounded-full bg-blue-500" />
+                                          <span>Medium</span>
+                                        </div>
+                                      </SelectItem>
+                                      <SelectItem value="4">
+                                        <div className="flex items-center gap-2">
+                                          <div className="w-2 h-2 rounded-full bg-gray-400" />
+                                          <span>Low</span>
+                                        </div>
+                                      </SelectItem>
+                                      <SelectItem value="5">
+                                        <div className="flex items-center gap-2">
+                                          <div className="w-2 h-2 rounded-full bg-gray-300" />
+                                          <span>Lowest</span>
+                                        </div>
+                                      </SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                        </div>
+                        
+                        {/* Submit Button */}
+                        <div className="flex justify-end">
+                          <Button
+                            type="submit"
+                            disabled={enhancedCreateTodoMutation.isPending}
+                            data-testid="button-create-todo"
+                            className="flex items-center gap-2"
+                          >
+                            {enhancedCreateTodoMutation.isPending ? (
+                              <>
+                                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                                Creating...
+                              </>
+                            ) : (
+                              <>
+                                <Plus className="h-4 w-4" />
+                                Create Todo
+                              </>
+                            )}
+                          </Button>
+                        </div>
+                      </form>
+                    </Form>
+                  </CardContent>
+                </Card>
 
                 {/* Search and Archive Actions */}
                 <div className="space-y-3">
