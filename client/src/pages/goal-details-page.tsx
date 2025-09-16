@@ -54,6 +54,7 @@ import { useTeam } from "@/contexts/team-context";
 
 interface GoalWithDetails extends Goal {
   assignee?: User;
+  teams?: Team[];
   comments?: (GoalComment & { user: User })[];
   goalTodos?: (GoalTodo & { todo: Todo })[];
   goalIssues?: (GoalIssue & { issue: Issue })[];
@@ -464,6 +465,7 @@ export default function GoalDetailsPage() {
   const [isEditingStartDate, setIsEditingStartDate] = useState(false);
   const [isEditingDueDate, setIsEditingDueDate] = useState(false);
   const [isEditingTeam, setIsEditingTeam] = useState(false);
+  const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
   const [isEditingOwner, setIsEditingOwner] = useState(false);
   const [editedDueDate, setEditedDueDate] = useState("");
   const [selectedStartDate, setSelectedStartDate] = useState<Date>();
@@ -523,8 +525,8 @@ export default function GoalDetailsPage() {
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
-  // Get the current team
-  const currentTeam = teams?.find(team => team.id === goal?.teamId);
+  // Get goal teams - use teams array from goal details or fallback for compatibility
+  const goalTeams = goal?.teams || [];
 
   // Fetch goal files
   const { data: goalFiles } = useQuery<(GoalFile & { uploadedBy: User })[]>({
@@ -731,17 +733,17 @@ export default function GoalDetailsPage() {
   };
 
   // Update team mutation
-  const updateTeamMutation = useMutation({
-    mutationFn: async (teamId: string) => {
-      return apiRequest('PATCH', `/api/goals/${goalId}`, { teamId });
+  const updateGoalTeamsMutation = useMutation({
+    mutationFn: async (teamIds: string[]) => {
+      return apiRequest('POST', `/api/goals/${goalId}/teams`, { teamIds });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
       setIsEditingTeam(false);
-      toast({ title: "Goal team updated successfully" });
+      toast({ title: "Goal teams updated successfully" });
     },
     onError: () => {
-      toast({ title: "Failed to update goal team", variant: "destructive" });
+      toast({ title: "Failed to update goal teams", variant: "destructive" });
     },
   });
 
@@ -1394,27 +1396,56 @@ export default function GoalDetailsPage() {
                   </div>
                 </div>
 
-                {/* Team */}
-                {currentTeam && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Team:</span>
-                    <div className="flex items-center gap-2">
-                      <div className="w-6 h-6 bg-purple-500 rounded-full flex items-center justify-center text-white text-xs font-medium">
-                        {currentTeam.name.charAt(0).toUpperCase()}
+                {/* Teams */}
+                <div className="flex items-start gap-2">
+                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400 mt-1">Teams:</span>
+                  <div className="flex-1">
+                    {goalTeams && goalTeams.length > 0 ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {goalTeams.map((team) => (
+                          <div key={team.id} className="flex items-center gap-2 bg-purple-50 dark:bg-purple-950/30 rounded-lg px-3 py-1.5 border border-purple-200 dark:border-purple-800">
+                            <div className="w-5 h-5 bg-purple-500 rounded-full flex items-center justify-center text-white text-xs font-medium">
+                              {team.name.charAt(0).toUpperCase()}
+                            </div>
+                            <span className="text-sm font-medium text-purple-900 dark:text-purple-100" data-testid={`text-team-${team.id}`}>
+                              {team.name}
+                            </span>
+                          </div>
+                        ))}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setSelectedTeamIds(goalTeams.map(t => t.id));
+                            setIsEditingTeam(true);
+                          }}
+                          className="h-8 w-8 p-0 ml-1 hover:bg-purple-100 dark:hover:bg-purple-900/50"
+                          data-testid="button-edit-teams-header"
+                        >
+                          <Edit className="h-3 w-3" />
+                        </Button>
                       </div>
-                      <span className="text-sm font-medium text-gray-900 dark:text-gray-100">{currentTeam.name}</span>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setIsEditingTeam(true)}
-                        className="h-6 w-6 p-0 ml-1"
-                        data-testid="button-edit-team-header"
-                      >
-                        <Edit className="h-3 w-3" />
-                      </Button>
-                    </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm text-gray-500 dark:text-gray-400 italic" data-testid="text-no-teams">
+                          No teams assigned
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setSelectedTeamIds([]);
+                            setIsEditingTeam(true);
+                          }}
+                          className="h-6 w-6 p-0 ml-1 hover:bg-purple-100 dark:hover:bg-purple-900/50"
+                          data-testid="button-add-teams-header"
+                        >
+                          <Plus className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    )}
                   </div>
-                )}
+                </div>
 
                 {/* Goal Owner */}
                 {goal.assignee && (
@@ -2505,35 +2536,99 @@ export default function GoalDetailsPage() {
                 {isEditingTeam && (
                   <Card className="border-purple-200 dark:border-purple-800 bg-purple-50/50 dark:bg-purple-950/20">
                     <CardHeader>
-                      <CardTitle className="text-lg text-purple-700 dark:text-purple-300">Edit Team Assignment</CardTitle>
+                      <CardTitle className="text-lg text-purple-700 dark:text-purple-300 flex items-center gap-2">
+                        <Users className="h-5 w-5" />
+                        Edit Team Assignments
+                      </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                      <Select 
-                        value={goal?.teamId || "no-team"} 
-                        onValueChange={(teamId) => {
-                          if (teamId !== "no-team") {
-                            updateTeamMutation.mutate(teamId);
-                          }
-                        }}
-                      >
-                        <SelectTrigger data-testid="select-goal-team">
-                          <SelectValue placeholder="Select team" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="no-team" data-testid="team-option-no-team">No Team</SelectItem>
-                          {teams?.map((team) => (
-                            <SelectItem key={team.id} value={team.id} data-testid={`team-option-${team.id}`}>
-                              {team.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <div className="flex gap-2">
+                      <div className="space-y-3 max-h-60 overflow-y-auto">
+                        {teams && teams.length > 0 ? (
+                          teams.map((team) => {
+                            const isSelected = selectedTeamIds.includes(team.id);
+                            return (
+                              <div key={team.id} className="flex items-center space-x-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
+                                <input
+                                  type="checkbox"
+                                  id={`team-checkbox-${team.id}`}
+                                  checked={isSelected}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setSelectedTeamIds(prev => [...prev, team.id]);
+                                    } else {
+                                      setSelectedTeamIds(prev => prev.filter(id => id !== team.id));
+                                    }
+                                  }}
+                                  className="h-4 w-4 text-purple-600 bg-gray-100 border-gray-300 rounded focus:ring-purple-500 dark:focus:ring-purple-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+                                  data-testid={`checkbox-team-${team.id}`}
+                                />
+                                <label
+                                  htmlFor={`team-checkbox-${team.id}`}
+                                  className="flex items-center gap-3 flex-1 cursor-pointer"
+                                >
+                                  <div className="w-8 h-8 bg-purple-500 rounded-full flex items-center justify-center text-white text-sm font-medium">
+                                    {team.name.charAt(0).toUpperCase()}
+                                  </div>
+                                  <div className="flex-1">
+                                    <div className="font-medium text-gray-900 dark:text-gray-100" data-testid={`text-team-name-${team.id}`}>
+                                      {team.name}
+                                    </div>
+                                    {team.description && (
+                                      <div className="text-sm text-gray-500 dark:text-gray-400 truncate" data-testid={`text-team-desc-${team.id}`}>
+                                        {team.description}
+                                      </div>
+                                    )}
+                                  </div>
+                                </label>
+                              </div>
+                            );
+                          })
+                        ) : (
+                          <div className="text-center py-6 text-gray-500 dark:text-gray-400" data-testid="text-no-teams-available">
+                            <Users className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                            <p className="text-sm">No teams available</p>
+                            <p className="text-xs mt-1">Contact your administrator to create teams.</p>
+                          </div>
+                        )}
+                      </div>
+                      
+                      {selectedTeamIds.length > 0 && (
+                        <div className="bg-purple-100 dark:bg-purple-900/30 rounded-lg p-3 border border-purple-200 dark:border-purple-800">
+                          <div className="text-sm font-medium text-purple-700 dark:text-purple-300 mb-2">
+                            Selected Teams ({selectedTeamIds.length}):
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {selectedTeamIds.map((teamId) => {
+                              const team = teams?.find(t => t.id === teamId);
+                              return team ? (
+                                <div key={teamId} className="inline-flex items-center gap-1 bg-purple-200 dark:bg-purple-800 text-purple-800 dark:text-purple-200 px-2 py-1 rounded text-xs font-medium" data-testid={`selected-team-${teamId}`}>
+                                  {team.name}
+                                </div>
+                              ) : null;
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex gap-2 pt-2">
+                        <Button
+                          onClick={() => {
+                            updateGoalTeamsMutation.mutate(selectedTeamIds);
+                          }}
+                          disabled={updateGoalTeamsMutation.isPending}
+                          className="bg-purple-600 hover:bg-purple-700 text-white"
+                          data-testid="button-save-teams"
+                        >
+                          {updateGoalTeamsMutation.isPending ? "Saving..." : "Save Changes"}
+                        </Button>
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => setIsEditingTeam(false)}
-                          data-testid="button-cancel-team-edit"
+                          onClick={() => {
+                            setIsEditingTeam(false);
+                            setSelectedTeamIds(goalTeams.map(t => t.id)); // Reset to current state
+                          }}
+                          data-testid="button-cancel-teams-edit"
                         >
                           Cancel
                         </Button>

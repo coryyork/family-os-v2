@@ -83,7 +83,7 @@ export const goals = pgTable("goals", {
   progress: integer("progress").default(0),
   startDate: timestamp("start_date"),
   dueDate: timestamp("due_date"),
-  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  teamId: varchar("team_id").references(() => teams.id), // Made nullable for multi-team support
   assigneeId: varchar("assignee_id").references(() => users.id),
   status: statusEnum("status").default("on_track"),
   priority: goalPriorityEnum("priority").default("personal"),
@@ -94,11 +94,13 @@ export const goals = pgTable("goals", {
 // Goal Teams junction table - enables many-to-many relationship between goals and teams
 export const goalTeams = pgTable("goal_teams", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  goalId: varchar("goal_id").references(() => goals.id).notNull(),
-  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  goalId: varchar("goal_id").references(() => goals.id, { onDelete: "cascade" }).notNull(),
+  teamId: varchar("team_id").references(() => teams.id, { onDelete: "cascade" }).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => ({
   uniqueGoalTeam: unique().on(table.goalId, table.teamId),
+  goalIdIdx: sql`CREATE INDEX IF NOT EXISTS "goal_teams_goal_id_idx" ON "goal_teams" ("goal_id")`,
+  teamIdIdx: sql`CREATE INDEX IF NOT EXISTS "goal_teams_team_id_idx" ON "goal_teams" ("team_id")`,
 }));
 
 

@@ -1086,6 +1086,130 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Update goal team associations
+  app.post("/api/goals/:id/teams", requireAuth, async (req, res, next) => {
+    try {
+      const { id: goalId } = req.params;
+      const { teamIds } = req.body;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+
+      // Validate input
+      if (!Array.isArray(teamIds)) {
+        return res.status(400).json({ error: "teamIds must be an array" });
+      }
+
+      // Verify the goal exists and user has access to it
+      const goal = await storage.getGoal(goalId);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found" });
+      }
+
+      // Check if goal belongs to user's company through existing team associations
+      const existingGoalTeams = await storage.getGoalTeams(goalId);
+      if (existingGoalTeams.length > 0) {
+        // Check if any existing team belongs to user's company
+        const hasAccess = existingGoalTeams.some(team => team.companyId === userCompanyId);
+        if (!hasAccess) {
+          return res.status(403).json({ error: "Access denied - goal belongs to different company" });
+        }
+      } else if (goal.teamId) {
+        // Check the goal's direct team assignment
+        const goalTeam = await storage.getTeam(goal.teamId);
+        if (!goalTeam || goalTeam.companyId !== userCompanyId) {
+          return res.status(403).json({ error: "Access denied - goal belongs to different company" });
+        }
+      } else {
+        // If no team associations exist, check user access through teams
+        const userTeams = await storage.getUserTeams(userId);
+        if (userTeams.length === 0) {
+          return res.status(403).json({ error: "Access denied - no team access" });
+        }
+      }
+
+      // Validate that all provided teamIds belong to the user's company
+      if (teamIds.length > 0) {
+        const teamsToAdd = await Promise.all(
+          teamIds.map(async (teamId: string) => {
+            const team = await storage.getTeam(teamId);
+            if (!team) {
+              throw new Error(`Team ${teamId} not found`);
+            }
+            if (team.companyId !== userCompanyId) {
+              throw new Error(`Access denied - team ${teamId} belongs to different company`);
+            }
+            return team;
+          })
+        );
+
+        // Verify user has access to all teams they're trying to assign
+        const userTeams = await storage.getUserTeams(userId);
+        const userTeamIds = userTeams.map(team => team.id);
+        
+        for (const teamId of teamIds) {
+          if (!userTeamIds.includes(teamId)) {
+            return res.status(403).json({ 
+              error: `Access denied - you are not a member of team ${teamId}` 
+            });
+          }
+        }
+      }
+
+      // Update goal team associations
+      await storage.updateGoalTeams(goalId, teamIds);
+
+      // Get updated team associations
+      const updatedTeams = await storage.getGoalTeams(goalId);
+      
+      res.json({ 
+        success: true, 
+        message: "Goal team associations updated successfully",
+        teams: updatedTeams
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('not found')) {
+        return res.status(404).json({ error: error.message });
+      }
+      if (error instanceof Error && error.message.includes('Access denied')) {
+        return res.status(403).json({ error: error.message });
+      }
+      next(error);
+    }
+  });
+
+  // Get goal team associations
+  app.get("/api/goals/:id/teams", requireAuth, async (req, res, next) => {
+    try {
+      const { id: goalId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+
+      // Verify the goal exists and user has access to it
+      const goal = await storage.getGoal(goalId);
+      if (!goal) {
+        return res.status(404).json({ error: "Goal not found" });
+      }
+
+      // Check if goal belongs to user's company
+      const goalTeams = await storage.getGoalTeams(goalId);
+      if (goalTeams.length > 0) {
+        const hasAccess = goalTeams.some(team => team.companyId === userCompanyId);
+        if (!hasAccess) {
+          return res.status(403).json({ error: "Access denied" });
+        }
+      } else if (goal.teamId) {
+        const goalTeam = await storage.getTeam(goal.teamId);
+        if (!goalTeam || goalTeam.companyId !== userCompanyId) {
+          return res.status(403).json({ error: "Access denied" });
+        }
+      }
+
+      res.json(goalTeams);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Get goal with details (comments, milestones, related todos and issues)
   app.get("/api/goals/:goalId/details", async (req, res, next) => {
     try {

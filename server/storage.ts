@@ -1007,15 +1007,29 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateGoalTeams(goalId: string, teamIds: string[]): Promise<void> {
-    // Remove all existing associations for this goal
-    await db
-      .delete(goalTeams)
-      .where(eq(goalTeams.goalId, goalId));
+    // Deduplicate teamIds to prevent duplicate entries
+    const uniqueTeamIds = [...new Set(teamIds)];
+    
+    // Run in a transaction to ensure consistency
+    await db.transaction(async (tx) => {
+      // Remove all existing associations for this goal
+      await tx
+        .delete(goalTeams)
+        .where(eq(goalTeams.goalId, goalId));
 
-    // Add new associations
-    if (teamIds.length > 0) {
-      await this.addGoalToTeams(goalId, teamIds);
-    }
+      // Add new associations if any
+      if (uniqueTeamIds.length > 0) {
+        const goalTeamRecords = uniqueTeamIds.map(teamId => ({
+          goalId,
+          teamId
+        }));
+
+        await tx
+          .insert(goalTeams)
+          .values(goalTeamRecords)
+          .onConflictDoNothing(); // Handle duplicate entries gracefully
+      }
+    });
   }
 
   // Issue Files methods
