@@ -49,7 +49,7 @@ import { format } from "date-fns";
 import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, GoalFile, Todo, Issue, User, Team } from "@shared/schema";
 import GoalActivityFeed from "@/components/goal-activity-feed";
 import { ObjectUploader } from "@/components/ObjectUploader";
-import { useUIInteraction } from "@/contexts/ui-interaction-context";
+import { useUIInteraction, useEditingGuard } from "@/contexts/ui-interaction-context";
 import { useTeam } from "@/contexts/team-context";
 
 interface GoalWithDetails extends Goal {
@@ -69,7 +69,7 @@ const QuickAddTodo = memo(({ goalId, teamMembers, onTodoCreated }: {
 }) => {
   const [quickTodoTitle, setQuickTodoTitle] = useState("");
   const [quickTodoAssignee, setQuickTodoAssignee] = useState("unassigned");
-  const { setIsEditingForm } = useUIInteraction();
+  const editingGuard = useEditingGuard();
   const { selectedTeamId } = useTeam();
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -119,14 +119,6 @@ const QuickAddTodo = memo(({ goalId, teamMembers, onTodoCreated }: {
       quickCreateTodoMutation.mutate(quickTodoTitle.trim());
     }
   }, [quickTodoTitle, quickCreateTodoMutation]);
-
-  const handleFocus = useCallback(() => {
-    setIsEditingForm(true);
-  }, [setIsEditingForm]);
-
-  const handleBlur = useCallback(() => {
-    setIsEditingForm(false);
-  }, [setIsEditingForm]);
 
   return (
     <div className="border-b pb-4">
@@ -189,7 +181,7 @@ const MilestoneForm = memo(({ goalId, onMilestoneCreated, onCancel }: {
 }) => {
   const [newMilestone, setNewMilestone] = useState({ title: "", description: "", dueDate: "" });
   const [newMilestoneDate, setNewMilestoneDate] = useState<Date>();
-  const { setIsEditingForm } = useUIInteraction();
+  const editingGuard = useEditingGuard();
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -228,14 +220,6 @@ const MilestoneForm = memo(({ goalId, onMilestoneCreated, onCancel }: {
     setNewMilestoneDate(undefined);
     onCancel();
   }, [onCancel]);
-
-  const handleFocus = useCallback(() => {
-    setIsEditingForm(true);
-  }, [setIsEditingForm]);
-
-  const handleBlur = useCallback(() => {
-    setIsEditingForm(false);
-  }, [setIsEditingForm]);
 
   return (
     <div className="space-y-3 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-600">
@@ -314,7 +298,7 @@ const QuickAddIssue = memo(({ goalId, teamMembers, onIssueCreated }: {
   const [quickIssueTitle, setQuickIssueTitle] = useState("");
   const [quickIssueAssignee, setQuickIssueAssignee] = useState("unassigned");
   const [quickIssuePriority, setQuickIssuePriority] = useState("3");
-  const { setIsEditingForm } = useUIInteraction();
+  const editingGuard = useEditingGuard();
   const { selectedTeamId } = useTeam();
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -366,14 +350,6 @@ const QuickAddIssue = memo(({ goalId, teamMembers, onIssueCreated }: {
       quickCreateIssueMutation.mutate(quickIssueTitle.trim());
     }
   }, [quickIssueTitle, quickCreateIssueMutation]);
-
-  const handleFocus = useCallback(() => {
-    setIsEditingForm(true);
-  }, [setIsEditingForm]);
-
-  const handleBlur = useCallback(() => {
-    setIsEditingForm(false);
-  }, [setIsEditingForm]);
 
   return (
     <div className="border-b pb-4">
@@ -447,7 +423,7 @@ export default function GoalDetailsPage() {
   const { toast } = useToast();
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const { setIsEditingForm } = useUIInteraction();
+  const editingGuard = useEditingGuard();
   
   // Manual extraction since useParams() isn't working
   const goalId = params.goalId || location.split('/').pop();
@@ -947,14 +923,7 @@ export default function GoalDetailsPage() {
     setEditedDescription("");
   };
 
-  // Focus/blur handlers for description editing
-  const handleFocus = useCallback(() => {
-    setIsEditingForm(true);
-  }, [setIsEditingForm]);
-
-  const handleBlur = useCallback(() => {
-    setIsEditingForm(false);
-  }, [setIsEditingForm]);
+  // Using editingGuard for proper timeout management and active typing protection
 
   const handleStartEditStartDate = () => {
     setSelectedStartDate(goal?.startDate ? new Date(goal.startDate) : undefined);
@@ -1488,8 +1457,7 @@ export default function GoalDetailsPage() {
                         <Textarea
                           value={editedDescription}
                           onChange={(e) => setEditedDescription(e.target.value)}
-                          onFocus={handleFocus}
-                          onBlur={handleBlur}
+                          {...editingGuard}
                           placeholder="Enter goal description..."
                           className="min-h-32"
                           data-testid="textarea-edit-description"
