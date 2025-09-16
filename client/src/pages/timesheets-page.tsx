@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
+import type { DateRange } from "react-day-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { 
   Clock, 
@@ -67,10 +68,7 @@ export default function TimesheetsPage() {
   });
   
   const [showFilters, setShowFilters] = useState(false);
-  const [dateRange, setDateRange] = useState<{
-    from?: Date;
-    to?: Date;
-  }>({});
+  const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
 
   // Build query parameters
   const queryParams = new URLSearchParams();
@@ -116,18 +114,18 @@ export default function TimesheetsPage() {
     }));
   };
 
-  const handleDateRangeChange = (range: { from?: Date; to?: Date; }) => {
+  const handleDateRangeChange = (range: DateRange | undefined) => {
     setDateRange(range);
     setFilters(prev => ({
       ...prev,
-      startDate: range.from ? range.from.toISOString().split('T')[0] : '',
-      endDate: range.to ? range.to.toISOString().split('T')[0] : '',
+      startDate: range?.from ? range.from.toISOString().split('T')[0] : '',
+      endDate: range?.to ? range.to.toISOString().split('T')[0] : '',
     }));
   };
 
   const clearFilters = () => {
     setFilters({ userId: '', startDate: '', endDate: '' });
-    setDateRange({});
+    setDateRange(undefined);
   };
 
   const getSortIcon = (columnKey: string) => {
@@ -265,12 +263,12 @@ export default function TimesheetsPage() {
                           variant="outline"
                           className={cn(
                             "w-full justify-start text-left font-normal",
-                            !dateRange.from && "text-muted-foreground"
+                            !dateRange?.from && "text-muted-foreground"
                           )}
                           data-testid="button-date-range"
                         >
                           <CalendarIcon className="mr-2 h-4 w-4" />
-                          {dateRange.from ? (
+                          {dateRange?.from ? (
                             dateRange.to ? (
                               <>
                                 {format(dateRange.from, "LLL dd, y")} -{" "}
@@ -288,7 +286,7 @@ export default function TimesheetsPage() {
                         <Calendar
                           initialFocus
                           mode="range"
-                          defaultMonth={dateRange.from}
+                          defaultMonth={dateRange?.from}
                           selected={dateRange}
                           onSelect={handleDateRangeChange}
                           numberOfMonths={2}
