@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -131,7 +131,7 @@ export default function TodosPage() {
   });
 
   // Set team from source issue when available
-  React.useEffect(() => {
+  useEffect(() => {
     if (sourceIssue?.teamId && !selectedTeamId) {
       setSelectedTeamId(sourceIssue.teamId);
       localStorage.setItem('selectedTeamId', sourceIssue.teamId);
@@ -139,7 +139,7 @@ export default function TodosPage() {
   }, [sourceIssue, selectedTeamId]);
 
   // Get unique assignee IDs that aren't in team members
-  const missingAssigneeIds = React.useMemo(() => {
+  const missingAssigneeIds = useMemo(() => {
     if (!todos || !teamMembers) return [];
     return todos.reduce((acc: string[], todo) => {
       if (todo.assigneeId && !teamMembers.find(m => m.id === todo.assigneeId)) {
@@ -174,7 +174,7 @@ export default function TodosPage() {
   });
 
   // Combine team members with fetched users
-  const allUsers = React.useMemo(() => [
+  const allUsers = useMemo(() => [
     ...(teamMembers || []),
     ...missingUsers
   ], [teamMembers, missingUsers]);
@@ -191,14 +191,14 @@ export default function TodosPage() {
   });
 
   // Update form defaults when selectedTeamId changes
-  React.useEffect(() => {
+  useEffect(() => {
     if (selectedTeamId) {
       enhancedTodoForm.setValue("teamId", selectedTeamId);
     }
   }, [selectedTeamId, enhancedTodoForm]);
 
   // Auto-update assigneeId when user becomes available (for async user loading)
-  React.useEffect(() => {
+  useEffect(() => {
     if (user?.id) {
       const currentAssigneeId = enhancedTodoForm.getValues("assigneeId");
       // Only update if assigneeId is empty to avoid overriding user's manual selection
