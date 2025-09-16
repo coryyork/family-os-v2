@@ -311,15 +311,22 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
 
   // Complete section and move to next
   const handleCompleteAndMoveNext = useCallback(async (currentSection: AgendaSection) => {
+    console.log("🚀 handleCompleteAndMoveNext called with section:", currentSection);
+    
     try {
       // Complete the current section
+      console.log("⏹️ Completing section:", currentSection.id);
       await completeSectionMutation.mutateAsync(currentSection.id);
+      console.log("✅ Section completed successfully");
       
       // Find next section that isn't completed or skipped
       const currentIndex = agendaSections.findIndex(s => s.id === currentSection.id);
+      console.log("📍 Current section index:", currentIndex);
+      
       const nextSection = agendaSections.slice(currentIndex + 1).find(s => 
         s.status === "pending" || s.status === "in_progress"
       );
+      console.log("➡️ Next section found:", nextSection);
       
       if (nextSection && onSectionChange) {
         // Map next section to view section
@@ -333,6 +340,7 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
           "conclude": "overview"
         };
         const viewSection = sectionMap[nextSection.id] || "overview";
+        console.log("🔄 Navigating to section:", viewSection);
         onSectionChange(viewSection);
         
         toast({
@@ -340,12 +348,14 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
           description: `Moved to ${nextSection.name}`,
         });
       } else {
+        console.log("🏁 No more sections to move to");
         toast({
           title: "Section Completed", 
           description: "All agenda items completed!",
         });
       }
     } catch (error) {
+      console.error("❌ Error completing section:", error);
       toast({
         title: "Error",
         description: "Failed to complete section",
@@ -521,7 +531,10 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
                           </Button>
                         </div>
                         <Button
-                          onClick={() => handleCompleteAndMoveNext(section)}
+                          onClick={() => {
+                            console.log("🔘 Complete & Next Section button clicked for:", section.name);
+                            handleCompleteAndMoveNext(section);
+                          }}
                           disabled={completeSectionMutation.isPending}
                           size="sm"
                           variant="default"
