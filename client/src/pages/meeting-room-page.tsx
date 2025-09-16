@@ -133,7 +133,7 @@ export default function MeetingRoomPage() {
   // Fetch section timing data
   const { data: sectionTimings = [], isLoading: sectionTimingsLoading } = useQuery<SectionTiming[]>({
     queryKey: ["/api/meetings", meetingId, "sections"],
-    enabled: !!meetingId && !!user && meeting?.status === "in_progress",
+    enabled: !!meetingId && !!user, // Always fetch to support auto-start logic
     refetchInterval: meeting?.status === "in_progress" ? 1000 : false, // Real-time updates during active meetings
   });
 
@@ -365,9 +365,19 @@ export default function MeetingRoomPage() {
   // Handle meeting status transitions to "in_progress"
   useEffect(() => {
     // When meeting transitions to in_progress, auto-start first agenda section
-    if (meeting?.status === "in_progress" && !isInitialLoad && sectionTimings?.length > 0) {
+    if (meeting?.status === "in_progress" && !isInitialLoad) {
       // Get the first agenda section that's not completed
-      const firstSection = sectionTimings.find((s: any) => s.status === "pending");
+      let firstSection = sectionTimings.find((s: any) => s.status === "pending");
+      
+      // If no section timings exist yet, start with "segue" as default first section
+      if (!firstSection && sectionTimings.length === 0) {
+        // Default to segue section for auto-start
+        const sectionKey = "segue";
+        setCurrentViewSection("overview"); // segue maps to overview
+        enterSectionMutation.mutate(sectionKey);
+        return;
+      }
+      
       if (firstSection) {
         // Start the actual first agenda section (e.g., "segue")
         const sectionKey = firstSection.sectionKey;
@@ -389,7 +399,7 @@ export default function MeetingRoomPage() {
         enterSectionMutation.mutate(sectionKey);
       }
     }
-  }, [meeting?.status, isInitialLoad, sectionTimings]);
+  }, [meeting?.status, isInitialLoad, sectionTimings, enterSectionMutation]);
 
   // Handle initial load state reset
   useEffect(() => {
