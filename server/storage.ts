@@ -3641,11 +3641,11 @@ export class DatabaseStorage implements IStorage {
     // Map session names to section keys
     const sectionKeyMap: Record<string, string> = {
       'Segue': 'segue',
-      'Scorecard Review': 'scorecard',
-      'Goals Review': 'goals',
+      'Scorecard': 'scorecard',  // Changed from 'Scorecard Review'
+      'Goals': 'goals',  // Changed from 'Goals Review'
       'Headlines': 'headlines',
-      'To-Do List': 'todos',
-      'IDS (Issues/Discussions)': 'ids',
+      'ToDos': 'todos',  // Changed from 'To-Do List'
+      'IDS (Issues)': 'ids',  // Changed from 'IDS (Issues/Discussions)'
       'Conclude': 'conclude',
       'Overview': 'overview'
     };
@@ -3672,11 +3672,11 @@ export class DatabaseStorage implements IStorage {
     // Map section keys to actual session names used in Weekly Pulse
     const sectionNameMap: Record<string, string> = {
       'segue': 'Segue',
-      'scorecard': 'Scorecard Review',
-      'goals': 'Goals Review',
+      'scorecard': 'Scorecard',  // Changed from 'Scorecard Review'
+      'goals': 'Goals',  // Changed from 'Goals Review'
       'headlines': 'Headlines',
-      'todos': 'To-Do List',
-      'ids': 'IDS (Issues/Discussions)',
+      'todos': 'ToDos',  // Changed from 'To-Do List'
+      'ids': 'IDS (Issues)',  // Changed from 'IDS (Issues/Discussions)'
       'conclude': 'Conclude',
       'overview': 'Overview'  // Fallback for overview
     };
@@ -3756,11 +3756,11 @@ export class DatabaseStorage implements IStorage {
     // Map section keys to actual session names used in Weekly Pulse
     const sectionNameMap: Record<string, string> = {
       'segue': 'Segue',
-      'scorecard': 'Scorecard Review',
-      'goals': 'Goals Review',
+      'scorecard': 'Scorecard',  // Changed from 'Scorecard Review'
+      'goals': 'Goals',  // Changed from 'Goals Review'
       'headlines': 'Headlines',
-      'todos': 'To-Do List',
-      'ids': 'IDS (Issues/Discussions)',
+      'todos': 'ToDos',  // Changed from 'To-Do List'
+      'ids': 'IDS (Issues)',  // Changed from 'IDS (Issues/Discussions)'
       'conclude': 'Conclude',
       'overview': 'Overview'  // Fallback for overview
     };

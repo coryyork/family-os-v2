@@ -99,14 +99,14 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
   // Merge section timing data to get real-time status
   const agendaSections = useMemo(() => {
     return baseAgendaSections.map(section => {
-      // Map section names to timing keys
+      // Map section names to timing keys (matching the backend)
       const sectionKeyMap: Record<string, string> = {
         "Segue": "segue",
-        "Scorecard Review": "scorecard",
-        "Goals Review": "goals",
+        "Scorecard": "scorecard",  // Fixed from "Scorecard Review"
+        "Goals": "goals",  // Fixed from "Goals Review"
         "Headlines": "headlines",
-        "To-Do List": "todos",
-        "IDS (Issues/Discussions)": "ids",
+        "ToDos": "todos",  // Fixed from "To-Do List"
+        "IDS (Issues)": "ids",  // Fixed from "IDS (Issues/Discussions)"
         "Conclude": "conclude"
       };
       
@@ -211,14 +211,14 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
       const correspondingSection = displaySections.find(section => {
         // For default agenda items, use the mapped ID
         if (section.id === displaySectionId) return true;
-        // For session items, check by name
+        // For session items, check by name (matching the backend)
         const sectionNameMap: Record<string, string> = {
           "segue": "Segue",
-          "scorecard": "Scorecard Review",
-          "goals": "Goals Review",
+          "scorecard": "Scorecard",  // Fixed from "Scorecard Review"
+          "goals": "Goals",  // Fixed from "Goals Review"
           "headlines": "Headlines",
-          "todos": "To-Do List",
-          "ids": "IDS (Issues/Discussions)",
+          "todos": "ToDos",  // Fixed from "To-Do List"
+          "ids": "IDS (Issues)",  // Fixed from "IDS (Issues/Discussions)"
           "conclude": "Conclude"
         };
         return section.name === sectionNameMap[timing.sectionKey];
@@ -278,14 +278,14 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
       const correspondingSection = displaySections.find(section => {
         // For default agenda items, use the mapped ID
         if (section.id === displaySectionId) return true;
-        // For session items, check by name
+        // For session items, check by name (matching the backend)
         const sectionNameMap: Record<string, string> = {
           "segue": "Segue",
-          "scorecard": "Scorecard Review",
-          "goals": "Goals Review",
+          "scorecard": "Scorecard",  // Fixed from "Scorecard Review"
+          "goals": "Goals",  // Fixed from "Goals Review"
           "headlines": "Headlines",
-          "todos": "To-Do List",
-          "ids": "IDS (Issues/Discussions)",
+          "todos": "ToDos",  // Fixed from "To-Do List"
+          "ids": "IDS (Issues)",  // Fixed from "IDS (Issues/Discussions)"
           "conclude": "Conclude"
         };
         return section.name === sectionNameMap[timing.sectionKey];
