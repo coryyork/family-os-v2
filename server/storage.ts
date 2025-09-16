@@ -3638,8 +3638,20 @@ export class DatabaseStorage implements IStorage {
       .where(eq(meetingSessions.meetingId, meetingId))
       .orderBy(meetingSessions.sectionOrder);
 
+    // Map session names to section keys
+    const sectionKeyMap: Record<string, string> = {
+      'Segue': 'segue',
+      'Scorecard Review': 'scorecard',
+      'Goals Review': 'goals',
+      'Headlines': 'headlines',
+      'To-Do List': 'todos',
+      'IDS (Issues/Discussions)': 'ids',
+      'Conclude': 'conclude',
+      'Overview': 'overview'
+    };
+
     return sessions.map(session => ({
-      sectionKey: session.sectionName.toLowerCase(),
+      sectionKey: sectionKeyMap[session.sectionName] || session.sectionName.toLowerCase(),
       totalMs: session.totalMs || 0,
       plannedDurationMin: session.plannedDuration,
       status: session.status ?? 'pending',
@@ -3652,10 +3664,24 @@ export class DatabaseStorage implements IStorage {
     const normalizedKey = sectionKey.toLowerCase();
     
     // Validate sectionKey
-    const validSections = ['overview', 'goals', 'scorecard', 'headlines', 'todos', 'segue'];
+    const validSections = ['overview', 'goals', 'scorecard', 'headlines', 'todos', 'segue', 'ids', 'conclude'];
     if (!validSections.includes(normalizedKey)) {
       throw new Error(`Invalid section key: ${sectionKey}. Must be one of: ${validSections.join(', ')}`);
     }
+
+    // Map section keys to actual session names used in Weekly Pulse
+    const sectionNameMap: Record<string, string> = {
+      'segue': 'Segue',
+      'scorecard': 'Scorecard Review',
+      'goals': 'Goals Review',
+      'headlines': 'Headlines',
+      'todos': 'To-Do List',
+      'ids': 'IDS (Issues/Discussions)',
+      'conclude': 'Conclude',
+      'overview': 'Overview'  // Fallback for overview
+    };
+
+    const sessionName = sectionNameMap[normalizedKey] || normalizedKey;
 
     // Check if meeting is in progress
     const [meeting] = await db
@@ -3678,7 +3704,7 @@ export class DatabaseStorage implements IStorage {
       .where(
         and(
           eq(meetingSessions.meetingId, meetingId),
-          eq(meetingSessions.sectionName, normalizedKey)
+          eq(meetingSessions.sectionName, sessionName)
         )
       );
 
@@ -3705,7 +3731,7 @@ export class DatabaseStorage implements IStorage {
         .insert(meetingSessions)
         .values({
           meetingId,
-          sectionName: normalizedKey,
+          sectionName: sessionName,  // Use the mapped session name
           sectionOrder: 0, // Default order, can be updated later
           status: 'in_progress',
           lastStartedAt: now,
@@ -3722,10 +3748,24 @@ export class DatabaseStorage implements IStorage {
     const normalizedKey = sectionKey.toLowerCase();
     
     // Validate sectionKey
-    const validSections = ['overview', 'goals', 'scorecard', 'headlines', 'todos', 'segue'];
+    const validSections = ['overview', 'goals', 'scorecard', 'headlines', 'todos', 'segue', 'ids', 'conclude'];
     if (!validSections.includes(normalizedKey)) {
       throw new Error(`Invalid section key: ${sectionKey}. Must be one of: ${validSections.join(', ')}`);
     }
+
+    // Map section keys to actual session names used in Weekly Pulse
+    const sectionNameMap: Record<string, string> = {
+      'segue': 'Segue',
+      'scorecard': 'Scorecard Review',
+      'goals': 'Goals Review',
+      'headlines': 'Headlines',
+      'todos': 'To-Do List',
+      'ids': 'IDS (Issues/Discussions)',
+      'conclude': 'Conclude',
+      'overview': 'Overview'  // Fallback for overview
+    };
+
+    const sessionName = sectionNameMap[normalizedKey] || normalizedKey;
 
     // Find existing session
     const [existingSession] = await db
@@ -3734,7 +3774,7 @@ export class DatabaseStorage implements IStorage {
       .where(
         and(
           eq(meetingSessions.meetingId, meetingId),
-          eq(meetingSessions.sectionName, normalizedKey)
+          eq(meetingSessions.sectionName, sessionName)
         )
       );
 
