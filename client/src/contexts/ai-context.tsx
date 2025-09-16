@@ -252,10 +252,22 @@ export function AIProvider({ children }: { children: ReactNode }) {
       setVoiceService(service);
       
       console.log("🔌 Connecting to OpenAI Realtime API via WebSocket proxy...");
-      // Connect to OpenAI Realtime API through our backend WebSocket proxy
-      await service.connect({
+      console.log("🔍 [DEBUG] User authentication state:", {
+        hasUser: !!user,
         userId: user?.id,
         companyId: user?.companyId,
+        userEmail: user?.email
+      });
+      
+      // Validate user authentication before connecting
+      if (!user?.id || !user?.companyId) {
+        throw new Error("User authentication required for voice service");
+      }
+      
+      // Connect to OpenAI Realtime API through our backend WebSocket proxy
+      await service.connect({
+        userId: user.id,
+        companyId: user.companyId,
         onMessage: (message: string) => {
           // Handle voice transcription/response
           console.log('Voice message:', message);
