@@ -197,27 +197,13 @@ export default function MeetingRoomPage() {
   // Meeting control mutations
   const startMeetingMutation = useMutation({
     mutationFn: () => apiRequest("POST", `/api/meetings/${meetingId}/start`),
-    onSuccess: async () => {
+    onSuccess: () => {
       setTimer({
         isRunning: true,
         startTime: new Date(),
         pausedTime: 0, // Reset on fresh start
         elapsedTime: 0
       });
-      
-      // Update cache immediately to mark meeting as in_progress
-      queryClient.setQueryData(["/api/meetings", meetingId], (oldData: any) => ({
-        ...oldData,
-        status: 'in_progress',
-        startedAt: new Date().toISOString()
-      }));
-      
-      // Enter the first section automatically to sync both timers
-      try {
-        await apiRequest("POST", `/api/meetings/${meetingId}/sections/enter`, { sectionKey: 'segue' });
-      } catch (error) {
-        console.error("Failed to auto-enter first section:", error);
-      }
       
       // Invalidate queries to refresh all data
       queryClient.invalidateQueries({ queryKey: ["/api/meetings", meetingId] });
@@ -380,43 +366,30 @@ export default function MeetingRoomPage() {
   ]);
 
   // Handle meeting status transitions to "in_progress"
+  const [hasAutoEnteredSection, setHasAutoEnteredSection] = useState(false);
+  
   useEffect(() => {
-    // When meeting transitions to in_progress, auto-start first agenda section
-    if (meeting?.status === "in_progress" && !isInitialLoad) {
-      // Get the first agenda section that's not completed
-      let firstSection = sectionTimings.find((s: any) => s.status === "pending");
+    // When meeting transitions to in_progress, auto-start first agenda section (ONLY ONCE)
+    if (meeting?.status === "in_progress" && !isInitialLoad && !hasAutoEnteredSection) {
+      // Check if any section is already in progress
+      const activeSectionExists = sectionTimings.some((s: any) => s.status === "in_progress");
       
-      // If no section timings exist yet, start with "segue" as default first section
-      if (!firstSection && sectionTimings.length === 0) {
-        // Default to segue section for auto-start
+      if (!activeSectionExists) {
+        // Mark that we've auto-entered to prevent duplicate calls
+        setHasAutoEnteredSection(true);
+        
+        // Always start with "segue" as the first section
         const sectionKey = "segue";
         setCurrentViewSection("overview"); // segue maps to overview
         enterSectionMutation.mutate(sectionKey);
-        return;
-      }
-      
-      if (firstSection) {
-        // Start the actual first agenda section (e.g., "segue")
-        const sectionKey = firstSection.sectionKey;
-        
-        // Map agenda section to view section and navigate
-        const sectionMap: Record<string, string> = {
-          "segue": "overview",
-          "scorecard": "scorecard",
-          "goals": "goals", 
-          "headlines": "headlines",
-          "todos": "todos",
-          "ids": "todos",
-          "conclude": "overview"
-        };
-        const viewSection = sectionMap[sectionKey] || "overview";
-        setCurrentViewSection(viewSection);
-        
-        // Start the agenda section timer by entering the actual section key
-        enterSectionMutation.mutate(sectionKey);
       }
     }
-  }, [meeting?.status, isInitialLoad, sectionTimings.length]);
+    
+    // Reset the flag when meeting is not in progress
+    if (meeting?.status !== "in_progress") {
+      setHasAutoEnteredSection(false);
+    }
+  }, [meeting?.status, isInitialLoad, hasAutoEnteredSection, sectionTimings]);
 
   // Handle initial load state reset
   useEffect(() => {
