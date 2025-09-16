@@ -191,7 +191,7 @@ export default function MeetingRoomPage() {
 
   // Meeting control mutations
   const startMeetingMutation = useMutation({
-    mutationFn: () => apiRequest(`/api/meetings/${meetingId}/start`, "POST"),
+    mutationFn: () => apiRequest("POST", `/api/meetings/${meetingId}/start`),
     onSuccess: () => {
       setTimer({
         isRunning: true,
@@ -213,7 +213,7 @@ export default function MeetingRoomPage() {
   });
 
   const pauseMeetingMutation = useMutation({
-    mutationFn: () => apiRequest(`/api/meetings/${meetingId}/pause`, "POST"),
+    mutationFn: () => apiRequest("POST", `/api/meetings/${meetingId}/pause`),
     onSuccess: () => {
       // CRITICAL: On pause, preserve current elapsed time - server handles pausedAt timestamp
       setTimer(prev => ({
@@ -235,7 +235,7 @@ export default function MeetingRoomPage() {
 
   const resumeMeetingMutation = useMutation({
     mutationFn: async () => {
-      const response = await apiRequest(`/api/meetings/${meetingId}/resume`, "POST");
+      const response = await apiRequest("POST", `/api/meetings/${meetingId}/resume`);
       return response.json();
     },
     onSuccess: (updatedMeeting) => {
@@ -260,7 +260,7 @@ export default function MeetingRoomPage() {
   });
 
   const completeMeetingMutation = useMutation({
-    mutationFn: () => apiRequest(`/api/meetings/${meetingId}/complete`, "POST"),
+    mutationFn: () => apiRequest("POST", `/api/meetings/${meetingId}/complete`),
     onSuccess: () => {
       setTimer(prev => ({
         ...prev,
