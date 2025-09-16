@@ -331,16 +331,29 @@ export default function MeetingRoomPage() {
     }
   });
 
-  // Section change handler
-  const handleSectionChange = useCallback((newSectionKey: string) => {
-    const previousSection = currentActiveSection;
+  // Mapping between view sections and timing section keys
+  const viewSectionToTimingKey: Record<string, string> = {
+    "overview": "segue",
+    "scorecard": "scorecard",
+    "goals": "goals",
+    "headlines": "headlines",
+    "todos": "todos",
+    "ids": "ids",
+    "conclude": "conclude"
+  };
+
+  // Section change handler that manages both view and timing
+  const handleSectionChange = useCallback((newViewSection: string) => {
+    const previousViewSection = currentViewSection;
+    const newSectionKey = viewSectionToTimingKey[newViewSection] || newViewSection;
+    const previousSectionKey = viewSectionToTimingKey[previousViewSection] || previousViewSection;
     
-    // Update current section immediately for UI responsiveness
-    setCurrentActiveSection(newSectionKey);
+    // Update view section immediately for UI responsiveness
+    setCurrentViewSection(newViewSection);
+    setCurrentActiveSection(newViewSection);
     
     // Handle initial load: don't trigger timing APIs on first render
     if (isInitialLoad) {
-      setIsInitialLoad(false);
       return;
     }
 
@@ -349,20 +362,25 @@ export default function MeetingRoomPage() {
       return;
     }
 
+    // Prevent duplicate calls for the same section
+    if (previousSectionKey === newSectionKey) {
+      return;
+    }
+
     // Handle API calls for section timing
-    if (previousSection && previousSection !== newSectionKey) {
+    if (previousSectionKey && previousSectionKey !== newSectionKey) {
       // Leave previous section
-      leaveSectionMutation.mutate(previousSection);
+      leaveSectionMutation.mutate(previousSectionKey);
     }
     
-    // Enter new section (handle both first navigation and subsequent ones)
-    if (previousSection !== newSectionKey) {
-      enterSectionMutation.mutate(newSectionKey);
-    }
+    // Enter new section
+    enterSectionMutation.mutate(newSectionKey);
   }, [
+    currentViewSection,
     isInitialLoad, 
-    meeting?.status
-    // Removed mutation functions from dependencies to prevent infinite loops
+    meeting?.status,
+    leaveSectionMutation,
+    enterSectionMutation
   ]);
 
   // Handle meeting status transitions to "in_progress"
@@ -378,10 +396,8 @@ export default function MeetingRoomPage() {
         // Mark that we've auto-entered to prevent duplicate calls
         setHasAutoEnteredSection(true);
         
-        // Always start with "segue" as the first section
-        const sectionKey = "segue";
-        setCurrentViewSection("overview"); // segue maps to overview
-        enterSectionMutation.mutate(sectionKey);
+        // Use the proper handler to enter the first section
+        handleSectionChange("overview");
       }
     }
     
@@ -389,7 +405,7 @@ export default function MeetingRoomPage() {
     if (meeting?.status !== "in_progress") {
       setHasAutoEnteredSection(false);
     }
-  }, [meeting?.status, isInitialLoad, hasAutoEnteredSection, sectionTimings]);
+  }, [meeting?.status, isInitialLoad, hasAutoEnteredSection, sectionTimings.length, handleSectionChange]); // Use sectionTimings.length to avoid dependency on the array itself
 
   // Handle initial load state reset
   useEffect(() => {
@@ -685,7 +701,7 @@ export default function MeetingRoomPage() {
               meeting={meeting} 
               sectionTimings={sectionTimings}
               currentViewSection={currentViewSection}
-              onSectionChange={setCurrentViewSection}
+              onSectionChange={handleSectionChange}
               isMobileOpen={isMobileAgendaOpen}
               onMobileClose={() => setIsMobileAgendaOpen(false)}
             />
