@@ -85,7 +85,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
   ];
 
   // Convert sessions to agenda sections or use default
-  const agendaSections: AgendaSection[] = sessions.length > 0 
+  const baseAgendaSections: AgendaSection[] = sessions.length > 0 
     ? sessions.map(session => ({
         id: session.id,
         name: session.sectionName,
@@ -95,6 +95,36 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
         notes: session.notes || ""
       })).sort((a, b) => a.order - b.order)
     : defaultAgenda;
+
+  // Merge section timing data to get real-time status
+  const agendaSections = useMemo(() => {
+    return baseAgendaSections.map(section => {
+      // Map section names to timing keys
+      const sectionKeyMap: Record<string, string> = {
+        "Segue": "segue",
+        "Scorecard Review": "scorecard",
+        "Goals Review": "goals",
+        "Headlines": "headlines",
+        "To-Do List": "todos",
+        "IDS (Issues/Discussions)": "ids",
+        "Conclude": "conclude"
+      };
+      
+      // Find matching section timing
+      const timingKey = sectionKeyMap[section.name] || section.id;
+      const timing = sectionTimings.find(t => t.sectionKey === timingKey);
+      
+      if (timing) {
+        // Use timing status if available
+        return {
+          ...section,
+          status: timing.status as "pending" | "in_progress" | "completed" | "skipped"
+        };
+      }
+      
+      return section;
+    });
+  }, [baseAgendaSections, sectionTimings]);
 
   // Normalize sections to remove logical duplicates - prefer latest status
   const normalizedSections = useMemo(() => {
