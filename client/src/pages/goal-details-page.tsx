@@ -1488,6 +1488,8 @@ export default function GoalDetailsPage() {
                         <Textarea
                           value={editedDescription}
                           onChange={(e) => setEditedDescription(e.target.value)}
+                          onFocus={handleFocus}
+                          onBlur={handleBlur}
                           placeholder="Enter goal description..."
                           className="min-h-32"
                           data-testid="textarea-edit-description"
