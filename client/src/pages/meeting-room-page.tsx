@@ -475,7 +475,9 @@ export default function MeetingRoomPage() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex h-screen overflow-hidden bg-background"
+      // Cache buster: removed TabsList completely
+    >
       <Sidebar 
         user={user} 
         teams={teams || []} 
