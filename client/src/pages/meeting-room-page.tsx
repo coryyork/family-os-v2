@@ -353,7 +353,6 @@ export default function MeetingRoomPage() {
   }, [
     isInitialLoad, 
     meeting?.status, 
-    currentActiveSection, 
     leaveSectionMutation, 
     enterSectionMutation
   ]);
@@ -364,7 +363,7 @@ export default function MeetingRoomPage() {
     if (meeting?.status === "in_progress" && currentActiveSection && !isInitialLoad) {
       enterSectionMutation.mutate(currentActiveSection);
     }
-  }, [meeting?.status, currentActiveSection, isInitialLoad, enterSectionMutation]);
+  }, [meeting?.status, isInitialLoad]);
 
   // Handle initial load state reset
   useEffect(() => {
