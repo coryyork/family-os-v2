@@ -18,7 +18,8 @@ import {
   FileText,
   Edit3,
   Save,
-  SkipForward
+  SkipForward,
+  X
 } from "lucide-react";
 import { format, formatDuration, intervalToDuration } from "date-fns";
 import type { Meeting, MeetingSession } from "@shared/schema";
@@ -28,6 +29,8 @@ interface AgendaSidebarProps {
   className?: string;
   currentViewSection?: string;
   onSectionChange?: (section: string) => void;
+  isMobileOpen?: boolean;
+  onMobileClose?: () => void;
 }
 
 interface SectionTimer {
@@ -48,7 +51,7 @@ interface AgendaSection {
   notes?: string;
 }
 
-export function AgendaSidebar({ meeting, className = "", currentViewSection, onSectionChange }: AgendaSidebarProps) {
+export function AgendaSidebar({ meeting, className = "", currentViewSection, onSectionChange, isMobileOpen = false, onMobileClose }: AgendaSidebarProps) {
   const { toast } = useToast();
   const [sectionTimers, setSectionTimers] = useState<SectionTimers>({});
   const [activeSection, setActiveSection] = useState<string | null>(null);
@@ -355,7 +358,9 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
   }, [agendaSections, completeSectionMutation, onSectionChange, toast]);
 
   return (
-    <div className={`hidden xl:flex xl:w-80 border-l border-border bg-card flex-col h-full ${className}`}>
+    <>
+      {/* Desktop Sidebar */}
+      <div className={`hidden xl:flex lg:w-80 border-l border-border bg-card flex-col h-full ${className}`}>
       {/* Header */}
       <div className="p-4 border-b border-border">
         <div className="flex items-center justify-between mb-3">
@@ -599,6 +604,273 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
           })}
         </div>
       </ScrollArea>
-    </div>
+      </div>
+
+      {/* Mobile Overlay */}
+      {isMobileOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 bg-black/50" onClick={onMobileClose}>
+          <div 
+            className="fixed right-0 top-0 h-full w-80 max-w-[90vw] bg-card border-l border-border flex flex-col transform transition-transform duration-300 ease-in-out" 
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Mobile Header with Close Button */}
+            <div className="p-4 border-b border-border">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="font-semibold text-foreground">Meeting Agenda</h3>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" className="text-xs">
+                    {agendaSections.filter(s => s.status === "completed").length}/{agendaSections.length}
+                  </Badge>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={onMobileClose}
+                    data-testid="button-close-mobile-agenda"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+              
+              {/* Overall Progress */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Overall Progress</span>
+                  <span className="text-muted-foreground">{Math.round(calculateProgress())}%</span>
+                </div>
+                <Progress value={calculateProgress()} className="h-2" />
+              </div>
+            </div>
+
+            {/* Mobile Agenda Sections */}
+            <ScrollArea className="flex-1">
+              <div className="p-4 space-y-4">
+                {agendaSections
+                  // Remove duplicates based on section ID
+                  .filter((section, index, array) => 
+                    array.findIndex(s => s.id === section.id) === index
+                  )
+                  // Sort: pending and in_progress first, then completed and skipped
+                  .sort((a, b) => {
+                    const getStatusOrder = (status: string) => {
+                      switch (status) {
+                        case "in_progress": return 0;
+                        case "pending": return 1;
+                        case "completed": return 2;
+                        case "skipped": return 3;
+                        default: return 4;
+                      }
+                    };
+                    return getStatusOrder(a.status) - getStatusOrder(b.status);
+                  })
+                  .map((section) => {
+                  const timer = sectionTimers[section.id];
+                  const statusDisplay = getStatusDisplay(section.status, activeSection === section.id);
+                  const isActive = activeSection === section.id;
+                  const isEditing = editingNotes === section.id;
+                  
+                  return (
+                    <Card 
+                      key={section.id} 
+                      className={`transition-all ${
+                        isActive ? 'ring-2 ring-primary border-primary' : ''
+                      } ${
+                        section.status === 'completed' ? 'opacity-60 bg-muted/30' : ''
+                      } ${
+                        section.status === 'skipped' ? 'opacity-50 bg-muted/20' : ''
+                      }`}
+                      data-testid={`mobile-agenda-section-${section.id}`}
+                    >
+                      <CardHeader className="pb-3">
+                        <div className="flex items-center justify-between">
+                          <button
+                            onClick={() => {
+                              if (onSectionChange) {
+                                // Map agenda sections to view sections
+                                const sectionMap: Record<string, string> = {
+                                  "segue": "overview",
+                                  "scorecard": "scorecard",
+                                  "goals": "goals",
+                                  "headlines": "headlines",
+                                  "todos": "todos",
+                                  "ids": "todos", // Issues/Discussions -> Action Items
+                                  "conclude": "overview"
+                                };
+                                const viewSection = sectionMap[section.id] || "overview";
+                                onSectionChange(viewSection);
+                                // Close mobile agenda when navigating
+                                onMobileClose?.();
+                              }
+                            }}
+                            className={`flex items-center gap-3 text-left hover:bg-muted/50 rounded p-2 transition-colors ${
+                              currentViewSection === (section.id === "segue" || section.id === "conclude" ? "overview" : 
+                                                      section.id === "ids" ? "todos" : section.id) 
+                              ? "bg-primary/10" : ""
+                            }`}
+                            data-testid={`button-mobile-section-${section.id}`}
+                          >
+                            {statusDisplay.icon}
+                            <div>
+                              <h4 className="font-medium text-sm">{section.name}</h4>
+                              <p className="text-xs text-muted-foreground">
+                                {section.plannedDuration} min planned
+                              </p>
+                            </div>
+                          </button>
+                          <Badge variant={statusDisplay.badge} className="text-xs">
+                            {section.status.replace('_', ' ')}
+                          </Badge>
+                        </div>
+                      </CardHeader>
+                      
+                      <CardContent className="pt-0 space-y-3">
+                        {/* Timer Display */}
+                        {timer && (
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between p-2 bg-muted/50 rounded-md">
+                              <div className="flex items-center gap-2">
+                                <Clock className="h-4 w-4 text-muted-foreground" />
+                                <span className="text-sm font-mono">
+                                  {formatSectionTimer(timer.elapsedTime)}
+                                </span>
+                                <span className="text-xs text-muted-foreground">
+                                  / {section.plannedDuration}m
+                                </span>
+                              </div>
+                              {timer.isRunning && (
+                                <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+                              )}
+                            </div>
+                            
+                            {/* Section Progress Bar */}
+                            <div className="space-y-1">
+                              <div className="flex justify-between text-xs">
+                                <span className="text-muted-foreground">Progress</span>
+                                <span className={`font-medium ${
+                                  timer.elapsedTime > section.plannedDuration * 60 * 1000
+                                    ? 'text-red-600 dark:text-red-400' 
+                                    : 'text-muted-foreground'
+                                }`}>
+                                  {Math.round((timer.elapsedTime / (section.plannedDuration * 60 * 1000)) * 100)}%
+                                </span>
+                              </div>
+                              <Progress 
+                                value={Math.min((timer.elapsedTime / (section.plannedDuration * 60 * 1000)) * 100, 100)}
+                                className={`h-1 ${
+                                  timer.elapsedTime > section.plannedDuration * 60 * 1000
+                                    ? '[&>div]:bg-red-500' 
+                                    : ''
+                                }`}
+                              />
+                              {/* Time Warning */}
+                              {timer.elapsedTime > section.plannedDuration * 60 * 1000 && (
+                                <p className="text-xs text-red-600 dark:text-red-400 font-medium">
+                                  ⚠️ Over planned time by {formatSectionTimer(timer.elapsedTime - (section.plannedDuration * 60 * 1000))}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                        
+                        {/* Section Controls */}
+                        <div className="flex gap-2">
+                          {/* Always show Mark Complete button for pending/in_progress sections */}
+                          {(section.status === "pending" || section.status === "in_progress") && (
+                            <Button
+                              onClick={() => handleCompleteAndMoveNext(section)}
+                              disabled={completeSectionMutation.isPending}
+                              size="sm"
+                              variant="default"
+                              className="w-full"
+                              data-testid={`button-mobile-mark-complete-${section.id}`}
+                            >
+                              <CheckCircle className="h-3 w-3 mr-2" />
+                              {completeSectionMutation.isPending ? "Completing..." : "Mark Complete & Next"}
+                            </Button>
+                          )}
+                          
+                          {/* Show completed status */}
+                          {section.status === "completed" && (
+                            <Badge variant="default" className="flex-1 justify-center text-xs">
+                              <CheckCircle className="h-3 w-3 mr-1" />
+                              Completed
+                            </Badge>
+                          )}
+                          
+                          {/* Show skipped status */}
+                          {section.status === "skipped" && (
+                            <Badge variant="secondary" className="flex-1 justify-center text-xs">
+                              <SkipForward className="h-3 w-3 mr-1" />
+                              Skipped
+                            </Badge>
+                          )}
+                        </div>
+                        
+                        {/* Section Notes */}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-medium text-muted-foreground">Notes</label>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                if (isEditing) {
+                                  handleSaveNotes(section.id);
+                                } else {
+                                  setEditingNotes(section.id);
+                                }
+                              }}
+                              className="h-6 px-2 text-xs"
+                              data-testid={`button-mobile-edit-notes-${section.id}`}
+                            >
+                              {isEditing ? (
+                                <>
+                                  <Save className="h-3 w-3 mr-1" />
+                                  Save
+                                </>
+                              ) : (
+                                <>
+                                  <Edit3 className="h-3 w-3 mr-1" />
+                                  Edit
+                                </>
+                              )}
+                            </Button>
+                          </div>
+                          
+                          {isEditing ? (
+                            <Textarea
+                              value={sectionNotes[section.id] || ""}
+                              onChange={(e) => setSectionNotes(prev => ({
+                                ...prev,
+                                [section.id]: e.target.value
+                              }))}
+                              placeholder="Add notes for this section..."
+                              className="text-xs min-h-[60px] resize-none"
+                              data-testid={`textarea-mobile-notes-${section.id}`}
+                            />
+                          ) : (
+                            <div className="p-2 bg-muted/20 rounded-md min-h-[60px]">
+                              {sectionNotes[section.id] || section.notes ? (
+                                <p className="text-xs text-muted-foreground whitespace-pre-wrap">
+                                  {sectionNotes[section.id] || section.notes}
+                                </p>
+                              ) : (
+                                <p className="text-xs text-muted-foreground/60 italic">
+                                  No notes yet
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            </ScrollArea>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

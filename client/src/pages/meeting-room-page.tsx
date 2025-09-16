@@ -37,7 +37,9 @@ import {
   ArrowLeft,
   Video,
   Edit3,
-  Save
+  Save,
+  Menu,
+  X
 } from "lucide-react";
 import { format, formatDuration, intervalToDuration } from "date-fns";
 import type { 
@@ -106,6 +108,9 @@ export default function MeetingRoomPage() {
   const [currentActiveSection, setCurrentActiveSection] = useState<string | null>("overview"); // Initialize to default tab
   const [isInitialLoad, setIsInitialLoad] = useState(true);
   const [currentViewSection, setCurrentViewSection] = useState<string>("overview");
+  
+  // Mobile agenda sidebar state
+  const [isMobileAgendaOpen, setIsMobileAgendaOpen] = useState(false);
 
   // Fetch meeting data
   const { data: meeting, isLoading: meetingLoading, error: meetingError } = useQuery<Meeting>({
@@ -499,29 +504,43 @@ export default function MeetingRoomPage() {
             <div className="flex-1 flex flex-col overflow-hidden xl:mr-0">
               {/* Meeting Header */}
               <div className="border-b border-border bg-card p-4">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+                  <div className="flex items-center gap-4 min-w-0 flex-1">
                     <Button 
                       variant="ghost" 
                       size="sm"
                       onClick={() => setLocation("/meetings")}
                       data-testid="button-back-nav"
+                      className="shrink-0"
                     >
                       <ArrowLeft className="h-4 w-4 mr-2" />
                       Back
                     </Button>
-                    <div>
-                      <h1 className="text-2xl font-bold text-foreground" data-testid="text-meeting-title">
+                    <div className="min-w-0 flex-1">
+                      <h1 className="text-xl sm:text-2xl font-bold text-foreground truncate" data-testid="text-meeting-title">
                         {meeting.title}
                       </h1>
-                      <p className="text-muted-foreground text-sm">
+                      <p className="text-muted-foreground text-sm truncate">
                         {meeting.description}
                       </p>
                     </div>
                   </div>
-                  <Badge className={getStatusColor(meeting.status)} data-testid="badge-meeting-status">
-                    {meeting.status?.replace('_', ' ').toUpperCase() || 'UNKNOWN'}
-                  </Badge>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Badge className={getStatusColor(meeting.status)} data-testid="badge-meeting-status">
+                      {meeting.status?.replace('_', ' ').toUpperCase() || 'UNKNOWN'}
+                    </Badge>
+                    {/* Mobile Agenda Toggle */}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsMobileAgendaOpen(true)}
+                      className="lg:hidden"
+                      data-testid="button-mobile-agenda-toggle"
+                    >
+                      <Menu className="h-4 w-4" />
+                      <span className="ml-2 hidden sm:inline">Agenda</span>
+                    </Button>
+                  </div>
                 </div>
 
                 {/* Meeting Timer */}
@@ -536,7 +555,7 @@ export default function MeetingRoomPage() {
               </div>
 
               {/* Content Sections */}
-              <div className="flex-1 overflow-hidden p-4">
+              <div className="flex-1 overflow-hidden p-3 sm:p-4">
                 <div className="h-full flex flex-col">
                   <div className="flex-1 overflow-hidden">
                     {currentViewSection === "overview" && (
@@ -550,19 +569,19 @@ export default function MeetingRoomPage() {
                             </CardTitle>
                           </CardHeader>
                           <CardContent>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                               {attendees.map((attendee) => (
                                 <div 
                                   key={attendee.id} 
-                                  className="flex items-center justify-between p-3 border rounded-lg"
+                                  className="flex items-center justify-between p-4 border rounded-lg hover:bg-muted/50 transition-colors min-h-[60px]"
                                   data-testid={`attendee-${attendee.userId}`}
                                 >
-                                  <div className="flex items-center gap-3">
-                                    <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center">
-                                      <Users className="h-4 w-4 text-primary" />
+                                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                                    <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center shrink-0">
+                                      <Users className="h-5 w-5 text-primary" />
                                     </div>
-                                    <div>
-                                      <div className="font-medium">{attendee.userId || 'Unknown User'}</div>
+                                    <div className="min-w-0 flex-1">
+                                      <div className="font-medium truncate">{attendee.userId || 'Unknown User'}</div>
                                       {attendee.joinedAt && (
                                         <div className="text-xs text-muted-foreground">
                                           Joined: {format(new Date(attendee.joinedAt), 'h:mm a')}
@@ -570,7 +589,9 @@ export default function MeetingRoomPage() {
                                       )}
                                     </div>
                                   </div>
-                                  {getAttendeeStatusBadge(attendee.status || 'invited')}
+                                  <div className="shrink-0 ml-2">
+                                    {getAttendeeStatusBadge(attendee.status || 'invited')}
+                                  </div>
                                 </div>
                               ))}
                             </div>
@@ -664,6 +685,8 @@ export default function MeetingRoomPage() {
               meeting={meeting} 
               currentViewSection={currentViewSection}
               onSectionChange={setCurrentViewSection}
+              isMobileOpen={isMobileAgendaOpen}
+              onMobileClose={() => setIsMobileAgendaOpen(false)}
             />
           </div>
         </main>
