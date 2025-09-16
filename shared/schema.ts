@@ -848,6 +848,7 @@ export const insertGoalTeamSchema = createInsertSchema(goalTeams).omit({
 export const insertGoalSchema = createInsertSchema(goals).omit({
   id: true,
   createdAt: true,
+  teamId: true, // Remove teamId since we now use goalTeams junction table
 }).extend({
   dueDate: z.union([z.string(), z.date()]).optional().nullable().transform(val => {
     if (!val) return null;
