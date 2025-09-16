@@ -114,7 +114,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
     return Array.from(byKey.values());
   }, [agendaSections]);
 
-  // Sort sections for display
+  // Sort sections for display - completed and skipped go to bottom
   const displaySections = useMemo(() => {
     const getStatusOrder = (status: string) => {
       switch (status) {
@@ -127,7 +127,10 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
     };
     
     return [...normalizedSections].sort((a, b) => {
-      return getStatusOrder(a.status) - getStatusOrder(b.status) || a.order - b.order;
+      // Sort by status first, then by original order
+      const statusDiff = getStatusOrder(a.status) - getStatusOrder(b.status);
+      if (statusDiff !== 0) return statusDiff;
+      return a.order - b.order;
     });
   }, [normalizedSections]);
 
@@ -269,10 +272,24 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
     mutationFn: (sectionId: string) => 
       apiRequest("POST", `/api/sessions/${sectionId}/complete`),
     onSuccess: (_, sectionId) => {
-      // Timer state will be updated via server state rehydration
-      setActiveSection(null);
+      // Find and start next pending section
+      const completedSection = displaySections.find(s => s.id === sectionId);
+      const nextSection = displaySections.find(s => s.status === "pending" && s.order > (completedSection?.order || 0));
+      
+      if (nextSection) {
+        // Automatically start the next section
+        startSectionMutation.mutate(nextSection.id);
+        setActiveSection(nextSection.id);
+        toast({ 
+          title: "Section completed", 
+          description: `Moving to ${nextSection.name}`
+        });
+      } else {
+        setActiveSection(null);
+        toast({ title: "Section completed" });
+      }
+      
       queryClient.invalidateQueries({ queryKey: ["/api/meetings", meeting.id, "sessions"] });
-      toast({ title: "Section completed" });
     }
   });
 
