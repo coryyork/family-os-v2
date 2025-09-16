@@ -246,7 +246,7 @@ export default function TimesheetsPage() {
                         <SelectValue placeholder="All users" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="">All users</SelectItem>
+                        <SelectItem value="all">All users</SelectItem>
                         {companyUsers.map(user => (
                           <SelectItem key={user.id} value={user.id}>
                             {user.name}
