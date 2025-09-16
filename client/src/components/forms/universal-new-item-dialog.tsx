@@ -2,7 +2,7 @@ import { useState, useEffect, memo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { CalendarIcon, CheckCircle, Clock, AlertCircle, Bug, RefreshCw } from "lucide-react";
+import { CalendarIcon, CheckCircle, Clock, AlertCircle, Bug, RefreshCw, Target } from "lucide-react";
 import { format } from "date-fns";
 import { z } from "zod";
 
@@ -47,15 +47,17 @@ import {
   insertTodoSchema,
   insertIssueSchema,
   insertHeadlineSchema,
+  insertGoalSchema,
   type InsertTodo,
   type InsertIssue,
   type InsertHeadline,
+  type InsertGoal,
   type Team,
   type User,
 } from "@shared/schema";
 
 // Component types
-type ItemType = "todo" | "issue" | "headline";
+type ItemType = "todo" | "issue" | "headline" | "goal";
 
 interface UniversalNewItemDialogProps {
   isOpen: boolean;
@@ -82,15 +84,23 @@ const headlineFormSchema = insertHeadlineSchema.extend({
   teamIds: z.array(z.string()).min(1, "At least one team must be selected"),
 });
 
+const goalFormSchema = insertGoalSchema.extend({
+  dueDate: z.date().optional().nullable(),
+  teamIds: z.array(z.string()).min(1, "At least one team must be selected"),
+  assigneeId: z.string().optional(),
+});
+
 type TodoFormData = z.infer<typeof todoFormSchema>;
 type IssueFormData = z.infer<typeof issueFormSchema>;
 type HeadlineFormData = z.infer<typeof headlineFormSchema>;
+type GoalFormData = z.infer<typeof goalFormSchema>;
 
 // Type mapping for forms
 type FormDataMap = {
   todo: TodoFormData;
   issue: IssueFormData;
   headline: HeadlineFormData;
+  goal: GoalFormData;
 };
 
 const UniversalNewItemDialog = memo(({
@@ -156,6 +166,16 @@ const UniversalNewItemDialog = memo(({
           createdBy: user?.id || "",
           status: "active",
         } as HeadlineFormData;
+      case "goal":
+        return {
+          title: "",
+          description: "",
+          teamIds: selectedTeamId ? [selectedTeamId] : [],
+          assigneeId: user?.id || "",
+          status: "on_track",
+          priority: "personal",
+          dueDate: null,
+        } as GoalFormData;
     }
   };
 
@@ -166,6 +186,8 @@ const UniversalNewItemDialog = memo(({
         ? todoFormSchema
         : itemType === "issue"
         ? issueFormSchema
+        : itemType === "goal"
+        ? goalFormSchema
         : headlineFormSchema
     ),
     defaultValues: getDefaultValues(),
@@ -185,7 +207,7 @@ const UniversalNewItemDialog = memo(({
     if (isOpen) {
       setItemType(defaultType);
       form.reset(getDefaultValues());
-      if (itemType === "headline" && selectedTeamId) {
+      if ((itemType === "headline" || itemType === "goal") && selectedTeamId) {
         setSelectedTeams([selectedTeamId]);
       }
     } else {
@@ -196,14 +218,14 @@ const UniversalNewItemDialog = memo(({
 
   useEffect(() => {
     form.reset(getDefaultValues());
-    if (itemType === "headline") {
+    if (itemType === "headline" || itemType === "goal") {
       setSelectedTeams(selectedTeamId ? [selectedTeamId] : []);
     }
   }, [itemType]);
 
   // Update assignee when team changes and ensure current user is selected if they're a team member
   useEffect(() => {
-    if (currentTeamId && teamMembers.length > 0 && (itemType === "todo" || itemType === "issue")) {
+    if (currentTeamId && teamMembers.length > 0 && (itemType === "todo" || itemType === "issue" || itemType === "goal")) {
       const currentAssignee = form.getValues("assigneeId");
       const isCurrentAssigneeInTeam = teamMembers.some(member => member.id === currentAssignee);
       
@@ -323,6 +345,38 @@ const UniversalNewItemDialog = memo(({
     },
   });
 
+  const createGoalMutation = useMutation({
+    mutationFn: async (data: GoalFormData) => {
+      const response = await apiRequest("POST", "/api/goals", {
+        ...data,
+        teamIds: selectedTeams.length > 0 ? selectedTeams : data.teamIds
+      });
+      return await response.json();
+    },
+    onSuccess: (goal) => {
+      // Invalidate goals queries for all associated teams
+      const teamsToInvalidate = selectedTeams.length > 0 ? selectedTeams : [selectedTeamId].filter(Boolean);
+      teamsToInvalidate.forEach(teamId => {
+        queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "goals"] });
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "goals"] });
+      
+      toast({
+        title: "Success",
+        description: "Goal created successfully",
+      });
+      onSuccess?.("goal", goal);
+      handleClose();
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: `Failed to create goal: ${error.message}`,
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleClose = () => {
     form.reset();
     setSelectedTeams([]);
@@ -349,13 +403,20 @@ const UniversalNewItemDialog = memo(({
           teamIds: selectedTeams,
         });
         break;
+      case "goal":
+        createGoalMutation.mutate({
+          ...data as GoalFormData,
+          teamIds: selectedTeams.length > 0 ? selectedTeams : [selectedTeamId].filter(Boolean),
+        });
+        break;
     }
   };
 
   const isLoading = 
     createTodoMutation.isPending || 
     createIssueMutation.isPending || 
-    createHeadlineMutation.isPending;
+    createHeadlineMutation.isPending ||
+    createGoalMutation.isPending;
 
   const getTypeIcon = (type: ItemType) => {
     switch (type) {
@@ -365,6 +426,8 @@ const UniversalNewItemDialog = memo(({
         return <Bug className="h-4 w-4" />;
       case "headline":
         return <AlertCircle className="h-4 w-4" />;
+      case "goal":
+        return <Target className="h-4 w-4" />;
     }
   };
 
@@ -376,6 +439,8 @@ const UniversalNewItemDialog = memo(({
         return "text-red-600";
       case "headline":
         return "text-blue-600";
+      case "goal":
+        return "text-purple-600";
     }
   };
 
@@ -433,6 +498,12 @@ const UniversalNewItemDialog = memo(({
                   <div className="flex items-center gap-2">
                     <AlertCircle className="h-4 w-4 text-blue-600" />
                     Headline
+                  </div>
+                </SelectItem>
+                <SelectItem value="goal" data-testid="option-goal">
+                  <div className="flex items-center gap-2">
+                    <Target className="h-4 w-4 text-purple-600" />
+                    Goal
                   </div>
                 </SelectItem>
               </SelectContent>
@@ -519,8 +590,8 @@ const UniversalNewItemDialog = memo(({
                 />
               )}
 
-              {/* Teams Multi-Select for Headlines */}
-              {itemType === "headline" && (
+              {/* Teams Multi-Select for Headlines and Goals */}
+              {(itemType === "headline" || itemType === "goal") && (
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-foreground">
                     Teams *

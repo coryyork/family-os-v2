@@ -685,18 +685,28 @@ export class DatabaseStorage implements IStorage {
       return [];
     }
 
-    // Get all goals from all teams in the user's company
+    // Get all goals from teams in the user's company using the junction table
     const goalsData = await db
-      .select()
-      .from(goals)
-      .innerJoin(teams, eq(goals.teamId, teams.id))
+      .select({
+        goal: goals
+      })
+      .from(goalTeams)
+      .innerJoin(goals, eq(goalTeams.goalId, goals.id))
+      .innerJoin(teams, eq(goalTeams.teamId, teams.id))
       .where(eq(teams.companyId, requestingUser.companyId))
       .orderBy(desc(goals.createdAt));
 
+    // Remove duplicates (goals might be associated with multiple teams)
+    const uniqueGoalsMap = new Map<string, Goal>();
+    goalsData.forEach(({ goal }) => {
+      uniqueGoalsMap.set(goal.id, goal);
+    });
+    
+    const uniqueGoals = Array.from(uniqueGoalsMap.values());
+
     // For each goal, get its milestones
     const goalsWithMilestones = await Promise.all(
-      goalsData.map(async (goalRow) => {
-        const goal = goalRow.goals;
+      uniqueGoals.map(async (goal) => {
         const milestones = await db
           .select()
           .from(goalMilestones)
@@ -884,7 +894,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getTeamMilestones(teamId: string) {
-    // Get all milestones for goals that belong to this team
+    // Get all milestones for goals that belong to this team via junction table
     const milestonesData = await db
       .select({
         milestone: goalMilestones,
@@ -897,7 +907,8 @@ export class DatabaseStorage implements IStorage {
       .from(goalMilestones)
       .leftJoin(users, eq(goalMilestones.assigneeId, users.id))
       .leftJoin(goals, eq(goalMilestones.goalId, goals.id))
-      .where(eq(goals.teamId, teamId))
+      .innerJoin(goalTeams, eq(goals.id, goalTeams.goalId))
+      .where(eq(goalTeams.teamId, teamId))
       .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
 
     return milestonesData.map(m => ({
@@ -1557,7 +1568,8 @@ export class DatabaseStorage implements IStorage {
     const [activeGoalsResult] = await db
       .select({ count: count() })
       .from(goals)
-      .where(and(eq(goals.teamId, teamId), eq(goals.status, "on_track")));
+      .innerJoin(goalTeams, eq(goals.id, goalTeams.goalId))
+      .where(and(eq(goalTeams.teamId, teamId), eq(goals.status, "on_track")));
 
     const [openTodosResult] = await db
       .select({ count: count() })
@@ -4190,12 +4202,13 @@ export class DatabaseStorage implements IStorage {
 
   // Team Meeting Data Integration methods
   async getTeamMeetingData(teamId: string): Promise<{ goals: Goal[]; todos: Todo[]; scorecards: any[]; headlines: Headline[]; teamStats: any; }> {
-    // Get active goals for the team
+    // Get active goals for the team via junction table
     const teamGoals = await db
-      .select()
+      .select({ goal: goals })
       .from(goals)
+      .innerJoin(goalTeams, eq(goals.id, goalTeams.goalId))
       .where(and(
-        eq(goals.teamId, teamId),
+        eq(goalTeams.teamId, teamId),
         eq(goals.archived, false)
       ))
       .orderBy(desc(goals.createdAt));

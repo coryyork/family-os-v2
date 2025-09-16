@@ -282,7 +282,7 @@ export default function GoalsPage() {
       assigneeId,
       dueDate,
       priority: quickGoalPriority,
-      teamId: selectedTeamId
+      teamIds: selectedTeamId ? [selectedTeamId] : []
     });
   };
 

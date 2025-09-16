@@ -1039,23 +1039,34 @@ export function registerRoutes(app: Express): Server {
 
   app.post("/api/goals", requireAuth, async (req, res, next) => {
     try {
-      const validatedData = insertGoalSchema.parse(req.body);
-      const goal = await storage.createGoal(validatedData);
+      const { teamIds, ...goalData } = req.body;
+      const validatedData = insertGoalSchema.parse(goalData);
       
-      // Create activity entry for goal creation
+      // Ensure teamIds is provided and is an array
+      const teamIdsArray = Array.isArray(teamIds) ? teamIds : (teamIds ? [teamIds] : []);
+      if (teamIdsArray.length === 0) {
+        return res.status(400).json({ error: "At least one team must be selected" });
+      }
+      
+      const goal = await storage.createGoal(validatedData, teamIdsArray);
+      
+      // Create activity entries for goal creation in all associated teams
       if (req.user) {
         try {
-          await storage.createTeamActivity({
-            teamId: goal.teamId,
-            userId: req.user.id,
-            action: 'created_goal',
-            entityType: 'goal',
-            entityId: goal.id,
-            entityTitle: goal.title,
-            details: goal.description || undefined,
-          });
+          const activityPromises = teamIdsArray.map(teamId => 
+            storage.createTeamActivity({
+              teamId,
+              userId: req.user.id,
+              action: 'created_goal',
+              entityType: 'goal',
+              entityId: goal.id,
+              entityTitle: goal.title,
+              details: goal.description || undefined,
+            })
+          );
+          await Promise.all(activityPromises);
         } catch (activityError) {
-          console.error('Failed to create goal activity entry:', activityError);
+          console.error('Failed to create goal activity entries:', activityError);
         }
       }
       
