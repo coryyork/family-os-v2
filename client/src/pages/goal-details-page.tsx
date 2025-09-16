@@ -454,6 +454,7 @@ export default function GoalDetailsPage() {
   const { toast } = useToast();
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const { setIsEditingForm } = useUIInteraction();
   
   // Manual extraction since useParams() isn't working
   const goalId = params.goalId || location.split('/').pop();
@@ -951,6 +952,15 @@ export default function GoalDetailsPage() {
     setIsEditingDescription(false);
     setEditedDescription("");
   };
+
+  // Focus/blur handlers for description editing
+  const handleFocus = useCallback(() => {
+    setIsEditingForm(true);
+  }, [setIsEditingForm]);
+
+  const handleBlur = useCallback(() => {
+    setIsEditingForm(false);
+  }, [setIsEditingForm]);
 
   const handleStartEditStartDate = () => {
     setSelectedStartDate(goal?.startDate ? new Date(goal.startDate) : undefined);
