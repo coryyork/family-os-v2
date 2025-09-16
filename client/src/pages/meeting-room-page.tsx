@@ -106,6 +106,7 @@ export default function MeetingRoomPage() {
   // Section timing state
   const [currentActiveSection, setCurrentActiveSection] = useState<string | null>("overview"); // Initialize to default tab
   const [isInitialLoad, setIsInitialLoad] = useState(true);
+  const [currentViewSection, setCurrentViewSection] = useState<string>("overview");
 
   // Fetch meeting data
   const { data: meeting, isLoading: meetingLoading, error: meetingError } = useQuery<Meeting>({
@@ -512,74 +513,11 @@ export default function MeetingRoomPage() {
                 />
               </div>
 
-              {/* Content Tabs */}
+              {/* Content Sections */}
               <div className="flex-1 overflow-hidden p-4">
-                <Tabs defaultValue="overview" onValueChange={handleSectionChange} className="h-full flex flex-col">
-                  <TabsList className="grid w-full grid-cols-5">
-                    <TabsTrigger value="overview" data-testid="tab-overview" className="flex items-center justify-center">
-                      <div className="flex items-center">
-                        <FileText className="h-4 w-4 mr-2" />
-                        Overview
-                        <TimerChip 
-                          totalMs={getSectionTiming("overview")?.totalMs || 0}
-                          plannedDurationMin={getSectionTiming("overview")?.plannedDurationMin}
-                          isActive={meeting?.status === "in_progress" && currentActiveSection === "overview"}
-                          data-testid="timer-overview"
-                        />
-                      </div>
-                    </TabsTrigger>
-                    <TabsTrigger value="goals" data-testid="tab-goals" className="flex items-center justify-center">
-                      <div className="flex items-center">
-                        <Target className="h-4 w-4 mr-2" />
-                        Goals
-                        <TimerChip 
-                          totalMs={getSectionTiming("goals")?.totalMs || 0}
-                          plannedDurationMin={getSectionTiming("goals")?.plannedDurationMin}
-                          isActive={meeting?.status === "in_progress" && currentActiveSection === "goals"}
-                          data-testid="timer-goals"
-                        />
-                      </div>
-                    </TabsTrigger>
-                    <TabsTrigger value="scorecard" data-testid="tab-scorecard" className="flex items-center justify-center">
-                      <div className="flex items-center">
-                        <BarChart3 className="h-4 w-4 mr-2" />
-                        Scorecard
-                        <TimerChip 
-                          totalMs={getSectionTiming("scorecard")?.totalMs || 0}
-                          plannedDurationMin={getSectionTiming("scorecard")?.plannedDurationMin}
-                          isActive={meeting?.status === "in_progress" && currentActiveSection === "scorecard"}
-                          data-testid="timer-scorecard"
-                        />
-                      </div>
-                    </TabsTrigger>
-                    <TabsTrigger value="headlines" data-testid="tab-headlines" className="flex items-center justify-center">
-                      <div className="flex items-center">
-                        <Newspaper className="h-4 w-4 mr-2" />
-                        Headlines
-                        <TimerChip 
-                          totalMs={getSectionTiming("headlines")?.totalMs || 0}
-                          plannedDurationMin={getSectionTiming("headlines")?.plannedDurationMin}
-                          isActive={meeting?.status === "in_progress" && currentActiveSection === "headlines"}
-                          data-testid="timer-headlines"
-                        />
-                      </div>
-                    </TabsTrigger>
-                    <TabsTrigger value="todos" data-testid="tab-todos" className="flex items-center justify-center">
-                      <div className="flex items-center">
-                        <CheckSquare className="h-4 w-4 mr-2" />
-                        Action Items
-                        <TimerChip 
-                          totalMs={getSectionTiming("todos")?.totalMs || 0}
-                          plannedDurationMin={getSectionTiming("todos")?.plannedDurationMin}
-                          isActive={meeting?.status === "in_progress" && currentActiveSection === "todos"}
-                          data-testid="timer-todos"
-                        />
-                      </div>
-                    </TabsTrigger>
-                  </TabsList>
-
-                  <div className="flex-1 overflow-hidden mt-4">
-                    <TabsContent value="overview" className="h-full m-0">
+                <div className="h-full flex flex-col">
+                  <div className="flex-1 overflow-hidden">
+                    {currentViewSection === "overview" && (
                       <div className="h-full flex flex-col">
                         {/* Attendees */}
                         <Card className="mb-4">
@@ -676,31 +614,35 @@ export default function MeetingRoomPage() {
                           </CardContent>
                         </Card>
                       </div>
-                    </TabsContent>
+                    )}
 
-                    {/* Team Data Tabs with Real Integrations */}
-                    <TabsContent value="goals" className="h-full m-0">
+                    {/* Team Data Sections */}
+                    {currentViewSection === "goals" && (
                       <TeamDataSections meeting={meeting} section="goals" />
-                    </TabsContent>
+                    )}
 
-                    <TabsContent value="scorecard" className="h-full m-0">
+                    {currentViewSection === "scorecard" && (
                       <TeamDataSections meeting={meeting} section="scorecard" />
-                    </TabsContent>
+                    )}
 
-                    <TabsContent value="headlines" className="h-full m-0">
+                    {currentViewSection === "headlines" && (
                       <TeamDataSections meeting={meeting} section="headlines" />
-                    </TabsContent>
+                    )}
 
-                    <TabsContent value="todos" className="h-full m-0">
+                    {currentViewSection === "todos" && (
                       <TeamDataSections meeting={meeting} section="todos" />
-                    </TabsContent>
+                    )}
                   </div>
-                </Tabs>
+                </div>
               </div>
             </div>
 
             {/* Agenda Sidebar */}
-            <AgendaSidebar meeting={meeting} />
+            <AgendaSidebar 
+              meeting={meeting} 
+              currentViewSection={currentViewSection}
+              onSectionChange={setCurrentViewSection}
+            />
           </div>
         </main>
       </div>

@@ -26,6 +26,8 @@ import type { Meeting, MeetingSession } from "@shared/schema";
 interface AgendaSidebarProps {
   meeting: Meeting;
   className?: string;
+  currentViewSection?: string;
+  onSectionChange?: (section: string) => void;
 }
 
 interface SectionTimer {
@@ -46,7 +48,7 @@ interface AgendaSection {
   notes?: string;
 }
 
-export function AgendaSidebar({ meeting, className = "" }: AgendaSidebarProps) {
+export function AgendaSidebar({ meeting, className = "", currentViewSection, onSectionChange }: AgendaSidebarProps) {
   const { toast } = useToast();
   const [sectionTimers, setSectionTimers] = useState<SectionTimers>({});
   const [activeSection, setActiveSection] = useState<string | null>(null);
@@ -345,7 +347,30 @@ export function AgendaSidebar({ meeting, className = "" }: AgendaSidebarProps) {
               >
                 <CardHeader className="pb-3">
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
+                    <button
+                      onClick={() => {
+                        if (onSectionChange) {
+                          // Map agenda sections to view sections
+                          const sectionMap: Record<string, string> = {
+                            "segue": "overview",
+                            "scorecard": "scorecard",
+                            "goals": "goals",
+                            "headlines": "headlines",
+                            "todos": "todos",
+                            "ids": "todos", // Issues/Discussions -> Action Items
+                            "conclude": "overview"
+                          };
+                          const viewSection = sectionMap[section.id] || "overview";
+                          onSectionChange(viewSection);
+                        }
+                      }}
+                      className={`flex items-center gap-3 text-left hover:bg-muted/50 rounded p-2 transition-colors ${
+                        currentViewSection === (section.id === "segue" || section.id === "conclude" ? "overview" : 
+                                                section.id === "ids" ? "todos" : section.id) 
+                        ? "bg-primary/10" : ""
+                      }`}
+                      data-testid={`button-section-${section.id}`}
+                    >
                       {statusDisplay.icon}
                       <div>
                         <h4 className="font-medium text-sm">{section.name}</h4>
@@ -353,7 +378,7 @@ export function AgendaSidebar({ meeting, className = "" }: AgendaSidebarProps) {
                           {section.plannedDuration} min planned
                         </p>
                       </div>
-                    </div>
+                    </button>
                     <Badge variant={statusDisplay.badge} className="text-xs">
                       {section.status.replace('_', ' ')}
                     </Badge>

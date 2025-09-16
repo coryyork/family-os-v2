@@ -357,35 +357,6 @@ function HeadlinesSection({ headlines }: { headlines: Headline[] }) {
 
 // Todos Section
 function TodosSection({ todos, stats }: { todos: Todo[]; stats: TeamMeetingData['stats'] }) {
-  // VISUAL DEBUG: Show what data we're receiving
-  return (
-    <div className="space-y-4">
-      <div className="bg-yellow-100 dark:bg-yellow-900 p-4 rounded border">
-        <h3 className="font-bold">🐛 DEBUG INFO:</h3>
-        <p>Todos: {todos ? `Array of ${todos.length} items` : "UNDEFINED"}</p>
-        <p>Stats: {stats ? "Object present" : "UNDEFINED"}</p>
-        <p>Stats details: {stats ? JSON.stringify(stats, null, 2) : "N/A"}</p>
-      </div>
-      
-      {!todos && (
-        <div className="text-center py-8 text-red-600">
-          ❌ Error: Todos data is missing
-        </div>
-      )}
-
-      {!stats && (
-        <div className="text-center py-8 text-red-600">
-          ❌ Error: Stats data is missing
-        </div>
-      )}
-
-      {todos && stats && (
-        <div className="text-center py-8 text-green-600">
-          ✅ Both todos and stats are present - should render normally
-        </div>
-      )}
-    </div>
-  );
 
   // DEFENSIVE: Add error boundaries and debugging
   console.log("TodosSection rendered with:", { todos: todos?.length, stats });
