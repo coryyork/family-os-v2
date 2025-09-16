@@ -50,9 +50,8 @@ export function TeamDataSections({ meeting, section }: TeamDataSectionsProps) {
 
   if (teamDataLoading) {
     return (
-      <div className="text-center py-8">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
-        <div className="text-muted-foreground">Loading team data...</div>
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
       </div>
     );
   }
