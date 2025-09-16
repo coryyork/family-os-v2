@@ -164,30 +164,46 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
     const runningSections = sectionTimings.filter(timing => timing.status === 'in_progress');
     
     runningSections.forEach(timing => {
-      // Find corresponding session
-      const correspondingSession = sessions.find(session => {
-        const sectionKeyMap: Record<string, string> = {
+      // Map section keys to display section IDs
+      const sectionIdMap: Record<string, string> = {
+        "segue": "segue",
+        "scorecard": "scorecard", 
+        "goals": "goals",
+        "headlines": "headlines",
+        "todos": "todos",
+        "ids": "ids",
+        "conclude": "conclude"
+      };
+      
+      const displaySectionId = sectionIdMap[timing.sectionKey];
+      
+      // Find corresponding display section (either from sessions or default agenda)
+      const correspondingSection = displaySections.find(section => {
+        // For default agenda items, use the mapped ID
+        if (section.id === displaySectionId) return true;
+        // For session items, check by name
+        const sectionNameMap: Record<string, string> = {
           "segue": "Segue",
-          "scorecard": "Scorecard Review", 
+          "scorecard": "Scorecard Review",
           "goals": "Goals Review",
           "headlines": "Headlines",
           "todos": "To-Do List",
           "ids": "IDS (Issues/Discussions)",
           "conclude": "Conclude"
         };
-        return sectionKeyMap[timing.sectionKey] === session.sectionName;
+        return section.name === sectionNameMap[timing.sectionKey];
       });
       
-      if (correspondingSession && timing.lastStartedAt) {
-        intervals[correspondingSession.id] = setInterval(() => {
+      if (correspondingSection && timing.lastStartedAt) {
+        intervals[correspondingSection.id] = setInterval(() => {
           const startTime = new Date(timing.lastStartedAt!).getTime();
           const baseTime = timing.totalMs || 0;
           const currentElapsed = baseTime + Math.max(0, Date.now() - startTime);
           
           setSectionTimers(prev => ({
             ...prev,
-            [correspondingSession.id]: {
-              ...prev[correspondingSession.id],
+            [correspondingSection.id]: {
+              ...prev[correspondingSection.id],
               isRunning: true,
               elapsedTime: currentElapsed
             }
@@ -199,7 +215,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
     return () => {
       Object.values(intervals).forEach(interval => clearInterval(interval));
     };
-  }, [sessions, sectionTimings]);
+  }, [displaySections, sectionTimings]);
 
   // CRITICAL: Initialize section timers and notes from server state (STATE REHYDRATION)
   useEffect(() => {
@@ -215,10 +231,25 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
     
     // Initialize timers from section timing data
     sectionTimings.forEach(timing => {
-      // Find corresponding session for this section
-      const correspondingSession = sessions.find(session => {
-        // Match by section name/key - map timing keys to session names
-        const sectionKeyMap: Record<string, string> = {
+      // Map section keys to display section IDs
+      const sectionIdMap: Record<string, string> = {
+        "segue": "segue",
+        "scorecard": "scorecard",
+        "goals": "goals",
+        "headlines": "headlines",
+        "todos": "todos",
+        "ids": "ids",
+        "conclude": "conclude"
+      };
+      
+      const displaySectionId = sectionIdMap[timing.sectionKey];
+      
+      // Find corresponding display section
+      const correspondingSection = displaySections.find(section => {
+        // For default agenda items, use the mapped ID
+        if (section.id === displaySectionId) return true;
+        // For session items, check by name
+        const sectionNameMap: Record<string, string> = {
           "segue": "Segue",
           "scorecard": "Scorecard Review",
           "goals": "Goals Review",
@@ -227,10 +258,10 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
           "ids": "IDS (Issues/Discussions)",
           "conclude": "Conclude"
         };
-        return sectionKeyMap[timing.sectionKey] === session.sectionName;
+        return section.name === sectionNameMap[timing.sectionKey];
       });
       
-      if (correspondingSession) {
+      if (correspondingSection) {
         const isRunning = timing.status === 'in_progress';
         
         // Calculate elapsed time from section timing data
@@ -240,21 +271,21 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
           elapsedTime += Math.max(0, Date.now() - startTime);
         }
         
-        timers[correspondingSession.id] = {
+        timers[correspondingSection.id] = {
           isRunning,
           elapsedTime
         };
         
         // Track active section
         if (isRunning) {
-          setActiveSection(correspondingSession.id);
+          setActiveSection(correspondingSection.id);
         }
       }
     });
     
     setSectionTimers(timers);
     setSectionNotes(notes);
-  }, [sessions, sectionTimings]);
+  }, [displaySections, sectionTimings]);
 
   // Section control mutations
   const startSectionMutation = useMutation({
