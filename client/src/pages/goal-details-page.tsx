@@ -1457,7 +1457,6 @@ export default function GoalDetailsPage() {
                         <Textarea
                           value={editedDescription}
                           onChange={(e) => setEditedDescription(e.target.value)}
-                          {...editingGuard}
                           placeholder="Enter goal description..."
                           className="min-h-32"
                           data-testid="textarea-edit-description"
