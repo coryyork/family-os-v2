@@ -36,7 +36,9 @@ async function comparePasswords(supplied: string, stored: string) {
 }
 
 export function setupAuth(app: Express) {
-  const isProduction = Boolean(process.env.NODE_ENV === "production" || process.env.REPLIT_DEV_DOMAIN);
+  // Only treat as production if NODE_ENV is explicitly set to production
+  // Don't use REPLIT_DEV_DOMAIN for cookie security decisions in development
+  const isProduction = process.env.NODE_ENV === "production";
   
   const sessionSettings: session.SessionOptions = {
     secret: process.env.SESSION_SECRET!,
