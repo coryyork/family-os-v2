@@ -311,6 +311,7 @@ export interface IStorage {
   // Meeting Type methods
   getMeetingTypes(): Promise<MeetingType[]>;
   getMeetingTypeById(id: string): Promise<MeetingType | undefined>;
+  getMeetingTypeByNameAndCompany(name: string, companyId: string): Promise<MeetingType | undefined>;
   createMeetingType(data: InsertMeetingType): Promise<MeetingType>;
 
   // Core Meeting methods
@@ -3236,6 +3237,14 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(meetingTypes)
       .where(eq(meetingTypes.id, id));
+    return meetingType || undefined;
+  }
+
+  async getMeetingTypeByNameAndCompany(name: string, companyId: string): Promise<MeetingType | undefined> {
+    const [meetingType] = await db
+      .select()
+      .from(meetingTypes)
+      .where(and(eq(meetingTypes.name, name), eq(meetingTypes.companyId, companyId)));
     return meetingType || undefined;
   }
 

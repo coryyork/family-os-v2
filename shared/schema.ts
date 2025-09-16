@@ -1,5 +1,5 @@
 import { sql, relations } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, integer, boolean, pgEnum, json, bigint } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, integer, boolean, pgEnum, json, bigint, unique } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -406,13 +406,16 @@ export const orgChartRoles = pgTable("org_chart_roles", {
 // Meeting Types table - defines meeting templates and configurations
 export const meetingTypes = pgTable("meeting_types", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  companyId: varchar("company_id").references(() => companies.id).notNull(),
   name: text("name").notNull(),
   description: text("description"),
   defaultDuration: integer("default_duration"), // in minutes
   agendaTemplate: json("agenda_template"), // structured agenda sections
   isActive: boolean("is_active").default(true),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => ({
+  uniqueCompanyName: unique().on(table.companyId, table.name),
+}));
 
 // Meetings table - main meeting records
 export const meetings = pgTable("meetings", {
