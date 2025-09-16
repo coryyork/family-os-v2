@@ -40,16 +40,21 @@ export function setupAuth(app: Express) {
   // Don't use REPLIT_DEV_DOMAIN for cookie security decisions in development
   const isProduction = process.env.NODE_ENV === "production";
   
+  // Special handling for Replit preview environments to support Safari
+  const isReplitPreview = Boolean(process.env.REPLIT_DEV_DOMAIN);
+  
   const sessionSettings: session.SessionOptions = {
     secret: process.env.SESSION_SECRET!,
     resave: false,
     saveUninitialized: false,
     store: storage.sessionStore,
     cookie: {
-      secure: isProduction, // Use secure cookies in production
+      // For Safari in Replit iframe: must use secure cookies with sameSite: "none"
+      secure: isProduction || isReplitPreview, 
       httpOnly: true, // Prevent XSS attacks
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-      sameSite: isProduction ? "none" : "lax" as const // Allow cross-site requests in production
+      // Safari in iframe requires sameSite: "none" with secure: true
+      sameSite: (isProduction || isReplitPreview) ? "none" : "lax" as const
     }
   };
 
