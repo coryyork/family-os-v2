@@ -282,7 +282,7 @@ export default function MeetingRoomPage() {
   // Notes saving mutation
   const saveNotesMutation = useMutation({
     mutationFn: (notes: string) => 
-      apiRequest(`/api/meetings/${meetingId}`, "PATCH", { notes }),
+      apiRequest("PATCH", `/api/meetings/${meetingId}`, { notes }),
     onSuccess: () => {
       setIsEditingNotes(false);
       queryClient.invalidateQueries({ queryKey: ["/api/meetings", meetingId] });
@@ -298,7 +298,7 @@ export default function MeetingRoomPage() {
   // Section timing mutations
   const enterSectionMutation = useMutation({
     mutationFn: (sectionKey: string) => 
-      apiRequest(`/api/meetings/${meetingId}/sections/enter`, "POST", { sectionKey }),
+      apiRequest("POST", `/api/meetings/${meetingId}/sections/enter`, { sectionKey }),
     onSuccess: () => {
       // Invalidate section timings to get fresh data
       queryClient.invalidateQueries({ queryKey: ["/api/meetings", meetingId, "sections"] });
@@ -311,7 +311,7 @@ export default function MeetingRoomPage() {
 
   const leaveSectionMutation = useMutation({
     mutationFn: (sectionKey: string) => 
-      apiRequest(`/api/meetings/${meetingId}/sections/leave`, "POST", { sectionKey }),
+      apiRequest("POST", `/api/meetings/${meetingId}/sections/leave`, { sectionKey }),
     onSuccess: () => {
       // Invalidate section timings to get fresh data
       queryClient.invalidateQueries({ queryKey: ["/api/meetings", meetingId, "sections"] });
