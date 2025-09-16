@@ -309,6 +309,51 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
     saveNotesMutation.mutate({ sectionId, notes });
   };
 
+  // Complete section and move to next
+  const handleCompleteAndMoveNext = useCallback(async (currentSection: AgendaSection) => {
+    try {
+      // Complete the current section
+      await completeSectionMutation.mutateAsync(currentSection.id);
+      
+      // Find next section that isn't completed or skipped
+      const currentIndex = agendaSections.findIndex(s => s.id === currentSection.id);
+      const nextSection = agendaSections.slice(currentIndex + 1).find(s => 
+        s.status === "pending" || s.status === "in_progress"
+      );
+      
+      if (nextSection && onSectionChange) {
+        // Map next section to view section
+        const sectionMap: Record<string, string> = {
+          "segue": "overview",
+          "scorecard": "scorecard", 
+          "goals": "goals",
+          "headlines": "headlines",
+          "todos": "todos",
+          "ids": "todos",
+          "conclude": "overview"
+        };
+        const viewSection = sectionMap[nextSection.id] || "overview";
+        onSectionChange(viewSection);
+        
+        toast({
+          title: "Section Completed",
+          description: `Moved to ${nextSection.name}`,
+        });
+      } else {
+        toast({
+          title: "Section Completed", 
+          description: "All agenda items completed!",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to complete section",
+        variant: "destructive"
+      });
+    }
+  }, [agendaSections, completeSectionMutation, onSectionChange, toast]);
+
   return (
     <div className={`hidden xl:flex xl:w-80 border-l border-border bg-card flex-col h-full ${className}`}>
       {/* Header */}
@@ -439,39 +484,52 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
                     {/* Individual start buttons removed - use main meeting timer to start the meeting */}
                     
                     {section.status === "in_progress" && (
-                      <div className="flex gap-1">
+                      <div className="space-y-2">
+                        <div className="flex gap-1">
+                          <Button
+                            onClick={() => pauseSectionMutation.mutate(section.id)}
+                            disabled={pauseSectionMutation.isPending}
+                            size="sm"
+                            variant="outline"
+                            className="flex-1"
+                            data-testid={`button-pause-section-${section.id}`}
+                          >
+                            <Pause className="h-3 w-3 mr-1" />
+                            Pause
+                          </Button>
+                          <Button
+                            onClick={() => skipSectionMutation.mutate(section.id)}
+                            disabled={skipSectionMutation.isPending}
+                            size="sm"
+                            variant="outline"
+                            className="flex-1"
+                            data-testid={`button-skip-section-${section.id}`}
+                          >
+                            <SkipForward className="h-3 w-3 mr-1" />
+                            Skip
+                          </Button>
+                          <Button
+                            onClick={() => handleCompleteSection(section)}
+                            disabled={completeSectionMutation.isPending}
+                            size="sm"
+                            variant="outline"
+                            className="flex-1"
+                            data-testid={`button-complete-section-${section.id}`}
+                          >
+                            <CheckCircle className="h-3 w-3 mr-1" />
+                            Complete
+                          </Button>
+                        </div>
                         <Button
-                          onClick={() => pauseSectionMutation.mutate(section.id)}
-                          disabled={pauseSectionMutation.isPending}
-                          size="sm"
-                          variant="outline"
-                          className="flex-1"
-                          data-testid={`button-pause-section-${section.id}`}
-                        >
-                          <Pause className="h-3 w-3 mr-1" />
-                          Pause
-                        </Button>
-                        <Button
-                          onClick={() => skipSectionMutation.mutate(section.id)}
-                          disabled={skipSectionMutation.isPending}
-                          size="sm"
-                          variant="outline"
-                          className="flex-1"
-                          data-testid={`button-skip-section-${section.id}`}
-                        >
-                          <SkipForward className="h-3 w-3 mr-1" />
-                          Skip
-                        </Button>
-                        <Button
-                          onClick={() => handleCompleteSection(section)}
+                          onClick={() => handleCompleteAndMoveNext(section)}
                           disabled={completeSectionMutation.isPending}
                           size="sm"
                           variant="default"
-                          className="flex-1"
-                          data-testid={`button-complete-section-${section.id}`}
+                          className="w-full"
+                          data-testid={`button-complete-next-${section.id}`}
                         >
-                          <CheckCircle className="h-3 w-3 mr-1" />
-                          Complete
+                          <CheckCircle className="h-3 w-3 mr-2" />
+                          Complete & Next Section
                         </Button>
                       </div>
                     )}
