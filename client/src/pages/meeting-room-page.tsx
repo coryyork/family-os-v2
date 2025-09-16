@@ -197,14 +197,32 @@ export default function MeetingRoomPage() {
   // Meeting control mutations
   const startMeetingMutation = useMutation({
     mutationFn: () => apiRequest("POST", `/api/meetings/${meetingId}/start`),
-    onSuccess: () => {
+    onSuccess: async () => {
       setTimer({
         isRunning: true,
         startTime: new Date(),
         pausedTime: 0, // Reset on fresh start
         elapsedTime: 0
       });
+      
+      // Update cache immediately to mark meeting as in_progress
+      queryClient.setQueryData(["/api/meetings", meetingId], (oldData: any) => ({
+        ...oldData,
+        status: 'in_progress',
+        startedAt: new Date().toISOString()
+      }));
+      
+      // Enter the first section automatically to sync both timers
+      try {
+        await apiRequest("POST", `/api/meetings/${meetingId}/sections/enter`, { sectionKey: 'segue' });
+      } catch (error) {
+        console.error("Failed to auto-enter first section:", error);
+      }
+      
+      // Invalidate queries to refresh all data
       queryClient.invalidateQueries({ queryKey: ["/api/meetings", meetingId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/meetings", meetingId, "sections"] });
+      
       toast({ title: "Meeting started successfully" });
     },
     onError: (error: any) => {
