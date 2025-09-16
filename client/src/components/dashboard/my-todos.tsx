@@ -564,7 +564,118 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                   isOverdue && "animate-pulse border-red-500 bg-red-50",
                   isDueToday && !isOverdue && "border-green-400 bg-green-50/30 shadow-md shadow-green-300/30 ring-1 ring-green-200"
                 )} data-testid={`card-todo-${index}`}>
-                  <div className="p-2 sm:p-4">
+                  {/* Mobile: Clickable card wrapper */}
+                  <Link href={`/todos/${todo.id}`} className="block sm:hidden" data-testid={`link-todo-mobile-${index}`}>
+                    <div className="p-2 sm:p-4">
+                      <div className="flex items-start justify-between gap-2 sm:gap-4">
+                        {/* Left side: Checkbox and Content */}
+                        <div className="flex items-start space-x-2 sm:space-x-3 flex-1 min-w-0">
+                          <div 
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleToggleComplete(todo);
+                            }}
+                            className="flex-shrink-0 mt-0.5"
+                          >
+                            <Checkbox 
+                              checked={todo.status === "completed"}
+                              className="text-blue-500"
+                              data-testid={`checkbox-todo-mobile-${index}`}
+                            />
+                          </div>
+                          <div className="flex-1 min-w-0 space-y-2 overflow-hidden">
+                            {/* Title */}
+                            <div className="flex items-start space-x-1 sm:space-x-2">
+                              <p className={cn(
+                                "text-sm font-medium leading-tight flex-1 break-words",
+                                todo.status === "completed" ? "line-through text-muted-foreground" : "text-card-foreground"
+                              )} data-testid={`text-todo-title-mobile-${index}`}
+                                 title={todo.title}>
+                                {todo.title}
+                              </p>
+                              <ExternalLink className="h-4 w-4 text-muted-foreground flex-shrink-0 mt-0.5" />
+                            </div>
+                            
+                            {/* Metadata row for mobile */}
+                            <div className="flex items-center space-x-1 text-xs">
+                              {/* Recurring indicator */}
+                              {todo.recurrenceType && todo.recurrenceType !== 'none' && (
+                                <span className="flex items-center text-blue-600" title={`Recurring ${todo.recurrenceType}`}>
+                                  <RefreshCw className="h-3 w-3 mr-1" />
+                                  {todo.recurrenceType}
+                                </span>
+                              )}
+                              {/* Due Date */}
+                              <span 
+                                className={cn(
+                                  "truncate max-w-20",
+                                  isOverdue ? "text-red-600 font-medium" : isDueToday ? "text-amber-600 font-medium" : "text-muted-foreground"
+                                )}
+                              >
+                                {todo.dueDate ? formatDueDate(typeof todo.dueDate === 'string' ? todo.dueDate : todo.dueDate.toISOString()) : "No due date"}
+                              </span>
+                              
+                              <span className="text-muted-foreground">•</span>
+                              
+                              {/* Priority */}
+                              <span 
+                                className={cn(
+                                  todo.priority === "1" ? "text-red-600 font-medium" :
+                                  todo.priority === "2" ? "text-orange-600 font-medium" :
+                                  "text-muted-foreground"
+                                )}
+                              >
+                                P{todo.priority || "3"}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        
+                        {/* Quick Actions for mobile */}
+                        <div className="flex items-center space-x-1 flex-shrink-0">
+                          <div 
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              console.log('Today button clicked for:', todo.title);
+                              const newDate = getQuickRescheduleDate('today');
+                              handleReschedule(todo, newDate, 'today');
+                            }}
+                            className={cn(
+                              "h-6 w-6 flex items-center justify-center text-xs font-medium text-blue-600 hover:bg-blue-50 transition-all shrink-0 rounded-sm cursor-pointer",
+                              rescheduleLoading[todo.id] === 'today' && "bg-blue-100 animate-pulse"
+                            )}
+                            data-testid={`button-reschedule-today-mobile-${index}`}
+                            title="Reschedule to Today 5PM"
+                          >
+                            {rescheduleLoading[todo.id] === 'today' ? '⏳' : 'N'}
+                          </div>
+                          
+                          <div 
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              console.log('Tomorrow button clicked for:', todo.title);
+                              const newDate = getQuickRescheduleDate('tomorrow');
+                              handleReschedule(todo, newDate, 'tomorrow');
+                            }}
+                            className={cn(
+                              "h-6 w-6 flex items-center justify-center text-xs font-medium text-orange-600 hover:bg-orange-50 transition-all shrink-0 rounded-sm cursor-pointer",
+                              rescheduleLoading[todo.id] === 'tomorrow' && "bg-orange-100 animate-pulse"
+                            )}
+                            data-testid={`button-reschedule-tomorrow-mobile-${index}`}
+                            title="Reschedule to Tomorrow 5PM"
+                          >
+                            {rescheduleLoading[todo.id] === 'tomorrow' ? '⏳' : 'T'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </Link>
+                  
+                  {/* Desktop: Non-clickable card with separate controls */}
+                  <div className="hidden sm:block p-2 sm:p-4">
                     <div className="flex items-start justify-between gap-2 sm:gap-4">
                       {/* Left side: Checkbox and Content */}
                       <div className="flex items-start space-x-2 sm:space-x-3 flex-1 min-w-0">
@@ -584,7 +695,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                title={todo.title}>
                               {todo.title}
                             </p>
-                            <Link href={`/todos/${todo.id}`} className="flex-shrink-0 hidden sm:block">
+                            <Link href={`/todos/${todo.id}`} className="flex-shrink-0">
                               <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 transition-opacity h-5 w-5 p-0" data-testid={`link-todo-details-${index}`}>
                                 <ExternalLink className="h-3 w-3" />
                               </Button>
@@ -595,7 +706,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                 <Button 
                                   variant="ghost" 
                                   size="sm" 
-                                  className="opacity-0 group-hover:opacity-100 transition-opacity h-5 w-5 p-0 hidden sm:block"
+                                  className="opacity-0 group-hover:opacity-100 transition-opacity h-5 w-5 p-0"
                                 >
                                   <MoreHorizontal className="h-3 w-3" />
                                 </Button>
