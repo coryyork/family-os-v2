@@ -162,7 +162,7 @@ export function AgendaSidebar({ meeting, className = "" }: AgendaSidebarProps) {
   // Section control mutations
   const startSectionMutation = useMutation({
     mutationFn: (sectionId: string) => 
-      apiRequest(`/api/sessions/${sectionId}/start`, "POST"),
+      apiRequest("POST", `/api/sessions/${sectionId}/start`),
     onSuccess: (_, sectionId) => {
       // Timer state will be updated via server state rehydration
       setActiveSection(sectionId);
@@ -173,7 +173,7 @@ export function AgendaSidebar({ meeting, className = "" }: AgendaSidebarProps) {
 
   const completeSectionMutation = useMutation({
     mutationFn: (sectionId: string) => 
-      apiRequest(`/api/sessions/${sectionId}/complete`, "POST"),
+      apiRequest("POST", `/api/sessions/${sectionId}/complete`),
     onSuccess: (_, sectionId) => {
       // Timer state will be updated via server state rehydration
       setActiveSection(null);
@@ -184,7 +184,7 @@ export function AgendaSidebar({ meeting, className = "" }: AgendaSidebarProps) {
 
   const saveNotesMutation = useMutation({
     mutationFn: ({ sectionId, notes }: { sectionId: string; notes: string }) =>
-      apiRequest(`/api/sessions/${sectionId}/notes`, "PATCH", { notes }),
+      apiRequest("PATCH", `/api/sessions/${sectionId}/notes`, { notes }),
     onSuccess: () => {
       setEditingNotes(null);
       queryClient.invalidateQueries({ queryKey: ["/api/meetings", meeting.id, "sessions"] });
