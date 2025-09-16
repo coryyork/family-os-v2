@@ -532,6 +532,7 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
                         </div>
                         <Button
                           onClick={() => {
+                            alert(`Button clicked for section: ${section.name}`);
                             console.log("🔘 Complete & Next Section button clicked for:", section.name);
                             handleCompleteAndMoveNext(section);
                           }}
