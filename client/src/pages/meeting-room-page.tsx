@@ -693,6 +693,7 @@ export default function MeetingRoomPage() {
             {/* Agenda Sidebar */}
             <AgendaSidebar 
               meeting={meeting} 
+              sectionTimings={sectionTimings}
               currentViewSection={currentViewSection}
               onSectionChange={setCurrentViewSection}
               isMobileOpen={isMobileAgendaOpen}

@@ -24,8 +24,17 @@ import {
 import { format, formatDuration, intervalToDuration } from "date-fns";
 import type { Meeting, MeetingSession } from "@shared/schema";
 
+interface SectionTiming {
+  sectionKey: string;
+  totalMs: number;
+  plannedDurationMin: number | null;
+  status: string;
+  lastStartedAt: Date | null;
+}
+
 interface AgendaSidebarProps {
   meeting: Meeting;
+  sectionTimings?: SectionTiming[];
   className?: string;
   currentViewSection?: string;
   onSectionChange?: (section: string) => void;
@@ -51,7 +60,7 @@ interface AgendaSection {
   notes?: string;
 }
 
-export function AgendaSidebar({ meeting, className = "", currentViewSection, onSectionChange, isMobileOpen = false, onMobileClose }: AgendaSidebarProps) {
+export function AgendaSidebar({ meeting, sectionTimings = [], className = "", currentViewSection, onSectionChange, isMobileOpen = false, onMobileClose }: AgendaSidebarProps) {
   const { toast } = useToast();
   const [sectionTimers, setSectionTimers] = useState<SectionTimers>({});
   const [activeSection, setActiveSection] = useState<string | null>(null);
@@ -144,60 +153,105 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
     return 0;
   }, []);
 
-  // Timer effects for running sections
+  // Timer effects for running sections using section timing data
   useEffect(() => {
     const intervals: Record<string, NodeJS.Timeout> = {};
     
-    // Find sessions that are actively running (not paused)
-    const runningSessions = sessions.filter(session => 
-      session.status === 'in_progress' && !session.pausedAt
-    );
+    // Find sections that are actively running
+    const runningSections = sectionTimings.filter(timing => timing.status === 'in_progress');
     
-    runningSessions.forEach(session => {
-      intervals[session.id] = setInterval(() => {
-        setSectionTimers(prev => ({
-          ...prev,
-          [session.id]: {
-            ...prev[session.id],
-            isRunning: true,
-            elapsedTime: calculateSectionElapsedTime(session)
-          }
-        }));
-      }, 1000);
+    runningSections.forEach(timing => {
+      // Find corresponding session
+      const correspondingSession = sessions.find(session => {
+        const sectionKeyMap: Record<string, string> = {
+          "segue": "Segue",
+          "scorecard": "Scorecard Review", 
+          "goals": "Goals Review",
+          "headlines": "Headlines",
+          "todos": "To-Do List",
+          "ids": "IDS (Issues/Discussions)",
+          "conclude": "Conclude"
+        };
+        return sectionKeyMap[timing.sectionKey] === session.sectionName;
+      });
+      
+      if (correspondingSession && timing.lastStartedAt) {
+        intervals[correspondingSession.id] = setInterval(() => {
+          const startTime = new Date(timing.lastStartedAt!).getTime();
+          const baseTime = timing.totalMs || 0;
+          const currentElapsed = baseTime + Math.max(0, Date.now() - startTime);
+          
+          setSectionTimers(prev => ({
+            ...prev,
+            [correspondingSession.id]: {
+              ...prev[correspondingSession.id],
+              isRunning: true,
+              elapsedTime: currentElapsed
+            }
+          }));
+        }, 1000);
+      }
     });
     
     return () => {
       Object.values(intervals).forEach(interval => clearInterval(interval));
     };
-  }, [sessions, calculateSectionElapsedTime]);
+  }, [sessions, sectionTimings]);
 
   // CRITICAL: Initialize section timers and notes from server state (STATE REHYDRATION)
   useEffect(() => {
     const timers: SectionTimers = {};
     const notes: Record<string, string> = {};
     
+    // Initialize from sessions (for notes)
     sessions.forEach(session => {
-      // Initialize notes
       if (session.notes) {
         notes[session.id] = session.notes;
       }
+    });
+    
+    // Initialize timers from section timing data
+    sectionTimings.forEach(timing => {
+      // Find corresponding session for this section
+      const correspondingSession = sessions.find(session => {
+        // Match by section name/key - map timing keys to session names
+        const sectionKeyMap: Record<string, string> = {
+          "segue": "Segue",
+          "scorecard": "Scorecard Review",
+          "goals": "Goals Review",
+          "headlines": "Headlines",
+          "todos": "To-Do List",
+          "ids": "IDS (Issues/Discussions)",
+          "conclude": "Conclude"
+        };
+        return sectionKeyMap[timing.sectionKey] === session.sectionName;
+      });
       
-      // CRITICAL: Initialize timers from server state
-      const isRunning = session.status === 'in_progress' && !session.pausedAt;
-      timers[session.id] = {
-        isRunning,
-        elapsedTime: calculateSectionElapsedTime(session)
-      };
-      
-      // Track active section
-      if (isRunning) {
-        setActiveSection(session.id);
+      if (correspondingSession) {
+        const isRunning = timing.status === 'in_progress';
+        
+        // Calculate elapsed time from section timing data
+        let elapsedTime = timing.totalMs || 0;
+        if (isRunning && timing.lastStartedAt) {
+          const startTime = new Date(timing.lastStartedAt).getTime();
+          elapsedTime += Math.max(0, Date.now() - startTime);
+        }
+        
+        timers[correspondingSession.id] = {
+          isRunning,
+          elapsedTime
+        };
+        
+        // Track active section
+        if (isRunning) {
+          setActiveSection(correspondingSession.id);
+        }
       }
     });
     
     setSectionTimers(timers);
     setSectionNotes(notes);
-  }, [sessions, calculateSectionElapsedTime]);
+  }, [sessions, sectionTimings]);
 
   // Section control mutations
   const startSectionMutation = useMutation({
