@@ -5275,7 +5275,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
         todos,
         scorecards,
         headlines,
-        teamStats
+        stats: teamStats
       });
     } catch (error) {
       next(error);
