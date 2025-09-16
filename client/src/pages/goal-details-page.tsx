@@ -143,8 +143,6 @@ const QuickAddTodo = memo(({ goalId, teamMembers, onTodoCreated }: {
             disabled={quickCreateTodoMutation.isPending}
             className="flex-1"
             data-testid="input-quick-todo-goal"
-            onFocus={handleFocus}
-            onBlur={handleBlur}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && quickTodoTitle.trim()) {
                 handleSubmit();
@@ -246,8 +244,6 @@ const MilestoneForm = memo(({ goalId, onMilestoneCreated, onCancel }: {
         onChange={(e) => setNewMilestone(prev => ({ ...prev, title: e.target.value }))}
         placeholder="Milestone title"
         data-testid="input-milestone-title"
-        onFocus={handleFocus}
-        onBlur={handleBlur}
       />
       <Textarea
         value={newMilestone.description}
@@ -255,8 +251,6 @@ const MilestoneForm = memo(({ goalId, onMilestoneCreated, onCancel }: {
         placeholder="Description (optional)"
         rows={2}
         data-testid="textarea-milestone-description"
-        onFocus={handleFocus}
-        onBlur={handleBlur}
       />
       <Popover>
         <PopoverTrigger asChild>
@@ -396,8 +390,6 @@ const QuickAddIssue = memo(({ goalId, teamMembers, onIssueCreated }: {
             disabled={quickCreateIssueMutation.isPending}
             className="flex-1"
             data-testid="input-quick-issue-goal"
-            onFocus={handleFocus}
-            onBlur={handleBlur}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && quickIssueTitle.trim()) {
                 handleSubmit();
@@ -1499,8 +1491,6 @@ export default function GoalDetailsPage() {
                           placeholder="Enter goal description..."
                           className="min-h-32"
                           data-testid="textarea-edit-description"
-                          onFocus={handleFocus}
-                          onBlur={handleBlur}
                         />
                         <div className="flex gap-2">
                           <Button 
