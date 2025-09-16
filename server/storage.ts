@@ -536,13 +536,44 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getUserTeams(userId: string): Promise<Team[]> {
-    const result = await db
+    // Get user's company ID first
+    const [user] = await db
+      .select({ companyId: users.companyId })
+      .from(users)
+      .where(eq(users.id, userId));
+    
+    if (!user) {
+      return [];
+    }
+    
+    // Get teams user is a member of (both public and private)
+    const memberTeams = await db
       .select({ team: teams })
       .from(teamMembers)
       .innerJoin(teams, eq(teamMembers.teamId, teams.id))
       .where(eq(teamMembers.userId, userId));
     
-    return result.map(r => r.team);
+    // Get public teams from user's company (that they might not be a member of)
+    const publicTeams = await db
+      .select()
+      .from(teams)
+      .where(and(
+        eq(teams.companyId, user.companyId),
+        eq(teams.isPrivate, false)
+      ));
+    
+    // Combine and deduplicate teams
+    const memberTeamIds = new Set(memberTeams.map(r => r.team.id));
+    const allTeams = [...memberTeams.map(r => r.team)];
+    
+    // Add public teams that user isn't already a member of
+    for (const publicTeam of publicTeams) {
+      if (!memberTeamIds.has(publicTeam.id)) {
+        allTeams.push(publicTeam);
+      }
+    }
+    
+    return allTeams;
   }
 
   async createTeam(insertTeam: InsertTeam): Promise<Team> {
