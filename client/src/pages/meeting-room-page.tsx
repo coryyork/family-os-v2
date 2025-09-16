@@ -360,11 +360,27 @@ export default function MeetingRoomPage() {
 
   // Handle meeting status transitions to "in_progress"
   useEffect(() => {
-    // When meeting transitions to in_progress, auto-enter current section
-    if (meeting?.status === "in_progress" && currentActiveSection && !isInitialLoad) {
-      enterSectionMutation.mutate(currentActiveSection);
+    // When meeting transitions to in_progress, auto-enter first agenda section
+    if (meeting?.status === "in_progress" && !isInitialLoad && sectionTimings?.length > 0) {
+      // Get the first agenda section that's not completed
+      const firstSection = sectionTimings.find((s: any) => s.status === "pending" || s.status === "in_progress");
+      if (firstSection) {
+        // Map agenda section to view section and navigate
+        const sectionMap: Record<string, string> = {
+          "segue": "overview",
+          "scorecard": "scorecard",
+          "goals": "goals", 
+          "headlines": "headlines",
+          "todos": "todos",
+          "ids": "todos",
+          "conclude": "overview"
+        };
+        const viewSection = sectionMap[firstSection.sectionKey] || "overview";
+        setCurrentViewSection(viewSection);
+        enterSectionMutation.mutate(viewSection);
+      }
     }
-  }, [meeting?.status, isInitialLoad]);
+  }, [meeting?.status, isInitialLoad, sectionTimings]);
 
   // Handle initial load state reset
   useEffect(() => {
