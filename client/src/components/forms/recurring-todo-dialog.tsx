@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -91,7 +91,7 @@ export const RecurringTodoDialog: React.FC<RecurringTodoDialogProps> = ({
   const watchedValues = form.watch();
 
   // Calculate preview count based on settings
-  React.useEffect(() => {
+  useEffect(() => {
     if (!todo.dueDate || !watchedValues.endDate) {
       setPreviewCount(0);
       return;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect, memo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -93,13 +93,13 @@ type FormDataMap = {
   headline: HeadlineFormData;
 };
 
-const UniversalNewItemDialog: React.FC<UniversalNewItemDialogProps> = React.memo(({
+const UniversalNewItemDialog = memo(({
   isOpen,
   onClose,
   onSuccess,
   defaultType = "todo",
   selectedTeamId,
-}) => {
+}: UniversalNewItemDialogProps) => {
   const { user } = useAuth();
   const { toast } = useToast();
   const [itemType, setItemType] = useState<ItemType>(defaultType);

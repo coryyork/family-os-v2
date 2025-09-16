@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -98,7 +98,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   });
 
   // Set default team to user's private team when teams are loaded
-  React.useEffect(() => {
+  useEffect(() => {
     if (userTeams && userTeams.length > 0 && !selectedTeamId) {
       // Find user's private team or default to first team
       const privateTeam = userTeams.find((team: any) => team.name?.includes("Private") || team.isPrivate);

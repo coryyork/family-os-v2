@@ -1,4 +1,4 @@
-import React, { useState, memo, useCallback } from "react";
+import { useState, memo, useCallback } from "react";
 import { useParams, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
