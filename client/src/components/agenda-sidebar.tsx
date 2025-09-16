@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
@@ -86,6 +86,41 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
         notes: session.notes || ""
       })).sort((a, b) => a.order - b.order)
     : defaultAgenda;
+
+  // Normalize sections to remove logical duplicates - prefer latest status
+  const normalizedSections = useMemo(() => {
+    const statusRank = { completed: 3, in_progress: 2, pending: 1, skipped: 0 };
+    const byKey = new Map<string, AgendaSection>();
+    
+    for (const section of agendaSections) {
+      const logicalKey = String(section.order); // Use order as logical identifier
+      const existing = byKey.get(logicalKey);
+      
+      // Keep the section with higher status rank (completed > in_progress > pending > skipped)
+      if (!existing || statusRank[section.status] > statusRank[existing.status]) {
+        byKey.set(logicalKey, section);
+      }
+    }
+    
+    return Array.from(byKey.values());
+  }, [agendaSections]);
+
+  // Sort sections for display
+  const displaySections = useMemo(() => {
+    const getStatusOrder = (status: string) => {
+      switch (status) {
+        case "in_progress": return 0;
+        case "pending": return 1;
+        case "completed": return 2;
+        case "skipped": return 3;
+        default: return 4;
+      }
+    };
+    
+    return [...normalizedSections].sort((a, b) => {
+      return getStatusOrder(a.status) - getStatusOrder(b.status) || a.order - b.order;
+    });
+  }, [normalizedSections]);
 
   // FIXED: Timer calculation using server state
   const calculateSectionElapsedTime = useCallback((session: any): number => {
@@ -249,8 +284,8 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
 
   // Calculate overall progress
   const calculateProgress = () => {
-    const completed = agendaSections.filter(s => s.status === "completed").length;
-    const total = agendaSections.length;
+    const completed = displaySections.filter(s => s.status === "completed").length;
+    const total = displaySections.length;
     return (completed / total) * 100;
   };
 
@@ -366,7 +401,7 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
         <div className="flex items-center justify-between mb-3">
           <h3 className="font-semibold text-foreground">Meeting Agenda</h3>
           <Badge variant="outline" className="text-xs">
-            {agendaSections.filter(s => s.status === "completed").length}/{agendaSections.length}
+            {displaySections.filter(s => s.status === "completed").length}/{displaySections.length}
           </Badge>
         </div>
         
@@ -383,25 +418,7 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
       {/* Agenda Sections */}
       <ScrollArea className="flex-1">
         <div className="p-4 space-y-4">
-          {agendaSections
-            // Remove duplicates based on section ID
-            .filter((section, index, array) => 
-              array.findIndex(s => s.id === section.id) === index
-            )
-            // Sort: pending and in_progress first, then completed and skipped
-            .sort((a, b) => {
-              const getStatusOrder = (status: string) => {
-                switch (status) {
-                  case "in_progress": return 0;
-                  case "pending": return 1;
-                  case "completed": return 2;
-                  case "skipped": return 3;
-                  default: return 4;
-                }
-              };
-              return getStatusOrder(a.status) - getStatusOrder(b.status);
-            })
-            .map((section) => {
+          {displaySections.map((section) => {
             const timer = sectionTimers[section.id];
             const statusDisplay = getStatusDisplay(section.status, activeSection === section.id);
             const isActive = activeSection === section.id;
@@ -409,7 +426,7 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
             
             return (
               <Card 
-                key={section.id} 
+                key={`section-${section.order}`} 
                 className={`transition-all ${
                   isActive ? 'ring-2 ring-primary border-primary' : ''
                 } ${
@@ -619,7 +636,7 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
                 <h3 className="font-semibold text-foreground">Meeting Agenda</h3>
                 <div className="flex items-center gap-2">
                   <Badge variant="outline" className="text-xs">
-                    {agendaSections.filter(s => s.status === "completed").length}/{agendaSections.length}
+                    {displaySections.filter(s => s.status === "completed").length}/{displaySections.length}
                   </Badge>
                   <Button
                     variant="ghost"
@@ -645,25 +662,7 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
             {/* Mobile Agenda Sections */}
             <ScrollArea className="flex-1">
               <div className="p-4 space-y-4">
-                {agendaSections
-                  // Remove duplicates based on section ID
-                  .filter((section, index, array) => 
-                    array.findIndex(s => s.id === section.id) === index
-                  )
-                  // Sort: pending and in_progress first, then completed and skipped
-                  .sort((a, b) => {
-                    const getStatusOrder = (status: string) => {
-                      switch (status) {
-                        case "in_progress": return 0;
-                        case "pending": return 1;
-                        case "completed": return 2;
-                        case "skipped": return 3;
-                        default: return 4;
-                      }
-                    };
-                    return getStatusOrder(a.status) - getStatusOrder(b.status);
-                  })
-                  .map((section) => {
+                {displaySections.map((section) => {
                   const timer = sectionTimers[section.id];
                   const statusDisplay = getStatusDisplay(section.status, activeSection === section.id);
                   const isActive = activeSection === section.id;
@@ -671,7 +670,7 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
                   
                   return (
                     <Card 
-                      key={section.id} 
+                      key={`section-${section.order}`} 
                       className={`transition-all ${
                         isActive ? 'ring-2 ring-primary border-primary' : ''
                       } ${
