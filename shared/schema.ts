@@ -91,6 +91,16 @@ export const goals = pgTable("goals", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Goal Teams junction table - enables many-to-many relationship between goals and teams
+export const goalTeams = pgTable("goal_teams", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  goalId: varchar("goal_id").references(() => goals.id).notNull(),
+  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  uniqueGoalTeam: unique().on(table.goalId, table.teamId),
+}));
+
 
 // Todo status enum
 export const todoStatusEnum = pgEnum("todo_status", ["not_started", "in_progress", "completed", "on_hold", "blocked"]);
@@ -827,6 +837,12 @@ export const insertTeamMemberSchema = createInsertSchema(teamMembers).omit({
   joinedAt: true,
 });
 
+// Goal Teams schema and types
+export const insertGoalTeamSchema = createInsertSchema(goalTeams).omit({
+  id: true,
+  createdAt: true,
+});
+
 export const insertGoalSchema = createInsertSchema(goals).omit({
   id: true,
   createdAt: true,
@@ -889,6 +905,8 @@ export type TeamMember = typeof teamMembers.$inferSelect;
 export type InsertTeamMember = z.infer<typeof insertTeamMemberSchema>;
 export type Goal = typeof goals.$inferSelect;
 export type InsertGoal = z.infer<typeof insertGoalSchema>;
+export type GoalTeam = typeof goalTeams.$inferSelect;
+export type InsertGoalTeam = z.infer<typeof insertGoalTeamSchema>;
 export type Todo = typeof todos.$inferSelect;
 export type InsertTodo = z.infer<typeof insertTodoSchema>;
 export type Issue = typeof issues.$inferSelect;
