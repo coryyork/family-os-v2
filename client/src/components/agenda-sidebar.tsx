@@ -353,9 +353,9 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
       // Complete the current section
       await completeSectionMutation.mutateAsync(currentSection.id);
       
-      // Find next section that isn't completed or skipped
-      const currentIndex = agendaSections.findIndex(s => s.id === currentSection.id);
-      const nextSection = agendaSections.slice(currentIndex + 1).find(s => 
+      // Find next section that isn't completed or skipped using normalized sections
+      const currentIndex = displaySections.findIndex(s => s.order === currentSection.order);
+      const nextSection = displaySections.slice(currentIndex + 1).find(s => 
         s.status === "pending" || s.status === "in_progress"
       );
       
@@ -390,7 +390,7 @@ export function AgendaSidebar({ meeting, className = "", currentViewSection, onS
         variant: "destructive"
       });
     }
-  }, [agendaSections, completeSectionMutation, onSectionChange, toast]);
+  }, [displaySections, completeSectionMutation, onSectionChange, toast]);
 
   return (
     <>
