@@ -451,23 +451,22 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
     }
   };
 
-  // Handle section start
+  // Handle section start - now only handles navigation, not timing
   const handleStartSection = (section: AgendaSection) => {
-    // Complete any currently active section first
-    if (activeSection && activeSection !== section.id) {
-      const currentTimer = sectionTimers[activeSection];
-      if (currentTimer?.isRunning) {
-        setSectionTimers(prev => ({
-          ...prev,
-          [activeSection]: {
-            ...prev[activeSection],
-            isRunning: false
-          }
-        }));
-      }
+    // Let the meeting room page handle section timing to avoid conflicts
+    if (onSectionChange) {
+      const sectionMap: Record<string, string> = {
+        "segue": "overview",
+        "scorecard": "scorecard",
+        "goals": "goals",
+        "headlines": "headlines", 
+        "todos": "todos",
+        "ids": "todos",
+        "conclude": "overview"
+      };
+      const viewSection = sectionMap[section.id] || "overview";
+      onSectionChange(viewSection);
     }
-    
-    startSectionMutation.mutate(section.id);
   };
 
   const handleCompleteSection = (section: AgendaSection) => {

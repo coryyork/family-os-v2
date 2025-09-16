@@ -396,8 +396,13 @@ export default function MeetingRoomPage() {
         // Mark that we've auto-entered to prevent duplicate calls
         setHasAutoEnteredSection(true);
         
-        // Use the proper handler to enter the first section
-        handleSectionChange("overview");
+        // Directly set the view state and make API call - don't use handleSectionChange to avoid circular dependency
+        setCurrentViewSection("overview");
+        setCurrentActiveSection("overview");
+        
+        // Make the API call directly to enter the section
+        const sectionKey = viewSectionToTimingKey["overview"] || "overview";
+        enterSectionMutation.mutate(sectionKey);
       }
     }
     
@@ -405,7 +410,7 @@ export default function MeetingRoomPage() {
     if (meeting?.status !== "in_progress") {
       setHasAutoEnteredSection(false);
     }
-  }, [meeting?.status, isInitialLoad, hasAutoEnteredSection, sectionTimings.length, handleSectionChange]); // Use sectionTimings.length to avoid dependency on the array itself
+  }, [meeting?.status, isInitialLoad, hasAutoEnteredSection]); // Remove dependencies that cause loops
 
   // Handle initial load state reset
   useEffect(() => {
