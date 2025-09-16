@@ -1,5 +1,5 @@
 import { 
-  companies, teams, teamMembers, goals, todos, issues, users, dashboardPreferences, notifications,
+  companies, teams, teamMembers, goals, goalTeams, todos, issues, users, dashboardPreferences, notifications,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, teamActivities, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
@@ -8,6 +8,7 @@ import {
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
   type Goal, type InsertGoal,
+  type GoalTeam, type InsertGoalTeam,
   type Todo, type InsertTodo,
   type Issue, type InsertIssue,
   type User, type InsertUser,
@@ -94,10 +95,16 @@ export interface IStorage {
   getGoalsByTeam(teamId: string): Promise<Goal[]>;
   getGoalsByUser(userId: string): Promise<Goal[]>;
   getGoalsByAllTeams(userId: string): Promise<Goal[]>;
-  createGoal(goal: InsertGoal): Promise<Goal>;
+  createGoal(goal: InsertGoal, teamIds: string[]): Promise<Goal>;
   updateGoal(id: string, updates: Partial<Goal>): Promise<Goal>;
   deleteGoal(id: string): Promise<void>;
   getGoalWithDetails(goalId: string): Promise<any>;
+  
+  // Goal-Team relationship methods
+  addGoalToTeams(goalId: string, teamIds: string[]): Promise<void>;
+  removeGoalFromTeams(goalId: string, teamIds: string[]): Promise<void>;
+  getGoalTeams(goalId: string): Promise<Team[]>;
+  updateGoalTeams(goalId: string, teamIds: string[]): Promise<void>;
   
   // Goal files methods
   createGoalFile(file: InsertGoalFile): Promise<GoalFile>;
@@ -610,16 +617,20 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getGoalsByTeam(teamId: string): Promise<Goal[]> {
-    // Get goals with milestone data
+    // Get goals associated with this team through the junction table
     const goalsData = await db
-      .select()
-      .from(goals)
-      .where(eq(goals.teamId, teamId))
+      .select({
+        goal: goals
+      })
+      .from(goalTeams)
+      .innerJoin(goals, eq(goalTeams.goalId, goals.id))
+      .where(eq(goalTeams.teamId, teamId))
       .orderBy(desc(goals.createdAt));
 
     // For each goal, get its milestones
     const goalsWithMilestones = await Promise.all(
-      goalsData.map(async (goal) => {
+      goalsData.map(async (goalData) => {
+        const goal = goalData.goal;
         const milestones = await db
           .select()
           .from(goalMilestones)
@@ -702,11 +713,17 @@ export class DatabaseStorage implements IStorage {
     return goalsWithMilestones;
   }
 
-  async createGoal(insertGoal: InsertGoal): Promise<Goal> {
+  async createGoal(insertGoal: InsertGoal, teamIds: string[]): Promise<Goal> {
     const [goal] = await db
       .insert(goals)
       .values(insertGoal)
       .returning();
+    
+    // Create goal-team associations
+    if (teamIds.length > 0) {
+      await this.addGoalToTeams(goal.id, teamIds);
+    }
+    
     return goal;
   }
 
@@ -821,13 +838,17 @@ export class DatabaseStorage implements IStorage {
       issue: gi.issue
     }));
 
+    // Get teams associated with this goal
+    const associatedTeams = await this.getGoalTeams(goalId);
+
     return {
       ...goal,
       assignee,
       comments,
       milestones,
       goalTodos: relatedTodos,
-      goalIssues: relatedIssues
+      goalIssues: relatedIssues,
+      teams: associatedTeams
     };
   }
 
@@ -942,6 +963,59 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(goalFiles)
       .where(eq(goalFiles.id, fileId));
+  }
+
+  // Goal-Team relationship methods
+  async addGoalToTeams(goalId: string, teamIds: string[]): Promise<void> {
+    if (teamIds.length === 0) return;
+
+    const goalTeamRecords = teamIds.map(teamId => ({
+      goalId,
+      teamId
+    }));
+
+    await db
+      .insert(goalTeams)
+      .values(goalTeamRecords)
+      .onConflictDoNothing(); // Handle duplicate entries gracefully
+  }
+
+  async removeGoalFromTeams(goalId: string, teamIds: string[]): Promise<void> {
+    if (teamIds.length === 0) return;
+
+    await db
+      .delete(goalTeams)
+      .where(
+        and(
+          eq(goalTeams.goalId, goalId),
+          inArray(goalTeams.teamId, teamIds)
+        )
+      );
+  }
+
+  async getGoalTeams(goalId: string): Promise<Team[]> {
+    const teamsData = await db
+      .select({
+        team: teams
+      })
+      .from(goalTeams)
+      .innerJoin(teams, eq(goalTeams.teamId, teams.id))
+      .where(eq(goalTeams.goalId, goalId))
+      .orderBy(teams.name);
+
+    return teamsData.map(row => row.team);
+  }
+
+  async updateGoalTeams(goalId: string, teamIds: string[]): Promise<void> {
+    // Remove all existing associations for this goal
+    await db
+      .delete(goalTeams)
+      .where(eq(goalTeams.goalId, goalId));
+
+    // Add new associations
+    if (teamIds.length > 0) {
+      await this.addGoalToTeams(goalId, teamIds);
+    }
   }
 
   // Issue Files methods
