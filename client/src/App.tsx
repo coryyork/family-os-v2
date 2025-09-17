@@ -38,6 +38,7 @@ import MeetingRoomPage from "@/pages/meeting-room-page";
 import AISettingsPage from "@/pages/ai-settings-page";
 import KnowledgeBasePage from "@/pages/knowledge-base-page";
 import InstallPage from "@/pages/install-page";
+import { TextareaTest } from "@/components/TextareaTest";
 
 function Router() {
   const { user } = useAuth();
@@ -70,6 +71,7 @@ function Router() {
         <ProtectedRoute path="/profile/:userId" component={ProfilePage} />
         <Route path="/install" component={InstallPage} />
         <Route path="/team-invite/:teamId" component={TeamInvitePage} />
+        <Route path="/test-textarea" component={TextareaTest} />
         <Route path="/auth" component={AuthPage} />
         <Route component={NotFound} />
       </Switch>
