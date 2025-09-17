@@ -39,6 +39,7 @@ import AISettingsPage from "@/pages/ai-settings-page";
 import KnowledgeBasePage from "@/pages/knowledge-base-page";
 import InstallPage from "@/pages/install-page";
 import { TextareaTest } from "@/components/TextareaTest";
+import { GoalDescriptionTest } from "@/components/GoalDescriptionTest";
 
 function Router() {
   const { user } = useAuth();
@@ -72,6 +73,7 @@ function Router() {
         <Route path="/install" component={InstallPage} />
         <Route path="/team-invite/:teamId" component={TeamInvitePage} />
         <Route path="/test-textarea" component={TextareaTest} />
+        <Route path="/test-goal-description" component={GoalDescriptionTest} />
         <Route path="/auth" component={AuthPage} />
         <Route component={NotFound} />
       </Switch>

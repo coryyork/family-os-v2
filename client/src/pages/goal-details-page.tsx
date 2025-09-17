@@ -49,6 +49,7 @@ import { format } from "date-fns";
 import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, GoalFile, Todo, Issue, User, Team } from "@shared/schema";
 import GoalActivityFeed from "@/components/goal-activity-feed";
 import { ObjectUploader } from "@/components/ObjectUploader";
+import { IsolatedGoalDescription } from "@/components/IsolatedGoalDescription";
 import { useUIInteraction, useEditingGuard } from "@/contexts/ui-interaction-context";
 import { useTeam } from "@/contexts/team-context";
 
@@ -429,11 +430,6 @@ export default function GoalDetailsPage() {
   // Manual extraction since useParams() isn't working
   const goalId = params.goalId || location.split('/').pop();
   
-  const [isEditingDescription, setIsEditingDescription] = useState(false);
-  const [draftDescription, setDraftDescription] = useState("");
-  const [isDraftInitialized, setIsDraftInitialized] = useState(false);
-  // Simplified test version - basic state only
-  const [testDescription, setTestDescription] = useState("");
   const [isEditingStartDate, setIsEditingStartDate] = useState(false);
   const [isEditingDueDate, setIsEditingDueDate] = useState(false);
   const [isEditingTeam, setIsEditingTeam] = useState(false);
@@ -480,14 +476,6 @@ export default function GoalDetailsPage() {
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
-  // Initialize draft description from server data - only on goal change, never during editing
-  useEffect(() => {
-    if (goalId && goal?.description !== undefined && !isEditingDescription) {
-      setDraftDescription(goal.description || "");
-      setIsDraftInitialized(true);
-      setTestDescription(goal.description || "");
-    }
-  }, [goalId]); // Only depend on goalId to prevent resets during editing
 
   // Fetch team members for @mentions
   const { data: teamMembers } = useQuery<User[]>({
@@ -745,20 +733,6 @@ export default function GoalDetailsPage() {
 
 
 
-  // Update description mutation
-  const updateDescriptionMutation = useMutation({
-    mutationFn: async (description: string) => {
-      return apiRequest('PATCH', `/api/goals/${goalId}`, { description });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-      setIsEditingDescription(false);
-      toast({ title: "Description updated successfully" });
-    },
-    onError: () => {
-      toast({ title: "Failed to update description", variant: "destructive" });
-    },
-  });
 
   // Update start date mutation
   const updateStartDateMutation = useMutation({
@@ -922,27 +896,6 @@ export default function GoalDetailsPage() {
     },
   });
 
-  const handleStartEditDescription = () => {
-    setIsEditingDescription(true);
-    // Explicitly initialize values when entering edit mode
-    setDraftDescription(goal?.description || "");
-    setTestDescription(goal?.description || "");
-  };
-
-  const handleSaveDescription = () => {
-    // Save the test description instead of draft description
-    updateDescriptionMutation.mutate(testDescription);
-    setIsEditingDescription(false);
-  };
-
-  const handleCancelEditDescription = () => {
-    setIsEditingDescription(false);
-    // Reset draft and test description to server value
-    setDraftDescription(goal?.description || "");
-    setTestDescription(goal?.description || "");
-  };
-
-  // Using editingGuard for proper timeout management and active typing protection
 
   const handleStartEditStartDate = () => {
     setSelectedStartDate(goal?.startDate ? new Date(goal.startDate) : undefined);
@@ -1455,63 +1408,10 @@ export default function GoalDetailsPage() {
               {/* Main Content */}
               <div className="space-y-6">
                 {/* Description */}
-                <Card>
-                  <CardHeader className="flex flex-row items-center justify-between">
-                    <CardTitle className="flex items-center gap-2">
-                      <Target className="h-5 w-5 text-cyan-400" />
-                      Full Description
-                    </CardTitle>
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      onClick={handleStartEditDescription}
-                      data-testid="button-edit-description"
-                    >
-                      <Edit className="h-4 w-4" />
-                    </Button>
-                  </CardHeader>
-                  <CardContent>
-                    {isEditingDescription ? (
-                      <div className="space-y-4">
-                        {/* Simplified test version - remove complex dependencies */}
-                        <Textarea
-                          value={testDescription}
-                          onChange={(e) => setTestDescription(e.target.value)}
-                          placeholder="Enter goal description (TEST VERSION)..."
-                          className="min-h-32"
-                          data-testid="textarea-edit-description"
-                        />
-                        <div className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/20 p-2 rounded border border-amber-200 dark:border-amber-800">
-                          ⚠️ TEST MODE: Simplified textarea without complex state management
-                        </div>
-                        <div className="flex gap-2">
-                          <Button 
-                            onClick={handleSaveDescription} 
-                            disabled={updateDescriptionMutation.isPending}
-                            data-testid="button-save-description"
-                          >
-                            <Save className="h-4 w-4 mr-2" />
-                            Save
-                          </Button>
-                          <Button 
-                            variant="outline" 
-                            onClick={handleCancelEditDescription}
-                            data-testid="button-cancel-description"
-                          >
-                            <X className="h-4 w-4 mr-2" />
-                            Cancel
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="prose dark:prose-invert max-w-none">
-                        <p className="text-gray-700 dark:text-gray-300 whitespace-pre-wrap leading-relaxed" data-testid="text-goal-description">
-                          {goal.description || "No detailed description provided. Click the edit button to add more details about this goal."}
-                        </p>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
+                <IsolatedGoalDescription 
+                  goalId={goalId || ""} 
+                  initialDescription={goal?.description || undefined} 
+                />
 
                 {/* Milestones Progress */}
                 <Card>
