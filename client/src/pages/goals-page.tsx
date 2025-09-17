@@ -302,9 +302,10 @@ export default function GoalsPage() {
       const matchesPriority = priorityFilter === "all" || (goal as any).priority === priorityFilter;
       
       // Filter based on archive view mode
+      const isArchived = Boolean((goal as any).archived);
       const matchesArchiveView = showArchived 
-        ? ((goal as any).archived === true) // Show only archived goals
-        : ((goal as any).archived !== true); // Show only non-archived goals
+        ? isArchived // Show only archived goals
+        : !isArchived; // Show only non-archived goals (includes undefined/null archived values)
       
       return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView;
     }) || [];
@@ -325,13 +326,13 @@ export default function GoalsPage() {
           return aDate - bDate;
         
         case "priority":
-          const priorityOrder = { "company": 0, "team": 1, "personal": 2 };
+          const priorityOrder: Record<string, number> = { "company": 0, "team": 1, "personal": 2 };
           const aPriority = priorityOrder[(a as any).priority || "personal"] ?? 2;
           const bPriority = priorityOrder[(b as any).priority || "personal"] ?? 2;
           return aPriority - bPriority;
         
         case "status":
-          const statusOrder = { "off_track": 0, "on_track": 1, "completed": 2, "failed": 3, "archived": 4 };
+          const statusOrder: Record<string, number> = { "off_track": 0, "on_track": 1, "completed": 2, "failed": 3, "cancelled": 4, "archived": 5 };
           const aStatus = statusOrder[a.status || "on_track"] ?? 1;
           const bStatus = statusOrder[b.status || "on_track"] ?? 1;
           return aStatus - bStatus;
