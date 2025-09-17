@@ -68,6 +68,7 @@ export default function HomePage() {
     }
   }, [user?.id, queryClient]);
 
+
   // ALL HOOKS MUST BE CALLED BEFORE ANY CONDITIONAL RETURNS
   
   // Show loading while teams are being fetched OR if teams data is undefined
@@ -156,6 +157,7 @@ export default function HomePage() {
           // Refresh dashboard stats
           queryClient.invalidateQueries({ queryKey: ['/api/dashboard/stats', selectedTeamId] });
         }}
+        selectedTeamId={selectedTeamId}
       />
 
       {/* PWA Install Prompt */}
