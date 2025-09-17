@@ -424,6 +424,7 @@ export default function GoalDetailsPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const editingGuard = useEditingGuard();
+  const { setIsEditingForm } = useUIInteraction();
   
   // Manual extraction since useParams() isn't working
   const goalId = params.goalId || location.split('/').pop();
@@ -1457,6 +1458,8 @@ export default function GoalDetailsPage() {
                         <Textarea
                           value={editedDescription}
                           onChange={(e) => setEditedDescription(e.target.value)}
+                          onFocus={() => setIsEditingForm(true)}
+                          onBlur={() => setIsEditingForm(false)}
                           placeholder="Enter goal description..."
                           className="min-h-32"
                           data-testid="textarea-edit-description"
