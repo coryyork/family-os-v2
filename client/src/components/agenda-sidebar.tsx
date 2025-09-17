@@ -546,22 +546,33 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                           onSectionChange(viewSection);
                         }
                       }}
-                      className={`flex items-center gap-3 text-left hover:bg-muted/50 rounded p-2 transition-colors ${
-                        currentViewSection === (section.id === "segue" || section.id === "conclude" ? "overview" : 
-                                                section.id === "ids" ? "todos" : section.id) 
-                        ? "bg-primary/10" : ""
+                      className={`flex items-center gap-3 text-left hover:bg-muted/50 rounded-md p-3 transition-all duration-200 cursor-pointer w-full min-w-0 ${
+                        (() => {
+                          // Determine if this section is currently active
+                          const sectionMap: Record<string, string> = {
+                            "segue": "overview",
+                            "scorecard": "scorecard",
+                            "goals": "goals",
+                            "headlines": "headlines",
+                            "todos": "todos",
+                            "ids": "todos", // Issues/Discussions -> Action Items
+                            "conclude": "overview"
+                          };
+                          const mappedSection = sectionMap[section.id] || "overview";
+                          return currentViewSection === mappedSection ? "bg-primary/10 border border-primary/20" : "hover:bg-muted/30";
+                        })()
                       }`}
                       data-testid={`button-section-${section.id}`}
                     >
                       {statusDisplay.icon}
-                      <div>
-                        <h4 className="font-medium text-sm">{section.name}</h4>
+                      <div className="flex-1 min-w-0">
+                        <h4 className="font-medium text-sm truncate">{section.name}</h4>
                         <p className="text-xs text-muted-foreground">
                           {section.plannedDuration} min planned
                         </p>
                       </div>
                     </button>
-                    <Badge variant={statusDisplay.badge} className="text-xs">
+                    <Badge variant={statusDisplay.badge} className="text-xs ml-2 shrink-0">
                       {section.status.replace('_', ' ')}
                     </Badge>
                   </div>
