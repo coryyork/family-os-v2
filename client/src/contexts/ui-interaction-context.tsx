@@ -17,20 +17,16 @@ export function UIInteractionProvider({ children }: UIInteractionProviderProps) 
   const [timeoutId, setTimeoutId] = useState<NodeJS.Timeout | null>(null);
 
   const setIsEditingForm = (editing: boolean) => {
-    console.log('🔄 UIInteractionContext: setIsEditingForm called', { editing, currentState: isEditingForm });
     // Clear any existing timeout
     if (timeoutId) {
       clearTimeout(timeoutId);
       setTimeoutId(null);
     }
     setIsEditingFormState(editing);
-    console.log('🔄 UIInteractionContext: isEditingForm updated to', editing);
   };
 
   const setEditingWithTimeout = (editing: boolean, timeoutMs: number = 1500) => {
-    console.log('📝 UIInteraction: setEditingWithTimeout called', { editing, timeoutMs, currentState: isEditingForm });
     if (editing) {
-      console.log('📝 UIInteraction: Setting editing to TRUE');
       setIsEditingForm(true);
     } else {
       // Clear any existing timeout
@@ -40,7 +36,6 @@ export function UIInteractionProvider({ children }: UIInteractionProviderProps) 
       
       // Set a timeout to stop editing after the specified delay
       const newTimeoutId = setTimeout(() => {
-        console.log('📝 UIInteraction: Timeout completed - setting editing to FALSE');
         setIsEditingFormState(false);
         setTimeoutId(null);
       }, timeoutMs);
@@ -72,15 +67,12 @@ export function useEditingGuard() {
   const { setEditingWithTimeout } = useUIInteraction();
 
   const handleFocus = () => {
-    console.log('🔍 EditingGuard: Input focused - setting editing to true');
     setEditingWithTimeout(true);
   };
   const handleBlur = () => {
-    console.log('🔍 EditingGuard: Input blurred - setting editing to false with timeout');
     setEditingWithTimeout(false);
   };
   const handleKeyDown = () => {
-    console.log('🔍 EditingGuard: Key pressed - setting editing to true');
     setEditingWithTimeout(true);
   };
 
