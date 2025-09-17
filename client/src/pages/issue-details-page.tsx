@@ -75,6 +75,9 @@ export default function IssueDetailsPage() {
   
   // Todo creation states
   const [showCreateTodo, setShowCreateTodo] = useState(false);
+  
+  // Date picker state
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
 
   // File upload state
   const [isUploadingFile, setIsUploadingFile] = useState(false);
@@ -312,6 +315,7 @@ export default function IssueDetailsPage() {
   // Reset form when opening/closing
   useEffect(() => {
     if (showCreateTodo) {
+      setIsDatePickerOpen(false);
       todoForm.reset({
         title: "",
         description: "",
@@ -329,6 +333,9 @@ export default function IssueDetailsPage() {
         isRecurringInstance: false,
         issueId: issueId,
       });
+    } else {
+      // Also close date picker when hiding the form
+      setIsDatePickerOpen(false);
     }
   }, [showCreateTodo, issue?.teamId, user?.id, issueId]);
 
@@ -360,6 +367,7 @@ export default function IssueDetailsPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
       queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "todos"] });
       setShowCreateTodo(false);
+      setIsDatePickerOpen(false);
       todoForm.reset();
       toast({
         title: "Success",
@@ -496,6 +504,7 @@ export default function IssueDetailsPage() {
 
   const handleCancelTodo = () => {
     setShowCreateTodo(false);
+    setIsDatePickerOpen(false);
     todoForm.reset();
   };
 
@@ -1004,7 +1013,7 @@ export default function IssueDetailsPage() {
                             render={({ field }) => (
                               <FormItem>
                                 <FormLabel>Due Date (Optional)</FormLabel>
-                                <Popover>
+                                <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
                                   <PopoverTrigger asChild>
                                     <FormControl>
                                       <Button
@@ -1028,7 +1037,10 @@ export default function IssueDetailsPage() {
                                     <Calendar
                                       mode="single"
                                       selected={field.value || undefined}
-                                      onSelect={field.onChange}
+                                      onSelect={(date) => {
+                                        field.onChange(date);
+                                        setIsDatePickerOpen(false);
+                                      }}
                                       disabled={(date) =>
                                         date < new Date(new Date().setHours(0, 0, 0, 0))
                                       }
