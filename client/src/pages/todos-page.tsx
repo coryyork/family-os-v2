@@ -88,6 +88,12 @@ export default function TodosPage() {
   // Manage recurring dialog state
   const [showManageRecurringDialog, setShowManageRecurringDialog] = useState(false);
 
+  // Fetch source issue if issueId is provided - moved up to avoid reference errors
+  const { data: sourceIssue } = useQuery<any>({
+    queryKey: ["/api/issues", sourceIssueId],
+    enabled: !!sourceIssueId,
+  });
+
   // Handle closing create todo dialog and clearing URL params
   const handleCloseCreateDialog = () => {
     setShowCreateTodoDialog(false);
@@ -122,12 +128,6 @@ export default function TodosPage() {
   const { data: teamMembers } = useQuery<User[]>({
     queryKey: ["/api/teams", selectedTeamId, "members"],
     enabled: !!selectedTeamId,
-  });
-
-  // Fetch source issue if issueId is provided
-  const { data: sourceIssue } = useQuery<any>({
-    queryKey: ["/api/issues", sourceIssueId],
-    enabled: !!sourceIssueId,
   });
 
   // Set team from source issue when available
