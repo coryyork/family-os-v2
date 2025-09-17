@@ -648,20 +648,49 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getGoalsByTeam(teamId: string): Promise<Goal[]> {
-    // Get goals associated with this team through the junction table
-    const goalsData = await db
+    // Get goals through the junction table approach
+    const goalsByJunction = await db
       .select({
         goal: goals
       })
       .from(goalTeams)
       .innerJoin(goals, eq(goalTeams.goalId, goals.id))
-      .where(eq(goalTeams.teamId, teamId))
+      .where(and(
+        eq(goalTeams.teamId, teamId),
+        eq(goals.archived, false)
+      ))
       .orderBy(desc(goals.createdAt));
+
+    // Also get goals that might have direct teamId (legacy or edge cases)
+    const goalsByDirectTeam = await db
+      .select()
+      .from(goals)
+      .where(and(
+        eq(goals.teamId, teamId),
+        eq(goals.archived, false)
+      ))
+      .orderBy(desc(goals.createdAt));
+
+    // Combine and deduplicate goals
+    const allGoalsMap = new Map<string, Goal>();
+    
+    // Add goals from junction table
+    goalsByJunction.forEach(({ goal }) => {
+      allGoalsMap.set(goal.id, goal);
+    });
+    
+    // Add goals from direct teamId (won't overwrite if already exists)
+    goalsByDirectTeam.forEach((goal) => {
+      if (!allGoalsMap.has(goal.id)) {
+        allGoalsMap.set(goal.id, goal);
+      }
+    });
+
+    const uniqueGoals = Array.from(allGoalsMap.values());
 
     // For each goal, get its milestones
     const goalsWithMilestones = await Promise.all(
-      goalsData.map(async (goalData) => {
-        const goal = goalData.goal;
+      uniqueGoals.map(async (goal) => {
         const milestones = await db
           .select()
           .from(goalMilestones)
