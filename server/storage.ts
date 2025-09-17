@@ -125,6 +125,7 @@ export interface IStorage {
   // Todo methods
   getTodo(id: string): Promise<Todo | undefined>;
   getTodosByTeam(teamId: string): Promise<Todo[]>;
+  getTodosByIssue(issueId: string): Promise<(Todo & { assignee?: User })[]>;
   createTodo(todo: InsertTodo): Promise<Todo>;
   updateTodo(id: string, updates: Partial<Todo>): Promise<Todo>;
   makeRecurringTodo(todoId: string, recurrenceConfig: {
@@ -1226,6 +1227,63 @@ export class DatabaseStorage implements IStorage {
       .from(todos)
       .where(eq(todos.teamId, teamId))
       .orderBy(desc(todos.createdAt));
+  }
+
+  async getTodosByIssue(issueId: string): Promise<(Todo & { assignee?: User })[]> {
+    // 1. Get todos directly linked to the issue
+    const directTodosData = await db
+      .select({
+        todo: todos,
+        assignee: users
+      })
+      .from(todos)
+      .leftJoin(users, eq(todos.assigneeId, users.id))
+      .where(eq(todos.issueId, issueId))
+      .orderBy(desc(todos.createdAt));
+
+    // 2. Get todos linked to goals that are linked to this issue
+    const goalLinkedTodosData = await db
+      .select({
+        todo: todos,
+        assignee: users
+      })
+      .from(todos)
+      .leftJoin(users, eq(todos.assigneeId, users.id))
+      .innerJoin(goalTodos, eq(todos.id, goalTodos.todoId))
+      .innerJoin(goalIssues, eq(goalTodos.goalId, goalIssues.goalId))
+      .where(eq(goalIssues.issueId, issueId))
+      .orderBy(desc(todos.createdAt));
+
+    // 3. Combine and de-duplicate results by todo.id
+    const combinedTodosMap = new Map<string, Todo & { assignee?: User }>();
+    
+    // Add direct todos
+    directTodosData.forEach(row => {
+      combinedTodosMap.set(row.todo.id, {
+        ...row.todo,
+        assignee: row.assignee || undefined
+      });
+    });
+    
+    // Add goal-linked todos (will not overwrite duplicates due to Map)
+    goalLinkedTodosData.forEach(row => {
+      if (!combinedTodosMap.has(row.todo.id)) {
+        combinedTodosMap.set(row.todo.id, {
+          ...row.todo,
+          assignee: row.assignee || undefined
+        });
+      }
+    });
+
+    // 4. Convert to array and sort by createdAt (newest first)
+    const combinedTodos = Array.from(combinedTodosMap.values());
+    combinedTodos.sort((a, b) => {
+      const aDate = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const bDate = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return bDate - aDate;
+    });
+    
+    return combinedTodos;
   }
 
   async generateRecurringTodos(parentTodoId: string): Promise<Todo[]> {

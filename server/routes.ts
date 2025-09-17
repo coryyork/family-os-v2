@@ -3029,6 +3029,31 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get issue todos
+  app.get("/api/issues/:issueId/todos", requireAuth, async (req, res, next) => {
+    try {
+      const { issueId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Verify issue exists and user has access
+      const issue = await storage.getIssue(issueId);
+      if (!issue) {
+        return res.status(404).json({ error: "Issue not found" });
+      }
+
+      // SECURITY: Check user access to team before fetching todos
+      if (!await checkUserAccessToTeam(userId, issue.teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied. You can only access issues within your teams." });
+      }
+
+      const todos = await storage.getTodosByIssue(issueId);
+      res.json(todos);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Delete issue file
   app.delete("/api/issues/:issueId/files/:fileId", requireAuth, async (req, res, next) => {
     try {

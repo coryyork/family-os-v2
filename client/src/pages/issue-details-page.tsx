@@ -4,7 +4,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Issue, Team, User, IssueFile, insertTodoSchema, type InsertTodo } from "@shared/schema";
+import { Issue, Team, User, IssueFile, Todo, insertTodoSchema, type InsertTodo } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation, useParams } from "wouter";
@@ -109,6 +109,12 @@ export default function IssueDetailsPage() {
   // Fetch issue files
   const { data: issueFiles } = useQuery<(IssueFile & { uploadedBy: User })[]>({
     queryKey: ["/api/issues", issueId, "files"],
+    enabled: !!issueId,
+  });
+
+  // Fetch related todos
+  const { data: relatedTodos, isLoading: todosLoading } = useQuery<(Todo & { assignee?: User })[]>({
+    queryKey: ["/api/issues", issueId, "todos"],
     enabled: !!issueId,
   });
 
@@ -350,6 +356,7 @@ export default function IssueDetailsPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId, "activities"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId, "todos"] });
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "todos"] });
       queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "todos"] });
       setShowCreateTodo(false);
@@ -1112,6 +1119,99 @@ export default function IssueDetailsPage() {
                           </div>
                         </form>
                       </Form>
+                    )}
+                  </CardContent>
+                </Card>
+
+                {/* Related Todos */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <CheckCircle2 className="h-5 w-5 text-green-500" />
+                      Related Todos
+                      {relatedTodos && relatedTodos.length > 0 && (
+                        <Badge variant="secondary" className="ml-auto">
+                          {relatedTodos.length}
+                        </Badge>
+                      )}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {todosLoading ? (
+                      <div className="flex items-center justify-center py-8">
+                        <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
+                      </div>
+                    ) : relatedTodos && relatedTodos.length > 0 ? (
+                      <ScrollArea className="max-h-64">
+                        <div className="space-y-3">
+                          {relatedTodos.map((todo) => (
+                            <div 
+                              key={todo.id}
+                              className="flex items-start gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors cursor-pointer"
+                              onClick={() => todo.id && setLocation(`/todos/${todo.id}`)}
+                              data-testid={`todo-item-${todo.id}`}
+                            >
+                              <div className="flex-shrink-0 mt-1">
+                                {todo.status === 'completed' ? (
+                                  <CheckCircle className="h-4 w-4 text-green-500" />
+                                ) : todo.status === 'in_progress' ? (
+                                  <Clock className="h-4 w-4 text-blue-500" />
+                                ) : todo.status === 'blocked' ? (
+                                  <AlertCircle className="h-4 w-4 text-red-500" />
+                                ) : (
+                                  <div className="h-4 w-4 rounded-full border-2 border-gray-300 dark:border-gray-600" />
+                                )}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-2 mb-1">
+                                  <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate flex-1">
+                                    {todo.title}
+                                  </h4>
+                                  <Badge 
+                                    variant={getLevelBadgeVariant(todo.priority || "3")} 
+                                    className="text-xs px-1.5 py-0.5 flex-shrink-0"
+                                  >
+                                    {todo.priority || "3"}
+                                  </Badge>
+                                </div>
+                                <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                                  <span className="capitalize">
+                                    {(todo.status || 'not_started').replace('_', ' ')}
+                                  </span>
+                                  {todo.assignee && (
+                                    <>
+                                      <span>•</span>
+                                      <div className="flex items-center gap-1">
+                                        <Avatar className="h-4 w-4">
+                                          <AvatarImage src={`/api/avatar/${todo.assignee.id}`} alt={todo.assignee.name} />
+                                          <AvatarFallback className="text-xs text-gray-600 dark:text-gray-300">
+                                            {getUserInitials(todo.assignee.name)}
+                                          </AvatarFallback>
+                                        </Avatar>
+                                        <span>{todo.assignee.name}</span>
+                                      </div>
+                                    </>
+                                  )}
+                                  {todo.dueDate && (
+                                    <>
+                                      <span>•</span>
+                                      <span>
+                                        Due {format(new Date(todo.dueDate), 'MMM d')}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </ScrollArea>
+                    ) : (
+                      <div className="text-center py-8 text-gray-500 dark:text-gray-400">
+                        <CheckCircle2 className="h-8 w-8 mx-auto mb-2 text-gray-300 dark:text-gray-600" />
+                        <p className="text-sm">No related todos found</p>
+                        <p className="text-xs mt-1">Create a todo from this issue to see it here</p>
+                      </div>
                     )}
                   </CardContent>
                 </Card>
