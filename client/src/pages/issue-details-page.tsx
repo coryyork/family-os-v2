@@ -562,9 +562,9 @@ export default function IssueDetailsPage() {
           onTeamChange={() => {}}
         />
         <main className="flex-1 overflow-auto p-6">
-          <div className="space-y-6" data-testid="issue-details-page">
+          <div className="max-w-full space-y-6" data-testid="issue-details-page">
             {/* Header */}
-            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-6 shadow-sm">
+            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-6 shadow-sm max-w-full overflow-hidden">
               {/* Navigation */}
               <div className="mb-6">
                 <Button 
@@ -595,7 +595,7 @@ export default function IssueDetailsPage() {
               </div>
 
               {/* Issue Metadata */}
-              <div className="flex flex-wrap items-center gap-6 ml-11">
+              <div className="flex flex-wrap items-center gap-4 ml-11 overflow-x-auto">
                 {/* Status Badge */}
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Status:</span>
@@ -605,7 +605,7 @@ export default function IssueDetailsPage() {
                     disabled={updateIssueStatusMutation.isPending}
                   >
                     <SelectTrigger 
-                      className="w-44 h-10 font-medium border-2 shadow-sm"
+                      className="w-40 sm:w-44 h-10 font-medium border-2 shadow-sm"
                       data-testid="select-status-trigger"
                     >
                       <SelectValue>
@@ -655,7 +655,7 @@ export default function IssueDetailsPage() {
                     disabled={updateIssuePriorityMutation.isPending}
                   >
                     <SelectTrigger 
-                      className="w-44 h-10 font-medium border-2 shadow-sm"
+                      className="w-40 sm:w-44 h-10 font-medium border-2 shadow-sm"
                       data-testid="select-priority-trigger"
                     >
                       <SelectValue>
@@ -695,7 +695,7 @@ export default function IssueDetailsPage() {
                     disabled={updateIssueAssigneeMutation.isPending}
                   >
                     <SelectTrigger 
-                      className="w-48 h-10 font-medium border-2 shadow-sm"
+                      className="w-44 sm:w-48 h-10 font-medium border-2 shadow-sm"
                       data-testid="select-assignee-trigger"
                     >
                       <SelectValue>
@@ -757,9 +757,9 @@ export default function IssueDetailsPage() {
             </div>
 
             {/* Two Column Layout */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
               {/* Left Column - Description and Activity */}
-              <div className="lg:col-span-2 space-y-6">
+              <div className="xl:col-span-8 space-y-6 min-w-0">
                 {/* Description */}
                 <Card>
                   <CardHeader className="flex flex-row items-center justify-between">
@@ -830,9 +830,9 @@ export default function IssueDetailsPage() {
               </div>
 
               {/* Right Column - Sidebar */}
-              <div className="space-y-6">
+              <div className="xl:col-span-4 space-y-6 min-w-0">
                 {/* Quick Actions */}
-                <Card>
+                <Card className="overflow-hidden">
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                       <Plus className="h-5 w-5 text-green-500" />
@@ -1124,7 +1124,7 @@ export default function IssueDetailsPage() {
                 </Card>
 
                 {/* Related Todos */}
-                <Card>
+                <Card className="overflow-hidden">
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                       <CheckCircle2 className="h-5 w-5 text-green-500" />
@@ -1136,7 +1136,7 @@ export default function IssueDetailsPage() {
                       )}
                     </CardTitle>
                   </CardHeader>
-                  <CardContent>
+                  <CardContent className="max-h-80 overflow-y-auto">
                     {todosLoading ? (
                       <div className="flex items-center justify-center py-8">
                         <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -1217,7 +1217,7 @@ export default function IssueDetailsPage() {
                 </Card>
 
                 {/* Files */}
-                <Card>
+                <Card className="overflow-hidden">
                   <CardHeader className="flex flex-row items-center justify-between">
                     <CardTitle className="flex items-center gap-2">
                       <Paperclip className="h-5 w-5 text-indigo-500" />
@@ -1277,7 +1277,7 @@ export default function IssueDetailsPage() {
                                         <MoreVertical className="h-4 w-4" />
                                       </Button>
                                     </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end">
+                                    <DropdownMenuContent align="end" className="z-50">
                                       <DropdownMenuItem
                                         className="text-red-600 dark:text-red-400"
                                         onClick={() => {
@@ -1303,7 +1303,7 @@ export default function IssueDetailsPage() {
                 </Card>
 
                 {/* Issue Properties */}
-                <Card>
+                <Card className="overflow-hidden">
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                       <Bug className="h-5 w-5 text-red-500" />
