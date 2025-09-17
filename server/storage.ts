@@ -706,7 +706,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getGoalsByAllTeams(userId: string): Promise<Goal[]> {
-    // Get the requesting user's company
+    // Get the requesting user's company and their teams
     const [requestingUser] = await db
       .select({ companyId: users.companyId })
       .from(users)
@@ -716,26 +716,63 @@ export class DatabaseStorage implements IStorage {
       return [];
     }
 
-    // Get all goals from teams in the user's company using the junction table
-    const goalsData = await db
+    // Get all teams that the user has access to within their company
+    const userTeams = await db
+      .select({ teamId: teamMembers.teamId })
+      .from(teamMembers)
+      .innerJoin(teams, eq(teamMembers.teamId, teams.id))
+      .where(and(
+        eq(teamMembers.userId, userId),
+        eq(teams.companyId, requestingUser.companyId)
+      ));
+
+    const accessibleTeamIds = userTeams.map(ut => ut.teamId);
+    
+    if (accessibleTeamIds.length === 0) {
+      return [];
+    }
+
+    // Get goals through the junction table approach (preferred)
+    const goalsByJunction = await db
       .select({
         goal: goals
       })
       .from(goalTeams)
       .innerJoin(goals, eq(goalTeams.goalId, goals.id))
-      .innerJoin(teams, eq(goalTeams.teamId, teams.id))
-      .where(eq(teams.companyId, requestingUser.companyId))
+      .where(and(
+        inArray(goalTeams.teamId, accessibleTeamIds),
+        eq(goals.archived, false)
+      ))
       .orderBy(desc(goals.createdAt));
 
-    // Remove duplicates (goals might be associated with multiple teams)
-    const uniqueGoalsMap = new Map<string, Goal>();
-    goalsData.forEach(({ goal }) => {
-      uniqueGoalsMap.set(goal.id, goal);
+    // Also get goals that might have direct teamId (legacy or edge cases)
+    const goalsByDirectTeam = await db
+      .select()
+      .from(goals)
+      .where(and(
+        inArray(goals.teamId, accessibleTeamIds),
+        eq(goals.archived, false)
+      ))
+      .orderBy(desc(goals.createdAt));
+
+    // Combine and deduplicate goals
+    const allGoalsMap = new Map<string, Goal>();
+    
+    // Add goals from junction table
+    goalsByJunction.forEach(({ goal }) => {
+      allGoalsMap.set(goal.id, goal);
     });
     
-    const uniqueGoals = Array.from(uniqueGoalsMap.values());
+    // Add goals from direct teamId (won't overwrite if already exists)
+    goalsByDirectTeam.forEach((goal) => {
+      if (!allGoalsMap.has(goal.id)) {
+        allGoalsMap.set(goal.id, goal);
+      }
+    });
 
-    // For each goal, get its milestones
+    const uniqueGoals = Array.from(allGoalsMap.values());
+
+    // For each goal, get its milestones and team information
     const goalsWithMilestones = await Promise.all(
       uniqueGoals.map(async (goal) => {
         const milestones = await db
@@ -744,9 +781,31 @@ export class DatabaseStorage implements IStorage {
           .where(eq(goalMilestones.goalId, goal.id))
           .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
         
+        // Get team information for this goal
+        let teamInfo = null;
+        
+        // Try direct teamId first
+        if (goal.teamId) {
+          const [directTeam] = await db
+            .select()
+            .from(teams)
+            .where(eq(teams.id, goal.teamId));
+          teamInfo = directTeam;
+        } else {
+          // Look for team via junction table
+          const [junctionTeam] = await db
+            .select({ team: teams })
+            .from(goalTeams)
+            .innerJoin(teams, eq(goalTeams.teamId, teams.id))
+            .where(eq(goalTeams.goalId, goal.id))
+            .limit(1);
+          teamInfo = junctionTeam?.team;
+        }
+        
         return {
           ...goal,
           milestones,
+          team: teamInfo, // Add team information to the goal
         };
       })
     );

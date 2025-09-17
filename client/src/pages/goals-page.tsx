@@ -603,7 +603,7 @@ export default function GoalsPage() {
                                   className="text-xs px-2 py-0.5 font-medium border-primary/30 text-primary bg-primary/5"
                                   data-testid={`badge-goal-team-${goal.id}`}
                                 >
-                                  {teams?.find(team => team.id === goal.teamId)?.name || 'Unknown Team'}
+                                  {(goal as any).team?.name || 'Unknown Team'}
                                 </Badge>
                               )}
                             </div>
