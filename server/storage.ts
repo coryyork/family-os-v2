@@ -42,7 +42,7 @@ import {
   type MeetingAttendee, type InsertMeetingAttendee
 } from "@shared/schema";
 import { db, pool } from "./db";
-import { eq, and, or, desc, count, isNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
+import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
 import { encryptToken, decryptToken } from "./token-encryption";
@@ -98,13 +98,19 @@ export interface IStorage {
   createGoal(goal: InsertGoal, teamIds: string[]): Promise<Goal>;
   updateGoal(id: string, updates: Partial<Goal>): Promise<Goal>;
   deleteGoal(id: string): Promise<void>;
-  getGoalWithDetails(goalId: string): Promise<any>;
+  getGoalWithDetails(goalId: string, userCompanyId?: string): Promise<any>;
   
   // Goal-Team relationship methods
   addGoalToTeams(goalId: string, teamIds: string[]): Promise<void>;
   removeGoalFromTeams(goalId: string, teamIds: string[]): Promise<void>;
   getGoalTeams(goalId: string): Promise<Team[]>;
   updateGoalTeams(goalId: string, teamIds: string[]): Promise<void>;
+  migrateGoalTeamsFromLegacy(companyId: string): Promise<{ 
+    migrated: number; 
+    skipped: number; 
+    errors: string[];
+    details: { goalId: string; title: string; teamId: string | null }[] 
+  }>;
   
   // Goal files methods
   createGoalFile(file: InsertGoalFile): Promise<GoalFile>;
@@ -888,7 +894,7 @@ export class DatabaseStorage implements IStorage {
       .where(eq(goals.id, id));
   }
 
-  async getGoalWithDetails(goalId: string) {
+  async getGoalWithDetails(goalId: string, userCompanyId?: string) {
     // Get the goal with assignee info
     const goalData = await db
       .select({
@@ -938,38 +944,215 @@ export class DatabaseStorage implements IStorage {
       assignee: m.assignee
     }));
 
-    // Get related todos
+    // Get related todos with assignee and creator info for proper company filtering
     const goalTodosData = await db
       .select({
         goalTodo: goalTodos,
-        todo: todos
+        todo: todos,
+        team: teams,
+        assignee: users,
+        // Get creator as well by aliasing users table
+        creator: sql<any>`creator.*`
       })
       .from(goalTodos)
       .leftJoin(todos, eq(goalTodos.todoId, todos.id))
+      .leftJoin(teams, eq(todos.teamId, teams.id))
+      .leftJoin(users, eq(todos.assigneeId, users.id))
+      .leftJoin(sql`${users} AS creator`, eq(sql`${todos.createdBy}`, sql`creator.id`))
       .where(eq(goalTodos.goalId, goalId));
 
-    const relatedTodos = goalTodosData.map(gt => ({
-      ...gt.goalTodo,
-      todo: gt.todo
-    }));
+    // CRITICAL SECURITY FIX: Properly filter todos to prevent cross-company data leakage
+    const relatedTodos = goalTodosData
+      .filter(gt => {
+        if (!userCompanyId) {
+          // No company specified, exclude all (should not happen in production)
+          return false;
+        }
+        
+        // If todo has a team, verify through team's company
+        if (gt.team && gt.team.companyId) {
+          return gt.team.companyId === userCompanyId;
+        }
+        
+        // If no team (teamId is null), verify through assignee or creator
+        if (!gt.team) {
+          // Try to verify through assignee
+          if (gt.assignee && gt.assignee.companyId) {
+            return gt.assignee.companyId === userCompanyId;
+          }
+          
+          // Try to verify through creator
+          if (gt.creator && gt.creator.companyId) {
+            return gt.creator.companyId === userCompanyId;
+          }
+          
+          // Cannot verify company - exclude for security
+          console.warn(`[Security] Cannot verify company for todo ${gt.todo?.id} - excluding from goal ${goalId}`);
+          return false;
+        }
+        
+        // Default: exclude if we can't verify
+        return false;
+      })
+      .map(gt => ({
+        ...gt.goalTodo,
+        todo: gt.todo
+      }));
 
-    // Get related issues
+    // Get related issues with assignee and reporter info for proper company filtering
     const goalIssuesData = await db
       .select({
         goalIssue: goalIssues,
-        issue: issues
+        issue: issues,
+        team: teams,
+        assignee: users,
+        // Get reporter as well by aliasing users table
+        reporter: sql<any>`reporter.*`
       })
       .from(goalIssues)
       .leftJoin(issues, eq(goalIssues.issueId, issues.id))
+      .leftJoin(teams, eq(issues.teamId, teams.id))
+      .leftJoin(users, eq(issues.assigneeId, users.id))
+      .leftJoin(sql`${users} AS reporter`, eq(sql`${issues.reporterId}`, sql`reporter.id`))
       .where(eq(goalIssues.goalId, goalId));
 
-    const relatedIssues = goalIssuesData.map(gi => ({
-      ...gi.goalIssue,
-      issue: gi.issue
-    }));
+    // CRITICAL SECURITY FIX: Properly filter issues to prevent cross-company data leakage
+    const relatedIssues = goalIssuesData
+      .filter(gi => {
+        if (!userCompanyId) {
+          // No company specified, exclude all (should not happen in production)
+          return false;
+        }
+        
+        // If issue has a team, verify through team's company
+        if (gi.team && gi.team.companyId) {
+          return gi.team.companyId === userCompanyId;
+        }
+        
+        // If no team (teamId is null), verify through assignee or reporter
+        if (!gi.team) {
+          // Try to verify through assignee
+          if (gi.assignee && gi.assignee.companyId) {
+            return gi.assignee.companyId === userCompanyId;
+          }
+          
+          // Try to verify through reporter
+          if (gi.reporter && gi.reporter.companyId) {
+            return gi.reporter.companyId === userCompanyId;
+          }
+          
+          // Cannot verify company - exclude for security
+          console.warn(`[Security] Cannot verify company for issue ${gi.issue?.id} - excluding from goal ${goalId}`);
+          return false;
+        }
+        
+        // Default: exclude if we can't verify
+        return false;
+      })
+      .map(gi => ({
+        ...gi.goalIssue,
+        issue: gi.issue
+      }));
 
     // Get teams associated with this goal
-    const associatedTeams = await this.getGoalTeams(goalId);
+    let associatedTeams = await this.getGoalTeams(goalId);
+    let needsTeamMigration = false;
+    let companyVerified = false;
+
+    // Fallback: If no teams found but goal has a legacy team_id, check if we can safely include it
+    if (associatedTeams.length === 0 && goal.teamId) {
+      console.log(`[Fallback] Goal "${goal.title}" (${goal.id}) has legacy team_id ${goal.teamId} but no goalTeams entries`);
+      
+      // Verify the team exists and get its companyId
+      const [legacyTeam] = await db
+        .select()
+        .from(teams)
+        .where(eq(teams.id, goal.teamId))
+        .limit(1);
+      
+      if (legacyTeam) {
+        // SECURITY: Determine the goal's company through multiple sources
+        let goalCompanyId: string | null = userCompanyId || null;
+        
+        // If no userCompanyId provided, try to get company from goal's assignee
+        if (!goalCompanyId && goal.assigneeId && assignee) {
+          goalCompanyId = assignee.companyId;
+        }
+        
+        // If still no company ID, check existing team associations (shouldn't happen in this fallback, but defensive)
+        if (!goalCompanyId) {
+          const existingGoalTeams = await db
+            .select({ team: teams })
+            .from(goalTeams)
+            .innerJoin(teams, eq(goalTeams.teamId, teams.id))
+            .where(eq(goalTeams.goalId, goal.id))
+            .limit(1);
+          
+          if (existingGoalTeams.length > 0) {
+            goalCompanyId = existingGoalTeams[0].team.companyId;
+          }
+        }
+        
+        // DATA INTEGRITY: Only include legacy team if we can verify it belongs to the same company
+        if (goalCompanyId) {
+          if (legacyTeam.companyId === goalCompanyId) {
+            associatedTeams = [legacyTeam];
+            companyVerified = true;
+            
+            // Auto-migrate this single goal (only if company matches)
+            try {
+              await db
+                .insert(goalTeams)
+                .values({
+                  goalId: goal.id,
+                  teamId: goal.teamId
+                })
+                .onConflictDoNothing();
+              console.log(`[Auto-Migration] Successfully migrated goal "${goal.title}" (${goal.id}) to goalTeams for company ${goalCompanyId}`);
+            } catch (error) {
+              console.error(`[Auto-Migration] Failed to auto-migrate goal "${goal.title}" (${goal.id}):`, error);
+            }
+          } else {
+            console.error(`[Security] Cross-company association blocked: Goal "${goal.title}" (${goal.id}) belongs to company ${goalCompanyId} but legacy team_id ${goal.teamId} is from company ${legacyTeam.companyId}`);
+            // Don't include the legacy team - it's from a different company
+            needsTeamMigration = true; // Flag that this goal needs proper migration
+            // Return null - cross-company access attempt
+            return null;
+          }
+        } else {
+          // CRITICAL SECURITY FIX: Cannot verify company - DO NOT trust the legacy team
+          console.error(`[Security] Cannot verify company for goal "${goal.title}" (${goal.id}) - blocking access to legacy team_id ${goal.teamId}`);
+          needsTeamMigration = true; // Flag that this goal needs proper migration
+          // DO NOT include the legacy team in associatedTeams to prevent potential cross-company data leak
+          // Return null - cannot verify company membership
+          return null;
+        }
+      } else {
+        console.warn(`[Fallback] Team ${goal.teamId} not found for goal "${goal.title}" (${goal.id})`);
+        // Return null - no valid team association
+        return null;
+      }
+    } else if (associatedTeams.length === 0) {
+      // No teams at all (not even legacy team_id)
+      // Try to verify company through assignee
+      if (userCompanyId && goal.assigneeId && assignee && assignee.companyId === userCompanyId) {
+        companyVerified = true;
+        console.log(`[Security] Goal "${goal.title}" (${goal.id}) has no teams but assignee matches company ${userCompanyId}`);
+      } else {
+        console.error(`[Security] Cannot verify company for goal "${goal.title}" (${goal.id}) - no teams and cannot verify assignee`);
+        // Return null - cannot verify company membership
+        return null;
+      }
+    } else {
+      // Has teams from goalTeams junction table
+      companyVerified = true;
+    }
+
+    // SECURITY FIX: Filter teams to only include those from the user's company
+    // This prevents cross-company data leakage when a goal has teams from multiple companies
+    const filteredTeams = userCompanyId 
+      ? associatedTeams.filter(team => team.companyId === userCompanyId)
+      : associatedTeams;
 
     return {
       ...goal,
@@ -978,7 +1161,9 @@ export class DatabaseStorage implements IStorage {
       milestones,
       goalTodos: relatedTodos,
       goalIssues: relatedIssues,
-      teams: associatedTeams
+      teams: filteredTeams, // Return only teams from user's company
+      needsTeamMigration, // Include flag to indicate migration is needed
+      companyVerified // Include flag to indicate company was verified
     };
   }
 
@@ -1100,6 +1285,37 @@ export class DatabaseStorage implements IStorage {
   async addGoalToTeams(goalId: string, teamIds: string[]): Promise<void> {
     if (teamIds.length === 0) return;
 
+    // SECURITY: Verify all teams belong to the same company
+    const teamsData = await db
+      .select({ id: teams.id, companyId: teams.companyId })
+      .from(teams)
+      .where(inArray(teams.id, teamIds));
+
+    if (teamsData.length !== teamIds.length) {
+      const foundIds = new Set(teamsData.map(t => t.id));
+      const missingIds = teamIds.filter(id => !foundIds.has(id));
+      console.error(`[Security] Some teams not found: ${missingIds.join(', ')}`);
+      throw new Error('Some teams do not exist');
+    }
+
+    // Check all teams belong to the same company
+    const companyIds = new Set(teamsData.map(t => t.companyId));
+    if (companyIds.size > 1) {
+      console.error(`[Security] Attempted to associate goal ${goalId} with teams from multiple companies: ${Array.from(companyIds).join(', ')}`);
+      throw new Error('Cannot associate goal with teams from different companies');
+    }
+
+    // If the goal already has teams, verify the new teams are from the same company
+    const existingTeams = await this.getGoalTeams(goalId);
+    if (existingTeams.length > 0) {
+      const existingCompanyId = existingTeams[0].companyId;
+      const newCompanyId = teamsData[0].companyId;
+      if (existingCompanyId !== newCompanyId) {
+        console.error(`[Security] Goal ${goalId} has teams from company ${existingCompanyId}, cannot add teams from company ${newCompanyId}`);
+        throw new Error('Cannot add teams from a different company');
+      }
+    }
+
     const goalTeamRecords = teamIds.map(teamId => ({
       goalId,
       teamId
@@ -1141,6 +1357,28 @@ export class DatabaseStorage implements IStorage {
     // Deduplicate teamIds to prevent duplicate entries
     const uniqueTeamIds = Array.from(new Set(teamIds));
     
+    // SECURITY: Verify all new teams exist and belong to the same company
+    if (uniqueTeamIds.length > 0) {
+      const teamsData = await db
+        .select({ id: teams.id, companyId: teams.companyId })
+        .from(teams)
+        .where(inArray(teams.id, uniqueTeamIds));
+
+      if (teamsData.length !== uniqueTeamIds.length) {
+        const foundIds = new Set(teamsData.map(t => t.id));
+        const missingIds = uniqueTeamIds.filter(id => !foundIds.has(id));
+        console.error(`[Security] Some teams not found: ${missingIds.join(', ')}`);
+        throw new Error('Some teams do not exist');
+      }
+
+      // Check all teams belong to the same company
+      const companyIds = new Set(teamsData.map(t => t.companyId));
+      if (companyIds.size > 1) {
+        console.error(`[Security] Attempted to update goal ${goalId} with teams from multiple companies: ${Array.from(companyIds).join(', ')}`);
+        throw new Error('Cannot associate goal with teams from different companies');
+      }
+    }
+    
     // Run in a transaction to ensure consistency
     await db.transaction(async (tx) => {
       // Remove all existing associations for this goal
@@ -1161,6 +1399,105 @@ export class DatabaseStorage implements IStorage {
           .onConflictDoNothing(); // Handle duplicate entries gracefully
       }
     });
+  }
+
+  async migrateGoalTeamsFromLegacy(companyId: string): Promise<{ 
+    migrated: number; 
+    skipped: number; 
+    errors: string[];
+    details: { goalId: string; title: string; teamId: string | null }[] 
+  }> {
+    const results = {
+      migrated: 0,
+      skipped: 0,
+      errors: [] as string[],
+      details: [] as { goalId: string; title: string; teamId: string | null }[]
+    };
+
+    try {
+      // SECURITY: Filter by companyId to prevent cross-tenant data access
+      // First, get all teams for this company to identify valid team IDs
+      const companyTeams = await db
+        .select()
+        .from(teams)
+        .where(eq(teams.companyId, companyId));
+      
+      const companyTeamIds = companyTeams.map(t => t.id);
+      
+      // Get all goals that have a team_id but no corresponding entry in goalTeams
+      // and belong to this company (via team relationship)
+      const goalsWithLegacyTeam = await db
+        .select({
+          goal: goals,
+          team: teams
+        })
+        .from(goals)
+        .innerJoin(teams, eq(goals.teamId, teams.id))
+        .where(and(
+          or(isNull(goals.archived), eq(goals.archived, false)), // Handle both NULL and false
+          isNotNull(goals.teamId), // Fix: Use isNotNull instead of ne(..., null)
+          eq(teams.companyId, companyId) // SECURITY: Filter by company
+        ));
+
+      console.log(`[Migration] Found ${goalsWithLegacyTeam.length} goals with legacy team_id for company ${companyId}`);
+
+      for (const { goal, team } of goalsWithLegacyTeam) {
+        if (!goal.teamId || !team) continue;
+
+        try {
+          // Check if this goal already has teams in the junction table
+          const existingTeams = await this.getGoalTeams(goal.id);
+          
+          // Check if the legacy team is already associated
+          const hasLegacyTeam = existingTeams.some(t => t.id === goal.teamId);
+          
+          if (!hasLegacyTeam) {
+            // DATA INTEGRITY: Double-verify the team belongs to the same company
+            // This is already guaranteed by our join, but we double-check for safety
+            if (team.companyId !== companyId) {
+              results.errors.push(`Security violation: Team ${goal.teamId} does not belong to company ${companyId} for goal "${goal.title}" (${goal.id})`);
+              results.skipped++;
+              continue;
+            }
+            
+            // Team is valid and belongs to the right company, proceed with migration
+            // Add the legacy team to goalTeams
+            await db
+              .insert(goalTeams)
+              .values({
+                goalId: goal.id,
+                teamId: goal.teamId
+              })
+              .onConflictDoNothing(); // Handle race conditions gracefully
+            
+            results.migrated++;
+            results.details.push({
+              goalId: goal.id,
+              title: goal.title,
+              teamId: goal.teamId
+            });
+            
+            console.log(`[Migration] Migrated goal "${goal.title}" (${goal.id}) to team ${goal.teamId} in company ${companyId}`);
+          } else {
+            results.skipped++;
+            console.log(`[Migration] Skipped goal "${goal.title}" (${goal.id}) - already migrated`);
+          }
+        } catch (error) {
+          const errorMsg = `Error migrating goal "${goal.title}" (${goal.id}): ${error}`;
+          results.errors.push(errorMsg);
+          console.error(`[Migration] ${errorMsg}`);
+        }
+      }
+      
+      console.log(`[Migration] Migration completed: ${results.migrated} migrated, ${results.skipped} skipped, ${results.errors.length} errors`);
+      
+    } catch (error) {
+      const errorMsg = `Fatal error during migration: ${error}`;
+      results.errors.push(errorMsg);
+      console.error(`[Migration] ${errorMsg}`);
+    }
+
+    return results;
   }
 
   // Issue Files methods

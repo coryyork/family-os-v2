@@ -1254,12 +1254,38 @@ export function registerRoutes(app: Express): Server {
   });
 
   // Get goal with details (comments, milestones, related todos and issues)
-  app.get("/api/goals/:goalId/details", async (req, res, next) => {
+  app.get("/api/goals/:goalId/details", requireAuth, async (req, res, next) => {
     try {
-      const goalWithDetails = await storage.getGoalWithDetails(req.params.goalId);
+      const userCompanyId = req.user!.companyId;
+      const goalWithDetails = await storage.getGoalWithDetails(req.params.goalId, userCompanyId);
+      
+      // SECURITY: Check if goal was returned (null means company membership could not be verified)
       if (!goalWithDetails) {
-        return res.status(404).json({ error: 'Goal not found' });
+        // Try to get basic goal info to distinguish between 404 and 403
+        const basicGoal = await storage.getGoal(req.params.goalId);
+        
+        if (!basicGoal) {
+          return res.status(404).json({ error: 'Goal not found' });
+        } else {
+          // Goal exists but company membership could not be verified
+          return res.status(403).json({ 
+            error: 'Access denied. Goal company membership could not be verified.',
+            message: 'This goal requires proper team associations. Company administrators can run migration to fix orphaned goals.'
+          });
+        }
       }
+      
+      // Additional verification for goals with teams (double-check company boundaries)
+      if (goalWithDetails.teams && goalWithDetails.teams.length > 0) {
+        const hasAccess = goalWithDetails.teams.some((team: any) => team.companyId === userCompanyId);
+        if (!hasAccess) {
+          return res.status(403).json({ 
+            error: 'Access denied',
+            message: 'You do not have access to this goal\'s teams.'
+          });
+        }
+      }
+      
       res.json(goalWithDetails);
     } catch (error) {
       console.error('Error fetching goal details:', error);
@@ -1300,7 +1326,8 @@ export function registerRoutes(app: Express): Server {
       // Create notifications for mentioned users
       if (mentionedUserIds.length > 0) {
         // Get the goal details for the notification
-        const goal = await storage.getGoalWithDetails(goalId);
+        const userCompanyId = req.user!.companyId;
+        const goal = await storage.getGoalWithDetails(goalId, userCompanyId);
         const commenter = await storage.getUser(userId!);
         
         // Create a notification for each mentioned user (excluding self-mentions)
@@ -2820,6 +2847,62 @@ export function registerRoutes(app: Express): Server {
     } catch (error) {
       console.error('❌ Manual milestone reminder test failed:', error);
       next(error);
+    }
+  });
+
+  // Admin endpoint to migrate legacy goal teams
+  app.post("/api/admin/migrate-goal-teams", requireAuth, async (req, res, next) => {
+    try {
+      // Check if user is company admin
+      if (req.user!.role !== 'company_admin') {
+        return res.status(403).json({ 
+          error: "Only company admins can run the goal teams migration" 
+        });
+      }
+      
+      console.log('🔄 Goal teams migration triggered by:', req.user?.name);
+      console.log('🔄 Company ID:', req.user?.companyId);
+      
+      // SECURITY: Pass companyId to ensure migration is scoped to the requesting admin's company
+      const companyId = req.user!.companyId;
+      if (!companyId) {
+        return res.status(400).json({ 
+          error: "Company ID is required for migration" 
+        });
+      }
+      
+      // Run the migration for this specific company only
+      const results = await storage.migrateGoalTeamsFromLegacy(companyId);
+      
+      console.log('✅ Goal teams migration completed:', {
+        migrated: results.migrated,
+        skipped: results.skipped,
+        errors: results.errors.length
+      });
+      
+      // Return detailed results
+      res.json({
+        success: true,
+        message: `Migration completed: ${results.migrated} goals migrated, ${results.skipped} skipped, ${results.errors.length} errors`,
+        results: {
+          migrated: results.migrated,
+          skipped: results.skipped,
+          errorsCount: results.errors.length,
+          errors: results.errors,
+          details: results.details
+        },
+        timestamp: new Date().toISOString(),
+        triggeredBy: req.user?.name
+      });
+      
+    } catch (error) {
+      console.error('❌ Goal teams migration failed:', error);
+      res.status(500).json({
+        success: false,
+        error: "Migration failed",
+        message: error instanceof Error ? error.message : "Unknown error occurred",
+        timestamp: new Date().toISOString()
+      });
     }
   });
 
