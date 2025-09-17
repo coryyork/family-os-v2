@@ -341,21 +341,12 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   }
 
   // Sort todos by due date (overdue first, then due today, then upcoming, then no due date)
+  // Completed todos stay in their position with strikethrough styling
   const sortedTodos = userTodos?.sort((a, b) => {
       const now = new Date();
       const aDate = a.dueDate ? new Date(a.dueDate) : null;
       const bDate = b.dueDate ? new Date(b.dueDate) : null;
       
-      // Completed todos go to the bottom
-      if (a.status === "completed" && b.status !== "completed") return 1;
-      if (a.status !== "completed" && b.status === "completed") return -1;
-      if (a.status === "completed" && b.status === "completed") {
-        // Sort completed todos by completion time if available, otherwise by due date
-        if (aDate && bDate) return bDate.getTime() - aDate.getTime();
-        return 0;
-      }
-      
-      // For non-completed todos, use existing logic
       // Both have no due date
       if (!aDate && !bDate) return 0;
       // Only a has no due date - goes to end
