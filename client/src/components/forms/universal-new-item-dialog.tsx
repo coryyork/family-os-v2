@@ -65,6 +65,7 @@ interface UniversalNewItemDialogProps {
   onSuccess?: (type: ItemType, item: any) => void;
   defaultType?: ItemType;
   selectedTeamId?: string;
+  defaultAssigneeId?: string;
 }
 
 // Form schemas for each type
@@ -109,6 +110,7 @@ const UniversalNewItemDialog = memo(({
   onSuccess,
   defaultType = "todo",
   selectedTeamId,
+  defaultAssigneeId,
 }: UniversalNewItemDialogProps) => {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -142,7 +144,7 @@ const UniversalNewItemDialog = memo(({
       case "todo":
         return {
           ...commonDefaults,
-          assigneeId: user?.id || "",
+          assigneeId: defaultAssigneeId || user?.id || "",
           createdBy: user?.id || "",
           priority: "3",
           status: "not_started",
@@ -151,7 +153,7 @@ const UniversalNewItemDialog = memo(({
       case "issue":
         return {
           ...commonDefaults,
-          assigneeId: user?.id || "",
+          assigneeId: defaultAssigneeId || user?.id || "",
           reporterId: user?.id || "",
           createdBy: user?.id || "",
           priority: "3",
@@ -171,7 +173,7 @@ const UniversalNewItemDialog = memo(({
           title: "",
           description: "",
           teamIds: selectedTeamId ? [selectedTeamId] : [],
-          assigneeId: user?.id || "",
+          assigneeId: defaultAssigneeId || user?.id || "",
           status: "on_track",
           priority: "personal",
           dueDate: null,
@@ -230,16 +232,22 @@ const UniversalNewItemDialog = memo(({
       const isCurrentAssigneeInTeam = teamMembers.some(member => member.id === currentAssignee);
       
       if (!isCurrentAssigneeInTeam) {
-        // If current user is in the team, select them, otherwise select first team member
-        const userInTeam = teamMembers.find(member => member.id === user?.id);
-        const defaultAssignee = userInTeam ? user!.id : teamMembers[0]?.id;
+        // Priority: defaultAssigneeId > current user > first team member
+        let defaultAssignee: string | undefined;
+        
+        if (defaultAssigneeId && teamMembers.some(member => member.id === defaultAssigneeId)) {
+          defaultAssignee = defaultAssigneeId;
+        } else {
+          const userInTeam = teamMembers.find(member => member.id === user?.id);
+          defaultAssignee = userInTeam ? user!.id : teamMembers[0]?.id;
+        }
         
         if (defaultAssignee) {
           form.setValue("assigneeId", defaultAssignee);
         }
       }
     }
-  }, [currentTeamId, teamMembers, itemType, user?.id]);
+  }, [currentTeamId, teamMembers, itemType, user?.id, defaultAssigneeId]);
 
   // Create mutations
   const createTodoMutation = useMutation({
@@ -406,7 +414,7 @@ const UniversalNewItemDialog = memo(({
       case "goal":
         createGoalMutation.mutate({
           ...data as GoalFormData,
-          teamIds: selectedTeams.length > 0 ? selectedTeams : [selectedTeamId].filter(Boolean),
+          teamIds: selectedTeams.length > 0 ? selectedTeams : (selectedTeamId ? [selectedTeamId] : []),
         });
         break;
     }

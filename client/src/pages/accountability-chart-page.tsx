@@ -17,7 +17,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Edit, Plus, Trash2, Users, Eye, Save, X, UserPlus, MoreHorizontal, ZoomIn, ZoomOut, RotateCcw, Move, ChevronDown, ChevronUp } from "lucide-react";
+import { Edit, Plus, Trash2, Users, Eye, Save, X, UserPlus, MoreHorizontal, ZoomIn, ZoomOut, RotateCcw, Move, ChevronDown, ChevronUp, AlertTriangle } from "lucide-react";
+import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 import type { OrgChartSeat, OrgChartRole, User, Company, InsertOrgChartSeat, InsertOrgChartRole } from "@shared/schema";
 
 // Extended seat interface with relations
@@ -42,6 +43,10 @@ export default function AccountabilityChartPage() {
   const [movingSeat, setMovingSeat] = useState<SeatWithDetails | null>(null);
   const [newParentId, setNewParentId] = useState<string>("");
   const [collapsedSeats, setCollapsedSeats] = useState<Set<string>>(new Set());
+  
+  // Issue creation state
+  const [isCreatingIssue, setIsCreatingIssue] = useState(false);
+  const [issueCreationSeat, setIssueCreationSeat] = useState<SeatWithDetails | null>(null);
 
   // Fetch org chart data for current user's company
   const { data: orgChart, isLoading } = useQuery<SeatWithDetails[]>({
@@ -289,6 +294,19 @@ export default function AccountabilityChartPage() {
     setNewParentId("");
   };
 
+  // Handle create issue from seat
+  const handleCreateIssueFromSeat = (seat: SeatWithDetails) => {
+    setIssueCreationSeat(seat);
+    setIsCreatingIssue(true);
+  };
+
+  // Handle issue creation success
+  const handleIssueCreationSuccess = () => {
+    setIsCreatingIssue(false);
+    setIssueCreationSeat(null);
+    toast({ title: "Issue created successfully from seat" });
+  };
+
   // Get available parent seats (exclude current seat and its descendants)
   const getAvailableParentSeats = (currentSeat: SeatWithDetails): SeatWithDetails[] => {
     if (!orgChart) return [];
@@ -393,6 +411,13 @@ export default function AccountabilityChartPage() {
                   >
                     <Plus className="h-4 w-4 mr-2" />
                     Add Child Seat
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => handleCreateIssueFromSeat(seat)}
+                    data-testid={`menu-create-issue-${seat.id}`}
+                  >
+                    <AlertTriangle className="h-4 w-4 mr-2" />
+                    Create Issue
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     className="text-destructive"
@@ -854,6 +879,16 @@ export default function AccountabilityChartPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Issue Creation Dialog */}
+      <UniversalNewItemDialog
+        isOpen={isCreatingIssue}
+        onClose={() => setIsCreatingIssue(false)}
+        onSuccess={handleIssueCreationSuccess}
+        defaultType="issue"
+        selectedTeamId={selectedTeamId}
+        defaultAssigneeId={issueCreationSeat?.assignedUserId || undefined}
+      />
     </div>
   );
 }
