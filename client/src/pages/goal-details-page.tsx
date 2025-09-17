@@ -1,4 +1,4 @@
-import { useState, memo, useCallback } from "react";
+import { useState, memo, useCallback, useEffect } from "react";
 import { useParams, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -430,7 +430,8 @@ export default function GoalDetailsPage() {
   const goalId = params.goalId || location.split('/').pop();
   
   const [isEditingDescription, setIsEditingDescription] = useState(false);
-  const [editedDescription, setEditedDescription] = useState("");
+  const [draftDescription, setDraftDescription] = useState("");
+  const [isDraftInitialized, setIsDraftInitialized] = useState(false);
   const [isEditingStartDate, setIsEditingStartDate] = useState(false);
   const [isEditingDueDate, setIsEditingDueDate] = useState(false);
   const [isEditingTeam, setIsEditingTeam] = useState(false);
@@ -476,6 +477,14 @@ export default function GoalDetailsPage() {
     refetchOnReconnect: false,
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
+
+  // Initialize draft description from server data
+  useEffect(() => {
+    if (goal?.description !== undefined && !isEditingDescription) {
+      setDraftDescription(goal.description || "");
+      setIsDraftInitialized(true);
+    }
+  }, [goal?.description, isEditingDescription]);
 
   // Fetch team members for @mentions
   const { data: teamMembers } = useQuery<User[]>({
@@ -911,17 +920,18 @@ export default function GoalDetailsPage() {
   });
 
   const handleStartEditDescription = () => {
-    setEditedDescription(goal?.description || "");
+    setDraftDescription(goal?.description || "");
     setIsEditingDescription(true);
   };
 
   const handleSaveDescription = () => {
-    updateDescriptionMutation.mutate(editedDescription);
+    updateDescriptionMutation.mutate(draftDescription);
   };
 
   const handleCancelEditDescription = () => {
     setIsEditingDescription(false);
-    setEditedDescription("");
+    // Reset draft to server value
+    setDraftDescription(goal?.description || "");
   };
 
   // Using editingGuard for proper timeout management and active typing protection
@@ -1456,8 +1466,8 @@ export default function GoalDetailsPage() {
                     {isEditingDescription ? (
                       <div className="space-y-4">
                         <Textarea
-                          value={editedDescription}
-                          onChange={(e) => setEditedDescription(e.target.value)}
+                          value={draftDescription}
+                          onChange={(e) => setDraftDescription(e.target.value)}
                           onFocus={() => setIsEditingForm(true)}
                           onBlur={() => setIsEditingForm(false)}
                           placeholder="Enter goal description..."
