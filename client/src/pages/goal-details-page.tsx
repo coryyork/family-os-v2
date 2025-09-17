@@ -480,15 +480,14 @@ export default function GoalDetailsPage() {
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
-  // Initialize draft description from server data
+  // Initialize draft description from server data - only on goal change, never during editing
   useEffect(() => {
-    if (goal?.description !== undefined && !isEditingDescription) {
+    if (goalId && goal?.description !== undefined && !isEditingDescription) {
       setDraftDescription(goal.description || "");
       setIsDraftInitialized(true);
-      // Initialize test description too
       setTestDescription(goal.description || "");
     }
-  }, [goal?.description, isEditingDescription]);
+  }, [goalId]); // Only depend on goalId to prevent resets during editing
 
   // Fetch team members for @mentions
   const { data: teamMembers } = useQuery<User[]>({
@@ -924,9 +923,10 @@ export default function GoalDetailsPage() {
   });
 
   const handleStartEditDescription = () => {
-    setDraftDescription(goal?.description || "");
-    setTestDescription(goal?.description || ""); // Initialize test description
     setIsEditingDescription(true);
+    // Explicitly initialize values when entering edit mode
+    setDraftDescription(goal?.description || "");
+    setTestDescription(goal?.description || "");
   };
 
   const handleSaveDescription = () => {
