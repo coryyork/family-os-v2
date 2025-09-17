@@ -506,7 +506,7 @@ export default function AccountabilityChartPage() {
             <div className="w-px h-8 bg-border"></div>
             
             {/* Child seats container */}
-            <div className="flex flex-wrap gap-8 justify-center">
+            <div className="flex gap-8 justify-center overflow-x-auto min-w-0">
               {seat.childSeats.map((childSeat, index) => (
                 <div key={childSeat.id} className="flex flex-col items-center">
                   {renderSeatCard(childSeat, level + 1, index === seat.childSeats!.length - 1)}
