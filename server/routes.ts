@@ -4663,8 +4663,16 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
 
   app.post("/api/meeting-types", requireAuth, async (req, res, next) => {
     try {
-      const validatedData = insertMeetingTypeSchema.parse(req.body);
-      const meetingType = await storage.createMeetingType(validatedData);
+      // Parse the request body without companyId (we'll set it server-side for security)
+      const validatedData = insertMeetingTypeSchema.omit({ companyId: true }).parse(req.body);
+      
+      // Add companyId from authenticated user
+      const meetingTypeData = {
+        ...validatedData,
+        companyId: req.user!.companyId
+      };
+      
+      const meetingType = await storage.createMeetingType(meetingTypeData);
       res.status(201).json(meetingType);
     } catch (error) {
       next(error);

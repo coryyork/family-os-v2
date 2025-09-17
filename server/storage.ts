@@ -1050,7 +1050,7 @@ export class DatabaseStorage implements IStorage {
 
   async updateGoalTeams(goalId: string, teamIds: string[]): Promise<void> {
     // Deduplicate teamIds to prevent duplicate entries
-    const uniqueTeamIds = [...new Set(teamIds)];
+    const uniqueTeamIds = Array.from(new Set(teamIds));
     
     // Run in a transaction to ensure consistency
     await db.transaction(async (tx) => {
@@ -4122,7 +4122,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Default Meeting Type Creation
-  async createDefaultWeeklyPulseMeetingType(): Promise<MeetingType> {
+  async createDefaultWeeklyPulseMeetingType(companyId: string): Promise<MeetingType> {
     // Check if Weekly Pulse meeting type already exists
     const existingTypes = await db
       .select()
@@ -4173,6 +4173,7 @@ export class DatabaseStorage implements IStorage {
     ];
 
     const weeklyPulseMeetingType = await this.createMeetingType({
+      companyId,
       name: 'Team Weekly Pulse',
       description: 'Weekly team meeting following the EOS Level 10 Meeting format',
       defaultDuration: 90, // Total of all section durations
@@ -4221,9 +4222,9 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Initialize default meeting types (can be called during app startup)
-  async initializeDefaultMeetingTypes(): Promise<void> {
+  async initializeDefaultMeetingTypes(companyId: string): Promise<void> {
     try {
-      await this.createDefaultWeeklyPulseMeetingType();
+      await this.createDefaultWeeklyPulseMeetingType(companyId);
       console.log('✅ Default meeting types initialized successfully');
     } catch (error) {
       console.error('❌ Error initializing default meeting types:', error);
@@ -4297,7 +4298,7 @@ export class DatabaseStorage implements IStorage {
     const teamStats = await this.getDashboardStats(teamId);
 
     return {
-      goals: teamGoals,
+      goals: teamGoals.map(result => result.goal),
       todos: teamTodos,
       scorecards: teamScorecards,
       headlines: teamHeadlines,
