@@ -18,7 +18,10 @@ import {
   Pencil,
   Trash2,
   Repeat,
-  Archive
+  Archive,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown
 } from "lucide-react";
 
 import { useAuth } from "@/hooks/use-auth";
@@ -78,6 +81,10 @@ export default function TodosPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [showArchived, setShowArchived] = useState<boolean>(false);
+  
+  // Sorting state
+  const [sortBy, setSortBy] = useState<string>("dueDate");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
   
   // Dialog state for creating todo from issue
   const [showCreateTodoDialog, setShowCreateTodoDialog] = useState(shouldShowNewTodo);
@@ -299,18 +306,58 @@ export default function TodosPage() {
     },
   });
 
-  const filteredTodos = todos?.filter(todo => {
-    const matchesSearch = todo.title.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus = statusFilter === "all" || 
-                         (statusFilter === "completed" && todo.status === "completed") ||
-                         (statusFilter === "pending" && todo.status !== "completed");
-    const matchesPriority = priorityFilter === "all" || todo.priority === priorityFilter;
-    const matchesArchiveView = showArchived 
-      ? ((todo as any).archived === true)
-      : ((todo as any).archived !== true);
-    
-    return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView;
-  }) || [];
+  // Sorting functions
+  const sortTodos = (todos: Todo[]) => {
+    return [...todos].sort((a, b) => {
+      let comparison = 0;
+      
+      switch (sortBy) {
+        case "dueDate":
+          // Handle null values - put todos without due dates at the end
+          if (!a.dueDate && !b.dueDate) comparison = 0;
+          else if (!a.dueDate) comparison = 1;
+          else if (!b.dueDate) comparison = -1;
+          else comparison = new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+          break;
+          
+        case "owner":
+          const aOwner = getAssigneeName(a.assigneeId);
+          const bOwner = getAssigneeName(b.assigneeId);
+          // Put "Unassigned" at the end
+          if (aOwner === "Unassigned" && bOwner !== "Unassigned") comparison = 1;
+          else if (bOwner === "Unassigned" && aOwner !== "Unassigned") comparison = -1;
+          else comparison = aOwner.localeCompare(bOwner);
+          break;
+          
+        case "priority":
+          // Lower number = higher priority (1=Critical, 5=Lowest)
+          const aPriority = parseInt(a.priority || "3");
+          const bPriority = parseInt(b.priority || "3");
+          comparison = aPriority - bPriority;
+          break;
+          
+        default:
+          comparison = 0;
+      }
+      
+      return sortDirection === "asc" ? comparison : -comparison;
+    });
+  };
+
+  const filteredAndSortedTodos = sortTodos(
+    todos?.filter(todo => {
+      const matchesSearch = todo.title.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesStatus = statusFilter === "all" || 
+                           (statusFilter === "completed" && todo.status === "completed") ||
+                           (statusFilter === "pending" && todo.status !== "completed");
+      const matchesPriority = priorityFilter === "all" || todo.priority === priorityFilter;
+      const matchesArchiveView = showArchived 
+        ? ((todo as any).archived === true)
+        : ((todo as any).archived !== true);
+      
+      return matchesSearch && matchesStatus && matchesPriority && matchesArchiveView;
+    }) || []
+  );
 
   // Map numeric priority to display text and badge variant
   const getPriorityDisplay = (priority: string) => {
@@ -399,7 +446,7 @@ export default function TodosPage() {
                 <div>
                   <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Todos</h1>
                   <p className="text-muted-foreground text-sm">
-                    {filteredTodos.length} todo{filteredTodos.length !== 1 ? 's' : ''}
+                    {filteredAndSortedTodos.length} todo{filteredAndSortedTodos.length !== 1 ? 's' : ''}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -740,7 +787,7 @@ export default function TodosPage() {
                   </CardContent>
                 </Card>
 
-                {/* Search and Archive Actions */}
+                {/* Search, Sorting, and Archive Actions */}
                 <div className="space-y-3">
                   {/* Search */}
                   <div className="relative">
@@ -750,11 +797,83 @@ export default function TodosPage() {
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       className="pl-10"
+                      data-testid="input-search-todos"
                     />
                   </div>
 
+                  {/* Sorting Controls */}
+                  <div className="bg-muted/20 rounded-lg p-3 border border-border/50">
+                    <div className="flex items-center gap-2 mb-2">
+                      <ArrowUpDown className="h-4 w-4 text-muted-foreground" />
+                      <span className="text-sm font-medium text-foreground">Sort by</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {/* Sort By Selection */}
+                      <Select value={sortBy} onValueChange={setSortBy} data-testid="select-sort-by">
+                        <SelectTrigger className="h-9">
+                          <SelectValue placeholder="Sort by">
+                            {sortBy === "dueDate" ? "Due Date" :
+                             sortBy === "owner" ? "Owner" :
+                             sortBy === "priority" ? "Priority" : "Sort by"}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="dueDate">
+                            <div className="flex items-center gap-2">
+                              <Clock className="h-4 w-4" />
+                              <span>Due Date</span>
+                            </div>
+                          </SelectItem>
+                          <SelectItem value="owner">
+                            <div className="flex items-center gap-2">
+                              <UserIcon className="h-4 w-4" />
+                              <span>Owner</span>
+                            </div>
+                          </SelectItem>
+                          <SelectItem value="priority">
+                            <div className="flex items-center gap-2">
+                              <AlertCircle className="h-4 w-4" />
+                              <span>Priority</span>
+                            </div>
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+
+                      {/* Sort Direction Toggle */}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setSortDirection(sortDirection === "asc" ? "desc" : "asc")}
+                        className="h-9 px-3 flex items-center gap-2"
+                        data-testid="button-sort-direction"
+                      >
+                        {sortDirection === "asc" ? (
+                          <>
+                            <ArrowUp className="h-4 w-4" />
+                            <span className="text-xs">Asc</span>
+                          </>
+                        ) : (
+                          <>
+                            <ArrowDown className="h-4 w-4" />
+                            <span className="text-xs">Desc</span>
+                          </>
+                        )}
+                      </Button>
+                    </div>
+
+                    {/* Sort Description */}
+                    <div className="mt-2 text-xs text-muted-foreground">
+                      {sortBy === "dueDate" && sortDirection === "asc" && "Earliest due dates first"}
+                      {sortBy === "dueDate" && sortDirection === "desc" && "Latest due dates first"}
+                      {sortBy === "owner" && sortDirection === "asc" && "A to Z by owner name"}
+                      {sortBy === "owner" && sortDirection === "desc" && "Z to A by owner name"}
+                      {sortBy === "priority" && sortDirection === "asc" && "High to low priority"}
+                      {sortBy === "priority" && sortDirection === "desc" && "Low to high priority"}
+                    </div>
+                  </div>
+
                   {/* Archive Completed Todos Button */}
-                  {!showArchived && filteredTodos.some(todo => todo.status === 'completed') && (
+                  {!showArchived && filteredAndSortedTodos.some(todo => todo.status === 'completed') && (
                     <div className="flex justify-end">
                       <Button
                         variant="outline"
@@ -776,9 +895,9 @@ export default function TodosPage() {
                   <div className="flex items-center justify-center py-8">
                     <div className="text-muted-foreground">Loading todos...</div>
                   </div>
-                ) : filteredTodos.length > 0 ? (
+) : filteredAndSortedTodos.length > 0 ? (
                   <div className="space-y-3">
-                    {filteredTodos.map((todo) => (
+                    {filteredAndSortedTodos.map((todo) => (
                       <div 
                         key={todo.id}
                         className="flex items-center gap-4 p-4 rounded-lg border bg-card hover:bg-muted/10 hover:shadow-md transition-all cursor-pointer"
