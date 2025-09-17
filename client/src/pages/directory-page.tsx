@@ -503,6 +503,14 @@ export default function DirectoryPage() {
                   <CardDescription>
                     Select a team to get its QR code and shareable link
                   </CardDescription>
+                  {process.env.NODE_ENV === 'development' && (
+                    <div className="mt-2 p-2 bg-muted rounded-sm text-xs text-muted-foreground">
+                      Debug: QR query enabled={!!selectedQRTeamId}, data={qrCodeData ? 'loaded' : 'loading'}
+                      {qrCodeData && (
+                        <div>QR data length: {qrCodeData.qrCode?.length || 0}</div>
+                      )}
+                    </div>
+                  )}
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-4">
@@ -537,6 +545,11 @@ export default function DirectoryPage() {
                                 alt="Team QR Code" 
                                 className="w-24 h-24"
                                 data-testid="img-team-qr"
+                                onLoad={() => console.log('QR image loaded successfully')}
+                                onError={(e) => {
+                                  console.error('QR image failed to load:', e);
+                                  console.error('QR data:', qrCodeData?.qrCode?.substring(0, 100));
+                                }}
                               />
                             </div>
                           ) : (
