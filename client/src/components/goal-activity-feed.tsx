@@ -72,7 +72,7 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
     enabled: !!goalId,
     refetchOnWindowFocus: false,
     refetchOnMount: false,
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    staleTime: 0, // Always refetch when data is invalidated
   });
 
   // Fetch company users for mentions
@@ -81,7 +81,7 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
     enabled: !!user?.companyId,
     refetchOnWindowFocus: false,
     refetchOnMount: false,
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    staleTime: 5 * 60 * 1000, // 5 minutes - OK to cache user list longer
   });
 
   // Create comment mutation (reusing existing endpoint)
@@ -89,8 +89,9 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
     mutationFn: async (data: { content: string; mentionedUserIds: string[] }) => {
       return apiRequest("POST", `/api/goals/${goalId}/comments`, data);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/comments`] });
+    onSuccess: async () => {
+      // Force refetch comments to ensure immediate display
+      await queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/comments`] });
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/activities`] });
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
       setComment("");
@@ -121,6 +122,7 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
       timestamp: comment.createdAt,
     })),
   ].sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
+
 
   // Handle mention selection
   const handleMentionSelect = (userId: string, username: string) => {
