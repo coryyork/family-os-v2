@@ -333,22 +333,10 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
     mutationFn: (sectionId: string) => 
       apiRequest("POST", `/api/sessions/${sectionId}/complete`),
     onSuccess: (_, sectionId) => {
-      // Find and start next pending section
-      const completedSection = displaySections.find(s => s.id === sectionId);
-      const nextSection = displaySections.find(s => s.status === "pending" && s.order > (completedSection?.order || 0));
-      
-      if (nextSection) {
-        // Automatically start the next section
-        startSectionMutation.mutate(nextSection.id);
-        setActiveSection(nextSection.id);
-        toast({ 
-          title: "Section completed", 
-          description: `Moving to ${nextSection.name}`
-        });
-      } else {
-        setActiveSection(null);
-        toast({ title: "Section completed" });
-      }
+      // FIXED: Remove automatic section advancement - user should control navigation
+      // Only complete the current section without auto-starting the next one
+      setActiveSection(null);
+      toast({ title: "Section completed" });
       
       queryClient.invalidateQueries({ queryKey: ["/api/meetings", meeting.id, "sessions"] });
     }
@@ -469,51 +457,23 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
     }
   };
 
-  const handleCompleteSection = (section: AgendaSection) => {
-    completeSectionMutation.mutate(section.id);
-  };
-
   const handleSaveNotes = (sectionId: string) => {
     const notes = sectionNotes[sectionId] || "";
     saveNotesMutation.mutate({ sectionId, notes });
   };
 
-  // Complete section and move to next
-  const handleCompleteAndMoveNext = useCallback(async (currentSection: AgendaSection) => {
+  // Complete section only - no automatic navigation
+  const handleCompleteSection = useCallback(async (currentSection: AgendaSection) => {
     try {
       // Complete the current section
       await completeSectionMutation.mutateAsync(currentSection.id);
       
-      // Find next section that isn't completed or skipped using normalized sections
-      const currentIndex = displaySections.findIndex(s => s.order === currentSection.order);
-      const nextSection = displaySections.slice(currentIndex + 1).find(s => 
-        s.status === "pending" || s.status === "in_progress"
-      );
-      
-      if (nextSection && onSectionChange) {
-        // Map next section to view section
-        const sectionMap: Record<string, string> = {
-          "segue": "overview",
-          "scorecard": "scorecard", 
-          "goals": "goals",
-          "headlines": "headlines",
-          "todos": "todos",
-          "ids": "todos",
-          "conclude": "overview"
-        };
-        const viewSection = sectionMap[nextSection.id] || "overview";
-        onSectionChange(viewSection);
-        
-        toast({
-          title: "Section Completed",
-          description: `Moved to ${nextSection.name}`,
-        });
-      } else {
-        toast({
-          title: "Section Completed", 
-          description: "All agenda items completed!",
-        });
-      }
+      // FIXED: Remove automatic navigation - user should manually navigate to next section
+      // Just show completion message without moving to next section
+      toast({
+        title: "Section Completed",
+        description: `${currentSection.name} has been completed. Navigate to the next section when ready.`,
+      });
     } catch (error) {
       toast({
         title: "Error",
@@ -521,7 +481,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
         variant: "destructive"
       });
     }
-  }, [displaySections, completeSectionMutation, onSectionChange, toast]);
+  }, [completeSectionMutation, toast]);
 
   return (
     <>
@@ -661,7 +621,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                     {/* Always show Mark Complete button for pending/in_progress sections */}
                     {(section.status === "pending" || section.status === "in_progress") && (
                       <Button
-                        onClick={() => handleCompleteAndMoveNext(section)}
+                        onClick={() => handleCompleteSection(section)}
                         disabled={completeSectionMutation.isPending}
                         size="sm"
                         variant="default"
@@ -907,7 +867,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                           {/* Always show Mark Complete button for pending/in_progress sections */}
                           {(section.status === "pending" || section.status === "in_progress") && (
                             <Button
-                              onClick={() => handleCompleteAndMoveNext(section)}
+                              onClick={() => handleCompleteSection(section)}
                               disabled={completeSectionMutation.isPending}
                               size="sm"
                               variant="default"
