@@ -17,12 +17,14 @@ export function UIInteractionProvider({ children }: UIInteractionProviderProps) 
   const [timeoutId, setTimeoutId] = useState<NodeJS.Timeout | null>(null);
 
   const setIsEditingForm = (editing: boolean) => {
+    console.log('🔄 UIInteractionContext: setIsEditingForm called', { editing, currentState: isEditingForm });
     // Clear any existing timeout
     if (timeoutId) {
       clearTimeout(timeoutId);
       setTimeoutId(null);
     }
     setIsEditingFormState(editing);
+    console.log('🔄 UIInteractionContext: isEditingForm updated to', editing);
   };
 
   const setEditingWithTimeout = (editing: boolean, timeoutMs: number = 1500) => {

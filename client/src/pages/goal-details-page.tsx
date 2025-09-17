@@ -1469,13 +1469,16 @@ export default function GoalDetailsPage() {
                         <Textarea
                           value={draftDescription}
                           onChange={(e) => setDraftDescription(e.target.value)}
-                          onFocus={() => { 
-                            setIsEditingForm(true); 
-                            setIsEditingDescription(true); 
+                          onFocus={() => {
+                            editingGuard.onFocus(); // Use editingGuard with timeout handling
+                            setIsEditingDescription(true); // Keep local state
                           }}
-                          onBlur={() => { 
-                            setIsEditingDescription(false); 
-                            setIsEditingForm(false); 
+                          onBlur={() => {
+                            editingGuard.onBlur(); // Use editingGuard with timeout handling
+                            setIsEditingDescription(false); // Keep local state
+                          }}
+                          onKeyDown={(e) => {
+                            editingGuard.onKeyDown(); // Use editingGuard for keydown
                           }}
                           placeholder="Enter goal description..."
                           className="min-h-32"

@@ -29,10 +29,13 @@ export function NotificationsCenter() {
   const { data: unreadCountData, refetch: refetchUnreadCount } = useQuery<{ count: number }>({
     queryKey: ["/api/notifications/unread-count"],
     refetchInterval: () => {
+      console.log('🔔 NotificationsCenter: Checking polling status', { isEditingForm });
       // Only check isEditingForm to avoid DOM focus interference
       if (isEditingForm) {
+        console.log('🔔 NotificationsCenter: PAUSING polling - user is editing');
         return false;
       }
+      console.log('🔔 NotificationsCenter: RESUMING polling - user not editing');
       return 15000; // Poll every 15 seconds when not editing
     },
     refetchIntervalInBackground: false,
