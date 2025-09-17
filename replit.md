@@ -8,7 +8,25 @@ Preferred communication style: Simple, everyday language.
 
 # Recent Changes
 
-## September 17, 2025 - Goal Description Typing Interruption Bug Fix
+## September 17, 2025 - Critical Security and Data Fixes
+
+### Goal Teams Display Issue Fixed (Production)
+- **FIXED**: Goals showing "no team affiliated" on details pages despite appearing correctly when filtering by teams
+- **ROOT CAUSE**: Goals with legacy team_id field not migrated to goalTeams junction table
+- **SOLUTION**: Comprehensive multi-tenant secure migration system with fallback mechanism
+- **IMPLEMENTATION**:
+  - Added secure admin migration endpoint `/api/admin/migrate-goal-teams` (company-scoped)
+  - Implemented auto-migration fallback in getGoalWithDetails() with company verification
+  - Added complete data filtering to prevent cross-company data leakage
+  - Fixed critical security vulnerabilities in multi-tenant data access
+- **SECURITY FIXES**:
+  - Enforced company-scoped data access for all goal-related data
+  - Fixed SQL query issues (isNotNull vs ne for null checks)
+  - Added comprehensive filtering for teams, todos, and issues
+  - Prevented orphaned items from leaking across companies
+  - Added authentication requirement to previously unprotected endpoints
+
+### Goal Description Typing Interruption Bug Fix
 - **FIXED**: Critical typing interruption issue in goal description fields where users' text would get "cut off mid-word"
 - **ROOT CAUSE**: Multiple components using `useEditingGuard()` hooks triggered global UIInteractionContext updates on every keystroke, causing goal description textarea to re-render and lose focus during typing
 - **SOLUTION**: Created isolated `IsolatedGoalDescription` component completely decoupled from the complex UIInteractionContext system while preserving all functionality
