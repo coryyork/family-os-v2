@@ -432,6 +432,8 @@ export default function GoalDetailsPage() {
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [draftDescription, setDraftDescription] = useState("");
   const [isDraftInitialized, setIsDraftInitialized] = useState(false);
+  // Simplified test version - basic state only
+  const [testDescription, setTestDescription] = useState("");
   const [isEditingStartDate, setIsEditingStartDate] = useState(false);
   const [isEditingDueDate, setIsEditingDueDate] = useState(false);
   const [isEditingTeam, setIsEditingTeam] = useState(false);
@@ -483,6 +485,8 @@ export default function GoalDetailsPage() {
     if (goal?.description !== undefined && !isEditingDescription) {
       setDraftDescription(goal.description || "");
       setIsDraftInitialized(true);
+      // Initialize test description too
+      setTestDescription(goal.description || "");
     }
   }, [goal?.description, isEditingDescription]);
 
@@ -921,18 +925,21 @@ export default function GoalDetailsPage() {
 
   const handleStartEditDescription = () => {
     setDraftDescription(goal?.description || "");
+    setTestDescription(goal?.description || ""); // Initialize test description
     setIsEditingDescription(true);
   };
 
   const handleSaveDescription = () => {
-    updateDescriptionMutation.mutate(draftDescription);
+    // Save the test description instead of draft description
+    updateDescriptionMutation.mutate(testDescription);
     setIsEditingDescription(false);
   };
 
   const handleCancelEditDescription = () => {
     setIsEditingDescription(false);
-    // Reset draft to server value
+    // Reset draft and test description to server value
     setDraftDescription(goal?.description || "");
+    setTestDescription(goal?.description || "");
   };
 
   // Using editingGuard for proper timeout management and active typing protection
@@ -1466,24 +1473,17 @@ export default function GoalDetailsPage() {
                   <CardContent>
                     {isEditingDescription ? (
                       <div className="space-y-4">
+                        {/* Simplified test version - remove complex dependencies */}
                         <Textarea
-                          value={draftDescription}
-                          onChange={(e) => setDraftDescription(e.target.value)}
-                          onFocus={() => {
-                            editingGuard.onFocus(); // Use editingGuard with timeout handling
-                            setIsEditingDescription(true); // Keep local state
-                          }}
-                          onBlur={() => {
-                            editingGuard.onBlur(); // Use editingGuard with timeout handling
-                            setIsEditingDescription(false); // Keep local state
-                          }}
-                          onKeyDown={(e) => {
-                            editingGuard.onKeyDown(); // Use editingGuard for keydown
-                          }}
-                          placeholder="Enter goal description..."
+                          value={testDescription}
+                          onChange={(e) => setTestDescription(e.target.value)}
+                          placeholder="Enter goal description (TEST VERSION)..."
                           className="min-h-32"
                           data-testid="textarea-edit-description"
                         />
+                        <div className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/20 p-2 rounded border border-amber-200 dark:border-amber-800">
+                          ⚠️ TEST MODE: Simplified textarea without complex state management
+                        </div>
                         <div className="flex gap-2">
                           <Button 
                             onClick={handleSaveDescription} 
