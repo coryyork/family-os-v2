@@ -75,7 +75,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     today.setHours(17, 0, 0, 0); // Set to 5:00 PM today
     return today;
   });
-  const [selectedTime, setSelectedTime] = useState({ hours: "5", minutes: "00", period: "PM" });
+  const [selectedTime, setSelectedTime] = useState({ hours: "17", minutes: "00" });
   const [selectedTeamId, setSelectedTeamId] = useState<string>("");
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [editingDueDate, setEditingDueDate] = useState<string | null>(null);
@@ -115,7 +115,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
       const today = new Date();
       today.setHours(17, 0, 0, 0);
       setSelectedDate(today);
-      setSelectedTime({ hours: "5", minutes: "00", period: "PM" });
+      setSelectedTime({ hours: "17", minutes: "00" });
       // Reset to user's private team
       if (userTeams && userTeams.length > 0) {
         const privateTeam = userTeams.find((team: any) => team.name?.includes("Private") || team.isPrivate);
@@ -166,15 +166,9 @@ export default function MyTodos({ teamId }: MyTodosProps) {
 
     let dueDate: string | undefined;
     if (selectedDate) {
-      // Combine date and time
+      // Combine date and time (already in 24-hour format)
       const combinedDateTime = new Date(selectedDate);
-      let hours = parseInt(selectedTime.hours);
-      if (selectedTime.period === "PM" && hours !== 12) {
-        hours += 12;
-      } else if (selectedTime.period === "AM" && hours === 12) {
-        hours = 0;
-      }
-      combinedDateTime.setHours(hours, parseInt(selectedTime.minutes), 0, 0);
+      combinedDateTime.setHours(parseInt(selectedTime.hours), parseInt(selectedTime.minutes), 0, 0);
       dueDate = combinedDateTime.toISOString();
     }
 
@@ -459,7 +453,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                         {selectedDate ? `${format(selectedDate, "PPP")} at ${selectedTime.hours}:${selectedTime.minutes}` : "Pick due date & time"}
                       </Button>
                     </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0">
+                    <PopoverContent className="w-80 p-0 shadow-lg border border-border" align="start">
                       <div className="p-3">
                         <Calendar
                           mode="single"
@@ -518,7 +512,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       const today = new Date();
                       today.setHours(17, 0, 0, 0);
                       setSelectedDate(today);
-                      setSelectedTime({ hours: "5", minutes: "00", period: "PM" });
+                      setSelectedTime({ hours: "17", minutes: "00" });
                       // Reset to user's private team
                       if (userTeams && userTeams.length > 0) {
                         const privateTeam = userTeams.find((team: any) => team.name?.includes("Private") || team.isPrivate);
@@ -735,71 +729,129 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                     {todo.dueDate ? format(new Date(todo.dueDate), "MMM d h:mm a") : "Set date"}
                                   </Button>
                                 </PopoverTrigger>
-                                <PopoverContent className="w-auto p-0">
-                                  <div className="space-y-3">
-                                    <Calendar
-                                      mode="single"
-                                      selected={tempSelectedDate}
-                                      onSelect={setTempSelectedDate}
-                                      initialFocus
-                                    />
+                                <PopoverContent className="w-80 p-0 shadow-lg border border-border" align="start">
+                                  <div className="bg-card rounded-lg overflow-hidden">
+                                    {/* Calendar */}
+                                    <div className="p-3">
+                                      <Calendar
+                                        mode="single"
+                                        selected={tempSelectedDate}
+                                        onSelect={setTempSelectedDate}
+                                        initialFocus
+                                        className="rounded-md border-0 p-0 w-full"
+                                        classNames={{
+                                          months: "flex w-full flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0 flex-1",
+                                          month: "space-y-4 w-full flex flex-col",
+                                          caption: "flex justify-center pt-1 pb-3 relative items-center",
+                                          caption_label: "text-sm font-medium text-foreground",
+                                          caption_dropdowns: "flex justify-center gap-1",
+                                          nav: "space-x-1 flex items-center",
+                                          nav_button: "inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 border border-input bg-transparent shadow-sm hover:bg-accent hover:text-accent-foreground h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100",
+                                          nav_button_previous: "absolute left-1",
+                                          nav_button_next: "absolute right-1",
+                                          table: "w-full border-collapse space-y-1",
+                                          head_row: "flex",
+                                          head_cell: "text-muted-foreground rounded-md w-8 font-normal text-[0.8rem]",
+                                          row: "flex w-full mt-2",
+                                          cell: "relative p-0 text-center text-sm focus-within:relative focus-within:z-20 [&:has([aria-selected])]:bg-accent [&:has([aria-selected].day-outside)]:bg-accent/50 [&:has([aria-selected].day-range-end)]:rounded-r-md",
+                                          day: "inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 hover:bg-accent hover:text-accent-foreground h-8 w-8 p-0 font-normal aria-selected:opacity-100",
+                                          day_selected: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground",
+                                          day_today: "bg-accent text-accent-foreground",
+                                          day_outside: "day-outside text-muted-foreground opacity-50 aria-selected:bg-accent/50 aria-selected:text-muted-foreground aria-selected:opacity-30",
+                                          day_disabled: "text-muted-foreground opacity-50",
+                                          day_range_middle: "aria-selected:bg-accent aria-selected:text-accent-foreground",
+                                          day_hidden: "invisible",
+                                        }}
+                                        components={{
+                                          IconLeft: ({ ...props }) => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6"/></svg>,
+                                          IconRight: ({ ...props }) => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>,
+                                        }}
+                                      />
+                                    </div>
                                     
                                     {/* Time Selection */}
-                                    <div className="px-3 pb-3 space-y-2 border-t">
-                                      <div className="text-sm font-medium text-gray-600 dark:text-gray-400">Time</div>
-                                      <div className="flex items-center space-x-2">
-                                        <Select value={editingTime.hours} onValueChange={(value) => setEditingTime({...editingTime, hours: value})}>
-                                          <SelectTrigger className="w-16">
-                                            <SelectValue />
-                                          </SelectTrigger>
-                                          <SelectContent>
-                                            {Array.from({ length: 12 }, (_, i) => (
-                                              <SelectItem key={i + 1} value={(i + 1).toString()}>
-                                                {(i + 1).toString()}
-                                              </SelectItem>
-                                            ))}
-                                          </SelectContent>
-                                        </Select>
-                                        <span className="text-gray-400">:</span>
-                                        <Select value={editingTime.minutes} onValueChange={(value) => setEditingTime({...editingTime, minutes: value})}>
-                                          <SelectTrigger className="w-16">
-                                            <SelectValue />
-                                          </SelectTrigger>
-                                          <SelectContent>
-                                            {["00", "15", "30", "45"].map((minute) => (
-                                              <SelectItem key={minute} value={minute}>
-                                                {minute}
-                                              </SelectItem>
-                                            ))}
-                                          </SelectContent>
-                                        </Select>
-                                        <Select value={editingTime.period} onValueChange={(value) => setEditingTime({...editingTime, period: value})}>
-                                          <SelectTrigger className="w-16">
-                                            <SelectValue />
-                                          </SelectTrigger>
-                                          <SelectContent>
-                                            <SelectItem value="AM">AM</SelectItem>
-                                            <SelectItem value="PM">PM</SelectItem>
-                                          </SelectContent>
-                                        </Select>
+                                    <div className="px-3 py-3 border-t border-border bg-muted/20">
+                                      <div className="space-y-3">
+                                        <div className="flex items-center justify-between">
+                                          <div className="flex items-center space-x-2">
+                                            <Clock className="h-4 w-4 text-muted-foreground" />
+                                            <span className="text-sm font-medium text-foreground">Time</span>
+                                          </div>
+                                          <div className="text-xs text-muted-foreground">
+                                            {tempSelectedDate ? format(tempSelectedDate, "EEE, MMM d") : "Select date first"}
+                                          </div>
+                                        </div>
+                                        <div className="flex items-center justify-center space-x-2">
+                                          <Select value={editingTime.hours} onValueChange={(value) => setEditingTime({...editingTime, hours: value})}>
+                                            <SelectTrigger className="w-20 h-10 text-center">
+                                              <SelectValue placeholder="--" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                              {Array.from({ length: 12 }, (_, i) => (
+                                                <SelectItem key={i + 1} value={(i + 1).toString()}>
+                                                  {(i + 1).toString().padStart(2, '0')}
+                                                </SelectItem>
+                                              ))}
+                                            </SelectContent>
+                                          </Select>
+                                          <span className="text-lg font-medium text-muted-foreground">:</span>
+                                          <Select value={editingTime.minutes} onValueChange={(value) => setEditingTime({...editingTime, minutes: value})}>
+                                            <SelectTrigger className="w-20 h-10 text-center">
+                                              <SelectValue placeholder="--" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                              {["00", "15", "30", "45"].map((minute) => (
+                                                <SelectItem key={minute} value={minute}>
+                                                  {minute}
+                                                </SelectItem>
+                                              ))}
+                                            </SelectContent>
+                                          </Select>
+                                          <Select value={editingTime.period} onValueChange={(value) => setEditingTime({...editingTime, period: value})}>
+                                            <SelectTrigger className="w-20 h-10 text-center">
+                                              <SelectValue placeholder="--" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                              <SelectItem value="AM">AM</SelectItem>
+                                              <SelectItem value="PM">PM</SelectItem>
+                                            </SelectContent>
+                                          </Select>
+                                        </div>
                                       </div>
                                       
                                       {/* Action Buttons */}
-                                      <div className="flex justify-end space-x-2 pt-2">
+                                      <div className="flex justify-between items-center space-x-2 pt-4">
                                         <Button
-                                          variant="outline"
+                                          variant="ghost"
                                           size="sm"
-                                          onClick={() => setEditingDueDate(null)}
+                                          onClick={() => {
+                                            updateTodoMutation.mutate({
+                                              todoId: todo.id,
+                                              updates: { dueDate: null },
+                                            });
+                                            setEditingDueDate(null);
+                                          }}
+                                          className="text-muted-foreground hover:text-foreground"
                                         >
-                                          Cancel
+                                          Remove Date
                                         </Button>
-                                        <Button
-                                          size="sm"
-                                          onClick={() => handleUpdateDueDate(todo, tempSelectedDate)}
-                                          disabled={!tempSelectedDate}
-                                        >
-                                          Save
-                                        </Button>
+                                        <div className="flex space-x-2">
+                                          <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => setEditingDueDate(null)}
+                                          >
+                                            Cancel
+                                          </Button>
+                                          <Button
+                                            size="sm"
+                                            onClick={() => handleUpdateDueDate(todo, tempSelectedDate)}
+                                            disabled={!tempSelectedDate}
+                                            className="min-w-16"
+                                          >
+                                            Save
+                                          </Button>
+                                        </div>
                                       </div>
                                     </div>
                                   </div>
