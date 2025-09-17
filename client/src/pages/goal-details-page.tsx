@@ -926,6 +926,7 @@ export default function GoalDetailsPage() {
 
   const handleSaveDescription = () => {
     updateDescriptionMutation.mutate(draftDescription);
+    setIsEditingDescription(false);
   };
 
   const handleCancelEditDescription = () => {
@@ -1468,8 +1469,14 @@ export default function GoalDetailsPage() {
                         <Textarea
                           value={draftDescription}
                           onChange={(e) => setDraftDescription(e.target.value)}
-                          onFocus={() => setIsEditingForm(true)}
-                          onBlur={() => setIsEditingForm(false)}
+                          onFocus={() => { 
+                            setIsEditingForm(true); 
+                            setIsEditingDescription(true); 
+                          }}
+                          onBlur={() => { 
+                            setIsEditingDescription(false); 
+                            setIsEditingForm(false); 
+                          }}
                           placeholder="Enter goal description..."
                           className="min-h-32"
                           data-testid="textarea-edit-description"
