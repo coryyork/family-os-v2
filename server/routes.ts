@@ -2132,7 +2132,14 @@ export function registerRoutes(app: Express): Server {
   app.patch("/api/issues/:id", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
-      const updates = req.body;
+      
+      // Create a partial validation schema for updates
+      const updateIssueSchema = insertIssueSchema.partial().omit({
+        reporterId: true, // Reporter shouldn't be changed
+      });
+      
+      // Validate the updates
+      const validatedUpdates = updateIssueSchema.parse(req.body);
       
       // Get original issue to track changes
       const originalIssue = await storage.getIssue(id);
@@ -2140,7 +2147,7 @@ export function registerRoutes(app: Express): Server {
         return res.status(404).json({ error: "Issue not found" });
       }
       
-      const issue = await storage.updateIssue(id, updates);
+      const issue = await storage.updateIssue(id, validatedUpdates);
       
       // Track changes in issue activity
       const changes: any = {};
@@ -2173,6 +2180,11 @@ export function registerRoutes(app: Express): Server {
       
       if (originalIssue.description !== issue.description) {
         changes.description = { from: originalIssue.description, to: issue.description };
+      }
+      
+      if (originalIssue.issueType !== issue.issueType) {
+        action = 'issue_type_changed';
+        changes.issueType = { from: originalIssue.issueType, to: issue.issueType };
       }
       
       // Create issue activity entry
