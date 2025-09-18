@@ -79,6 +79,7 @@ const issueFormSchema = insertIssueSchema.extend({
   dueDate: z.date().optional().nullable(),
   teamId: z.string().min(1, "Team is required"),
   assigneeId: z.string().min(1, "Assignee is required"),
+  issueType: z.enum(["short_term", "long_term"]),
 });
 
 const headlineFormSchema = insertHeadlineSchema.extend({
@@ -159,6 +160,7 @@ const UniversalNewItemDialog = memo(({
           priority: "3",
           status: "open",
           dueDate: null,
+          issueType: "short_term",
         } as IssueFormData;
       case "headline":
         return {
@@ -721,6 +723,39 @@ const UniversalNewItemDialog = memo(({
                               </div>
                             </SelectItem>
                           ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+
+              {/* Issue Type for Issue only */}
+              {itemType === "issue" && (
+                <FormField
+                  control={form.control}
+                  name="issueType"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Issue Type</FormLabel>
+                      <Select
+                        onValueChange={field.onChange}
+                        value={field.value || "short_term"}
+                        data-testid="select-issue-type"
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="short_term" data-testid="option-issue-type-short-term">
+                            Short Term
+                          </SelectItem>
+                          <SelectItem value="long_term" data-testid="option-issue-type-long-term">
+                            Long Term
+                          </SelectItem>
                         </SelectContent>
                       </Select>
                       <FormMessage />

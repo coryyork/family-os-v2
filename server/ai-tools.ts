@@ -137,7 +137,7 @@ export const aiToolFunctions: ToolFunction[] = [
         dueDate: params.dueDate ? new Date(params.dueDate) : null,
         priority: params.priority || "personal",
         assigneeId: context.userId
-      });
+      }, [teamId]);
     }
   },
   
@@ -431,7 +431,8 @@ export const aiToolFunctions: ToolFunction[] = [
         description: { type: "string", description: "Detailed description of the issue, steps to reproduce, or impact" },
         teamId: { type: "string", description: "Team ID for the issue - use list_teams to find team IDs or use team names like 'leadership', 'development', etc." },
         priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority level: 1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest" },
-        assigneeId: { type: "string", description: "User ID to assign the issue to" }
+        assigneeId: { type: "string", description: "User ID to assign the issue to" },
+        issueType: { type: "string", enum: ["short_term", "long_term"], description: "Issue type: short_term for immediate fixes, long_term for complex issues requiring extended work. Default is short_term." }
       },
       required: ["title"]
     },
@@ -475,7 +476,8 @@ export const aiToolFunctions: ToolFunction[] = [
         teamId: teamId,
         priority: params.priority || "3",
         assigneeId: await validateAssigneeId(params.assigneeId, context.userId, storage),
-        reporterId: context.userId
+        reporterId: context.userId,
+        issueType: params.issueType || "short_term"
       });
     }
   },

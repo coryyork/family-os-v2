@@ -28,6 +28,7 @@ const createIssueSchema = z.object({
   priority: z.enum(["1", "2", "3", "4", "5"]),
   assigneeId: z.string().optional(),
   goalId: z.string().optional(),
+  issueType: z.enum(["short_term", "long_term"]),
 });
 
 type CreateIssueFormData = z.infer<typeof createIssueSchema>;
@@ -40,6 +41,7 @@ export default function IssuesPage() {
   const [quickIssueTitle, setQuickIssueTitle] = useState<string>("");
   const [quickIssueAssignee, setQuickIssueAssignee] = useState<string>("unassigned");
   const [quickIssuePriority, setQuickIssuePriority] = useState<string>("3");
+  const [quickIssueType, setQuickIssueType] = useState<string>("short_term");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
@@ -80,6 +82,7 @@ export default function IssuesPage() {
       priority: "3",
       assigneeId: "unassigned",
       goalId: "no-goal",
+      issueType: "short_term",
     },
   });
 
@@ -93,6 +96,7 @@ export default function IssuesPage() {
         reporterId: user?.id,
         assigneeId: quickIssueAssignee === "unassigned" ? undefined : quickIssueAssignee,
         goalId: undefined,
+        issueType: quickIssueType as "short_term" | "long_term",
       };
       const res = await apiRequest("POST", "/api/issues", issueData);
       return await res.json();
@@ -101,7 +105,8 @@ export default function IssuesPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
       setQuickIssueTitle("");
       setQuickIssueAssignee("unassigned");
-      setQuickIssuePriority("personal");
+      setQuickIssuePriority("3");
+      setQuickIssueType("short_term");
       toast({
         title: "Success",
         description: "Issue created successfully",
@@ -508,6 +513,19 @@ export default function IssuesPage() {
                         <SelectItem value="1">Level 1 (Lowest)</SelectItem>
                         <SelectItem value="4">Level 4</SelectItem>
                         <SelectItem value="5">Level 5 (Highest)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {/* Issue Type Selection */}
+                  <div className="w-full sm:w-48">
+                    <Select value={quickIssueType} onValueChange={setQuickIssueType}>
+                      <SelectTrigger data-testid="select-quick-issue-type">
+                        <SelectValue placeholder="Issue Type" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="short_term">Short Term</SelectItem>
+                        <SelectItem value="long_term">Long Term</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
