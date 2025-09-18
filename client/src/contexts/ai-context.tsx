@@ -256,7 +256,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
         hasUser: !!user,
         userId: user?.id,
         companyId: user?.companyId,
-        userEmail: user?.email
+        username: user?.username
       });
       
       // Validate user authentication before connecting
@@ -304,10 +304,11 @@ export function AIProvider({ children }: { children: ReactNode }) {
           
           setVoiceError(description);
           
-          // Clear error after 30 seconds to allow retry
+          // CRITICAL FIX: Clear error after shorter time to allow quicker retry
           setTimeout(() => {
+            console.log("🔄 Clearing voice error to allow retry");
             setVoiceError(null);
-          }, 30000);
+          }, 5000); // Reduced from 30 seconds to 5 seconds
         },
         onStatusChange: (status) => {
           console.log("📊 Voice status changed to:", status);
@@ -326,6 +327,12 @@ export function AIProvider({ children }: { children: ReactNode }) {
       });
       
       setVoiceError("Failed to connect to voice service. Please try again.");
+      
+      // CRITICAL FIX: Clear error after shorter time to allow quicker retry
+      setTimeout(() => {
+        console.log("🔄 Clearing voice connection error to allow retry");
+        setVoiceError(null);
+      }, 5000);
     }
   };
   

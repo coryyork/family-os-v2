@@ -27,15 +27,36 @@ export function usePresence(): UsePresenceReturn {
       return;
     }
 
+    // CRITICAL FIX: More robust URL construction for WebSocket presence connection
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    // Fix for undefined port issue - ensure we have a proper host:port combination
+    
+    // Build host with proper port handling
     let host = window.location.host;
-    if (host.includes(':undefined') || !host.includes(':')) {
-      // Default to port 5000 for development, or use hostname without port for production
-      const hostname = window.location.hostname;
-      host = hostname === 'localhost' ? 'localhost:5000' : hostname;
+    
+    // Handle various edge cases in host detection
+    if (!host || host === 'undefined' || host.includes(':undefined')) {
+      console.warn("⚠️ [PRESENCE] Invalid host detected, falling back to defaults");
+      const hostname = window.location.hostname || 'localhost';
+      const port = window.location.port || (protocol === 'wss:' ? '443' : '5000');
+      host = `${hostname}:${port}`;
     }
-    const wsUrl = `${protocol}//${host}/ws?userId=${user.id}&companyId=${user.companyId}`;
+    
+    // Ensure we have the /ws path for presence WebSocket
+    const params = new URLSearchParams({
+      userId: user.id,
+      companyId: user.companyId
+    });
+    const wsUrl = `${protocol}//${host}/ws?${params.toString()}`;
+    
+    console.log("🔗 [PRESENCE] Connecting to presence WebSocket:", wsUrl);
+    console.log("🔍 [PRESENCE] Connection details:", {
+      protocol: window.location.protocol,
+      hostname: window.location.hostname,
+      port: window.location.port,
+      host: window.location.host,
+      finalHost: host,
+      finalUrl: wsUrl
+    });
     
     try {
       const ws = new WebSocket(wsUrl);

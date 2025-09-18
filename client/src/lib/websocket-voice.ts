@@ -71,8 +71,23 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   }
 
   async connect(config: VoiceConfig): Promise<void> {
+    // CRITICAL FIX: Reset state properly for retry attempts
     this.config = config;
     this.cleanup = false;
+    this.sessionReady = false;
+    this.isListening = false;
+    
+    // Clear any existing audio buffers and state
+    this.audioBuffer = [];
+    this.audioChunkQueue = [];
+    this.isPlayingAudio = false;
+    this.processedAudioHashes.clear();
+    
+    if (this.playbackScheduler) {
+      clearTimeout(this.playbackScheduler);
+      this.playbackScheduler = null;
+    }
+    
     this.setStatus("connecting");
 
     try {
@@ -95,9 +110,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       await this.connectToBackendProxy();
       console.log("✅ [DEBUG] WebSocket connection completed successfully");
 
-    } catch (error) {
+    } catch (error: any) {
       console.error("❌ [DEBUG] Failed to connect:", error);
-      console.error("❌ [DEBUG] Error stack:", error.stack);
+      console.error("❌ [DEBUG] Error stack:", error?.stack);
       console.error("❌ [DEBUG] Connection state:", {
         hasConfig: !!this.config,
         hasAudioContext: !!this.audioContext,
@@ -107,9 +122,23 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         wsReadyState: this.ws?.readyState,
         status: this.status
       });
+      
+      // CRITICAL FIX: Ensure proper cleanup on connection failure
       this.setStatus("error");
       this.cleanup = true;
+      
+      // Clean up any partially initialized state
       await this.disconnect();
+      
+      // CRITICAL FIX: After cleanup, reset cleanup flag to allow retry
+      setTimeout(() => {
+        if (this.status === "error") {
+          console.log("🔄 [DEBUG] Resetting error state to allow retry...");
+          this.cleanup = false;
+          this.setStatus("disconnected");
+        }
+      }, 1000);
+      
       throw error;
     }
   }
@@ -211,7 +240,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
               console.log("📤 [DEBUG] Sending buffered audio chunks:", this.audioBuffer.length);
               this.audioBuffer.forEach(buffer => {
                 try {
-                  this.ws!.send(buffer, { binary: true });
+                  this.ws!.send(buffer);
                 } catch (sendError) {
                   console.error("❌ [DEBUG] Failed to send buffered audio:", sendError);
                 }
@@ -221,7 +250,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             
             // Then send current audio
             try {
-              this.ws.send(pcm16Data.buffer, { binary: true });
+              this.ws.send(pcm16Data.buffer);
               
               // Log occasionally to avoid spam (once every 100 frames)
               if (Math.random() < 0.01) {
@@ -254,21 +283,22 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
 
     } catch (error) {
       console.error("❌ [DEBUG] Failed to setup Web Audio API:", error);
+      const errorObj = error as Error;
       console.error("❌ [DEBUG] Error details:", {
-        name: error.name,
-        message: error.message,
-        stack: error.stack
+        name: errorObj.name,
+        message: errorObj.message,
+        stack: errorObj.stack
       });
       
       // Provide specific error messages for common issues
-      if (error.name === 'NotAllowedError') {
+      if (errorObj.name === 'NotAllowedError') {
         throw new Error("Microphone access denied. Please allow microphone access and try again.");
-      } else if (error.name === 'NotFoundError') {
+      } else if (errorObj.name === 'NotFoundError') {
         throw new Error("No microphone found. Please connect a microphone and try again.");
-      } else if (error.name === 'NotSupportedError') {
+      } else if (errorObj.name === 'NotSupportedError') {
         throw new Error("Microphone access not supported in this browser.");
       } else {
-        throw new Error(`Microphone setup failed: ${error.message}`);
+        throw new Error(`Microphone setup failed: ${errorObj.message}`);
       }
     }
   }
@@ -332,14 +362,21 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         if (this.config?.userId) params.append('userId', this.config.userId);
         if (this.config?.companyId) params.append('companyId', this.config.companyId);
         
-        // Fix for undefined port issue - ensure we have a proper host:port combination
+        // CRITICAL FIX: More robust URL construction for WebSocket voice connection
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        
+        // Build host with proper port handling
         let host = window.location.host;
-        if (host.includes(':undefined') || !host.includes(':')) {
-          // Default to port 5000 for development, or use hostname without port for production
-          const hostname = window.location.hostname;
-          host = hostname === 'localhost' ? 'localhost:5000' : hostname;
+        
+        // Handle various edge cases in host detection
+        if (!host || host === 'undefined' || host.includes(':undefined')) {
+          console.warn("⚠️ [VOICE] Invalid host detected, falling back to defaults");
+          const hostname = window.location.hostname || 'localhost';
+          const port = window.location.port || (protocol === 'wss:' ? '443' : '5000');
+          host = `${hostname}:${port}`;
         }
+        
+        // Ensure we have the /realtime-voice path for voice WebSocket
         const wsUrl = `${protocol}//${host}/realtime-voice?${params.toString()}`;
         console.log("🚀 [DEBUG] Connecting to backend proxy:", wsUrl);
         console.log("🚀 [DEBUG] Connection details:", {
@@ -404,8 +441,12 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             url: this.ws?.url,
             bufferedAmount: this.ws?.bufferedAmount
           });
-          this.config?.onError?.(new Error("WebSocket connection error"));
-          reject(error);
+          
+          // CRITICAL FIX: Better error handling to prevent blocking
+          this.setStatus("error");
+          const connectionError = new Error("WebSocket connection error - please check your internet connection and try again");
+          this.config?.onError?.(connectionError);
+          reject(connectionError);
         };
 
         this.ws.onclose = (event) => {
@@ -434,12 +475,12 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             1015: "TLS handshake failure"
           };
           
-          console.log("🔌 [DEBUG] Close code meaning:", closeCodeMeanings[event.code] || "Unknown code");
+          console.log("🔌 [DEBUG] Close code meaning:", closeCodeMeanings[event.code as keyof typeof closeCodeMeanings] || "Unknown code");
           
           if (!this.cleanup) {
             console.log("⚠️ [DEBUG] Unexpected closure, setting error status");
             this.setStatus("error");
-            this.config?.onError?.(new Error(`WebSocket connection lost: ${event.code} ${event.reason || closeCodeMeanings[event.code] || 'Unknown reason'}`));
+            this.config?.onError?.(new Error(`WebSocket connection lost: ${event.code} ${event.reason || closeCodeMeanings[event.code as keyof typeof closeCodeMeanings] || 'Unknown reason'}`));
           } else {
             console.log("✅ [DEBUG] Expected closure due to cleanup");
           }
@@ -462,10 +503,11 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
 
       } catch (error) {
         console.error("❌ [DEBUG] Failed to create WebSocket connection:", error);
+        const errorObj = error as Error;
         console.error("❌ [DEBUG] Creation error details:", {
-          name: error.name,
-          message: error.message,
-          stack: error.stack
+          name: errorObj.name,
+          message: errorObj.message,
+          stack: errorObj.stack
         });
         reject(error);
       }
@@ -563,7 +605,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       // Limit hash retention to prevent memory leaks
       if (this.processedAudioHashes.size > this.maxHashRetention) {
         const firstHash = this.processedAudioHashes.values().next().value;
-        this.processedAudioHashes.delete(firstHash);
+        if (firstHash !== undefined) {
+          this.processedAudioHashes.delete(firstHash);
+        }
       }
 
       // Add to audio queue for sequential playback
@@ -646,12 +690,15 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           resolve();
         };
         
-        source.onerror = (error) => {
-          console.error("❌ Audio source error:", error);
-          reject(error);
-        };
-        
-        source.start();
+        // Note: AudioBufferSourceNode doesn't have onerror property
+        // Use try/catch around source.start() for error handling
+        try {
+          source.start();
+        } catch (audioError) {
+          console.error("❌ Audio source start error:", audioError);
+          reject(audioError);
+          return;
+        }
         
         console.log("🔊 [DEBUG] Started playing queued audio:", {
           duration: outputAudioBuffer.duration,
