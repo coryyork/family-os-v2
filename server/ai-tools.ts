@@ -133,7 +133,6 @@ export const aiToolFunctions: ToolFunction[] = [
       return await storage.createGoal({
         title: params.title,
         description: params.description,
-        teamId: teamId,
         dueDate: params.dueDate ? new Date(params.dueDate) : null,
         priority: params.priority || "personal",
         assigneeId: context.userId

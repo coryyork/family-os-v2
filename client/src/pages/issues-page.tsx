@@ -47,6 +47,7 @@ export default function IssuesPage() {
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("level-high-to-low");
   const [showArchived, setShowArchived] = useState<boolean>(false);
+  const [issueTypeFilter, setIssueTypeFilter] = useState<string>("all");
 
 
   // Fetch issues for selected team
@@ -245,7 +246,10 @@ export default function IssuesPage() {
       ? ((issue as any).archived === true) // Show only archived issues
       : ((issue as any).archived !== true); // Show only non-archived issues
     
-    return matchesSearch && matchesStatus && matchesLevel && matchesArchiveView;
+    // Filter based on issue type (handle backward compatibility for undefined issueType)
+    const matchesIssueType = issueTypeFilter === "all" || issue.issueType === issueTypeFilter;
+    
+    return matchesSearch && matchesStatus && matchesLevel && matchesArchiveView && matchesIssueType;
   }).sort((a, b) => {
     switch (sortBy) {
       case "level-high-to-low":
@@ -370,7 +374,9 @@ export default function IssuesPage() {
                   <div className="flex items-center space-x-2 text-muted-foreground">
                     <Bug className="h-5 w-5" />
                     <span className="text-sm font-medium">
-                      {showArchived ? 'Archived: ' : ''}{filteredIssues.length} issue{filteredIssues.length !== 1 ? 's' : ''}
+                      {showArchived ? 'Archived: ' : ''}
+                      {issueTypeFilter !== 'all' ? `${issueTypeFilter === 'short_term' ? 'Short Term' : 'Long Term'}: ` : ''}
+                      {filteredIssues.length} issue{filteredIssues.length !== 1 ? 's' : ''}
                     </span>
                   </div>
                   
@@ -422,6 +428,16 @@ export default function IssuesPage() {
                 />
               </div>
               <div className="flex gap-2">
+                <Select value={issueTypeFilter} onValueChange={setIssueTypeFilter}>
+                  <SelectTrigger className="w-32" data-testid="select-issue-type-filter">
+                    <SelectValue placeholder="Issue Type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Issues</SelectItem>
+                    <SelectItem value="short_term">Short Term</SelectItem>
+                    <SelectItem value="long_term">Long Term</SelectItem>
+                  </SelectContent>
+                </Select>
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
                   <SelectTrigger className="w-32" data-testid="select-status-filter">
                     <SelectValue placeholder="Status" />
