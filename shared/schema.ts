@@ -17,6 +17,7 @@ export const goalPriorityEnum = pgEnum("goal_priority", ["company", "team", "per
 export const statusEnum = pgEnum("status", ["on_track", "off_track", "completed", "failed", "cancelled", "archived"]);
 export const goalStatusEnum = pgEnum("goal_status", ["not_started", "in_progress", "completed", "on_hold"]);
 export const issueStatusEnum = pgEnum("issue_status", ["open", "in_progress", "resolved", "cancelled"]);
+export const issueTypeEnum = pgEnum("issue_type", ["short_term", "long_term"]);
 export const recurrenceTypeEnum = pgEnum("recurrence_type", ["none", "minute", "hourly", "daily", "weekly", "monthly", "quarterly", "yearly"]);  
 export const recurrenceCreationEnum = pgEnum("recurrence_creation", ["all_at_once", "spawn_at_due_date"]);
 export const scorecardPeriodEnum = pgEnum("scorecard_period", ["daily", "weekly", "monthly", "quarterly", "annual"]);
@@ -149,6 +150,7 @@ export const issues = pgTable("issues", {
   assigneeId: varchar("assignee_id").references(() => users.id),
   reporterId: varchar("reporter_id").references(() => users.id),
   goalId: varchar("goal_id").references(() => goals.id),
+  issueType: issueTypeEnum("issue_type").default("short_term"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
