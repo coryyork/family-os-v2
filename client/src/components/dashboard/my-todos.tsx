@@ -618,7 +618,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                         </div>
                         
                         {/* Quick Actions for mobile */}
-                        <div className="flex items-center space-x-1 flex-shrink-0">
+                        <div className="flex items-center space-x-0.5 flex-shrink-0">
                           <div 
                             onClick={(e) => {
                               e.preventDefault();
@@ -653,6 +653,42 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                             title="Reschedule to Tomorrow 5PM"
                           >
                             {rescheduleLoading[todo.id] === 'tomorrow' ? '⏳' : 'T'}
+                          </div>
+                          
+                          <div 
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              console.log('Monday button clicked for:', todo.title);
+                              const newDate = getQuickRescheduleDate('nextMonday');
+                              handleReschedule(todo, newDate, 'nextMonday');
+                            }}
+                            className={cn(
+                              "h-6 w-6 flex items-center justify-center text-xs font-medium text-green-600 hover:bg-green-50 transition-all shrink-0 rounded-sm cursor-pointer",
+                              rescheduleLoading[todo.id] === 'nextMonday' && "bg-green-100 animate-pulse"
+                            )}
+                            data-testid={`button-reschedule-monday-mobile-${index}`}
+                            title="Reschedule to Next Monday 5PM"
+                          >
+                            {rescheduleLoading[todo.id] === 'nextMonday' ? '⏳' : 'M'}
+                          </div>
+                          
+                          <div 
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              console.log('Week button clicked for:', todo.title);
+                              const newDate = getQuickRescheduleDate('nextWeek');
+                              handleReschedule(todo, newDate, 'nextWeek');
+                            }}
+                            className={cn(
+                              "h-6 w-6 flex items-center justify-center text-xs font-medium text-purple-600 hover:bg-purple-50 transition-all shrink-0 rounded-sm cursor-pointer",
+                              rescheduleLoading[todo.id] === 'nextWeek' && "bg-purple-100 animate-pulse"
+                            )}
+                            data-testid={`button-reschedule-week-mobile-${index}`}
+                            title="Reschedule to 1 Week Later 5PM"
+                          >
+                            {rescheduleLoading[todo.id] === 'nextWeek' ? '⏳' : 'W'}
                           </div>
                         </div>
                       </div>
