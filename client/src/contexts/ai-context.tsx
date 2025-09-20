@@ -248,8 +248,16 @@ export function AIProvider({ children }: { children: ReactNode }) {
       console.log("📦 Importing WebSocketVoiceService...");
       // Import and initialize WebSocketVoiceService (correct architecture)
       const { WebSocketVoiceService } = await import('@/lib/websocket-voice');
-      const service = new WebSocketVoiceService();
-      setVoiceService(service);
+      
+      // Reuse existing service if available and still connected
+      let service = voiceService;
+      if (!service || service.getStatus() === "error" || service.getStatus() === "disconnected") {
+        console.log("🔄 Creating new voice service instance...");
+        service = new WebSocketVoiceService();
+        setVoiceService(service);
+      } else {
+        console.log("♻️ Reusing existing voice service...");
+      }
       
       console.log("🔌 Connecting to OpenAI Realtime API via WebSocket proxy...");
       console.log("🔍 [DEBUG] User authentication state:", {
@@ -310,7 +318,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
             setVoiceError(null);
           }, 5000); // Reduced from 30 seconds to 5 seconds
         },
-        onStatusChange: (status) => {
+        onStatusChange: (status: string) => {
           console.log("📊 Voice status changed to:", status);
           setIsListening(status === 'connected' || status === 'listening');
         }
