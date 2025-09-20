@@ -80,6 +80,7 @@ export default function SettingsPage() {
     mutationFn: async () => {
       const response = await fetch("/api/google-calendar/connect", {
         method: "GET",
+        credentials: "include",
       });
       if (!response.ok) throw new Error("Failed to get auth URL");
       const { authUrl } = await response.json();
@@ -130,6 +131,7 @@ export default function SettingsPage() {
     mutationFn: async () => {
       const response = await fetch("/api/google-calendar/disconnect", {
         method: "DELETE",
+        credentials: "include",
       });
       if (!response.ok) throw new Error("Failed to disconnect");
       return response.json();
