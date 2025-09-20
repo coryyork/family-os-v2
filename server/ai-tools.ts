@@ -718,6 +718,126 @@ export const aiToolFunctions: ToolFunction[] = [
       const teamId = params.teamId || teams[0]?.id;
       return await storage.getDashboardStats(teamId);
     }
+  },
+
+  // Knowledge Base - Read/Write
+  {
+    name: "search_knowledge",
+    description: "SEARCH KNOWLEDGE BASE - Search through the company knowledge base for information. Use this when user asks questions about procedures, policies, or any company/team information.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Search query - be specific about what information you're looking for" },
+        scope: { type: "string", enum: ["company", "team", "private"], description: "Optional: limit search to specific scope" },
+        teamId: { type: "string", description: "Optional: limit search to specific team's knowledge" }
+      },
+      required: ["query"]
+    },
+    execute: async (params, context) => {
+      const filters = {
+        companyId: context.companyId,
+        ...(params.teamId && { teamId: params.teamId }),
+        ...(params.scope === "private" && { userId: context.userId })
+      };
+      return await storage.searchKnowledge(params.query, filters);
+    }
+  },
+
+  {
+    name: "list_knowledge",
+    description: "LIST KNOWLEDGE BASE ITEMS - List all knowledge base articles. Use this to see what information is available in the knowledge base.",
+    parameters: {
+      type: "object",
+      properties: {
+        scope: { type: "string", enum: ["company", "team", "private"], description: "Optional: filter by scope - company (all users), team (team members), or private (your personal notes)" },
+        teamId: { type: "string", description: "Optional: filter by specific team" }
+      }
+    },
+    execute: async (params, context) => {
+      const filters = {
+        companyId: context.companyId,
+        ...(params.scope && { scope: params.scope }),
+        ...(params.teamId && { teamId: params.teamId }),
+        ...(params.scope === "private" && { userId: context.userId })
+      };
+      return await storage.listKnowledgeItems(filters);
+    }
+  },
+
+  {
+    name: "create_knowledge",
+    description: "CREATE KNOWLEDGE BASE ITEM - Add new information to the knowledge base. Use this when user wants to save/document procedures, policies, or any important information.",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Clear, descriptive title for the knowledge item" },
+        content: { type: "string", description: "Detailed content - can include procedures, guidelines, FAQs, etc." },
+        type: { type: "string", enum: ["document", "procedure", "policy", "faq", "guide", "other"], description: "Type of knowledge item" },
+        scope: { type: "string", enum: ["company", "team", "private"], description: "Who can access this - company (all users), team (team members), or private (your personal notes)" },
+        teamId: { type: "string", description: "Required if scope is 'team' - which team this knowledge belongs to" },
+        tags: { type: "array", items: { type: "string" }, description: "Optional tags for easier searching and categorization" }
+      },
+      required: ["title", "content", "type", "scope"]
+    },
+    execute: async (params, context) => {
+      // Validate team requirement for team scope
+      if (params.scope === "team" && !params.teamId) {
+        const userTeams = await storage.getUserTeams(context.userId);
+        if (userTeams.length === 0) {
+          throw new Error("No team available for team-scoped knowledge item");
+        }
+        params.teamId = userTeams[0].id; // Default to first team
+      }
+
+      const knowledgeItem = {
+        title: params.title,
+        content: params.content,
+        type: params.type,
+        scope: params.scope,
+        companyId: context.companyId,
+        createdBy: context.userId,
+        ...(params.scope === "team" && { teamId: params.teamId }),
+        ...(params.scope === "private" && { userId: context.userId }),
+        ...(params.tags && { tags: params.tags })
+      };
+
+      return await storage.createKnowledgeItem(knowledgeItem);
+    }
+  },
+
+  {
+    name: "get_knowledge",
+    description: "GET SPECIFIC KNOWLEDGE ITEM - Retrieve full details of a specific knowledge base item by its ID.",
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "The ID of the knowledge item to retrieve" }
+      },
+      required: ["id"]
+    },
+    execute: async (params, context) => {
+      return await storage.getKnowledgeItem(params.id);
+    }
+  },
+
+  {
+    name: "update_knowledge",
+    description: "UPDATE KNOWLEDGE BASE ITEM - Update existing knowledge base item with new information.",
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "The ID of the knowledge item to update" },
+        title: { type: "string", description: "Updated title" },
+        content: { type: "string", description: "Updated content" },
+        type: { type: "string", enum: ["document", "procedure", "policy", "faq", "guide", "other"], description: "Updated type" },
+        tags: { type: "array", items: { type: "string" }, description: "Updated tags" }
+      },
+      required: ["id"]
+    },
+    execute: async (params, context) => {
+      const { id, ...updates } = params;
+      return await storage.updateKnowledgeItem(id, updates);
+    }
   }
 ];
 
