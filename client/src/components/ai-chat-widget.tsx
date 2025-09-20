@@ -82,8 +82,9 @@ export function AIChatWidget() {
   
   const toggleVoiceMode = () => {
     console.log("🎤 VOICE BUTTON CLICKED! Settings:", settings?.enableVoice, "Current voice mode:", isVoiceMode);
-    if (!settings?.enableVoice) {
-      console.log("❌ Voice not enabled in settings, returning early");
+    // Only block if settings are loaded and explicitly disable voice
+    if (settings?.enableVoice === false) {
+      console.log("❌ Voice explicitly disabled in settings, returning early");
       return;
     }
     
@@ -344,7 +345,7 @@ export function AIChatWidget() {
                   className="flex-1"
                   data-testid="ai-chat-input"
                 />
-                {settings?.enableVoice && (
+                {(settings?.enableVoice !== false) && (
                   <Button
                     size="icon"
                     variant="outline"
