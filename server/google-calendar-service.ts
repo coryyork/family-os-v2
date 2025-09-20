@@ -231,12 +231,8 @@ export class GoogleCalendarService {
     const { oauth2Client, connection } = await this.getValidConnection(userId);
     const calendar = google.calendar('v3');
     
-    // Use selected calendar ID if not provided
-    const targetCalendarId = calendarId || connection.selectedCalendarId;
-    
-    if (!targetCalendarId) {
-      throw new Error('No calendar selected');
-    }
+    // Use selected calendar ID, fallback to primary calendar like the working implementation
+    const targetCalendarId = calendarId || connection.selectedCalendarId || 'primary';
 
     try {
       const response = await calendar.events.list({

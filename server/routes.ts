@@ -4718,19 +4718,106 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
 
   app.get("/api/google-calendar/events", requireAuth, async (req, res, next) => {
     try {
+      const { google } = await import('googleapis');
       const userId = req.user!.id;
-      const { startDate, endDate } = req.query;
+      const { startDate, endDate, maxResults = 50 } = req.query;
 
-      if (!startDate || !endDate) {
-        return res.status(400).json({ message: "Start and end dates required" });
+      // Support flexible date parameters like the working implementation
+      let timeMin: string;
+      let timeMax: string;
+      
+      if (startDate && endDate) {
+        timeMin = new Date(startDate as string).toISOString();
+        timeMax = new Date(endDate as string).toISOString();
+      } else {
+        // Default to today's events
+        const now = new Date();
+        const endOfDay = new Date();
+        endOfDay.setHours(23, 59, 59, 999);
+        timeMin = now.toISOString();
+        timeMax = endOfDay.toISOString();
       }
 
-      const start = new Date(startDate as string);
-      const end = new Date(endDate as string);
+      const tokenData = await storage.getGoogleCalendarConnection(userId);
+      if (!tokenData) {
+        return res.status(401).json({ message: "Google Calendar not connected" });
+      }
 
-      const events = await googleCalendarService.getEvents(userId, start, end);
-      res.json(events);
+      // Create OAuth2 client with stored credentials like the working implementation
+      const oauth2Client = new google.auth.OAuth2(
+        process.env.GOOGLE_CLIENT_ID,
+        process.env.GOOGLE_CLIENT_SECRET
+      );
+      
+      oauth2Client.setCredentials({
+        access_token: tokenData.accessToken,
+        refresh_token: tokenData.refreshToken,
+        token_type: 'Bearer',
+        expiry_date: tokenData.tokenExpiresAt?.getTime()
+      });
+
+      // Create calendar API instance
+      const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
+      
+      // Fetch events from Google Calendar API using primary calendar
+      const response = await calendar.events.list({
+        calendarId: 'primary',
+        timeMin,
+        timeMax,
+        maxResults: parseInt(maxResults as string, 10),
+        singleEvents: true,
+        orderBy: 'startTime',
+      });
+
+      // Transform and clean event data like the working implementation
+      const events = response.data.items?.map(event => ({
+        id: event.id,
+        title: event.summary || 'No title',
+        start: event.start?.dateTime || event.start?.date,
+        end: event.end?.dateTime || event.end?.date,
+        description: event.description,
+        location: event.location,
+        attendees: event.attendees?.map(a => a.email).filter(Boolean),
+        htmlLink: event.htmlLink,
+        conferenceData: event.conferenceData ? {
+          entryPoints: event.conferenceData.entryPoints?.map(ep => ({
+            uri: ep.uri,
+            entryPointType: ep.entryPointType
+          }))
+        } : undefined
+      })) || [];
+
+      res.json({ events });
     } catch (error) {
+      // Automatic token refresh logic like the working implementation
+      if (error.code === 401 || error.message?.includes('invalid_grant')) {
+        const tokenData = await storage.getGoogleCalendarConnection(req.user!.id);
+        if (tokenData?.refreshToken) {
+          const { google } = await import('googleapis');
+          const oauth2Client = new google.auth.OAuth2(
+            process.env.GOOGLE_CLIENT_ID,
+            process.env.GOOGLE_CLIENT_SECRET
+          );
+          
+          oauth2Client.setCredentials({
+            refresh_token: tokenData.refreshToken
+          });
+          
+          const { credentials } = await oauth2Client.refreshAccessToken();
+          
+          // Update stored token
+          await storage.updateGoogleCalendarConnection(req.user!.id, {
+            accessToken: credentials.access_token!,
+            tokenExpiresAt: credentials.expiry_date ? new Date(credentials.expiry_date) : null
+          });
+          
+          return res.status(401).json({ 
+            message: "Token refreshed, please try again",
+            needsRetry: true 
+          });
+        }
+      }
+      console.error("Google Calendar events error:", error);
       next(error);
     }
   });

@@ -1,0 +1,178 @@
+ I found the comprehensive Google Calendar integration in the Day Zero platform. Here's a detailed explanation of how it works so you can replicate it exactly in your other Replit:
+
+Google Calendar Integration Architecture
+1. Database Schema Setup (shared/schema.ts)
+// Google Calendar token storage
+export const googleCalendarTokens = pgTable("google_calendar_tokens", {
+  id: serial("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  accessToken: text("access_token").notNull(),
+  refreshToken: text("refresh_token"),
+  tokenType: text("token_type").default("Bearer"),
+  scope: text("scope"),
+  expiresAt: timestamp("expires_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+2. Environment Variables Required
+The system uses these environment variables (already configured in this project):
+
+GOOGLE_CLIENT_ID - Your Google OAuth client ID
+GOOGLE_CLIENT_SECRET - Your Google OAuth client secret
+3. Backend Storage Interface (server/storage.ts)
+// Google Calendar token operations
+getGoogleCalendarToken(userId: string): Promise<GoogleCalendarToken | undefined>;
+saveGoogleCalendarToken(token: InsertGoogleCalendarToken): Promise<GoogleCalendarToken>;
+updateGoogleCalendarToken(userId: string, updates: Partial<InsertGoogleCalendarToken>): Promise<GoogleCalendarToken>;
+deleteGoogleCalendarToken(userId: string): Promise<void>;
+4. Core API Endpoints (server/routes.ts)
+Authentication Flow:
+/api/google-calendar/setup-info - Shows OAuth redirect URI configuration
+/api/google-calendar/auth-url - Generates OAuth URL for user consent
+/api/google-calendar/callback - Handles OAuth callback and stores tokens
+/api/google-calendar/status - Checks if user has connected their calendar
+Data Retrieval:
+/api/google-calendar/events - This is the key endpoint for fetching calendar data
+5. How Data Retrieval Works (The Core Implementation)
+app.get("/api/google-calendar/events", isAuthenticated, async (req: any, res) => {
+  try {
+    const { google } = await import('googleapis');
+    const userId = req.user.id;
+    const tokenData = await storage.getGoogleCalendarToken(userId);
+    if (!tokenData) {
+      return res.status(401).json({ message: "Google Calendar not connected" });
+    }
+    // Create OAuth2 client with stored credentials
+    const oauth2Client = new google.auth.OAuth2(
+      process.env.GOOGLE_CLIENT_ID,
+      process.env.GOOGLE_CLIENT_SECRET
+    );
+    oauth2Client.setCredentials({
+      access_token: tokenData.accessToken,
+      refresh_token: tokenData.refreshToken,
+      token_type: tokenData.tokenType,
+      expiry_date: tokenData.expiresAt?.getTime()
+    });
+    // Create calendar API instance
+    const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
+    
+    // Support custom date ranges from query parameters
+    const { startDate, endDate, maxResults = 50 } = req.query;
+    
+    let timeMin: string;
+    let timeMax: string;
+    
+    if (startDate && endDate) {
+      timeMin = new Date(startDate as string).toISOString();
+      timeMax = new Date(endDate as string).toISOString();
+    } else {
+      // Default to today's events
+      const now = new Date();
+      const endOfDay = new Date();
+      endOfDay.setHours(23, 59, 59, 999);
+      timeMin = now.toISOString();
+      timeMax = endOfDay.toISOString();
+    }
+    // Fetch events from Google Calendar API
+    const response = await calendar.events.list({
+      calendarId: 'primary',
+      timeMin,
+      timeMax,
+      maxResults: parseInt(maxResults as string, 10),
+      singleEvents: true,
+      orderBy: 'startTime',
+    });
+    // Transform and clean event data
+    const events = response.data.items?.map(event => ({
+      id: event.id,
+      title: event.summary || 'No title',
+      start: event.start?.dateTime || event.start?.date,
+      end: event.end?.dateTime || event.end?.date,
+      description: event.description,
+      location: event.location,
+      attendees: event.attendees?.map(a => a.email).filter(Boolean),
+      htmlLink: event.htmlLink,
+      conferenceData: event.conferenceData ? {
+        entryPoints: event.conferenceData.entryPoints?.map(ep => ({
+          uri: ep.uri,
+          entryPointType: ep.entryPointType
+        }))
+      } : undefined
+    })) || [];
+    res.json({ events });
+  } catch (error) {
+    // Automatic token refresh logic
+    if (error.code === 401 || error.message?.includes('invalid_grant')) {
+      // Try to refresh the access token using refresh token
+      const tokenData = await storage.getGoogleCalendarToken(req.user.id);
+      if (tokenData?.refreshToken) {
+        const oauth2Client = new google.auth.OAuth2(
+          process.env.GOOGLE_CLIENT_ID,
+          process.env.GOOGLE_CLIENT_SECRET
+        );
+        
+        oauth2Client.setCredentials({
+          refresh_token: tokenData.refreshToken
+        });
+        
+        const { credentials } = await oauth2Client.refreshAccessToken();
+        
+        // Update stored token
+        await storage.updateGoogleCalendarToken(req.user.id, {
+          accessToken: credentials.access_token!,
+          expiresAt: credentials.expiry_date ? new Date(credentials.expiry_date) : null
+        });
+        
+        return res.status(401).json({ 
+          message: "Token refreshed, please try again",
+          needsRetry: true 
+        });
+      }
+    }
+  }
+});
+6. Frontend Implementation (client/src/components/dashboard/enhanced-google-calendar.tsx)
+The frontend fetches calendar data using React Query:
+
+const { 
+  data: eventsData, 
+  isLoading: eventsLoading, 
+  error: eventsError,
+  refetch: refetchEvents 
+} = useQuery<{ events: CalendarEvent[] }>({
+  queryKey: ['/api/google-calendar/events', currentView, currentDate.toISOString()],
+  queryFn: async () => {
+    const { start, end } = dateRange;
+    const params = new URLSearchParams({
+      startDate: start.toISOString(),
+      endDate: end.toISOString(),
+      maxResults: currentView === 'month' ? '100' : '50'
+    });
+    
+    const response = await apiRequest(`/api/google-calendar/events?${params.toString()}`);
+    return response;
+  },
+  enabled: status?.connected === true,
+  staleTime: 2 * 60 * 1000, // 2 minutes
+});
+7. Key Dependencies
+googleapis - Official Google APIs Node.js client
+Standard OAuth2 flow with proper token refresh handling
+PostgreSQL for token persistence
+React Query for frontend state management
+8. Setup Steps for Your Other Replit:
+Install googleapis: npm install googleapis
+Set up Google OAuth credentials in Google Cloud Console
+Add the database schema for token storage
+Implement the storage interface methods
+Copy the API routes from server/routes.ts
+Set environment variables for GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET
+Create the frontend component to display calendar data
+Configure OAuth redirect URIs in Google Cloud Console
+The key to successful data retrieval is:
+
+Proper OAuth2 authentication flow
+Secure token storage with refresh capability
+Using the googleapis library with proper credentials
+Handling token expiration gracefully with automatic refresh
+This implementation provides a robust, production-ready Google Calendar integration with automatic token management and comprehensive error handling
