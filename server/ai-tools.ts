@@ -371,7 +371,7 @@ export const aiToolFunctions: ToolFunction[] = [
   
   {
     name: "update_todo",
-    description: "UPDATE TODO STATUS AND PRIORITY - CRITICAL: Use the actual UUID from list_todos result as todoId, NEVER use todo titles. Use this tool to change todo status (not_started, in_progress, completed, on_hold, blocked) or priority (1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest). ALWAYS use this tool when user wants to mark todo as done, complete, change priority, or update status.",
+    description: "UPDATE TODO - CRITICAL: Use the actual UUID from list_todos result as todoId, NEVER use todo titles. Use this tool to change todo status (not_started, in_progress, completed, on_hold, blocked), priority (1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest), due date, or other properties. ALWAYS use this tool when user wants to mark todo as done, complete, change priority, update status, or modify due dates.",
     parameters: {
       type: "object",
       properties: {
@@ -384,14 +384,27 @@ export const aiToolFunctions: ToolFunction[] = [
             status: { type: "string", enum: ["not_started", "in_progress", "completed", "on_hold", "blocked"], description: "Todo status: not_started, in_progress, completed, on_hold, blocked" },
             priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority level: 1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest" },
             assigneeId: { type: "string", description: "User ID to assign the todo to" },
-            goalId: { type: "string", description: "Goal ID to link this todo to a goal - use list_goals to find goal IDs, or null to unlink from current goal" }
+            goalId: { type: "string", description: "Goal ID to link this todo to a goal - use list_goals to find goal IDs, or null to unlink from current goal" },
+            dueDate: { type: "string", description: "Due date in ISO format (e.g., '2025-12-31T10:00:00Z'). Set to null to remove due date." }
           }
         }
       },
       required: ["todoId", "updates"]
     },
     execute: async (params, context) => {
-      return await storage.updateTodo(params.todoId, params.updates);
+      // Process the updates to handle date conversion
+      const updates = { ...params.updates };
+      
+      // Convert dueDate string to Date object if provided
+      if (updates.dueDate) {
+        if (updates.dueDate === "null" || updates.dueDate === null) {
+          updates.dueDate = null;
+        } else {
+          updates.dueDate = new Date(updates.dueDate);
+        }
+      }
+      
+      return await storage.updateTodo(params.todoId, updates);
     }
   },
   
