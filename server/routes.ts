@@ -4788,7 +4788,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       })) || [];
 
       res.json({ events });
-    } catch (error) {
+    } catch (error: any) {
       // Automatic token refresh logic like the working implementation
       if (error.code === 401 || error.message?.includes('invalid_grant')) {
         const tokenData = await storage.getGoogleCalendarConnection(req.user!.id);
@@ -4808,7 +4808,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
           // Update stored token
           await storage.updateGoogleCalendarConnection(req.user!.id, {
             accessToken: credentials.access_token!,
-            tokenExpiresAt: credentials.expiry_date ? new Date(credentials.expiry_date) : null
+            tokenExpiresAt: credentials.expiry_date ? new Date(credentials.expiry_date) : undefined
           });
           
           return res.status(401).json({ 
