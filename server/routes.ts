@@ -4252,6 +4252,18 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                 console.log('🎤 Speech detected - starting');
                 speechDetected = true;
                 speechStarted = true;
+                
+                // CRITICAL FIX: If user starts speaking during AI response, cancel the response immediately
+                if (responseInProgress) {
+                  console.log('🚫 User interrupted AI response - cancelling current response');
+                  if (openaiWs) {
+                    openaiWs.send(JSON.stringify({ type: 'response.cancel' }));
+                  }
+                  responseInProgress = false;
+                }
+                
+                // Reset response state to allow new user input
+                responseComplete = false;
                 clientWs.send(textData);
               } else if (message.type === 'input_audio_buffer.speech_stopped') {
                 console.log('🔇 Speech stopped - ready to commit');
@@ -4288,6 +4300,12 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
               } else if (message.type === 'input_audio_buffer.committed') {
                 console.log('✅ Audio buffer committed successfully');
                 clientWs.send(textData);
+              } else if (message.type === 'response.created') {
+                // Response started - track that AI is now responding
+                console.log('🤖 AI response started');
+                responseInProgress = true;
+                responseComplete = false;
+                clientWs.send(textData);
               } else if (message.type === 'response.audio.delta' || message.type === 'response.output_audio.delta') {
                 // Extract base64 audio and convert to binary for client
                 // FIXED: Handle both event names and field names!
@@ -4309,6 +4327,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                 // Audio response complete - CRITICAL FIX: Stop all audio buffer commits
                 console.log('✅ Audio response complete - stopping all buffer commits');
                 responseComplete = true;
+                responseInProgress = false;
                 
                 // Clear any pending commit timers to prevent "buffer too small" errors
                 if (audioBufferTimer) {
@@ -4479,6 +4498,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     let speechDetected = false; // Track if OpenAI has detected speech
     let speechStarted = false; // Track if speech has started
     let responseComplete = false; // Track if audio response is complete - CRITICAL FIX
+    let responseInProgress = false; // Track if AI is currently responding
     
     const MIN_CHUNKS_BEFORE_COMMIT = 8; // Minimum chunks before allowing commit (~320ms at 4096 byte chunks)
     const MIN_DURATION_MS = 120; // Minimum audio duration required (to prevent OpenAI buffer-too-small errors)
