@@ -4256,8 +4256,12 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                 // CRITICAL FIX: If user starts speaking during AI response, cancel the response immediately
                 if (responseInProgress) {
                   console.log('🚫 User interrupted AI response - cancelling current response');
-                  if (openaiWs) {
-                    openaiWs.send(JSON.stringify({ type: 'response.cancel' }));
+                  if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
+                    try {
+                      openaiWs.send(JSON.stringify({ type: 'response.cancel' }));
+                    } catch (error) {
+                      console.log('⚠️ Failed to send cancel command:', error);
+                    }
                   }
                   responseInProgress = false;
                 }
@@ -4362,6 +4366,14 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                   return;
                 }
                 
+                // CRITICAL FIX: Handle cancellation race condition errors gracefully
+                // This happens when user interrupts but response finishes naturally at the same time
+                if (message.error?.code === 'response_cancel_not_active') {
+                  console.log('⚠️ Cancellation race condition - response already finished naturally');
+                  // Don't forward this benign error to client, just log it
+                  return;
+                }
+                
                 // Forward other errors to client
                 clientWs.send(textData);
               } else if (message.type === 'session.created') {
@@ -4444,9 +4456,17 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                 }
                 
                 clientWs.send(textData);
-              } else if (message.type === 'conversation.item.created' || 
-                       message.type === 'response.created' ||
-                       message.type === 'response.done') {
+              } else if (message.type === 'response.done') {
+                // Response finished - clear responseInProgress flag
+                console.log('🏁 Response completed');
+                responseInProgress = false;
+                clientWs.send(textData);
+              } else if (message.type === 'response.cancelled') {
+                // Response was cancelled - clear responseInProgress flag
+                console.log('🚫 Response cancelled successfully');
+                responseInProgress = false;
+                clientWs.send(textData);
+              } else if (message.type === 'conversation.item.created') {
                 // Forward other important events
                 console.log('📤 Forwarding event to client:', message.type);
                 clientWs.send(textData);
