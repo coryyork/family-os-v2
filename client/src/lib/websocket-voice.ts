@@ -65,6 +65,11 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   private playbackScheduler: number | null = null;
   private processedAudioHashes = new Set<string>(); // Track processed audio to prevent duplicates
   private maxHashRetention = 1000; // Maximum number of hashes to retain
+  
+  // JITTER BUFFER: Smooth out incoming TTS audio playback
+  private jitterBuffer: { buffer: AudioBuffer; scheduledTime: number }[] = [];
+  private targetJitterBufferMs = 200; // Target 200ms buffer for smooth playback
+  private nextScheduledPlayTime = 0;
 
   constructor() {
     super();
@@ -82,6 +87,10 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     this.audioChunkQueue = [];
     this.isPlayingAudio = false;
     this.processedAudioHashes.clear();
+    
+    // Clear jitter buffer state
+    this.jitterBuffer = [];
+    this.nextScheduledPlayTime = 0;
     
     if (this.playbackScheduler) {
       clearTimeout(this.playbackScheduler);
@@ -235,29 +244,26 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           
           // CRITICAL: Only send audio if session is ready
           if (this.sessionReady) {
-            // First, send any buffered audio
+            // CRITICAL FIX: Ensure FIFO ordering - add current frame to buffer if backlog exists
             if (this.audioBuffer.length > 0) {
-              console.log("📤 [DEBUG] Sending buffered audio chunks:", this.audioBuffer.length);
-              this.audioBuffer.forEach(buffer => {
-                try {
-                  this.ws!.send(buffer);
-                } catch (sendError) {
-                  console.error("❌ [DEBUG] Failed to send buffered audio:", sendError);
+              // Add current frame to end of buffer to maintain order
+              this.audioBuffer.push(pcm16Data.buffer);
+              console.log("📤 [DEBUG] Added to buffer queue (FIFO ordering), total:", this.audioBuffer.length);
+              this.throttleBufferedAudioSending();
+            } else {
+              // No backlog - send current audio immediately
+              try {
+                this.ws.send(pcm16Data.buffer);
+                
+                // Log occasionally to avoid spam
+                if (Math.random() < 0.01) {
+                  console.log("🎤 [DEBUG] Sent binary audio to backend (size:", pcm16Data.byteLength, "bytes, session ready)");
                 }
-              });
-              this.audioBuffer = [];
-            }
-            
-            // Then send current audio
-            try {
-              this.ws.send(pcm16Data.buffer);
-              
-              // Log occasionally to avoid spam (once every 100 frames)
-              if (Math.random() < 0.01) {
-                console.log("🎤 [DEBUG] Sent binary audio to backend (size:", pcm16Data.byteLength, "bytes, session ready)");
+              } catch (sendError) {
+                console.error("❌ [DEBUG] Failed to send audio data:", sendError);
+                // On send error, buffer this frame for retry
+                this.audioBuffer.push(pcm16Data.buffer);
               }
-            } catch (sendError) {
-              console.error("❌ [DEBUG] Failed to send audio data:", sendError);
             }
           } else {
             // Buffer audio until session is ready
@@ -273,11 +279,16 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         }
       };
 
-      // Connect the audio graph: microphone -> script processor -> destination
+      // Connect the audio graph: microphone -> script processor -> muted destination (keeps node alive)
       console.log("🔗 [DEBUG] Connecting audio graph...");
       source.connect(this.scriptProcessor);
-      this.scriptProcessor.connect(this.audioContext.destination);
-      console.log("🔗 [DEBUG] Audio graph connected successfully");
+      
+      // CRITICAL FIX: Connect to muted gain node to keep ScriptProcessorNode alive without local playback
+      const muteGain = this.audioContext.createGain();
+      muteGain.gain.setValueAtTime(0, this.audioContext.currentTime); // Mute local playback
+      this.scriptProcessor.connect(muteGain);
+      muteGain.connect(this.audioContext.destination);
+      console.log("🔗 [DEBUG] Audio graph connected with muted local monitoring");
 
       console.log("✅ [DEBUG] Web Audio API setup complete");
 
@@ -589,8 +600,13 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         byteLength: audioBuffer.byteLength,
         hasAudioContext: !!this.audioContext,
         audioContextState: this.audioContext?.state,
-        queueLength: this.audioChunkQueue.length
+        jitterBufferLength: this.jitterBuffer.length
       });
+
+      if (!this.audioContext) {
+        console.warn("⚠️ No audio context available for incoming audio");
+        return;
+      }
 
       // CRITICAL FIX: Add audio deduplication to prevent double playback
       const audioHash = this.generateAudioHash(audioBuffer);
@@ -610,13 +626,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         }
       }
 
-      // Add to audio queue for sequential playback
-      this.audioChunkQueue.push(audioBuffer);
+      // Convert to AudioBuffer immediately and add to jitter buffer
+      this.addToJitterBuffer(audioBuffer);
       
-      // Start processing the queue if not already playing
-      if (!this.isPlayingAudio) {
-        this.processAudioQueue();
-      }
     } catch (error) {
       console.error("❌ Failed to handle binary audio message:", error);
     }
@@ -630,6 +642,136 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       hash = ((hash << 5) - hash + uint8Array[i]) & 0xffffffff;
     }
     return hash.toString(16) + '_' + uint8Array.length;
+  }
+
+  private addToJitterBuffer(audioBuffer: ArrayBuffer): void {
+    try {
+      if (!this.audioContext) return;
+
+      // Convert PCM16 to AudioBuffer
+      const int16Array = new Int16Array(audioBuffer);
+      const audioBufferLength = int16Array.length;
+      
+      // Create AudioBuffer (OpenAI uses 24kHz sample rate for output)
+      const decodedBuffer = this.audioContext.createBuffer(1, audioBufferLength, 24000);
+      const channelData = decodedBuffer.getChannelData(0);
+      
+      // Convert PCM16 to Float32 for Web Audio API (use 32768 to avoid clipping on -32768)
+      for (let i = 0; i < audioBufferLength; i++) {
+        channelData[i] = int16Array[i] / 32768;
+      }
+
+      // Calculate when this should play
+      const currentTime = this.audioContext.currentTime;
+      const bufferDurationMs = (decodedBuffer.duration * 1000);
+      
+      // Initialize nextScheduledPlayTime if this is the first buffer
+      if (this.nextScheduledPlayTime === 0) {
+        // Start with target jitter buffer delay
+        this.nextScheduledPlayTime = currentTime + (this.targetJitterBufferMs / 1000);
+        console.log("🎵 [JITTER] Initializing jitter buffer with", this.targetJitterBufferMs, "ms delay");
+      }
+
+      // Add to jitter buffer
+      this.jitterBuffer.push({
+        buffer: decodedBuffer,
+        scheduledTime: this.nextScheduledPlayTime
+      });
+
+      // Update next scheduled time
+      this.nextScheduledPlayTime += decodedBuffer.duration;
+
+      // Start playback if not already running
+      if (!this.isPlayingAudio) {
+        this.startJitterBufferPlayback();
+      }
+
+      // Log buffer status occasionally
+      if (Math.random() < 0.1) {
+        const bufferLevelMs = this.jitterBuffer.length * (bufferDurationMs || 20);
+        console.log("🎵 [JITTER] Buffer level:", bufferLevelMs.toFixed(0), "ms, target:", this.targetJitterBufferMs, "ms");
+      }
+
+    } catch (error) {
+      console.error("❌ Failed to add to jitter buffer:", error);
+    }
+  }
+
+  private startJitterBufferPlayback(): void {
+    if (this.isPlayingAudio || this.jitterBuffer.length === 0 || !this.audioContext) {
+      return;
+    }
+
+    this.isPlayingAudio = true;
+    this.scheduleNextAudioChunk();
+  }
+
+  private scheduleNextAudioChunk(): void {
+    if (this.jitterBuffer.length === 0 || !this.audioContext) {
+      this.isPlayingAudio = false;
+      return;
+    }
+
+    const audioItem = this.jitterBuffer.shift()!;
+    const currentTime = this.audioContext.currentTime;
+    
+    // Check if we should play this chunk now or schedule it for later
+    const playTime = Math.max(audioItem.scheduledTime, currentTime);
+    
+    // Handle underrun - if we're behind schedule, catch up
+    if (playTime > audioItem.scheduledTime + 0.1) { // More than 100ms behind
+      console.warn("⚠️ [JITTER] Audio underrun detected, catching up");
+      // Reset scheduling to current time
+      this.nextScheduledPlayTime = currentTime + (this.targetJitterBufferMs / 1000);
+    }
+
+    // Play the audio chunk
+    const source = this.audioContext.createBufferSource();
+    source.buffer = audioItem.buffer;
+    source.connect(this.audioContext.destination);
+    
+    source.onended = () => {
+      // Schedule next chunk
+      this.scheduleNextAudioChunk();
+    };
+    
+    try {
+      source.start(playTime);
+    } catch (error) {
+      console.error("❌ Failed to start audio source:", error);
+      // Continue to next chunk
+      this.scheduleNextAudioChunk();
+    }
+  }
+
+  private throttleBufferedAudioSending(): void {
+    if (this.audioBuffer.length === 0 || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
+    // Send buffered audio in small batches to prevent server backpressure
+    const batchSize = 3; // Send 3 frames at a time
+    const framesToSend = this.audioBuffer.splice(0, Math.min(batchSize, this.audioBuffer.length));
+    
+    framesToSend.forEach((buffer, index) => {
+      try {
+        // Small delay between sends to prevent overwhelming the server
+        setTimeout(() => {
+          if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+            this.ws.send(buffer);
+          }
+        }, index * 5); // 5ms spacing between frames
+      } catch (sendError) {
+        console.error("❌ [DEBUG] Failed to send throttled buffered audio:", sendError);
+      }
+    });
+
+    // Continue sending remaining buffered audio if any
+    if (this.audioBuffer.length > 0) {
+      setTimeout(() => {
+        this.throttleBufferedAudioSending();
+      }, 20); // Continue after 20ms
+    }
   }
 
   private async processAudioQueue(): Promise<void> {
