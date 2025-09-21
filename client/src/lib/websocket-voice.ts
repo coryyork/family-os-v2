@@ -71,6 +71,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   private jitterBuffer: { buffer: AudioBuffer; scheduledTime: number }[] = [];
   private targetJitterBufferMs = 200; // Target 200ms buffer for smooth playback
   private nextScheduledPlayTime = 0;
+  
+  // INTERRUPTION STATE: Track when user actively interrupts AI response
+  private isInterruptionMode = false;
 
   constructor() {
     super();
@@ -92,6 +95,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     // Clear jitter buffer state
     this.jitterBuffer = [];
     this.nextScheduledPlayTime = 0;
+    
+    // Reset interruption state
+    this.isInterruptionMode = false;
     
     if (this.playbackScheduler) {
       clearTimeout(this.playbackScheduler);
@@ -553,12 +559,22 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
 
         case "input_audio_buffer.speech_stopped":
           console.log("🔇 Speech detection stopped");
+          // Clear interruption mode when user stops speaking to allow AI response
+          if (this.isInterruptionMode) {
+            console.log("🔄 [INTERRUPTION] User finished speaking - clearing interruption mode");
+            this.isInterruptionMode = false;
+          }
           break;
 
         case "response.audio.delta":
           // Audio is now handled as binary messages only to prevent duplicate playback
           // The server converts response.audio.delta to binary and sends it directly
           console.log("📝 response.audio.delta received (now handled as binary)");
+          // Clear interruption mode when AI starts responding to allow audio playback
+          if (this.isInterruptionMode) {
+            console.log("🔄 [INTERRUPTION] AI response starting - clearing interruption mode");
+            this.isInterruptionMode = false;
+          }
           break;
 
         case "response.audio.transcript.delta":
@@ -610,10 +626,18 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         return;
       }
 
-      // ENHANCED: Skip processing if jitter buffer was recently cleared due to interruption
-      if (this.nextScheduledPlayTime === 0 && this.jitterBuffer.length === 0) {
-        console.log("🚫 [INTERRUPTION] Skipping AI audio - user is speaking (interruption mode)");
-        return;
+      // ENHANCED: Skip processing if user is actively interrupting AI response
+      if (this.isInterruptionMode) {
+        console.log("🚫 [INTERRUPTION] Skipping AI audio - user is actively interrupting");
+        
+        // FALLBACK: Auto-clear interruption mode if no user speech detected for safety
+        // This prevents the flag from getting stuck if VAD misses speech_stopped
+        if (!this.sessionReady || !this.isListening) {
+          console.log("🔄 [INTERRUPTION] Auto-clearing stuck interruption mode - session not active");
+          this.isInterruptionMode = false;
+        } else {
+          return;
+        }
       }
 
       // CRITICAL FIX: Add audio deduplication to prevent double playback
@@ -754,6 +778,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
 
   private handleUserInterruption(): void {
     console.log("🚫 [INTERRUPTION] User speaking detected - immediately stopping AI audio playback");
+    
+    // Set interruption mode to block new AI audio from playing
+    this.isInterruptionMode = true;
     
     // CRITICAL: Immediately clear jitter buffer to stop all queued AI audio
     if (this.jitterBuffer.length > 0) {
@@ -993,6 +1020,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     this.audioChunkQueue = [];
     this.isPlayingAudio = false;
     this.processedAudioHashes.clear();
+    
+    // Reset interruption state
+    this.isInterruptionMode = false;
     
     if (this.playbackScheduler) {
       clearTimeout(this.playbackScheduler);
