@@ -401,12 +401,25 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         // Build host with proper port handling
         let host = window.location.host;
         
+        // PRODUCTION DEBUG: Log all environment details
+        console.log("🌍 [PRODUCTION-DEBUG] Environment detection:", {
+          protocol: window.location.protocol,
+          hostname: window.location.hostname,
+          host: window.location.host,
+          port: window.location.port,
+          href: window.location.href,
+          origin: window.location.origin,
+          userAgent: navigator.userAgent,
+          isProduction: window.location.protocol === 'https:'
+        });
+        
         // Handle various edge cases in host detection
         if (!host || host === 'undefined' || host.includes(':undefined')) {
           console.warn("⚠️ [VOICE] Invalid host detected, falling back to defaults");
           const hostname = window.location.hostname || 'localhost';
           const port = window.location.port || (protocol === 'wss:' ? '443' : '5000');
           host = `${hostname}:${port}`;
+          console.log("🔧 [VOICE] Fallback host constructed:", host);
         }
         
         // Ensure we have the /realtime-voice path for voice WebSocket
@@ -415,7 +428,8 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         console.log("🚀 [DEBUG] Connection details:", {
           protocol: window.location.protocol,
           host: window.location.host,
-          fullUrl: wsUrl
+          fullUrl: wsUrl,
+          params: params.toString()
         });
         
         this.ws = new WebSocket(wsUrl);
