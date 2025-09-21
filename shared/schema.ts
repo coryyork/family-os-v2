@@ -50,6 +50,8 @@ export const users = pgTable("users", {
   inboundEmailTokenHash: text("inbound_email_token_hash"), // HMAC-SHA256 hash of inbound email token (uniqueness enforced by partial index)
   inboundEmailEnabled: boolean("inbound_email_enabled").default(true), // allow users to disable feature
   inboundEmailRotatedAt: timestamp("inbound_email_rotated_at"), // track when token was last rotated
+  passwordResetToken: text("password_reset_token"), // Password reset token
+  passwordResetExpiresAt: timestamp("password_reset_expires_at"), // When the password reset token expires
   lastLogin: timestamp("last_login"),
   isOnline: boolean("is_online").default(false),
   lastSeen: timestamp("last_seen").defaultNow(),

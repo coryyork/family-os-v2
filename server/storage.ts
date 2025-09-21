@@ -317,6 +317,11 @@ export interface IStorage {
   updateUserTimezone(userId: string, timezone: string): Promise<User>;
   getUserEmailSettings(userId: string): Promise<{ inboundEmailEnabled: boolean; timezone: string | null; emailAddress: string | null; tokenRotatedAt: Date | null; }>;
 
+  // Password reset methods
+  setPasswordResetToken(userId: string, token: string, expiresAt: Date): Promise<void>;
+  getUserByPasswordResetToken(token: string): Promise<User | undefined>;
+  clearPasswordResetToken(userId: string): Promise<void>;
+
   // Inbound Email Event Logging methods
   createInboundEmailEvent(event: InsertInboundEmailEvent): Promise<InboundEmailEvent>;
   getInboundEmailEventByMessageId(messageId: string): Promise<InboundEmailEvent | undefined>;
@@ -3786,6 +3791,37 @@ export class DatabaseStorage implements IStorage {
 
   async rotateInboundEmailToken(userId: string): Promise<string> {
     return await this.generateInboundEmailToken(userId);
+  }
+
+  // Password reset methods implementation
+  async setPasswordResetToken(userId: string, token: string, expiresAt: Date): Promise<void> {
+    await db.update(users)
+      .set({
+        passwordResetToken: token,
+        passwordResetExpiresAt: expiresAt,
+      })
+      .where(eq(users.id, userId));
+  }
+
+  async getUserByPasswordResetToken(token: string): Promise<User | undefined> {
+    const results = await db.select()
+      .from(users)
+      .where(and(
+        eq(users.passwordResetToken, token),
+        gte(users.passwordResetExpiresAt, new Date())
+      ))
+      .limit(1);
+    
+    return results[0];
+  }
+
+  async clearPasswordResetToken(userId: string): Promise<void> {
+    await db.update(users)
+      .set({
+        passwordResetToken: null,
+        passwordResetExpiresAt: null,
+      })
+      .where(eq(users.id, userId));
   }
 
   async updateUserTimezone(userId: string, timezone: string): Promise<User> {
