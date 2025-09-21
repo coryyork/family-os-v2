@@ -69,8 +69,8 @@ export default function AuthPage() {
   return (
     <div className="min-h-screen flex flex-col lg:flex-row">
       {/* Left side - Forms */}
-      <div className="flex-1 flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-background">
-        <div className="w-full max-w-md">
+      <div className="flex-1 flex items-start sm:items-center justify-center p-4 sm:p-6 lg:p-8 bg-background overflow-y-auto">
+        <div className="w-full max-w-md my-8 sm:my-0">
           <div className="flex items-center justify-center sm:justify-start space-x-3 mb-6 sm:mb-8">
             <div className="w-10 h-10 sm:w-8 sm:h-8 bg-black rounded flex items-center justify-center">
               <span className="text-white font-bold text-base sm:text-sm">0</span>
@@ -82,9 +82,9 @@ export default function AuthPage() {
           </div>
 
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-            <TabsList className="grid w-full grid-cols-2 h-11">
-              <TabsTrigger value="login" data-testid="tab-login" className="text-sm font-medium">Sign In</TabsTrigger>
-              <TabsTrigger value="register" data-testid="tab-register" className="text-sm font-medium">Sign Up</TabsTrigger>
+            <TabsList className="grid w-full grid-cols-2 h-11 touch-manipulation">
+              <TabsTrigger value="login" data-testid="tab-login" className="text-sm font-medium touch-manipulation">Sign In</TabsTrigger>
+              <TabsTrigger value="register" data-testid="tab-register" className="text-sm font-medium touch-manipulation">Sign Up</TabsTrigger>
             </TabsList>
 
             <TabsContent value="login">
@@ -138,7 +138,7 @@ export default function AuthPage() {
                       />
                       <Button 
                         type="submit" 
-                        className="w-full h-11 text-base font-medium" 
+                        className="w-full h-11 text-base font-medium touch-manipulation" 
                         disabled={loginMutation.isPending}
                         data-testid="button-login"
                       >
@@ -259,7 +259,7 @@ export default function AuthPage() {
                       />
                       <Button 
                         type="submit" 
-                        className="w-full h-11 text-base font-medium" 
+                        className="w-full h-11 text-base font-medium touch-manipulation" 
                         disabled={registerMutation.isPending}
                         data-testid="button-register"
                       >
