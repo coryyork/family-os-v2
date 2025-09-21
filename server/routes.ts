@@ -4580,13 +4580,14 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
           if (!responseComplete) {
             audioBufferTimer = setTimeout(() => {
               if (openaiWs && openaiWs.readyState === WebSocket.OPEN && hasAudioToCommit && !responseComplete) {
-                // Only commit if we have enough audio chunks AND duration to prevent empty buffer errors
-                const hasEnoughAudio = audioChunkCount >= MIN_CHUNKS_BEFORE_COMMIT;
-                const speechStopped = speechDetected && !speechStarted;
+                // CRITICAL FIX: Simplified commit logic for iOS/mobile compatibility
+                // Only require minimum duration - don't wait for OpenAI speech detection events
                 const estimatedDurationMs = audioChunkCount * 85; // ~85ms per 4096-byte chunk at 24kHz PCM16
                 const hasMinDuration = estimatedDurationMs >= MIN_DURATION_MS;
+                const hasReasonableAmount = audioChunkCount >= MIN_CHUNKS_BEFORE_COMMIT;
                 
-                if ((hasEnoughAudio || speechStopped) && hasMinDuration) {
+                // Always commit if we have minimum duration, regardless of speech detection
+                if (hasMinDuration && hasReasonableAmount) {
                   console.log(`📤 Committing audio buffer (chunks: ${audioChunkCount}, duration: ${estimatedDurationMs}ms, speechDetected: ${speechDetected}, speechStarted: ${speechStarted})`);
                   openaiWs.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
                   
@@ -4596,7 +4597,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                   speechDetected = false;
                   speechStarted = false;
                 } else {
-                  console.log(`⏳ Delaying commit - not enough audio (chunks: ${audioChunkCount}/${MIN_CHUNKS_BEFORE_COMMIT}, speechDetected: ${speechDetected})`);
+                  console.log(`⏳ Delaying commit - need more audio (chunks: ${audioChunkCount}/${MIN_CHUNKS_BEFORE_COMMIT}, duration: ${estimatedDurationMs}ms/${MIN_DURATION_MS}ms)`);
                 }
               } else if (responseComplete) {
                 console.log('🛑 Skipping timer-triggered commit - response already complete');
