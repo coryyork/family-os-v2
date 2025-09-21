@@ -74,6 +74,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   
   // INTERRUPTION STATE: Track when user actively interrupts AI response
   private isInterruptionMode = false;
+  
+  // MUTE STATE: Allow user to stop audio input while keeping session active
+  private isMuted = false;
 
   constructor() {
     super();
@@ -98,6 +101,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     
     // Reset interruption state
     this.isInterruptionMode = false;
+    
+    // Don't reset mute state on connect - preserve user's mute preference
+    // this.isMuted = false;
     
     if (this.playbackScheduler) {
       clearTimeout(this.playbackScheduler);
@@ -244,6 +250,15 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       // Process audio in real-time
       this.scriptProcessor.onaudioprocess = (event) => {
         if (this.isListening && this.ws && this.ws.readyState === WebSocket.OPEN) {
+          // Skip processing audio when muted
+          if (this.isMuted) {
+            // Log occasionally when muted to show it's working
+            if (Math.random() < 0.01) {
+              console.log("🔇 [MUTE] Skipping audio processing - microphone is muted");
+            }
+            return;
+          }
+          
           const inputData = event.inputBuffer.getChannelData(0);
           
           // Convert to PCM16 format as required by OpenAI
@@ -808,7 +823,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   }
 
   private throttleBufferedAudioSending(): void {
-    if (this.audioBuffer.length === 0 || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
+    if (this.audioBuffer.length === 0 || !this.ws || this.ws.readyState !== WebSocket.OPEN || this.isMuted) {
       return;
     }
 
@@ -1101,6 +1116,38 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
 
   getStatus(): VoiceStatus {
     return this.status;
+  }
+
+  setMuted(muted: boolean): void {
+    console.log(`🔇 Setting muted state to: ${muted}`);
+    this.isMuted = muted;
+    
+    // When muting, clear input audio buffers to prevent leakage
+    if (muted) {
+      console.log("🔇 [MUTE] Clearing input audio buffers to prevent leakage");
+      this.audioBuffer = [];
+      // Note: Don't clear audioChunkQueue (output playback) - mute only affects microphone input
+      
+      // Disable MediaStream tracks to truly mute at OS level
+      if (this.mediaStream) {
+        this.mediaStream.getAudioTracks().forEach(track => {
+          console.log("🔇 [MUTE] Disabling audio track:", track.label);
+          track.enabled = false;
+        });
+      }
+    } else {
+      // When unmuting, re-enable MediaStream tracks
+      if (this.mediaStream) {
+        this.mediaStream.getAudioTracks().forEach(track => {
+          console.log("🔊 [UNMUTE] Re-enabling audio track:", track.label);
+          track.enabled = true;
+        });
+      }
+    }
+  }
+
+  isMutedState(): boolean {
+    return this.isMuted;
   }
 
   isConnected(): boolean {

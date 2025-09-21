@@ -32,8 +32,11 @@ interface AIContextType {
   isVoiceMode: boolean;
   setIsVoiceMode: (voice: boolean) => void;
   isListening: boolean;
+  isMuted: boolean;
   startListening: () => void;
   stopListening: () => void;
+  muteVoice: () => void;
+  unmuteVoice: () => void;
   voiceError: string | null;
   
   // Loading states
@@ -52,6 +55,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
   const [isMinimized, setIsMinimized] = useState(false);
   const [isVoiceMode, setIsVoiceMode] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [voiceService, setVoiceService] = useState<any>(null);
@@ -334,6 +338,12 @@ export function AIProvider({ children }: { children: ReactNode }) {
       });
       
       console.log("✅ WebSocket voice service connected!");
+      
+      // CRITICAL FIX: Sync mute state with service after connecting
+      if (service && isMuted) {
+        console.log("🔄 [MUTE] Syncing mute state with voice service after connect");
+        service.setMuted(true);
+      }
     } catch (error) {
       console.error('❌ Failed to start voice:', error);
       
@@ -357,6 +367,9 @@ export function AIProvider({ children }: { children: ReactNode }) {
     console.log("⏹️ STOP LISTENING CALLED! Voice service:", !!voiceService);
     setIsListening(false);
     
+    // Clear mute state when stopping voice session for clean next session
+    setIsMuted(false);
+    
     // Properly disconnect and cleanup the voice service
     if (voiceService) {
       console.log("🧹 Calling voice service disconnect...");
@@ -368,6 +381,28 @@ export function AIProvider({ children }: { children: ReactNode }) {
     navigator.mediaDevices.getUserMedia({ audio: false }).catch(() => {
       // Ignore errors - just trying to release microphone
     });
+  };
+
+  const muteVoice = () => {
+    console.log("🔇 MUTE VOICE CALLED! Current muted state:", isMuted);
+    setIsMuted(true);
+    
+    // Tell the voice service to stop sending audio but keep listening for responses
+    if (voiceService) {
+      console.log("🔇 Setting voice service to muted mode...");
+      voiceService.setMuted(true);
+    }
+  };
+
+  const unmuteVoice = () => {
+    console.log("🔊 UNMUTE VOICE CALLED! Current muted state:", isMuted);
+    setIsMuted(false);
+    
+    // Tell the voice service to resume sending audio
+    if (voiceService) {
+      console.log("🔊 Setting voice service to unmuted mode...");
+      voiceService.setMuted(false);
+    }
   };
   
   const contextValue: AIContextType = {
@@ -386,8 +421,11 @@ export function AIProvider({ children }: { children: ReactNode }) {
     isVoiceMode,
     setIsVoiceMode,
     isListening,
+    isMuted,
     startListening,
     stopListening,
+    muteVoice,
+    unmuteVoice,
     isLoading: settingsLoading || conversationLoading,
     isSending,
     voiceError,
