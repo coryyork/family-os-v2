@@ -337,7 +337,7 @@ function SidebarContent({
       </div>
 
       {/* Team Selector */}
-      <div className="p-3 sm:p-4 border-b border-border">
+      <div className="hidden md:block p-3 sm:p-4 border-b border-border">
         <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
           Current Team
         </label>
