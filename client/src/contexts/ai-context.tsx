@@ -63,10 +63,17 @@ export function AIProvider({ children }: { children: ReactNode }) {
   // Chat state
   const [messages, setMessages] = useState<Message[]>([]);
   
-  // Fetch AI settings
-  const { data: settings, isLoading: settingsLoading } = useQuery({
+  // Fetch AI settings with authentication error handling
+  const { data: settings, isLoading: settingsLoading, error: settingsError } = useQuery({
     queryKey: ["/api/ai/settings"],
     enabled: true,
+    retry: (failureCount, error: any) => {
+      // Don't retry on authentication errors (401)
+      if (error?.status === 401) {
+        return false;
+      }
+      return failureCount < 3;
+    },
   });
   
   // Fetch active conversation
@@ -256,6 +263,28 @@ export function AIProvider({ children }: { children: ReactNode }) {
     const aiSettings = settings as AISettings | null;
     console.log("📋 AI Settings:", aiSettings);
     
+    // Check if settings failed to load due to authentication
+    if (settingsError && (settingsError as any)?.status === 401) {
+      console.log("❌ Authentication expired - cannot access voice settings");
+      toast({
+        title: "Session expired", 
+        description: "Please refresh the page and log in again to use voice features.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    // Check if settings are still loading
+    if (settingsLoading) {
+      console.log("⏳ Settings still loading...");
+      toast({
+        title: "Loading...", 
+        description: "Please wait while voice settings are loaded.",
+      });
+      return;
+    }
+    
+    // Check if voice is disabled in user settings
     if (!aiSettings?.enableVoice) {
       console.log("❌ Voice disabled in settings");
       toast({
