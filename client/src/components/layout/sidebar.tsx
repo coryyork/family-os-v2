@@ -455,7 +455,12 @@ function SidebarContent({
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="p-1" data-testid="button-user-menu">
+              <Button 
+                variant="ghost" 
+                size="sm" 
+                className="p-2 min-h-[44px] min-w-[44px] touch-manipulation" 
+                data-testid="button-user-menu"
+              >
                 <MoreVertical className="w-4 h-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -463,7 +468,7 @@ function SidebarContent({
               <DropdownMenuItem 
                 onClick={() => logoutMutation.mutate()}
                 disabled={logoutMutation.isPending}
-                className="cursor-pointer"
+                className="cursor-pointer touch-manipulation"
                 data-testid="button-logout"
               >
                 <LogOut className="mr-2 h-4 w-4" />
