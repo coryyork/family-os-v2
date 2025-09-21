@@ -2,6 +2,7 @@ interface VoiceConfig {
   onMessage?: (message: string) => void;
   onError?: (error: Error) => void;
   onStatusChange?: (status: VoiceStatus) => void;
+  onInterruption?: () => void;
   userId?: string;
   companyId?: string;
 }
@@ -546,7 +547,8 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           break;
 
         case "input_audio_buffer.speech_started":
-          console.log("🎤 Speech detection started");
+          console.log("🎤 Speech detection started - interruption mode activated");
+          this.handleUserInterruption();
           break;
 
         case "input_audio_buffer.speech_stopped":
@@ -605,6 +607,12 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
 
       if (!this.audioContext) {
         console.warn("⚠️ No audio context available for incoming audio");
+        return;
+      }
+
+      // ENHANCED: Skip processing if jitter buffer was recently cleared due to interruption
+      if (this.nextScheduledPlayTime === 0 && this.jitterBuffer.length === 0) {
+        console.log("🚫 [INTERRUPTION] Skipping AI audio - user is speaking (interruption mode)");
         return;
       }
 
@@ -742,6 +750,34 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       // Continue to next chunk
       this.scheduleNextAudioChunk();
     }
+  }
+
+  private handleUserInterruption(): void {
+    console.log("🚫 [INTERRUPTION] User speaking detected - immediately stopping AI audio playback");
+    
+    // CRITICAL: Immediately clear jitter buffer to stop all queued AI audio
+    if (this.jitterBuffer.length > 0) {
+      console.log("🧹 [INTERRUPTION] Clearing", this.jitterBuffer.length, "audio chunks from jitter buffer");
+      this.jitterBuffer = [];
+    }
+    
+    // Stop current audio playback immediately
+    this.isPlayingAudio = false;
+    
+    // Reset scheduling to prevent future audio chunks from playing old content
+    this.nextScheduledPlayTime = 0;
+    
+    // Clear any processed audio hashes to start fresh after interruption
+    this.processedAudioHashes.clear();
+    
+    // Clear any remaining audio chunks to prevent backlog
+    this.audioChunkQueue = [];
+    this.audioBuffer = [];
+    
+    // Trigger visual feedback for interruption (if callback provided)
+    this.config?.onInterruption?.();
+    
+    console.log("✅ [INTERRUPTION] Audio interruption completed - user has priority");
   }
 
   private throttleBufferedAudioSending(): void {
