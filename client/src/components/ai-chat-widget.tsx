@@ -85,7 +85,8 @@ export function AIChatWidget() {
   };
   
   const toggleVoiceMode = () => {
-    console.log("🎤 VOICE BUTTON CLICKED! Settings:", settings?.enableVoice, "Current voice mode:", isVoiceMode);
+    console.log("🎤 VOICE MODE TOGGLE CLICKED! Settings:", settings?.enableVoice, "Current voice mode:", isVoiceMode);
+    console.log("🔍 TOGGLE DEBUG:", { isOpen, isMinimized, isSending });
     // Only block if settings are loaded and explicitly disable voice
     if (settings?.enableVoice === false) {
       console.log("❌ Voice explicitly disabled in settings, returning early");
@@ -317,8 +318,9 @@ export function AIChatWidget() {
                     size="lg"
                     variant={isListening ? "destructive" : "outline"}
                     className="h-20 w-20 rounded-full"
-                    onClick={() => {
-                      console.log("🔴 RED BUTTON CLICKED! State:", { isListening, isMuted, isVoiceMode });
+                    onClick={(e) => {
+                      console.log("🔴 VOICE INTERACTION BUTTON CLICKED!", { isListening, isMuted, isVoiceMode });
+                      console.log("🔍 CLICK EVENT:", { type: e.type, target: e.target, currentTarget: e.currentTarget });
                       if (isListening) {
                         if (isMuted) {
                           console.log("🔊 Calling unmuteVoice...");
@@ -332,7 +334,7 @@ export function AIChatWidget() {
                         startListening();
                       }
                     }}
-                    data-testid="voice-toggle-button"
+                    data-testid="voice-listen-button"
                   >
                     {isListening ? (
                       isMuted ? <MicOff className="h-8 w-8" /> : <Mic className="h-8 w-8" />
@@ -380,7 +382,7 @@ export function AIChatWidget() {
                     disabled={isSending}
                     title="Switch to voice"
                     className="bg-blue-100 border-blue-300 hover:bg-blue-200"
-                    data-testid="voice-toggle-button"
+                    data-testid="voice-mode-toggle"
                   >
                     <Mic className="h-4 w-4 text-blue-600" />
                   </Button>

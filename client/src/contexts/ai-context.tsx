@@ -260,6 +260,13 @@ export function AIProvider({ children }: { children: ReactNode }) {
   // Voice functions using OpenAI Realtime API with WebSocket + Web Audio API
   const startListening = async () => {
     console.log("🎯 START LISTENING CALLED!");
+    console.log("🔍 DEBUG: Current state:", {
+      user: user ? { id: user.id, companyId: user.companyId } : null,
+      settingsLoading,
+      settingsError: settingsError ? (settingsError as any) : null,
+      settings: settings ? { enableVoice: (settings as any)?.enableVoice } : null
+    });
+    
     const aiSettings = settings as AISettings | null;
     console.log("📋 AI Settings:", aiSettings);
     
