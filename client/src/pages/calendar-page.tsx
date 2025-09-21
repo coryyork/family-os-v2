@@ -23,7 +23,8 @@ import {
   Bug,
   Milestone,
   Clock,
-  MoreHorizontal
+  MoreHorizontal,
+  Plus
 } from "lucide-react";
 import { 
   format, 
@@ -558,74 +559,184 @@ export default function CalendarPage() {
   // Render day view
   const renderDayView = () => {
     const events = getEventsForRange();
-    const { title } = getDateRange();
     const dayEvents = events.filter(event => isSameDay(event.date, currentDate));
+    const dayOfWeek = format(currentDate, "EEE").toUpperCase();
+    const dayNumber = format(currentDate, "d");
+    const monthName = format(currentDate, "MMMM");
+
+    // Define hours from 7 AM to 7 PM for the daily view
+    const hours = Array.from({ length: 13 }, (_, i) => i + 7); // 7 AM to 7 PM
+
+    // Helper function to get events for a specific hour
+    const getEventsForHour = (hour: number) => {
+      return dayEvents.filter(event => {
+        if (event.allDay) return hour === 7; // Show all-day events at 7 AM
+        if (!event.startTime) return false;
+        const eventHour = event.startTime.getHours();
+        const eventEndHour = event.endTime ? event.endTime.getHours() : eventHour;
+        return hour >= eventHour && hour <= eventEndHour;
+      });
+    };
 
     return (
-      <div className="flex-1 flex flex-col bg-card rounded-lg border">
-        {/* Day header */}
-        <div className="p-4 border-b border-border">
-          <h3 className="text-lg font-semibold text-center" data-testid="text-day-title">{title}</h3>
+      <div className="flex-1 flex flex-col bg-white dark:bg-card rounded-lg border max-w-md mx-auto">
+        {/* Mobile-style header */}
+        <div className="flex items-center justify-between p-4 border-b border-border bg-white dark:bg-card">
+          <div className="flex items-center gap-3">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => navigateDate("prev")}
+              data-testid="button-prev-day"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </Button>
+            <div className="text-center">
+              <h2 className="text-lg font-semibold text-foreground" data-testid="text-month-title">
+                {monthName}
+              </h2>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => navigateDate("next")}
+              data-testid="button-next-day"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </Button>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setCurrentDate(new Date())}
+              data-testid="button-today"
+            >
+              Today
+            </Button>
+          </div>
+        </div>
+
+        {/* Date display */}
+        <div className="p-4 bg-slate-50 dark:bg-slate-900 border-b border-border">
+          <div className="flex items-center gap-3">
+            <div className="text-sm font-medium text-muted-foreground" data-testid="text-day-of-week">
+              {dayOfWeek}
+            </div>
+            <div className="text-2xl font-bold text-foreground" data-testid="text-day-number">
+              {dayNumber}
+            </div>
+          </div>
         </div>
         
-        {/* Timeline container */}
-        <div className="flex-1 relative min-h-[600px] p-4">
-          {renderTimeline()}
-          
-          {/* Events overlay */}
-          <div className="absolute left-20 top-4 right-4 bottom-4">
-            {dayEvents.map(event => {
-              if (event.allDay) {
-                return (
-                  <div
-                    key={event.id}
-                    className={cn(
-                      "absolute left-0 right-0 p-2 rounded text-white text-sm font-medium shadow-sm",
-                      EVENT_COLORS[event.type]
+        {/* Scrollable timeline */}
+        <div className="flex-1 overflow-y-auto">
+          {hours.map((hour) => {
+            const hourEvents = getEventsForHour(hour);
+            const hourTime12 = hour > 12 ? `${hour - 12} PM` : hour === 12 ? "12 PM" : `${hour} AM`;
+            
+            return (
+              <div key={hour} className="border-b border-border/30 min-h-[80px]" data-testid={`hour-slot-${hour}`}>
+                <div className="p-4">
+                  {/* Time label */}
+                  <div className="text-sm font-medium text-muted-foreground mb-2" data-testid={`time-${hour}`}>
+                    {hourTime12}
+                  </div>
+                  
+                  {/* Events for this hour */}
+                  <div className="space-y-2">
+                    {hourEvents.map((event, index) => {
+                      // Calculate event styling based on type and duration
+                      let eventClass = "rounded-lg p-3 text-white font-medium shadow-sm cursor-pointer hover:shadow-md transition-all";
+                      let bgColor = "";
+                      
+                      switch (event.type) {
+                        case "todo":
+                          bgColor = "bg-amber-500";
+                          break;
+                        case "goal":
+                          bgColor = "bg-orange-500";
+                          break;
+                        case "issue":
+                          bgColor = "bg-red-500";
+                          break;
+                        case "milestone":
+                          bgColor = "bg-purple-500";
+                          break;
+                        case "google-calendar":
+                          bgColor = "bg-blue-500";
+                          break;
+                        default:
+                          bgColor = "bg-gray-500";
+                      }
+
+                      // Check if event spans multiple hours for different styling
+                      const isLongEvent = event.startTime && event.endTime && 
+                        (event.endTime.getTime() - event.startTime.getTime()) > 3600000; // More than 1 hour
+
+                      return (
+                        <div
+                          key={`${event.id}-${hour}-${index}`}
+                          className={cn(eventClass, bgColor, isLongEvent && "border-l-4 border-white/30")}
+                          onClick={() => handleEventClick(event)}
+                          data-testid={`day-event-${event.id}`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex-1 min-w-0">
+                              <div className="font-semibold text-sm leading-tight mb-1">
+                                {event.title}
+                              </div>
+                              {event.description && (
+                                <div className="text-xs opacity-90 line-clamp-2">
+                                  {event.description}
+                                </div>
+                              )}
+                              {event.startTime && !event.allDay && (
+                                <div className="text-xs opacity-90 mt-1">
+                                  {format(event.startTime, "HH:mm")}
+                                  {event.endTime && ` - ${format(event.endTime, "HH:mm")}`}
+                                </div>
+                              )}
+                              {event.allDay && (
+                                <div className="text-xs opacity-90 mt-1">
+                                  All Day
+                                </div>
+                              )}
+                            </div>
+                            {getEventIcon(event.type, event.subtype) && (
+                              <div className="flex-shrink-0 opacity-80">
+                                {getEventIcon(event.type, event.subtype)}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    
+                    {/* Empty state for hours with no events */}
+                    {hourEvents.length === 0 && (
+                      <div className="h-8"></div>
                     )}
-                    style={{ top: "0px", height: "30px" }}
-                    data-testid={`event-${event.id}`}
-                  >
-                    <div className="flex items-center gap-2">
-                      {getEventIcon(event.type, event.subtype)}
-                      <span className="truncate">{event.title}</span>
-                    </div>
                   </div>
-                );
-              }
-
-              if (!event.startTime || !event.endTime) return null;
-
-              const topPercent = getEventPosition(event.startTime) * 100;
-              const duration = getEventDuration(event.startTime, event.endTime);
-              const heightPercent = (duration / 15) * 100; // 15 hours total (8 AM - 11 PM)
-
-              return (
-                <div
-                  key={event.id}
-                  className={cn(
-                    "absolute left-0 right-0 p-2 rounded text-white text-sm font-medium shadow-sm cursor-pointer hover:shadow-md transition-shadow",
-                    EVENT_COLORS[event.type]
-                  )}
-                  style={{ 
-                    top: `${topPercent}%`, 
-                    height: `${Math.max(heightPercent, 5)}%` 
-                  }}
-                  data-testid={`event-${event.id}`}
-                >
-                  <div className="flex items-center gap-2">
-                    {getEventIcon(event.type, event.subtype)}
-                    <span className="truncate">{event.title}</span>
-                  </div>
-                  {event.startTime && (
-                    <div className="text-xs opacity-75 mt-1">
-                      {format(event.startTime, "HH:mm")}
-                    </div>
-                  )}
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Floating action button for adding events */}
+        <div className="absolute bottom-6 right-6">
+          <Button
+            size="icon"
+            className="h-12 w-12 rounded-full shadow-lg bg-amber-500 hover:bg-amber-600 text-white"
+            onClick={() => {
+              console.log("Add event clicked");
+              // TODO: Implement add event functionality
+            }}
+            data-testid="button-add-event"
+          >
+            <Plus className="h-6 w-6" />
+          </Button>
         </div>
       </div>
     );
