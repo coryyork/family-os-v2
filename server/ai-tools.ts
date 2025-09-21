@@ -1,6 +1,23 @@
 import { storage } from "./storage";
 import type { User, Team, Todo, Goal, Issue, Headline, TimeEntry } from "@shared/schema";
 
+// Helper functions for numbered options
+function formatTeamOptions(userTeams: any[]): string {
+  return userTeams.map((t, index) => `${index + 1}. ${t.name}`).join('\n');
+}
+
+function promptTeamSelection(options: string, context: string = ""): string {
+  return `Please select a team${context}:\n${options}\n\nWhich team would you like? (say the number)`;
+}
+
+function formatScopeOptions(): string {
+  return `1. Private (only you)\n2. Team (team members only)\n3. Company (all users)`;
+}
+
+function promptScopeSelection(): string {
+  return `Please select who can access this knowledge:\n${formatScopeOptions()}\n\nWhich scope would you like? (say the number)`;
+}
+
 // Helper function to validate assignee ID
 async function validateAssigneeId(assigneeId: string | undefined, defaultUserId: string, storage: any): Promise<string> {
   // If no assigneeId provided or if it's a placeholder, use the default user
@@ -123,9 +140,9 @@ export const aiToolFunctions: ToolFunction[] = [
             teamId = privateTeam.id;
             console.log(`create_goal: Auto-selected private team "${privateTeam.name}" (${privateTeam.id}) for personal goal`);
           } else {
-            // For non-personal goals, require explicit team selection
-            const teamOptions = userTeams.map(t => `"${t.name}" (ID: ${t.id})`).join(", ");
-            throw new Error(`Please specify which team for this goal. Available teams: ${teamOptions}`);
+            // For non-personal goals, require explicit team selection with numbered options
+            const teamOptions = formatTeamOptions(userTeams);
+            throw new Error(promptTeamSelection(teamOptions, " for this goal"));
           }
         }
       }
@@ -472,13 +489,13 @@ export const aiToolFunctions: ToolFunction[] = [
             console.log(`create_issue: Found team by name "${params.teamId}" -> ${teamByName.id} for user ${context.userId}`);
           } else {
             // Team name not found or multiple matches - return error with available teams
-            const teamOptions = userTeams.map(t => `"${t.name}" (ID: ${t.id})`).join(", ");
-            throw new Error(`Team "${params.teamId}" not found or ambiguous. Available teams: ${teamOptions}`);
+            const teamOptions = formatTeamOptions(userTeams);
+            throw new Error(`Team "${params.teamId}" not found or ambiguous. ${promptTeamSelection(teamOptions, " for this issue")}`);
           }
         } else {
           // No team specified - return error with available teams  
-          const teamOptions = userTeams.map(t => `"${t.name}" (ID: ${t.id})`).join(", ");
-          throw new Error(`Please specify which team for this issue. Available teams: ${teamOptions}`);
+          const teamOptions = formatTeamOptions(userTeams);
+          throw new Error(promptTeamSelection(teamOptions, " for this issue"));
         }
       }
 
@@ -572,13 +589,13 @@ export const aiToolFunctions: ToolFunction[] = [
             console.log(`create_headline: Found team by name "${teamId}" -> ${teamByName.id} for user ${context.userId}`);
           } else {
             // Team name not found - return error with available teams
-            const teamOptions = userTeams.map(t => `"${t.name}" (ID: ${t.id})`).join(", ");
-            throw new Error(`Team "${params.teamId}" not found. Available teams: ${teamOptions}`);
+            const teamOptions = formatTeamOptions(userTeams);
+            throw new Error(`Team "${params.teamId}" not found. ${promptTeamSelection(teamOptions, " for this headline")}`);
           }
         } else {
           // No team specified - return error with available teams  
-          const teamOptions = userTeams.map(t => `"${t.name}" (ID: ${t.id})`).join(", ");
-          throw new Error(`Please specify which team for this headline. Available teams: ${teamOptions}`);
+          const teamOptions = formatTeamOptions(userTeams);
+          throw new Error(promptTeamSelection(teamOptions, " for this headline"));
         }
       }
 
@@ -780,13 +797,20 @@ export const aiToolFunctions: ToolFunction[] = [
       required: ["title", "content", "type", "scope"]
     },
     execute: async (params, context) => {
+      // Validate scope parameter - if missing, prompt for selection
+      if (!params.scope) {
+        throw new Error(promptScopeSelection());
+      }
+      
       // Validate team requirement for team scope
       if (params.scope === "team" && !params.teamId) {
         const userTeams = await storage.getUserTeams(context.userId);
         if (userTeams.length === 0) {
           throw new Error("No team available for team-scoped knowledge item");
         }
-        params.teamId = userTeams[0].id; // Default to first team
+        // Instead of defaulting, prompt user to select team
+        const teamOptions = formatTeamOptions(userTeams);
+        throw new Error(promptTeamSelection(teamOptions, " for this knowledge base item"));
       }
 
       const knowledgeItem = {
