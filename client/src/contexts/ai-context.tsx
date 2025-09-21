@@ -292,13 +292,9 @@ export function AIProvider({ children }: { children: ReactNode }) {
           }]);
         },
         onInterruption: () => {
-          // Handle user interruption with visual feedback
+          // Handle user interruption silently
           console.log('🎤 Voice interruption detected - user took control');
-          toast({
-            title: "Voice interruption",
-            description: "You interrupted the AI response",
-            duration: 2000,
-          });
+          // Notification removed as requested by user
         },
         onError: (error: Error) => {
           console.error('Voice error:', error);
