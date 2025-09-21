@@ -401,17 +401,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         // Build host with proper port handling
         let host = window.location.host;
         
-        // PRODUCTION DEBUG: Log all environment details
-        console.log("🌍 [PRODUCTION-DEBUG] Environment detection:", {
-          protocol: window.location.protocol,
-          hostname: window.location.hostname,
-          host: window.location.host,
-          port: window.location.port,
-          href: window.location.href,
-          origin: window.location.origin,
-          userAgent: navigator.userAgent,
-          isProduction: window.location.protocol === 'https:'
-        });
+        // Environment detection for WebSocket URL construction
         
         // Handle various edge cases in host detection
         if (!host || host === 'undefined' || host.includes(':undefined')) {
