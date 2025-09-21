@@ -25,6 +25,32 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+// Clean up AI response formatting by removing excessive markdown symbols
+function cleanAIResponse(content: string): string {
+  if (!content) return content;
+  
+  return content
+    // Remove excessive hash symbols (convert ### Header to Header)
+    .replace(/^#{1,6}\s+/gm, '')
+    // Remove bullet point dashes at start of lines and replace with bullets
+    .replace(/^[\s]*[-*]\s+/gm, '• ')
+    // Remove numbered list formatting and make cleaner
+    .replace(/^\d+\.\s+/gm, '• ')
+    // Remove emphasis markers but keep the text
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/\*(.*?)\*/g, '$1')
+    // Remove code block markers
+    .replace(/```[\s\S]*?```/g, (match) => {
+      return match.replace(/```\w*\n?/g, '').replace(/```/g, '');
+    })
+    // Remove inline code markers
+    .replace(/`([^`]+)`/g, '$1')
+    // Clean up excessive line breaks
+    .replace(/\n{3,}/g, '\n\n')
+    // Remove trailing whitespace
+    .trim();
+}
+
 export function AIChatWidget() {
   const {
     isOpen,
@@ -274,7 +300,9 @@ export function AIChatWidget() {
                             : "bg-muted"
                         )}
                       >
-                        <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                        <p className="text-sm whitespace-pre-wrap">
+                          {msg.role === "assistant" ? cleanAIResponse(msg.content) : msg.content}
+                        </p>
                         {msg.timestamp && (
                           <p className="text-xs opacity-50 mt-1">
                             {new Date(msg.timestamp).toLocaleTimeString()}
