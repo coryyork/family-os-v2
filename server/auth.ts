@@ -6,6 +6,7 @@ import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
 import { storage } from "./storage";
 import { User as SelectUser } from "@shared/schema";
+import sgMail from "@sendgrid/mail";
 
 declare global {
   namespace Express {
@@ -182,6 +183,103 @@ export function setupAuth(app: Express) {
       const user = await storage.getUser(req.user!.id);
       if (!user) return res.sendStatus(404);
       res.json(user);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Password reset endpoints
+  app.post("/api/auth/forgot-password", async (req, res, next) => {
+    try {
+      const { email } = req.body;
+      
+      if (!email) {
+        return res.status(400).json({ error: "Email is required" });
+      }
+
+      // Find user by email (which is stored as username)
+      const user = await storage.getUserByUsername(email);
+      
+      if (!user) {
+        // For security, don't reveal if email exists - always return success
+        return res.status(200).json({ message: "If an account with that email exists, a password reset link has been sent." });
+      }
+
+      // Generate secure reset token
+      const resetToken = randomBytes(32).toString('hex');
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour expiry
+
+      // Store the token in database
+      await storage.setPasswordResetToken(user.id, resetToken, expiresAt);
+
+      // Configure SendGrid if not already configured
+      if (process.env.SENDGRID_API_KEY) {
+        sgMail.setApiKey(process.env.SENDGRID_API_KEY);
+
+        // Construct reset URL
+        const resetUrl = `${req.protocol}://${req.get('host')}/auth?reset=${resetToken}`;
+
+        const msg = {
+          to: email,
+          from: process.env.SENDGRID_FROM_EMAIL || 'noreply@day0.team',
+          subject: 'Password Reset - DayZero.TEAM',
+          html: `
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+              <h2>Password Reset Request</h2>
+              <p>Hello ${user.name},</p>
+              <p>You requested a password reset for your DayZero.TEAM account.</p>
+              <p>Click the link below to reset your password:</p>
+              <p><a href="${resetUrl}" style="background: #0066cc; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">Reset Password</a></p>
+              <p>This link will expire in 1 hour.</p>
+              <p>If you didn't request this password reset, please ignore this email.</p>
+              <p>Best regards,<br>The DayZero.TEAM Team</p>
+            </div>
+          `,
+        };
+
+        try {
+          await sgMail.send(msg);
+        } catch (emailError) {
+          console.error('Error sending password reset email:', emailError);
+          // Continue without failing - token is still valid
+        }
+      }
+
+      res.status(200).json({ message: "If an account with that email exists, a password reset link has been sent." });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/auth/reset-password", async (req, res, next) => {
+    try {
+      const { token, password } = req.body;
+      
+      if (!token || !password) {
+        return res.status(400).json({ error: "Token and password are required" });
+      }
+
+      if (password.length < 6) {
+        return res.status(400).json({ error: "Password must be at least 6 characters long" });
+      }
+
+      // Find user by valid reset token
+      const user = await storage.getUserByPasswordResetToken(token);
+      
+      if (!user) {
+        return res.status(400).json({ error: "Invalid or expired reset token" });
+      }
+
+      // Hash the new password
+      const hashedPassword = await hashPassword(password);
+
+      // Update user's password
+      await storage.updateUser(user.id, { password: hashedPassword });
+
+      // Clear the reset token
+      await storage.clearPasswordResetToken(user.id);
+
+      res.status(200).json({ message: "Password successfully reset" });
     } catch (error) {
       next(error);
     }
