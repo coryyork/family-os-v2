@@ -307,46 +307,44 @@ export function AIChatWidget() {
           <CardFooter className="p-4 border-t">
             {isVoiceMode ? (
               <div className="flex flex-col items-center justify-center w-full space-y-4">
-                <div className="flex items-center gap-4">
-                  {/* Main microphone button */}
-                  <div className="relative">
-                    <div className={cn(
-                      "absolute inset-0 rounded-full",
-                      isListening && !isMuted && "animate-pulse bg-red-500/20"
-                    )} />
-                    <Button
-                      size="lg"
-                      variant={isListening ? "destructive" : "outline"}
-                      className="h-20 w-20 rounded-full"
-                      onClick={isListening ? stopListening : startListening}
-                      data-testid="voice-toggle-button"
-                    >
-                      {isListening ? (
-                        <Mic className="h-8 w-8" />
-                      ) : (
-                        <MicOff className="h-8 w-8" />
-                      )}
-                    </Button>
-                  </div>
-                  
-                  {/* Mute button - only show when listening */}
-                  {isListening && (
-                    <Button
-                      size="default"
-                      variant={isMuted ? "secondary" : "outline"}
-                      className="h-12 w-12 rounded-full"
-                      onClick={isMuted ? unmuteVoice : muteVoice}
-                      title={isMuted ? "Unmute microphone" : "Mute microphone"}
-                      data-testid="voice-mute-button"
-                    >
-                      {isMuted ? (
-                        <VolumeX className="h-5 w-5" />
-                      ) : (
-                        <Volume2 className="h-5 w-5" />
-                      )}
-                    </Button>
-                  )}
+                {/* Main microphone button */}
+                <div className="relative">
+                  <div className={cn(
+                    "absolute inset-0 rounded-full",
+                    isListening && !isMuted && "animate-pulse bg-red-500/20"
+                  )} />
+                  <Button
+                    size="lg"
+                    variant={isListening ? "destructive" : "outline"}
+                    className="h-20 w-20 rounded-full"
+                    onClick={isListening ? stopListening : startListening}
+                    data-testid="voice-toggle-button"
+                  >
+                    {isListening ? (
+                      <Mic className="h-8 w-8" />
+                    ) : (
+                      <MicOff className="h-8 w-8" />
+                    )}
+                  </Button>
                 </div>
+                
+                {/* Mute button - only show when listening, positioned below main button for mobile visibility */}
+                {isListening && (
+                  <Button
+                    size="lg"
+                    variant={isMuted ? "secondary" : "outline"}
+                    className="h-16 w-16 rounded-full shadow-lg"
+                    onClick={isMuted ? unmuteVoice : muteVoice}
+                    title={isMuted ? "Unmute microphone" : "Mute microphone"}
+                    data-testid="voice-mute-button"
+                  >
+                    {isMuted ? (
+                      <VolumeX className="h-6 w-6" />
+                    ) : (
+                      <Volume2 className="h-6 w-6" />
+                    )}
+                  </Button>
+                )}
                 
                 <div className="flex items-center space-x-2 text-sm text-muted-foreground">
                   <Volume2 className="h-4 w-4" />
