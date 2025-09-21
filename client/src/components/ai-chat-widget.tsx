@@ -310,7 +310,7 @@ export function AIChatWidget() {
                 {/* Main microphone button */}
                 <div className="relative">
                   <div className={cn(
-                    "absolute inset-0 rounded-full",
+                    "absolute inset-0 rounded-full pointer-events-none",
                     isListening && !isMuted && "animate-pulse bg-red-500/20"
                   )} />
                   <Button
