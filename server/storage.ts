@@ -83,6 +83,7 @@ export interface IStorage {
   getTeam(id: string): Promise<Team | undefined>;
   getTeamsByCompany(companyId: string): Promise<Team[]>;
   getUserTeams(userId: string): Promise<Team[]>;
+  getAllVisibleTeams(userId: string): Promise<Team[]>; // For teams page - shows all visible teams with access control
   createTeam(team: InsertTeam): Promise<Team>;
   addTeamMember(teamMember: InsertTeamMember): Promise<TeamMember>;
   getTeamMembers(teamId: string): Promise<User[]>;
@@ -548,6 +549,18 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getUserTeams(userId: string): Promise<Team[]> {
+    // SECURITY: Only return teams where the user is an actual member
+    // This is used for team picker and access control - users should only see teams they belong to
+    const memberTeams = await db
+      .select({ team: teams })
+      .from(teamMembers)
+      .innerJoin(teams, eq(teamMembers.teamId, teams.id))
+      .where(eq(teamMembers.userId, userId));
+    
+    return memberTeams.map(r => r.team);
+  }
+
+  async getAllVisibleTeams(userId: string): Promise<Team[]> {
     // Get user's company ID first
     const [user] = await db
       .select({ companyId: users.companyId })
@@ -558,7 +571,7 @@ export class DatabaseStorage implements IStorage {
       return [];
     }
     
-    // Get teams user is a member of (both public and private)
+    // Get teams user is a member of (including private ones)
     const memberTeams = await db
       .select({ team: teams })
       .from(teamMembers)
@@ -576,16 +589,16 @@ export class DatabaseStorage implements IStorage {
     
     // Combine and deduplicate teams
     const memberTeamIds = new Set(memberTeams.map(r => r.team.id));
-    const allTeams = [...memberTeams.map(r => r.team)];
+    const allVisibleTeams = [...memberTeams.map(r => r.team)];
     
     // Add public teams that user isn't already a member of
     for (const publicTeam of publicTeams) {
       if (!memberTeamIds.has(publicTeam.id)) {
-        allTeams.push(publicTeam);
+        allVisibleTeams.push(publicTeam);
       }
     }
     
-    return allTeams;
+    return allVisibleTeams;
   }
 
   async createTeam(insertTeam: InsertTeam): Promise<Team> {
