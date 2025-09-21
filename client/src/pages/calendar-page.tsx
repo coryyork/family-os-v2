@@ -830,63 +830,147 @@ export default function CalendarPage() {
       months.push(new Date(currentDate.getFullYear(), i, 1));
     }
 
+    // Legend items for different event types
+    const legendItems = [
+      { type: "todo", label: "Todos", color: "bg-amber-500" },
+      { type: "goal", label: "Goals", color: "bg-orange-500" },
+      { type: "issue", label: "Issues", color: "bg-red-500" },
+      { type: "milestone", label: "Milestones", color: "bg-purple-500" },
+      { type: "google-calendar", label: "Google Calendar", color: "bg-blue-500" }
+    ];
+
     return (
-      <div className="flex-1 flex flex-col bg-card rounded-lg border">
-        {/* Year header */}
-        <div className="p-4 border-b border-border">
-          <h3 className="text-lg font-semibold text-center" data-testid="text-year-title">{title}</h3>
+      <div className="flex-1 flex bg-card rounded-lg border">
+        {/* Legend Sidebar */}
+        <div className="w-64 p-6 border-r border-border bg-card/50">
+          <div className="mb-6">
+            <h3 className="text-lg font-semibold mb-4" data-testid="text-year-title">{selectedTeamId && teams?.find(t => t.id === selectedTeamId)?.name} {title}</h3>
+          </div>
+          
+          <div>
+            <h4 className="text-sm font-semibold text-muted-foreground mb-3 uppercase tracking-wide">Legend</h4>
+            <div className="space-y-2">
+              {legendItems.map(item => (
+                <div key={item.type} className="flex items-center gap-2">
+                  <div className={cn("w-3 h-3 rounded", item.color)}></div>
+                  <span className="text-sm">{item.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Event counts for the year */}
+          <div className="mt-6 pt-6 border-t border-border">
+            <h4 className="text-sm font-semibold text-muted-foreground mb-3 uppercase tracking-wide">Summary</h4>
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Total Events:</span>
+                <span className="font-medium">{events.length}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Todos:</span>
+                <span className="font-medium">{events.filter(e => e.type === 'todo').length}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Goals:</span>
+                <span className="font-medium">{events.filter(e => e.type === 'goal').length}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Issues:</span>
+                <span className="font-medium">{events.filter(e => e.type === 'issue').length}</span>
+              </div>
+            </div>
+          </div>
         </div>
         
         {/* Year grid */}
-        <div className="flex-1 p-4">
-          <div className="grid grid-cols-3 gap-4 h-full">
+        <div className="flex-1 p-6">
+          <div className="grid grid-cols-4 gap-6 h-full">
             {months.map(month => {
               const monthEvents = events.filter(event => isSameMonth(event.date, month));
               const monthStart = startOfMonth(month);
-              const monthEnd = endOfMonth(month);
               const daysInMonth = getDaysInMonth(month);
+              const firstDayOfWeek = monthStart.getDay();
               
               return (
-                <Card key={month.toISOString()} className="p-3 bg-card/50" data-testid={`year-month-${format(month, "yyyy-MM")}`}>
-                  <CardHeader className="p-0 pb-2">
-                    <CardTitle className="text-sm font-medium text-center">
-                      {format(month, "MMM")}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="p-0">
-                    {/* Mini calendar grid */}
-                    <div className="grid grid-cols-7 gap-px text-xs">
+                <div key={month.toISOString()} className="bg-white dark:bg-card border rounded-lg overflow-hidden shadow-sm" data-testid={`year-month-${format(month, "yyyy-MM")}`}>
+                  {/* Month header */}
+                  <div className="bg-slate-800 dark:bg-slate-700 text-white px-3 py-2 text-center">
+                    <h4 className="text-sm font-semibold">
+                      {format(month, "MMMM")}
+                    </h4>
+                  </div>
+                  
+                  {/* Mini calendar grid */}
+                  <div className="p-3">
+                    {/* Days of week header */}
+                    <div className="grid grid-cols-7 mb-1">
                       {["S", "M", "T", "W", "T", "F", "S"].map(day => (
-                        <div key={day} className="text-center text-muted-foreground p-1 font-medium">
+                        <div key={day} className="text-center text-xs font-medium text-muted-foreground p-1">
                           {day}
                         </div>
                       ))}
-                      
-                      {/* Calendar days */}
-                      {Array.from({ length: monthStart.getDay() }).map((_, i) => (
-                        <div key={`empty-${i}`} className="p-1"></div>
+                    </div>
+                    
+                    {/* Calendar days */}
+                    <div className="grid grid-cols-7 gap-px">
+                      {/* Empty cells for days before the first day of month */}
+                      {Array.from({ length: firstDayOfWeek }).map((_, i) => (
+                        <div key={`empty-${i}`} className="aspect-square p-1"></div>
                       ))}
                       
+                      {/* Actual days of the month */}
                       {Array.from({ length: daysInMonth }).map((_, i) => {
                         const day = new Date(month.getFullYear(), month.getMonth(), i + 1);
                         const dayEvents = monthEvents.filter(event => isSameDay(event.date, day));
                         const isToday = isSameDay(day, new Date());
                         
+                        // Group events by type for color prioritization
+                        const eventsByType = dayEvents.reduce((acc, event) => {
+                          acc[event.type] = (acc[event.type] || 0) + 1;
+                          return acc;
+                        }, {} as Record<string, number>);
+                        
+                        // Determine primary event type for coloring
+                        const primaryEventType = Object.keys(eventsByType).length > 0 
+                          ? Object.keys(eventsByType).sort((a, b) => eventsByType[b] - eventsByType[a])[0]
+                          : null;
+                        
                         return (
-                          <div key={i + 1} className={cn(
-                            "p-1 text-center relative cursor-pointer hover:bg-muted/50 rounded",
-                            isToday && "bg-amber-500 text-white font-bold"
-                          )}>
-                            {i + 1}
-                            {dayEvents.length > 0 && (
-                              <div className="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-1 h-1 bg-amber-500 rounded-full"></div>
+                          <div key={i + 1} className="aspect-square p-1">
+                            <div className={cn(
+                              "w-full h-full flex items-center justify-center text-xs font-medium rounded cursor-pointer hover:scale-110 transition-transform",
+                              isToday && "ring-2 ring-amber-500 ring-offset-1",
+                              primaryEventType && EVENT_COLORS[primaryEventType as keyof typeof EVENT_COLORS] && "text-white",
+                              !primaryEventType && "hover:bg-muted/50"
                             )}
+                            style={{
+                              backgroundColor: primaryEventType ? (() => {
+                                const colorMap = {
+                                  todo: "#f59e0b",
+                                  goal: "#f97316", 
+                                  issue: "#ef4444",
+                                  milestone: "#a855f7",
+                                  "google-calendar": "#3b82f6"
+                                };
+                                return colorMap[primaryEventType as keyof typeof colorMap] || undefined;
+                              })() : undefined
+                            }}
+                            onClick={() => {
+                              if (dayEvents.length > 0) {
+                                handleEventClick(dayEvents[0]);
+                              }
+                            }}
+                            data-testid={`year-day-${format(day, "yyyy-MM-dd")}`}
+                            >
+                              {i + 1}
+                            </div>
                           </div>
                         );
                       })}
                     </div>
-                  </CardContent>
-                </Card>
+                  </div>
+                </div>
               );
             })}
           </div>
