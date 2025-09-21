@@ -328,23 +328,21 @@ export function AIChatWidget() {
                   </Button>
                 </div>
                 
-                {/* Mute button - only show when listening, positioned below main button for mobile visibility */}
-                {isListening && (
-                  <Button
-                    size="lg"
-                    variant={isMuted ? "secondary" : "outline"}
-                    className="h-16 w-16 rounded-full shadow-lg"
-                    onClick={isMuted ? unmuteVoice : muteVoice}
-                    title={isMuted ? "Unmute microphone" : "Mute microphone"}
-                    data-testid="voice-mute-button"
-                  >
-                    {isMuted ? (
-                      <VolumeX className="h-6 w-6" />
-                    ) : (
-                      <Volume2 className="h-6 w-6" />
-                    )}
-                  </Button>
-                )}
+                {/* Mute button - always available in voice mode for better UX */}
+                <Button
+                  size="lg"
+                  variant={isMuted ? "secondary" : "outline"}
+                  className="h-16 w-16 rounded-full shadow-lg"
+                  onClick={isMuted ? unmuteVoice : muteVoice}
+                  title={isMuted ? "Unmute microphone" : "Mute microphone"}
+                  data-testid="voice-mute-button"
+                >
+                  {isMuted ? (
+                    <VolumeX className="h-6 w-6" />
+                  ) : (
+                    <Volume2 className="h-6 w-6" />
+                  )}
+                </Button>
                 
                 <div className="flex items-center space-x-2 text-sm text-muted-foreground">
                   <Volume2 className="h-4 w-4" />
