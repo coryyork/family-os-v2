@@ -55,6 +55,16 @@ export function registerRoutes(app: Express): Server {
   // Setup authentication routes
   setupAuth(app);
 
+  // Health check endpoint for deployment readiness verification
+  app.get("/health", (req, res) => {
+    res.status(200).json({ 
+      status: "healthy", 
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+      environment: process.env.NODE_ENV || "development"
+    });
+  });
+
   // Middleware to ensure user is authenticated
   const requireAuth = (req: any, res: any, next: any) => {
     if (!req.isAuthenticated()) {
