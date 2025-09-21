@@ -431,7 +431,7 @@ function SidebarContent({
 
       {/* User Profile */}
       <div className="p-4 border-t border-border">
-        <div className="flex items-center space-x-3">
+        <div className="flex items-center space-x-3 mb-3">
           <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center overflow-hidden">
             {user?.profilePhotoPath ? (
               <img
@@ -453,29 +453,49 @@ function SidebarContent({
               {user?.role?.replace('_', ' ') || "Member"}
             </div>
           </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                className="p-2 min-h-[44px] min-w-[44px] touch-manipulation" 
-                data-testid="button-user-menu"
-              >
-                <MoreVertical className="w-4 h-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem 
-                onClick={() => logoutMutation.mutate()}
-                disabled={logoutMutation.isPending}
-                className="cursor-pointer touch-manipulation"
-                data-testid="button-logout"
-              >
-                <LogOut className="mr-2 h-4 w-4" />
-                {logoutMutation.isPending ? 'Signing out...' : 'Sign out'}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {/* Desktop: Keep dropdown menu */}
+          <div className="hidden lg:block">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button 
+                  variant="ghost" 
+                  size="sm" 
+                  className="p-2 min-h-[44px] min-w-[44px] touch-manipulation" 
+                  data-testid="button-user-menu"
+                >
+                  <MoreVertical className="w-4 h-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem 
+                  onClick={() => logoutMutation.mutate()}
+                  disabled={logoutMutation.isPending}
+                  className="cursor-pointer touch-manipulation"
+                  data-testid="button-logout-desktop"
+                >
+                  <LogOut className="mr-2 h-4 w-4" />
+                  {logoutMutation.isPending ? 'Signing out...' : 'Sign out'}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+        
+        {/* Mobile: Direct logout button */}
+        <div className="lg:hidden">
+          <Button 
+            variant="outline" 
+            onClick={() => {
+              logoutMutation.mutate();
+              closeMobileMenu();
+            }}
+            disabled={logoutMutation.isPending}
+            className="w-full h-11 text-base font-medium touch-manipulation"
+            data-testid="button-logout-mobile"
+          >
+            <LogOut className="mr-2 h-4 w-4" />
+            {logoutMutation.isPending ? 'Signing out...' : 'Sign out'}
+          </Button>
         </div>
       </div>
     </div>
