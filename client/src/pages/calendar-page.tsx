@@ -792,33 +792,104 @@ export default function CalendarPage() {
 
   // Render week view
   const renderWeekView = () => {
-    const { start, title } = getDateRange();
+    const { start } = getDateRange();
     const events = getEventsForRange();
     const weekDays = [];
     
-    // Generate week days
+    // Generate week days (Monday to Sunday)
     for (let i = 0; i < 7; i++) {
       weekDays.push(addDays(start, i));
     }
 
+    // Get week number
+    const weekNumber = getWeek(start);
+    const monthName = format(start, "MMMM");
+
+    // Define hours from 8 AM to 6 PM for the weekly view
+    const startHour = 8;
+    const endHour = 18;
+    const totalHours = endHour - startHour + 1;
+    const hours = Array.from({ length: totalHours }, (_, i) => i + startHour);
+
+    // Helper function to calculate event style for weekly view
+    const getWeekEventStyle = (event: any) => {
+      if (!event.startTime || !event.endTime) return { top: 0, height: 40 };
+      
+      const eventStart = new Date(event.startTime);
+      const eventEnd = new Date(event.endTime);
+      
+      // Calculate hours as decimal (e.g., 8.5 for 8:30 AM)
+      const startDecimal = eventStart.getHours() + eventStart.getMinutes() / 60;
+      const endDecimal = eventEnd.getHours() + eventEnd.getMinutes() / 60;
+      
+      // Calculate position relative to 8 AM start
+      const topPercent = Math.max(0, (startDecimal - startHour) / totalHours) * 100;
+      const duration = Math.max(0.5, endDecimal - startDecimal); // Minimum 30 minutes
+      const heightPercent = (duration / totalHours) * 100;
+      
+      return {
+        top: `${topPercent}%`,
+        height: `${Math.min(heightPercent, 100 - topPercent)}%`
+      };
+    };
+
     return (
-      <div className="flex-1 flex flex-col bg-card rounded-lg border">
-        {/* Week header */}
-        <div className="p-4 border-b border-border">
-          <h3 className="text-lg font-semibold text-center" data-testid="text-week-title">{title}</h3>
+      <div className="flex-1 flex flex-col bg-white dark:bg-card rounded-lg border">
+        {/* DayZero Week Header */}
+        <div className="flex items-center justify-between p-4 border-b border-border bg-white dark:bg-card">
+          <div className="flex items-center gap-3">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => navigateDate("prev")}
+              data-testid="button-prev-week"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </Button>
+            <div className="text-center">
+              <div className="flex items-center gap-2">
+                <span className="text-lg font-bold text-amber-600" data-testid="text-brand">DayZero</span>
+                <span className="text-sm font-medium text-muted-foreground">{monthName}</span>
+              </div>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => navigateDate("next")}
+              data-testid="button-next-week"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </Button>
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setCurrentDate(new Date())}
+            data-testid="button-today"
+          >
+            Today
+          </Button>
         </div>
         
-        {/* Days header */}
-        <div className="flex border-b border-border">
-          <div className="w-16"></div> {/* Space for time labels */}
+        {/* Week number and days header */}
+        <div className="flex border-b border-border bg-slate-50 dark:bg-slate-900">
+          {/* Week number */}
+          <div className="w-16 p-3 text-center border-r border-border">
+            <div className="text-xs font-medium text-muted-foreground">
+              {weekNumber}
+            </div>
+          </div>
+          
+          {/* Days */}
           {weekDays.map(day => {
             const isToday = isSameDay(day, new Date());
+            const dayLetter = format(day, "EEEEE"); // Single letter (M, T, W, T, F, S, S)
             return (
               <div key={day.toISOString()} className="flex-1 p-3 text-center border-r border-border last:border-r-0">
-                <div className={cn("text-sm font-medium", isToday && "text-amber-500")}>
-                  {format(day, "EEE")}
+                <div className={cn("text-xs font-medium mb-1", isToday ? "text-amber-600" : "text-muted-foreground")}>
+                  {dayLetter}
                 </div>
-                <div className={cn("text-lg", isToday && "text-amber-500 font-bold")}>
+                <div className={cn("text-lg font-bold", isToday ? "text-amber-600" : "text-foreground")}>
                   {format(day, "d")}
                 </div>
               </div>
@@ -826,69 +897,144 @@ export default function CalendarPage() {
           })}
         </div>
         
-        {/* Timeline container */}
-        <div className="flex-1 relative min-h-[600px]">
-          {renderTimeline()}
-          
-          {/* Day columns */}
-          <div className="absolute left-16 top-0 right-0 bottom-0 flex">
-            {weekDays.map((day, dayIndex) => {
-              const dayEvents = events.filter(event => isSameDay(event.date, day));
+        {/* Timeline and events */}
+        <div className="flex-1 overflow-y-auto relative">
+          <div className="relative" style={{ height: `${totalHours * 60}px` }}>
+            {/* Hour grid lines and labels */}
+            {hours.map((hour, index) => {
+              const hourTime12 = hour > 12 ? `${hour - 12} PM` : hour === 12 ? "12 PM" : `${hour} AM`;
+              const isNow = new Date().getHours() === hour;
               
               return (
-                <div key={day.toISOString()} className="flex-1 relative border-r border-border last:border-r-0" data-testid={`day-column-${format(day, "yyyy-MM-dd")}`}>
-                  {/* Events for this day */}
-                  {dayEvents.map(event => {
-                    if (event.allDay) {
+                <div
+                  key={hour}
+                  className="absolute w-full h-15 border-b border-border/20"
+                  style={{ top: `${index * 60}px` }}
+                  data-testid={`hour-slot-${hour}`}
+                >
+                  {/* Time label */}
+                  <div className="absolute left-0 w-16 p-2">
+                    <div className={cn(
+                      "text-xs font-medium text-right",
+                      isNow ? "text-amber-600 font-semibold" : "text-muted-foreground"
+                    )} data-testid={`time-${hour}`}>
+                      {hourTime12}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Day columns with events */}
+            <div className="absolute left-16 top-0 right-0 bottom-0 flex">
+              {weekDays.map((day, dayIndex) => {
+                const dayEvents = events.filter(event => isSameDay(event.date, day));
+                const timedEvents = dayEvents.filter(event => !event.allDay && event.startTime && event.endTime);
+                const allDayEvents = dayEvents.filter(event => event.allDay);
+                
+                return (
+                  <div key={day.toISOString()} className="flex-1 relative border-r border-border/30 last:border-r-0" data-testid={`day-column-${format(day, "yyyy-MM-dd")}`}>
+                    {/* All-day events at top */}
+                    {allDayEvents.length > 0 && (
+                      <div className="absolute top-0 left-1 right-1 z-10">
+                        {allDayEvents.map((event, index) => (
+                          <div
+                            key={event.id}
+                            className="mb-1 p-1 bg-orange-500 text-white text-xs font-medium rounded shadow-sm cursor-pointer hover:shadow-md transition-all"
+                            onClick={() => handleEventClick(event)}
+                            data-testid={`week-allday-event-${event.id}`}
+                            style={{ top: `${index * 20}px` }}
+                          >
+                            <span className="truncate">{event.title}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Timed events */}
+                    {timedEvents.map((event) => {
+                      const style = getWeekEventStyle(event);
+                      let bgColor = "";
+                      
+                      // DayZero brand colors
+                      switch (event.type) {
+                        case "todo":
+                          bgColor = "bg-amber-500"; // DayZero primary
+                          break;
+                        case "goal":
+                          bgColor = "bg-orange-600"; // DayZero secondary
+                          break;
+                        case "issue":
+                          bgColor = "bg-red-500";
+                          break;
+                        case "milestone":
+                          bgColor = "bg-purple-600";
+                          break;
+                        case "google-calendar":
+                          bgColor = "bg-blue-500";
+                          break;
+                        default:
+                          bgColor = "bg-gray-500";
+                      }
+
                       return (
                         <div
                           key={event.id}
                           className={cn(
-                            "absolute left-1 right-1 p-1 rounded text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-md transition-shadow",
-                            EVENT_COLORS[event.type]
+                            "absolute left-1 right-1 rounded p-1 text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-md transition-all border-l-2 border-white/40",
+                            bgColor
                           )}
-                          style={{ top: "8px", height: "24px" }}
+                          style={style}
                           onClick={() => handleEventClick(event)}
-                          data-testid={`event-${event.id}`}
+                          data-testid={`week-event-${event.id}`}
                         >
-                          <span className="truncate">{event.title}</span>
-                        </div>
-                      );
-                    }
-
-                    if (!event.startTime || !event.endTime) return null;
-
-                    const topPercent = getEventPosition(event.startTime) * 100;
-                    const duration = getEventDuration(event.startTime, event.endTime);
-                    const heightPercent = (duration / 15) * 100;
-
-                    return (
-                      <div
-                        key={event.id}
-                        className={cn(
-                          "absolute left-1 right-1 p-1 rounded text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-md transition-shadow",
-                          EVENT_COLORS[event.type]
-                        )}
-                        style={{ 
-                          top: `${topPercent}%`, 
-                          height: `${Math.max(heightPercent, 4)}%` 
-                        }}
-                        onClick={() => handleEventClick(event)}
-                        data-testid={`event-${event.id}`}
-                      >
-                        <div className="truncate">{event.title}</div>
-                        {event.startTime && (
-                          <div className="text-xs opacity-75">
+                          <div className="truncate font-semibold leading-tight">
+                            {event.title}
+                          </div>
+                          {event.description && (
+                            <div className="text-xs opacity-90 truncate">
+                              {event.description}
+                            </div>
+                          )}
+                          <div className="text-xs opacity-90">
                             {format(event.startTime, "HH:mm")}
                           </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Current time indicator */}
+            {weekDays.some(day => isSameDay(day, new Date())) && (
+              <div
+                className="absolute left-16 right-0 h-0.5 bg-amber-500 z-20"
+                style={{
+                  top: `${((new Date().getHours() + new Date().getMinutes() / 60 - startHour) / totalHours) * totalHours * 60}px`
+                }}
+                data-testid="current-time-indicator"
+              >
+                <div className="absolute -left-2 -top-1.5 w-3 h-3 bg-amber-500 rounded-full"></div>
+              </div>
+            )}
           </div>
+        </div>
+
+        {/* Floating action button */}
+        <div className="absolute bottom-6 right-6">
+          <Button
+            size="icon"
+            className="h-12 w-12 rounded-full shadow-lg bg-amber-500 hover:bg-amber-600 text-white"
+            onClick={() => {
+              console.log("Add event clicked");
+              // TODO: Implement add event functionality
+            }}
+            data-testid="button-add-event"
+          >
+            <Plus className="h-6 w-6" />
+          </Button>
         </div>
       </div>
     );
