@@ -89,11 +89,6 @@ export default function AuthPage() {
     },
   });
 
-  // Redirect if already authenticated
-  if (user) {
-    return <Redirect to="/" />;
-  }
-
   const onLoginSubmit = (data: LoginFormData) => {
     loginMutation.mutate(data);
   };
@@ -105,7 +100,7 @@ export default function AuthPage() {
 
   const forgotPasswordMutation = useMutation({
     mutationFn: async (data: ForgotPasswordFormData) => {
-      const res = await apiRequest("POST", "/api/password-reset-request", data);
+      const res = await apiRequest("POST", "/api/auth/forgot-password", data);
       return await res.json();
     },
     onSuccess: () => {
@@ -127,7 +122,7 @@ export default function AuthPage() {
   const resetPasswordMutation = useMutation({
     mutationFn: async (data: ResetPasswordFormData) => {
       const { confirmPassword, ...resetData } = data;
-      const res = await apiRequest("POST", "/api/password-reset-confirm", resetData);
+      const res = await apiRequest("POST", "/api/auth/reset-password", resetData);
       return await res.json();
     },
     onSuccess: () => {
@@ -155,6 +150,11 @@ export default function AuthPage() {
   const onResetPasswordSubmit = (data: ResetPasswordFormData) => {
     resetPasswordMutation.mutate(data);
   };
+
+  // Redirect if already authenticated (after all hooks are defined)
+  if (user) {
+    return <Redirect to="/" />;
+  }
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row">
