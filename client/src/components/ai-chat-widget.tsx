@@ -317,21 +317,7 @@ export function AIChatWidget() {
                     size="lg"
                     variant={isListening ? "destructive" : "outline"}
                     className="h-20 w-20 rounded-full"
-                    onClick={() => {
-                      console.log("🔴 RED BUTTON CLICKED! State:", { isListening, isMuted });
-                      if (isListening) {
-                        if (isMuted) {
-                          console.log("🔊 Calling unmute...");
-                          unmuteVoice();
-                        } else {
-                          console.log("🔇 Calling mute...");
-                          muteVoice();
-                        }
-                      } else {
-                        console.log("▶️ Starting listening...");
-                        startListening();
-                      }
-                    }}
+                    onClick={isListening ? (isMuted ? unmuteVoice : muteVoice) : startListening}
                     data-testid="voice-toggle-button"
                   >
                     {isListening ? (

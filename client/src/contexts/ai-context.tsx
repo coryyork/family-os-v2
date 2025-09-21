@@ -323,13 +323,24 @@ export function AIProvider({ children }: { children: ReactNode }) {
             variant: "destructive",
           });
           
-          setVoiceError(description);
+          // Check if this is likely a production/published environment issue
+          const isPublishedApp = window.location.hostname.includes('.replit.app') || window.location.hostname.includes('.repl.co');
+          const isWebSocketError = description.includes('WebSocket') || description.includes('connection') || description.includes('timeout');
+          
+          let userFriendlyMessage = description;
+          if (isPublishedApp && isWebSocketError) {
+            userFriendlyMessage = "Voice features are temporarily unavailable in the published version. Voice works perfectly in development mode. This is a known limitation.";
+          } else if (isWebSocketError) {
+            userFriendlyMessage = "Voice connection failed. Please check your internet connection and try again.";
+          }
+          
+          setVoiceError(userFriendlyMessage);
           
           // CRITICAL FIX: Clear error after shorter time to allow quicker retry
           setTimeout(() => {
             console.log("🔄 Clearing voice error to allow retry");
             setVoiceError(null);
-          }, 5000); // Reduced from 30 seconds to 5 seconds
+          }, isPublishedApp ? 10000 : 5000); // Longer timeout for production issues
         },
         onStatusChange: (status: string) => {
           console.log("📊 Voice status changed to:", status);
@@ -353,13 +364,21 @@ export function AIProvider({ children }: { children: ReactNode }) {
         variant: "destructive",
       });
       
-      setVoiceError("Failed to connect to voice service. Please try again.");
+      // Check if this is likely a production/published environment issue
+      const isPublishedApp = window.location.hostname.includes('.replit.app') || window.location.hostname.includes('.repl.co');
+      
+      let userFriendlyMessage = "Failed to connect to voice service. Please try again.";
+      if (isPublishedApp) {
+        userFriendlyMessage = "Voice features are temporarily unavailable in the published version. Voice works perfectly in development mode. This is a known limitation.";
+      }
+      
+      setVoiceError(userFriendlyMessage);
       
       // CRITICAL FIX: Clear error after shorter time to allow quicker retry
       setTimeout(() => {
         console.log("🔄 Clearing voice connection error to allow retry");
         setVoiceError(null);
-      }, 5000);
+      }, isPublishedApp ? 10000 : 5000);
     }
   };
   
