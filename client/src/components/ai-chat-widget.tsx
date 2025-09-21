@@ -317,32 +317,17 @@ export function AIChatWidget() {
                     size="lg"
                     variant={isListening ? "destructive" : "outline"}
                     className="h-20 w-20 rounded-full"
-                    onClick={isListening ? stopListening : startListening}
+                    onClick={isListening ? (isMuted ? unmuteVoice : muteVoice) : startListening}
                     data-testid="voice-toggle-button"
                   >
                     {isListening ? (
-                      <Mic className="h-8 w-8" />
+                      isMuted ? <MicOff className="h-8 w-8" /> : <Mic className="h-8 w-8" />
                     ) : (
                       <MicOff className="h-8 w-8" />
                     )}
                   </Button>
                 </div>
                 
-                {/* Mute button - always available in voice mode for better UX */}
-                <Button
-                  size="lg"
-                  variant={isMuted ? "secondary" : "outline"}
-                  className="h-16 w-16 rounded-full shadow-lg"
-                  onClick={isMuted ? unmuteVoice : muteVoice}
-                  title={isMuted ? "Unmute microphone" : "Mute microphone"}
-                  data-testid="voice-mute-button"
-                >
-                  {isMuted ? (
-                    <VolumeX className="h-6 w-6" />
-                  ) : (
-                    <Volume2 className="h-6 w-6" />
-                  )}
-                </Button>
                 
                 <div className="flex items-center space-x-2 text-sm text-muted-foreground">
                   <Volume2 className="h-4 w-4" />
