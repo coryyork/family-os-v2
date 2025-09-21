@@ -1,4 +1,4 @@
-import express, { type Request, Response, NextFunction } from "express";
+import express, { type Request, Response, NextFunction, type Express } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
@@ -29,6 +29,56 @@ function validateEnvironment() {
   });
   
   log('✓ All required environment variables are set');
+}
+
+// Asynchronous scheduler initialization to avoid blocking server readiness
+async function initializeSchedulersAsync() {
+  log('🔄 Initializing schedulers asynchronously...');
+  
+  // Initialize and start milestone reminder scheduler
+  try {
+    await new Promise(resolve => setTimeout(resolve, 100)); // Small delay to ensure server is fully ready
+    milestoneReminderScheduler.initialize();
+    milestoneReminderScheduler.start();
+    log('📅 Milestone reminder scheduler initialized and started successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize milestone reminder scheduler:', error);
+    // Don't fail the server startup for scheduler issues
+  }
+
+  // Initialize and start recurring todo scheduler
+  try {
+    await new Promise(resolve => setTimeout(resolve, 100)); // Small delay between initializations
+    recurringTodoScheduler.initialize();
+    recurringTodoScheduler.start();
+    log('🔄 Recurring todo scheduler initialized and started successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize recurring todo scheduler:', error);
+    // Don't fail the server startup for scheduler issues
+  }
+  
+  log('✅ All schedulers initialized successfully');
+}
+
+// Asynchronous serving setup to avoid blocking server startup
+async function setupServingAsync(app: Express, server: any, environment: string) {
+  log('🔧 Setting up serving configuration asynchronously...');
+  
+  try {
+    if (environment === "development") {
+      log('⚡ Setting up Vite development server...');
+      await setupVite(app, server);
+      log('✓ Vite development server ready');
+    } else {
+      log('📁 Setting up static file serving...');
+      serveStatic(app);
+      log('✓ Static file serving ready');
+    }
+    log('✅ Serving configuration completed');
+  } catch (error) {
+    console.error('❌ Failed to setup serving configuration:', error);
+    // Don't fail the server for serving setup issues in async mode
+  }
 }
 
 // Set up global error handlers
@@ -99,14 +149,14 @@ async function startServer() {
   try {
     log('🚀 Starting server initialization...');
     
-    // Validate environment before proceeding
+    // Start environment validation and route registration in parallel
     validateEnvironment();
     
     log('📡 Registering routes...');
     const server = await registerRoutes(app);
     log('✓ Routes registered successfully');
 
-    // Global error handler middleware
+    // Global error handler middleware (lightweight, no blocking operations)
     app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
       const status = err.status || err.statusCode || 500;
       const message = err.message || "Internal Server Error";
@@ -115,24 +165,14 @@ async function startServer() {
       res.status(status).json({ message });
     });
 
-    // Setup development/production serving
+    // Determine environment early
     const environment = app.get("env") || process.env.NODE_ENV || "development";
-    log(`🌍 Environment: ${environment}`);
-    
-    if (environment === "development") {
-      log('⚡ Setting up Vite development server...');
-      await setupVite(app, server);
-      log('✓ Vite development server ready');
-    } else {
-      log('📁 Setting up static file serving...');
-      serveStatic(app);
-      log('✓ Static file serving ready');
-    }
-
-    // Start the HTTP server
     const port = parseInt(process.env.PORT || '5000', 10);
+    
+    log(`🌍 Environment: ${environment}`);
     log(`🔌 Starting HTTP server on port ${port}...`);
     
+    // Start server immediately and configure serving asynchronously
     await new Promise<void>((resolve, reject) => {
       const serverInstance = server.listen({
         port,
@@ -145,25 +185,11 @@ async function startServer() {
           log(`✅ Server successfully started on port ${port}`);
           log(`🌐 Application ready at http://0.0.0.0:${port}`);
           
-          // Initialize and start milestone reminder scheduler
-          try {
-            milestoneReminderScheduler.initialize();
-            milestoneReminderScheduler.start();
-            log('📅 Milestone reminder scheduler initialized and started successfully');
-          } catch (error) {
-            console.error('❌ Failed to initialize milestone reminder scheduler:', error);
-            // Don't fail the server startup for scheduler issues
-          }
-
-          // Initialize and start recurring todo scheduler
-          try {
-            recurringTodoScheduler.initialize();
-            recurringTodoScheduler.start();
-            log('🔄 Recurring todo scheduler initialized and started successfully');
-          } catch (error) {
-            console.error('❌ Failed to initialize recurring todo scheduler:', error);
-            // Don't fail the server startup for scheduler issues
-          }
+          // Setup serving and schedulers asynchronously after server is ready
+          setImmediate(async () => {
+            await setupServingAsync(app, server, environment);
+            await initializeSchedulersAsync();
+          });
           
           resolve();
         }

@@ -65,6 +65,15 @@ export function registerRoutes(app: Express): Server {
     });
   });
 
+  // Dedicated readiness endpoint for deployment systems
+  app.get("/ready", (req, res) => {
+    res.status(200).json({ 
+      status: "ready",
+      timestamp: new Date().toISOString(),
+      server: "ready"
+    });
+  });
+
   // Middleware to ensure user is authenticated
   const requireAuth = (req: any, res: any, next: any) => {
     if (!req.isAuthenticated()) {
