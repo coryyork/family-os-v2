@@ -718,7 +718,7 @@ export default function GoalDetailsPage() {
 
   // Update owner mutation
   const updateOwnerMutation = useMutation({
-    mutationFn: async (assigneeId: string) => {
+    mutationFn: async (assigneeId: string | null) => {
       return apiRequest('PATCH', `/api/goals/${goalId}`, { assigneeId });
     },
     onSuccess: () => {
@@ -2554,7 +2554,7 @@ export default function GoalDetailsPage() {
                         value={goal?.assigneeId || "unassigned"} 
                         onValueChange={(assigneeId) => {
                           const finalAssigneeId = assigneeId === "unassigned" ? null : assigneeId;
-                          updateOwnerMutation.mutate(finalAssigneeId as string);
+                          updateOwnerMutation.mutate(finalAssigneeId);
                         }}
                       >
                         <SelectTrigger data-testid="select-goal-owner">
