@@ -264,11 +264,23 @@ export function AIProvider({ children }: { children: ReactNode }) {
     console.log("📋 AI Settings:", aiSettings);
     
     // Check if settings failed to load due to authentication
-    if (settingsError && (settingsError as any)?.status === 401) {
+    const errorStatus = (settingsError as any)?.status || (settingsError as any)?.response?.status;
+    if (settingsError && (errorStatus === 401 || errorStatus === 403)) {
       console.log("❌ Authentication expired - cannot access voice settings");
       toast({
         title: "Session expired", 
         description: "Please refresh the page and log in again to use voice features.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    // Additional auth guard - check user authentication state
+    if (!user?.id || !user?.companyId) {
+      console.log("❌ User not authenticated");
+      toast({
+        title: "Authentication required", 
+        description: "Please refresh the page and log in to use voice features.",
         variant: "destructive",
       });
       return;
