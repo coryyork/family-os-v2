@@ -414,12 +414,26 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         
         // Ensure we have the /realtime-voice path for voice WebSocket
         const wsUrl = `${protocol}//${host}/realtime-voice?${params.toString()}`;
-        console.log("🚀 [DEBUG] Connecting to backend proxy:", wsUrl);
-        console.log("🚀 [DEBUG] Connection details:", {
+        console.log("🚀 [VOICE-DEBUG] Connecting to backend proxy:", wsUrl);
+        console.log("🚀 [VOICE-DEBUG] Connection details:", {
           protocol: window.location.protocol,
+          hostname: window.location.hostname,
+          port: window.location.port,
           host: window.location.host,
+          constructedHost: host,
           fullUrl: wsUrl,
-          params: params.toString()
+          params: params.toString(),
+          isProduction: window.location.protocol === 'https:'
+        });
+        
+        // CRITICAL DEBUG: Log exactly what URL the WebSocket constructor receives
+        console.log("🔍 [VOICE-DEBUG] About to create WebSocket with URL:", wsUrl);
+        console.log("🔍 [VOICE-DEBUG] URL breakdown:", {
+          urlLength: wsUrl.length,
+          urlFirstChars: wsUrl.substring(0, 50),
+          urlLastChars: wsUrl.substring(wsUrl.length - 50),
+          hasRealtimeVoice: wsUrl.includes('/realtime-voice'),
+          hasSlashOnly: wsUrl.includes('://') && wsUrl.split('://')[1].includes('/')
         });
         
         this.ws = new WebSocket(wsUrl);
@@ -427,12 +441,13 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
 
         // Add detailed event listeners with debugging
         this.ws.onopen = (event) => {
-          console.log("✅ [DEBUG] WebSocket opened successfully!");
-          console.log("✅ [DEBUG] Open event details:", {
+          console.log("✅ [VOICE-DEBUG] WebSocket opened successfully!");
+          console.log("✅ [VOICE-DEBUG] Open event details:", {
             readyState: this.ws?.readyState,
             url: this.ws?.url,
             protocol: this.ws?.protocol,
-            extensions: this.ws?.extensions
+            extensions: this.ws?.extensions,
+            actualUrl: this.ws?.url
           });
           this.setStatus("connected");
           resolve();
