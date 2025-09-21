@@ -194,6 +194,24 @@ export function AIProvider({ children }: { children: ReactNode }) {
                         title: "Todo updated!",
                         description: `Successfully updated: ${parsed.result?.title || "Todo"}`,
                       });
+                    } else if (parsed.toolName === "create_knowledge") {
+                      // Invalidate knowledge base queries to refresh the UI
+                      queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge"], type: "all" });
+                      queryClient.invalidateQueries({ queryKey: ["/api/dashboard"], type: "all" });
+                      
+                      toast({
+                        title: "Knowledge item created!",
+                        description: `Successfully added to knowledge base: ${parsed.result?.title || "New item"}`,
+                      });
+                    } else if (parsed.toolName === "update_knowledge") {
+                      // Invalidate knowledge base queries to refresh the UI
+                      queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge"], type: "all" });
+                      queryClient.invalidateQueries({ queryKey: ["/api/dashboard"], type: "all" });
+                      
+                      toast({
+                        title: "Knowledge item updated!",
+                        description: `Successfully updated: ${parsed.result?.title || "Knowledge item"}`,
+                      });
                     }
                   } else if (parsed.type === "done") {
                     // Stream finished, refetch conversation to ensure data consistency
