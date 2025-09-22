@@ -1,10 +1,23 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/hooks/use-auth';
+import { queryClient } from '@/lib/queryClient';
 
 interface PresenceUpdate {
   type: 'presence_update';
   userId: string;
   isOnline: boolean;
+  timestamp: string;
+}
+
+interface CacheInvalidateMessage {
+  type: 'cache_invalidate';
+  queryKeys: string[];
+  metadata: {
+    userId: string;
+    action: string;
+    entityType: string;
+    entityId: string;
+  };
   timestamp: string;
 }
 
@@ -75,18 +88,32 @@ export function usePresence(): UsePresenceReturn {
 
       ws.onmessage = (event) => {
         try {
-          const data: PresenceUpdate = JSON.parse(event.data);
+          const data: PresenceUpdate | CacheInvalidateMessage = JSON.parse(event.data);
           
           if (data.type === 'presence_update') {
+            const presenceData = data as PresenceUpdate;
             setOnlineUsers(prev => {
               const newSet = new Set(prev);
-              if (data.isOnline) {
-                newSet.add(data.userId);
+              if (presenceData.isOnline) {
+                newSet.add(presenceData.userId);
               } else {
-                newSet.delete(data.userId);
+                newSet.delete(presenceData.userId);
               }
               return newSet;
             });
+          } else if (data.type === 'cache_invalidate') {
+            const cacheData = data as CacheInvalidateMessage;
+            console.log('🔄 [CACHE] Received cache invalidation for:', cacheData.queryKeys, 'Entity:', cacheData.metadata.entityType);
+            
+            // Invalidate all specified query keys
+            cacheData.queryKeys.forEach(queryKey => {
+              // Convert string query key to array format for TanStack Query v5
+              queryClient.invalidateQueries({ queryKey: [queryKey] });
+              console.log('🔄 [CACHE] Invalidated query:', queryKey);
+            });
+            
+            // Log the successful cache invalidation
+            console.log(`✅ [CACHE] Successfully invalidated ${cacheData.queryKeys.length} queries for ${cacheData.metadata.entityType} ${cacheData.metadata.action} by user ${cacheData.metadata.userId}`);
           }
         } catch (error) {
           console.error('Error parsing WebSocket message:', error);
