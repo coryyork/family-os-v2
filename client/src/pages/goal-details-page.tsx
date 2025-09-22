@@ -74,11 +74,12 @@ const IsolatedGoalTitle = memo(({
     setEditedTitle(initialTitle);
   }, [initialTitle]);
 
-  const handleStartEdit = useCallback(() => {
-    console.log("Starting to edit title:", initialTitle);
+  const handleStartEdit = useCallback((e?: React.MouseEvent) => {
+    console.log("🎯 CLICK DETECTED - Starting to edit title:", initialTitle, "isEditing:", isEditing);
+    if (e) e.stopPropagation();
     setEditedTitle(initialTitle);
     setIsEditing(true);
-  }, [initialTitle]);
+  }, [initialTitle, isEditing]);
 
   const handleCancel = useCallback(() => {
     setIsEditing(false);
@@ -171,6 +172,8 @@ const IsolatedGoalTitle = memo(({
       className="text-3xl font-bold text-gray-900 dark:text-gray-100 mb-2 cursor-pointer hover:text-primary transition-colors flex items-center gap-2 group" 
       onClick={handleStartEdit}
       data-testid="text-goal-title"
+      onMouseDown={(e) => console.log("🖱️ MOUSEDOWN on title")}
+      onMouseUp={(e) => console.log("🖱️ MOUSEUP on title")}
     >
       {initialTitle}
       <Edit className="h-4 w-4 opacity-0 group-hover:opacity-50 transition-opacity" />
