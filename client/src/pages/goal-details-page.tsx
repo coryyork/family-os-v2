@@ -75,6 +75,7 @@ const IsolatedGoalTitle = memo(({
   }, [initialTitle]);
 
   const handleStartEdit = useCallback(() => {
+    console.log("Starting to edit title:", initialTitle);
     setEditedTitle(initialTitle);
     setIsEditing(true);
   }, [initialTitle]);
