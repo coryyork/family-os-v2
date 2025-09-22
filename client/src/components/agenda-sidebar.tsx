@@ -462,18 +462,45 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
     saveNotesMutation.mutate({ sectionId, notes });
   };
 
-  // Complete section only - no automatic navigation
+  // Complete section and automatically navigate to next section
   const handleCompleteSection = useCallback(async (currentSection: AgendaSection) => {
     try {
       // Complete the current section
       await completeSectionMutation.mutateAsync(currentSection.id);
       
-      // FIXED: Remove automatic navigation - user should manually navigate to next section
-      // Just show completion message without moving to next section
-      toast({
-        title: "Section Completed",
-        description: `${currentSection.name} has been completed. Navigate to the next section when ready.`,
-      });
+      // Find the next section in order
+      const sortedSections = [...displaySections].sort((a, b) => a.order - b.order);
+      const currentIndex = sortedSections.findIndex(s => s.id === currentSection.id);
+      const nextSection = sortedSections[currentIndex + 1];
+      
+      if (nextSection && onSectionChange) {
+        // Map the next section to the appropriate view section
+        const sectionMap: Record<string, string> = {
+          "segue": "overview",
+          "scorecard": "scorecard",
+          "goals": "goals",
+          "headlines": "headlines",
+          "todos": "todos",
+          "ids": "todos", // Issues/Discussions -> Action Items
+          "conclude": "overview"
+        };
+        
+        const nextViewSection = sectionMap[nextSection.id] || "overview";
+        
+        // Navigate to the next section
+        onSectionChange(nextViewSection);
+        
+        toast({
+          title: "Section Completed",
+          description: `${currentSection.name} completed. Moving to ${nextSection.name}.`,
+        });
+      } else {
+        // No next section - meeting complete
+        toast({
+          title: "Section Completed",
+          description: `${currentSection.name} completed. All sections finished!`,
+        });
+      }
     } catch (error) {
       toast({
         title: "Error",
@@ -481,7 +508,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
         variant: "destructive"
       });
     }
-  }, [completeSectionMutation, toast]);
+  }, [completeSectionMutation, displaySections, onSectionChange, toast]);
 
   return (
     <>
