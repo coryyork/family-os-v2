@@ -1055,7 +1055,10 @@ export default function GoalDetailsPage() {
     { value: "personal", label: "Personal", color: "bg-blue-500" }
   ];
 
+  console.log("Goal Details Debug:", { isLoading, error, goal: goal ? { id: goal.id, title: goal.title } : null });
+
   if (isLoading) {
+    console.log("Still loading goal...");
     return (
       <div className="flex items-center justify-center h-64">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-400"></div>
@@ -1065,6 +1068,7 @@ export default function GoalDetailsPage() {
 
   if (error || !goal) {
     console.error('Goal fetch error:', error);
+    console.log("Goal data:", goal);
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
@@ -1082,6 +1086,8 @@ export default function GoalDetailsPage() {
       </div>
     );
   }
+
+  console.log("Rendering goal details for:", goal.title);
 
   return (
     <div className="flex h-screen bg-background">
