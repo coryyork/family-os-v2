@@ -1,6 +1,6 @@
 import { useParams, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, useEffect } from "react";
+import { useState, useEffect, memo, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,6 +21,155 @@ import Header from "@/components/layout/header";
 import { useAuth } from "@/hooks/use-auth";
 import TodoActivityFeed from "@/components/todo-activity-feed";
 import { TimeTrackingModal } from "@/components/time-tracking-modal";
+import { useToast } from "@/hooks/use-toast";
+
+// Isolated Todo Title Component - Shows edit button when clicked, then edit mode when edit button is clicked
+const IsolatedTodoTitle = memo(({ 
+  todoId, 
+  initialTitle, 
+  isCompleted,
+  onTitleUpdate 
+}: { 
+  todoId: string; 
+  initialTitle: string; 
+  isCompleted: boolean;
+  onTitleUpdate: (newTitle: string) => void; 
+}) => {
+  const [showEditButton, setShowEditButton] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editedTitle, setEditedTitle] = useState(initialTitle);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  // Update local state when prop changes
+  useEffect(() => {
+    setEditedTitle(initialTitle);
+  }, [initialTitle]);
+
+  const handleTitleClick = useCallback(() => {
+    setShowEditButton(true);
+  }, []);
+
+  const handleStartEdit = useCallback(() => {
+    setEditedTitle(initialTitle);
+    setIsEditing(true);
+    setShowEditButton(false);
+  }, [initialTitle]);
+
+  const handleCancel = useCallback(() => {
+    setIsEditing(false);
+    setShowEditButton(false);
+    setEditedTitle(initialTitle);
+  }, [initialTitle]);
+
+  const handleSave = useCallback(async () => {
+    if (isSubmitting) return;
+    
+    const trimmed = editedTitle.trim();
+    if (!trimmed || trimmed === initialTitle) {
+      setIsEditing(false);
+      setShowEditButton(false);
+      return;
+    }
+
+    setIsSubmitting(true);
+    
+    try {
+      await apiRequest('PATCH', `/api/todos/${todoId}`, { title: trimmed });
+      
+      // Invalidate queries
+      queryClient.invalidateQueries({ queryKey: [`/api/todos`, todoId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/todos'] });
+      
+      // Update parent component
+      onTitleUpdate(trimmed);
+      
+      setIsEditing(false);
+      setShowEditButton(false);
+      toast({ title: "Todo title updated successfully" });
+      
+    } catch (error: any) {
+      console.error('Title update error:', error);
+      toast({ 
+        title: "Failed to update title", 
+        description: error.message || "Please try again",
+        variant: "destructive" 
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [editedTitle, initialTitle, todoId, isSubmitting, onTitleUpdate, queryClient, toast]);
+
+  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !isSubmitting) {
+      handleSave();
+    } else if (e.key === 'Escape') {
+      handleCancel();
+    }
+  }, [handleSave, handleCancel, isSubmitting]);
+
+  if (isEditing) {
+    return (
+      <div className="flex items-center gap-2">
+        <Input
+          value={editedTitle}
+          onChange={(e) => setEditedTitle(e.target.value)}
+          className="text-3xl font-semibold border-0 p-0 focus-visible:ring-0 bg-transparent"
+          placeholder="Enter todo title"
+          data-testid="input-edit-todo-title"
+          onKeyDown={handleKeyDown}
+          autoFocus
+          disabled={isSubmitting}
+        />
+        <Button
+          size="sm"
+          onClick={handleSave}
+          disabled={isSubmitting || !editedTitle.trim()}
+          data-testid="button-save-todo-title"
+          className="h-8 px-2"
+        >
+          ✓
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={handleCancel}
+          disabled={isSubmitting}
+          className="h-8 px-2"
+          data-testid="button-cancel-edit-todo-title"
+        >
+          ✕
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-2">
+      <h1 
+        className={`text-3xl font-semibold cursor-pointer hover:bg-muted/30 rounded px-2 py-1 transition-colors ${
+          isCompleted ? 'line-through text-muted-foreground' : ''
+        }`}
+        onClick={handleTitleClick}
+        data-testid="text-todo-title-clickable"
+      >
+        {initialTitle}
+      </h1>
+      {showEditButton && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={handleStartEdit}
+          className="h-8 w-8 p-0"
+          data-testid="button-edit-todo-title"
+        >
+          <Edit className="h-4 w-4" />
+        </Button>
+      )}
+    </div>
+  );
+});
 
 export default function TodoDetailsPage() {
   const params = useParams();
@@ -32,9 +181,6 @@ export default function TodoDetailsPage() {
   // Manual extraction since useParams() might not be working consistently
   const todoId = params.id || location.split('/').pop() || '';
   
-  // Title editing state
-  const [isEditingTitle, setIsEditingTitle] = useState(false);
-  const [editedTitle, setEditedTitle] = useState("");
   
   // Description editing state
   const [isEditingDescription, setIsEditingDescription] = useState(false);
@@ -213,25 +359,6 @@ export default function TodoDetailsPage() {
     return creator ? creator.name : "Unknown User";
   };
 
-  // Title editing handlers
-  const handleStartEditTitle = () => {
-    setEditedTitle(todo?.title || "");
-    setIsEditingTitle(true);
-  };
-
-  const handleSaveTitle = () => {
-    updateTodoMutation.mutate({ title: editedTitle }, {
-      onSuccess: () => {
-        setIsEditingTitle(false);
-        setEditedTitle("");
-      }
-    });
-  };
-
-  const handleCancelEditTitle = () => {
-    setIsEditingTitle(false);
-    setEditedTitle("");
-  };
 
   const handleStartEditDescription = () => {
     setEditedDescription(todo?.description || "");
@@ -402,43 +529,20 @@ export default function TodoDetailsPage() {
                           <Circle className="h-5 w-5 text-muted-foreground" />
                         )}
                       </Button>
-                      {isEditingTitle ? (
-                        <div className="flex items-center gap-2">
-                          <Input
-                            value={editedTitle}
-                            onChange={(e) => setEditedTitle(e.target.value)}
-                            className="text-3xl font-semibold border-0 p-0 focus-visible:ring-0 bg-transparent"
-                            placeholder="Enter todo title"
-                            data-testid="input-edit-title"
-                          />
-                          <Button
-                            size="sm"
-                            onClick={handleSaveTitle}
-                            disabled={updateTodoMutation.isPending}
-                            data-testid="button-save-title"
-                            className="h-8 px-2"
-                          >
-                            ✓
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={handleCancelEditTitle}
-                            disabled={updateTodoMutation.isPending}
-                            className="h-8 px-2"
-                          >
-                            ✕
-                          </Button>
-                        </div>
-                      ) : (
-                        <h1 
-                          className={`text-3xl font-semibold cursor-pointer hover:bg-muted/30 rounded px-2 py-1 transition-colors ${todo.status === "completed" ? 'line-through text-muted-foreground' : ''}`}
-                          onClick={handleStartEditTitle}
-                          data-testid="title-click-to-edit"
-                        >
-                          {todo.title}
-                        </h1>
-                      )}
+                      <IsolatedTodoTitle
+                        todoId={todoId}
+                        initialTitle={todo.title}
+                        isCompleted={todo.status === "completed"}
+                        onTitleUpdate={(newTitle) => {
+                          // Update the local todo data to reflect the change immediately
+                          queryClient.setQueryData([`/api/todos`, todoId], (oldData: any) => {
+                            if (oldData) {
+                              return { ...oldData, title: newTitle };
+                            }
+                            return oldData;
+                          });
+                        }}
+                      />
                     </div>
                   </div>
 
