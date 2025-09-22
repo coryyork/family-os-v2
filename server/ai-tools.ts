@@ -337,6 +337,51 @@ export const aiToolFunctions: ToolFunction[] = [
           recurrenceType: params.recurrenceType || "none"
         });
         
+        // Send notification and email if todo is assigned to someone else
+        if (validatedAssigneeId && validatedAssigneeId !== context.userId) {
+          console.log(`🤖 AI created todo assigned to different user (${validatedAssigneeId}), sending notification...`);
+          try {
+            // Get assignee and team details
+            const assignee = await storage.getUser(validatedAssigneeId);
+            const team = await storage.getTeam(teamId);
+            const creator = await storage.getUser(context.userId);
+            
+            console.log(`📨 AI Assignment - Assignee: ${assignee?.name} (${assignee?.username}), Team: ${team?.name}, Creator: ${creator?.name}`);
+            
+            if (assignee && team && creator) {
+              // Create in-app notification
+              await storage.createNotification({
+                userId: assignee.id,
+                type: 'todo_assigned',
+                title: 'New Task Assigned by AI',
+                message: `AI Assistant created and assigned you a new task: "${todo.title}" (requested by ${creator.name})`,
+                relatedEntityId: todo.id,
+                relatedEntityType: 'todo'
+              });
+
+              // Send email notification
+              const { sendTodoAssignmentEmail } = await import('./email');
+              const emailSent = await sendTodoAssignmentEmail(
+                assignee.username, // email
+                assignee.name,
+                todo.title,
+                `AI Assistant (via ${creator.name})`, // Show it came from AI but mention the requester
+                team.name,
+                todo.id,
+                todo.dueDate?.toISOString()
+              );
+              console.log(`📧 AI todo assignment email notification result: ${emailSent ? 'SUCCESS' : 'FAILED'}`);
+            } else {
+              console.log(`⚠️ Could not send AI assignment notification - assignee, team, or creator not found`);
+            }
+          } catch (emailError) {
+            console.error('❌ Failed to send AI todo assignment notification:', emailError);
+            // Don't fail the todo creation if notification fails
+          }
+        } else {
+          console.log(`ℹ️ No AI assignment email notification needed - todo assigned to requester or no assignee`);
+        }
+        
         // Broadcast cache invalidation for todo-related data
         webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
           `/api/users/${context.userId}/todos`,
