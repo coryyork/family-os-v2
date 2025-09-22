@@ -2956,6 +2956,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteScorecard(id: string): Promise<void> {
+    // First delete all related scorecard line item assignments
+    await db.delete(scorecardLineItemAssignments).where(eq(scorecardLineItemAssignments.scorecardId, id));
+    
+    // Then delete all related scorecard entries
+    await db.delete(scorecardEntries).where(eq(scorecardEntries.scorecardId, id));
+    
+    // Finally delete the scorecard itself
     await db.delete(scorecards).where(eq(scorecards.id, id));
   }
 

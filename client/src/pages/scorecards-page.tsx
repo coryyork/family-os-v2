@@ -483,12 +483,8 @@ export default function ScorecardsPage() {
   });
 
   const deleteScorecardMutation = useMutation({
-    mutationFn: (scorecardId: string) => {
-      console.log("🚨 DELETE SCORECARD CLICKED!", scorecardId);
-      return apiRequest("DELETE", `/api/scorecards/${scorecardId}`);
-    },
+    mutationFn: (scorecardId: string) => apiRequest("DELETE", `/api/scorecards/${scorecardId}`),
     onSuccess: () => {
-      console.log("✅ Scorecard deleted successfully");
       queryClient.invalidateQueries({ queryKey: [`/api/teams/${selectedTeamId}/scorecards`] });
       toast({
         title: "Success",
@@ -496,7 +492,6 @@ export default function ScorecardsPage() {
       });
     },
     onError: (error) => {
-      console.error("❌ Failed to delete scorecard:", error);
       toast({
         title: "Error", 
         description: "Failed to delete scorecard",
@@ -854,10 +849,7 @@ export default function ScorecardsPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => {
-                                console.log("🗑️ Trash button clicked for scorecard:", scorecard.id, scorecard.name);
-                                deleteScorecardMutation.mutate(scorecard.id);
-                              }}
+                              onClick={() => deleteScorecardMutation.mutate(scorecard.id)}
                               disabled={deleteScorecardMutation.isPending}
                               data-testid={`button-delete-scorecard-${scorecard.id}`}
                               className="flex-1 sm:flex-none"
