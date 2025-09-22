@@ -5741,7 +5741,6 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
         storage.getDashboardStats(teamId)
       ]);
       
-      console.log("🐛 DEBUG: Meeting data API returning scorecards:", scorecards?.length, "scorecards for team", teamId);
       
       res.json({
         goals,
