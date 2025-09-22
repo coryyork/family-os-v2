@@ -1514,39 +1514,18 @@ export function registerRoutes(app: Express): Server {
       if (todo.assigneeId && todo.assigneeId !== req.user!.id) {
         console.log(`🔔 Todo assigned to different user (${todo.assigneeId}), sending notification...`);
         try {
-          // Get assignee and team details
-          const assignee = await storage.getUser(todo.assigneeId);
-          const team = await storage.getTeam(todo.teamId);
-          const creator = req.user!;
-          
-          console.log(`📨 Assignee: ${assignee?.name} (${assignee?.username}), Team: ${team?.name}`);
-          
-          if (assignee && team) {
-            // Create in-app notification
-            await storage.createNotification({
-              userId: assignee.id,
-              type: 'todo_assigned',
-              title: 'New Task Assigned',
-              message: `${creator.name} assigned you a new task: "${todo.title}"`,
-              relatedEntityId: todo.id,
-              relatedEntityType: 'todo'
-            });
-
-            // Send email notification
-            const { sendTodoAssignmentEmail } = await import('./email');
-            const emailSent = await sendTodoAssignmentEmail(
-              assignee.username, // email
-              assignee.name,
-              todo.title,
-              creator.name,
-              team.name,
-              todo.id,
-              todo.dueDate?.toISOString()
-            );
-            console.log(`📧 Email notification result: ${emailSent ? 'SUCCESS' : 'FAILED'}`);
-          } else {
-            console.log(`⚠️ Could not send notification - assignee or team not found`);
-          }
+          const { notifyTodoAssignment } = await import('./email');
+          await notifyTodoAssignment(
+            todo.assigneeId,
+            todo.id,
+            todo.title,
+            req.user!.name,
+            todo.teamId,
+            req.user!.companyId,
+            todo.dueDate?.toISOString(),
+            false, // isReassignment
+            storage
+          );
         } catch (emailError) {
           console.error('❌ Failed to send todo assignment notification:', emailError);
           // Don't fail the todo creation if notification fails
@@ -1611,43 +1590,22 @@ export function registerRoutes(app: Express): Server {
         action = 'reassigned';
         changes.assignee = { from: originalTodo.assigneeId, to: todo.assigneeId };
         
-        // Send notification and email for reassignment if there's a new assignee
+        // Send notification and email for reassignment if there's a new assignee (and it's different from requester)
         if (todo.assigneeId && todo.assigneeId !== req.user!.id) {
           console.log(`🔔 Todo reassigned to different user (${todo.assigneeId}), sending notification...`);
           try {
-            // Get assignee and team details
-            const assignee = await storage.getUser(todo.assigneeId);
-            const team = await storage.getTeam(todo.teamId);
-            const reassigner = req.user!;
-            
-            console.log(`📨 New Assignee: ${assignee?.name} (${assignee?.username}), Team: ${team?.name}`);
-            
-            if (assignee && team) {
-              // Create in-app notification
-              await storage.createNotification({
-                userId: assignee.id,
-                type: 'todo_assigned',
-                title: 'Task Reassigned',
-                message: `${reassigner.name} reassigned you a task: "${todo.title}"`,
-                relatedEntityId: todo.id,
-                relatedEntityType: 'todo'
-              });
-
-              // Send email notification
-              const { sendTodoAssignmentEmail } = await import('./email');
-              const emailSent = await sendTodoAssignmentEmail(
-                assignee.username, // email
-                assignee.name,
-                todo.title,
-                reassigner.name,
-                team.name,
-                todo.id,
-                todo.dueDate?.toISOString()
-              );
-              console.log(`📧 Reassignment email notification result: ${emailSent ? 'SUCCESS' : 'FAILED'}`);
-            } else {
-              console.log(`⚠️ Could not send reassignment notification - assignee or team not found`);
-            }
+            const { notifyTodoAssignment } = await import('./email');
+            await notifyTodoAssignment(
+              todo.assigneeId,
+              todo.id,
+              todo.title,
+              req.user!.name,
+              todo.teamId,
+              req.user!.companyId,
+              todo.dueDate?.toISOString(),
+              true, // isReassignment
+              storage
+            );
           } catch (emailError) {
             console.error('❌ Failed to send todo reassignment notification:', emailError);
             // Don't fail the todo update if notification fails

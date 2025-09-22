@@ -245,6 +245,88 @@ DayZero.TEAM`;
   });
 }
 
+/**
+ * Centralized function to handle todo assignment notifications
+ * Sends both in-app notification and email when a todo is assigned to someone else
+ */
+export async function notifyTodoAssignment(
+  assigneeId: string,
+  todoId: string,
+  todoTitle: string,
+  assignerName: string,
+  teamId: string,
+  requesterCompanyId: string,
+  dueDate?: string,
+  isReassignment: boolean = false,
+  storage?: any
+): Promise<boolean> {
+  if (!storage) {
+    console.error('❌ Storage not provided to notifyTodoAssignment');
+    return false;
+  }
+
+  try {
+    // Get assignee and team details
+    const assignee = await storage.getUser(assigneeId);
+    const team = await storage.getTeam(teamId);
+    
+    console.log(`📨 ${isReassignment ? 'Reassignment' : 'Assignment'} - Assignee: ${assignee?.name} (${assignee?.username}), Team: ${team?.name}, Assigner: ${assignerName}`);
+    
+    if (!assignee || !team) {
+      console.log(`⚠️ Could not send ${isReassignment ? 'reassignment' : 'assignment'} notification - assignee or team not found`);
+      return false;
+    }
+
+    // Security: Ensure assignee belongs to the same company as the requester
+    if (team.companyId !== requesterCompanyId) {
+      console.error(`🚨 SECURITY: Blocked cross-tenant notification attempt - team companyId ${team.companyId} !== requester companyId ${requesterCompanyId}`);
+      return false;
+    }
+
+    // Security: Verify assignee belongs to the company  
+    if (assignee.companyId !== requesterCompanyId) {
+      console.error(`🚨 SECURITY: Blocked cross-tenant notification attempt - assignee companyId ${assignee.companyId} !== requester companyId ${requesterCompanyId}`);
+      return false;
+    }
+
+    // Verify recipient field - use username as email (system design uses username as email)
+    const recipientEmail = assignee.username;
+    if (!recipientEmail || !recipientEmail.includes('@')) {
+      console.error(`⚠️ Invalid email address for assignee ${assigneeId}: ${recipientEmail}`);
+      return false;
+    }
+
+    // Create in-app notification
+    await storage.createNotification({
+      userId: assignee.id,
+      type: 'todo_assigned',
+      title: isReassignment ? 'Task Reassigned' : 'New Task Assigned',
+      message: isReassignment 
+        ? `${assignerName} reassigned you a task: "${todoTitle}"`
+        : `${assignerName} assigned you a new task: "${todoTitle}"`,
+      relatedEntityId: todoId,
+      relatedEntityType: 'todo'
+    });
+
+    // Send email notification
+    const emailSent = await sendTodoAssignmentEmail(
+      recipientEmail, // email
+      assignee.name,
+      todoTitle,
+      assignerName,
+      team.name,
+      todoId,
+      dueDate
+    );
+    
+    console.log(`📧 ${isReassignment ? 'Reassignment' : 'Assignment'} email notification result: ${emailSent ? 'SUCCESS' : 'FAILED'}`);
+    return emailSent;
+  } catch (error) {
+    console.error(`❌ Failed to send todo ${isReassignment ? 'reassignment' : 'assignment'} notification:`, error);
+    return false;
+  }
+}
+
 export async function sendMentionEmail(
   mentionedUserEmail: string,
   mentionedUserName: string,
