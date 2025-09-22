@@ -485,7 +485,11 @@ export default function ScorecardsPage() {
   const deleteScorecardMutation = useMutation({
     mutationFn: (scorecardId: string) => apiRequest("DELETE", `/api/scorecards/${scorecardId}`),
     onSuccess: () => {
+      // Invalidate multiple related queries for immediate UI update
       queryClient.invalidateQueries({ queryKey: [`/api/teams/${selectedTeamId}/scorecards`] });
+      queryClient.invalidateQueries({ queryKey: ['/api/scorecards'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/scorecard-assignments'] });
+      
       toast({
         title: "Success",
         description: "Scorecard deleted successfully",
