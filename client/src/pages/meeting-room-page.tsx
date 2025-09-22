@@ -348,25 +348,38 @@ export default function MeetingRoomPage() {
     const newSectionKey = viewSectionToTimingKey[newViewSection] || newViewSection;
     const previousSectionKey = viewSectionToTimingKey[previousViewSection] || previousViewSection;
     
+    console.log("🐛 DEBUG: Section change", {
+      newViewSection,
+      newSectionKey,
+      meetingStatus: meeting?.status,
+      isInitialLoad,
+      previousViewSection,
+      previousSectionKey
+    });
+    
     // Update view section immediately for UI responsiveness
     setCurrentViewSection(newViewSection);
     setCurrentActiveSection(newViewSection);
     
     // Handle initial load: don't trigger timing APIs on first render
     if (isInitialLoad) {
+      console.log("🐛 DEBUG: Skipping due to initial load");
       return;
     }
 
     // Only trigger timing when meeting is in progress
     if (meeting?.status !== "in_progress") {
+      console.log("🐛 DEBUG: Skipping timing APIs - meeting not in progress:", meeting?.status);
       return;
     }
 
     // Prevent duplicate calls for the same section
     if (previousSectionKey === newSectionKey) {
+      console.log("🐛 DEBUG: Skipping - same section");
       return;
     }
 
+    console.log("🐛 DEBUG: Making timing API calls");
     // Handle API calls for section timing
     if (previousSectionKey && previousSectionKey !== newSectionKey) {
       // Leave previous section
