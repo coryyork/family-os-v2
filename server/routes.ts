@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
+import { webSocketBroadcaster } from "./websocket-broadcaster";
 import multer from 'multer';
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
@@ -4153,7 +4154,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   const voiceWss = new WebSocketServer({ noServer: true });
   console.log('WebSocket server (voice) initialized for OpenAI Realtime API proxy');
   
-  // Track connected users
+  // Track connected users (using centralized broadcaster)
   const connectedUsers = new Map<string, { ws: WebSocket; userId: string; companyId: string }>();
   
   wss.on('connection', (ws, req) => {
@@ -4165,12 +4166,13 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     
     if (userId && companyId) {
       connectedUsers.set(userId, { ws, userId, companyId });
+      webSocketBroadcaster.addConnection(userId, ws, companyId);
       
       // Update user online status in database
       storage.updateUserPresence(userId, true).catch(console.error);
       
       // Broadcast presence update to all users in the same company
-      broadcastPresenceUpdate(companyId, userId, true);
+      webSocketBroadcaster.broadcastPresenceUpdate(companyId, userId, true);
       
       console.log(`User ${userId} connected to WebSocket`);
     }
@@ -4178,12 +4180,13 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     ws.on('close', () => {
       if (userId && companyId) {
         connectedUsers.delete(userId);
+        webSocketBroadcaster.removeConnection(userId);
         
         // Update user offline status in database
         storage.updateUserPresence(userId, false).catch(console.error);
         
         // Broadcast presence update to all users in the same company
-        broadcastPresenceUpdate(companyId, userId, false);
+        webSocketBroadcaster.broadcastPresenceUpdate(companyId, userId, false);
         
         console.log(`User ${userId} disconnected from WebSocket`);
       }
@@ -6071,6 +6074,24 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       isOnline,
       timestamp: new Date().toISOString()
     });
+    
+    connectedUsers.forEach(({ ws, companyId: userCompanyId }) => {
+      if (userCompanyId === companyId && ws.readyState === WebSocket.OPEN) {
+        ws.send(message);
+      }
+    });
+  }
+
+  // Helper function to broadcast cache invalidation messages
+  function broadcastCacheInvalidation(companyId: string, queryKeys: string[], context?: { userId?: string; action?: string; entityType?: string; entityId?: string }) {
+    const message = JSON.stringify({
+      type: 'cache_invalidate',
+      queryKeys,
+      timestamp: new Date().toISOString(),
+      context
+    });
+    
+    console.log(`🔄 [CACHE] Broadcasting cache invalidation to company ${companyId}:`, queryKeys);
     
     connectedUsers.forEach(({ ws, companyId: userCompanyId }) => {
       if (userCompanyId === companyId && ws.readyState === WebSocket.OPEN) {

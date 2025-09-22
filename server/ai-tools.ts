@@ -1,4 +1,5 @@
 import { storage } from "./storage";
+import { webSocketBroadcaster } from "./websocket-broadcaster";
 import type { User, Team, Todo, Goal, Issue, Headline, TimeEntry } from "@shared/schema";
 
 // Helper functions for numbered options
@@ -147,13 +148,30 @@ export const aiToolFunctions: ToolFunction[] = [
         }
       }
 
-      return await storage.createGoal({
+      const newGoal = await storage.createGoal({
         title: params.title,
         description: params.description,
         dueDate: params.dueDate ? new Date(params.dueDate) : null,
         priority: params.priority || "personal",
         assigneeId: context.userId
       }, [teamId]);
+      
+      // Broadcast cache invalidation for goal-related data
+      webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+        `/api/users/${context.userId}/goals`,
+        `/api/teams/${teamId}/goals`,
+        `/api/goals`,
+        `/api/dashboard/stats`,
+        `/api/dashboard/stats/${teamId}`
+      ], {
+        userId: context.userId,
+        action: 'create',
+        entityType: 'goal',
+        entityId: newGoal.id
+      });
+      
+      console.log(`create_goal: Successfully created goal "${params.title}" and broadcasted cache invalidation`);
+      return newGoal;
     }
   },
   
@@ -306,11 +324,12 @@ export const aiToolFunctions: ToolFunction[] = [
       }
 
       try {
+        const validatedAssigneeId = await validateAssigneeId(params.assigneeId, context.userId, storage);
         const todo = await storage.createTodo({
           title: params.title,
           description: params.description,
           teamId: teamId,
-          assigneeId: await validateAssigneeId(params.assigneeId, context.userId, storage),
+          assigneeId: validatedAssigneeId,
           createdBy: context.userId,
           dueDate: params.dueDate ? new Date(params.dueDate) : null,
           priority: params.priority || "3",
@@ -318,7 +337,24 @@ export const aiToolFunctions: ToolFunction[] = [
           recurrenceType: params.recurrenceType || "none"
         });
         
-        console.log(`create_todo: Successfully created todo "${params.title}" for user ${context.userId}`);
+        // Broadcast cache invalidation for todo-related data
+        webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+          `/api/users/${context.userId}/todos`,
+          `/api/users/${validatedAssigneeId}/todos`,
+          `/api/teams/${teamId}/todos`,
+          `/api/dashboard/team-todos`,
+          `/api/dashboard/stats`,
+          `/api/dashboard/stats/${teamId}`,
+          `/api/dashboard/teammates`,
+          ...(params.goalId ? [`/api/goals/${params.goalId}/details`] : [])
+        ], {
+          userId: context.userId,
+          action: 'create',
+          entityType: 'todo',
+          entityId: todo.id
+        });
+        
+        console.log(`create_todo: Successfully created todo "${params.title}" and broadcasted cache invalidation`);
         return todo;
       } catch (error) {
         console.error("create_todo: Error creating todo:", error);
