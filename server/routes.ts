@@ -2799,6 +2799,37 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get unassigned scorecard entries for a team
+  app.get("/api/teams/:teamId/unassigned-entries", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const entries = await storage.getUnassignedScorecardEntries(teamId);
+      res.json(entries);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Reassign entries to a new scorecard
+  app.patch("/api/scorecard-entries/reassign", requireAuth, async (req, res, next) => {
+    try {
+      const { entryIds, newScorecardId } = req.body;
+      
+      if (!Array.isArray(entryIds) || entryIds.length === 0) {
+        return res.status(400).json({ error: "entryIds must be a non-empty array" });
+      }
+      
+      if (!newScorecardId) {
+        return res.status(400).json({ error: "newScorecardId is required" });
+      }
+      
+      await storage.reassignScorecardEntries(entryIds, newScorecardId);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Headlines routes
   app.get("/api/headlines", requireAuth, async (req, res, next) => {
     try {

@@ -259,6 +259,8 @@ export interface IStorage {
   createScorecardEntry(entry: InsertScorecardEntry, createdBy: string): Promise<ScorecardEntry>;
   updateScorecardEntry(id: string, updates: Partial<ScorecardEntry>): Promise<ScorecardEntry>;
   deleteScorecardEntry(id: string): Promise<void>;
+  getUnassignedScorecardEntries(teamId: string): Promise<(ScorecardEntry & { lineItem: ScorecardLineItem })[]>;
+  reassignScorecardEntries(entryIds: string[], newScorecardId: string): Promise<void>;
 
   // Headline methods
   getHeadlines(teamIds: string[], includeArchived?: boolean): Promise<(Omit<Headline, 'createdBy'> & { createdBy: Pick<User, 'id' | 'name'> })[]>;
@@ -2959,10 +2961,10 @@ export class DatabaseStorage implements IStorage {
     // First delete all related scorecard line item assignments
     await db.delete(scorecardLineItemAssignments).where(eq(scorecardLineItemAssignments.scorecardId, id));
     
-    // Then delete all related scorecard entries
-    await db.delete(scorecardEntries).where(eq(scorecardEntries.scorecardId, id));
+    // The scorecard entries will be automatically disassociated (scorecardId set to null) 
+    // by the database ON DELETE SET NULL constraint
     
-    // Finally delete the scorecard itself
+    // Delete the scorecard itself
     await db.delete(scorecards).where(eq(scorecards.id, id));
   }
 
@@ -3149,6 +3151,38 @@ export class DatabaseStorage implements IStorage {
 
   async deleteScorecardEntry(id: string): Promise<void> {
     await db.delete(scorecardEntries).where(eq(scorecardEntries.id, id));
+  }
+
+  // Get unassigned scorecard entries for a team (scorecardId is null)
+  async getUnassignedScorecardEntries(teamId: string): Promise<(ScorecardEntry & { lineItem: ScorecardLineItem })[]> {
+    const entries = await db
+      .select({
+        entry: scorecardEntries,
+        lineItem: scorecardLineItems
+      })
+      .from(scorecardEntries)
+      .innerJoin(scorecardLineItems, eq(scorecardEntries.lineItemId, scorecardLineItems.id))
+      .innerJoin(teamMembers, eq(scorecardLineItems.ownerId, teamMembers.userId))
+      .where(
+        and(
+          isNull(scorecardEntries.scorecardId),
+          eq(teamMembers.teamId, teamId)
+        )
+      )
+      .orderBy(desc(scorecardEntries.createdAt));
+    
+    return entries.map(({ entry, lineItem }) => ({
+      ...entry,
+      lineItem
+    }));
+  }
+
+  // Reassign entries to a new scorecard
+  async reassignScorecardEntries(entryIds: string[], newScorecardId: string): Promise<void> {
+    await db
+      .update(scorecardEntries)
+      .set({ scorecardId: newScorecardId })
+      .where(inArray(scorecardEntries.id, entryIds));
   }
 
   async upsertScorecardEntry(entry: InsertScorecardEntry, userId: string): Promise<ScorecardEntry> {

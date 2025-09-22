@@ -371,7 +371,7 @@ export const scorecardLineItemAssignments = pgTable("scorecard_line_item_assignm
 // Scorecard Entries table (actual data for time periods)
 export const scorecardEntries = pgTable("scorecard_entries", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  scorecardId: varchar("scorecard_id").references(() => scorecards.id).notNull(),
+  scorecardId: varchar("scorecard_id").references(() => scorecards.id, { onDelete: "set null" }),
   lineItemId: varchar("line_item_id").references(() => scorecardLineItems.id).notNull(),
   periodStart: timestamp("period_start").notNull(), // Start of the period (week, month, quarter, etc.)
   periodEnd: timestamp("period_end").notNull(), // End of the period
