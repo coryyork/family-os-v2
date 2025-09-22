@@ -4263,9 +4263,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
               // Add temperature for response consistency
               temperature: 0.8,
               // Limit response length for better performance
-              max_response_output_tokens: 4096,
-              // CRITICAL: Add function calling tools so voice AI can create todos (Realtime API format)
-              tools: getRealtimeToolDefinitions()
+              max_response_output_tokens: 4096
             }
           };
           
@@ -5742,6 +5740,8 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
         storage.getHeadlines([teamId]),
         storage.getDashboardStats(teamId)
       ]);
+      
+      console.log("🐛 DEBUG: Meeting data API returning scorecards:", scorecards?.length, "scorecards for team", teamId);
       
       res.json({
         goals,

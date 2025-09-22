@@ -71,6 +71,7 @@ export function TeamDataSections({ meeting, section }: TeamDataSectionsProps) {
     case "goals":
       return <GoalsSection goals={teamData.goals} stats={teamData.stats} />;
     case "scorecard":
+      console.log("🐛 DEBUG: Rendering scorecard section with:", teamData?.scorecards);
       return <ScorecardSection scorecards={teamData.scorecards} />;
     case "headlines":
       return <HeadlinesSection headlines={teamData.headlines} />;
