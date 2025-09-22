@@ -1610,6 +1610,51 @@ export function registerRoutes(app: Express): Server {
       if (originalTodo.assigneeId !== todo.assigneeId) {
         action = 'reassigned';
         changes.assignee = { from: originalTodo.assigneeId, to: todo.assigneeId };
+        
+        // Send notification and email for reassignment if there's a new assignee
+        if (todo.assigneeId && todo.assigneeId !== req.user!.id) {
+          console.log(`🔔 Todo reassigned to different user (${todo.assigneeId}), sending notification...`);
+          try {
+            // Get assignee and team details
+            const assignee = await storage.getUser(todo.assigneeId);
+            const team = await storage.getTeam(todo.teamId);
+            const reassigner = req.user!;
+            
+            console.log(`📨 New Assignee: ${assignee?.name} (${assignee?.username}), Team: ${team?.name}`);
+            
+            if (assignee && team) {
+              // Create in-app notification
+              await storage.createNotification({
+                userId: assignee.id,
+                type: 'todo_assigned',
+                title: 'Task Reassigned',
+                message: `${reassigner.name} reassigned you a task: "${todo.title}"`,
+                relatedEntityId: todo.id,
+                relatedEntityType: 'todo'
+              });
+
+              // Send email notification
+              const { sendTodoAssignmentEmail } = await import('./email');
+              const emailSent = await sendTodoAssignmentEmail(
+                assignee.username, // email
+                assignee.name,
+                todo.title,
+                reassigner.name,
+                team.name,
+                todo.id,
+                todo.dueDate?.toISOString()
+              );
+              console.log(`📧 Reassignment email notification result: ${emailSent ? 'SUCCESS' : 'FAILED'}`);
+            } else {
+              console.log(`⚠️ Could not send reassignment notification - assignee or team not found`);
+            }
+          } catch (emailError) {
+            console.error('❌ Failed to send todo reassignment notification:', emailError);
+            // Don't fail the todo update if notification fails
+          }
+        } else {
+          console.log(`ℹ️ No reassignment email notification needed - todo assigned to updater or unassigned`);
+        }
       }
       
       if (originalTodo.priority !== todo.priority) {
