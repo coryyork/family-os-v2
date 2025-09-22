@@ -435,6 +435,8 @@ export default function GoalDetailsPage() {
   const [isEditingTeam, setIsEditingTeam] = useState(false);
   const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
   const [isEditingOwner, setIsEditingOwner] = useState(false);
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [editedTitle, setEditedTitle] = useState("");
   const [editedDueDate, setEditedDueDate] = useState("");
   const [selectedStartDate, setSelectedStartDate] = useState<Date>();
   const [selectedDate, setSelectedDate] = useState<Date>();
@@ -896,6 +898,23 @@ export default function GoalDetailsPage() {
     },
   });
 
+  // Update goal title mutation
+  const updateTitleMutation = useMutation({
+    mutationFn: async (title: string) => {
+      return apiRequest('PATCH', `/api/goals/${goalId}`, { title });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      queryClient.invalidateQueries({ queryKey: ['/api/dashboard/teammates'] });
+      setIsEditingTitle(false);
+      setEditedTitle("");
+      toast({ title: "Goal title updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update goal title", variant: "destructive" });
+    },
+  });
+
 
   const handleStartEditStartDate = () => {
     setSelectedStartDate(goal?.startDate ? new Date(goal.startDate) : undefined);
@@ -952,6 +971,26 @@ export default function GoalDetailsPage() {
 
   const handlePriorityUpdate = (priority: string) => {
     updatePriorityMutation.mutate(priority);
+  };
+
+  // Title editing handlers
+  const handleStartEditTitle = () => {
+    setEditedTitle(goal?.title || "");
+    setIsEditingTitle(true);
+  };
+
+  const handleSaveTitle = () => {
+    if (editedTitle.trim() && editedTitle.trim() !== goal?.title) {
+      updateTitleMutation.mutate(editedTitle.trim());
+    } else {
+      setIsEditingTitle(false);
+      setEditedTitle("");
+    }
+  };
+
+  const handleCancelEditTitle = () => {
+    setIsEditingTitle(false);
+    setEditedTitle("");
   };
 
   // Stable callbacks to prevent re-renders
@@ -1076,9 +1115,53 @@ export default function GoalDetailsPage() {
 
               {/* Goal Title */}
               <div className="mb-6">
-                <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100 mb-2" data-testid="text-goal-title">
-                  {goal.title}
-                </h1>
+                {isEditingTitle ? (
+                  <div className="flex items-center gap-2 mb-2">
+                    <Input
+                      value={editedTitle}
+                      onChange={(e) => setEditedTitle(e.target.value)}
+                      className="text-3xl font-bold border-2 border-primary/50 focus:border-primary bg-background px-3 py-2"
+                      placeholder="Enter goal title..."
+                      data-testid="input-goal-title"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          handleSaveTitle();
+                        } else if (e.key === 'Escape') {
+                          handleCancelEditTitle();
+                        }
+                      }}
+                      autoFocus
+                    />
+                    <Button 
+                      size="sm" 
+                      variant="ghost"
+                      onClick={handleSaveTitle}
+                      disabled={updateTitleMutation.isPending || !editedTitle.trim()}
+                      className="h-8 w-8 p-0"
+                      data-testid="button-save-title"
+                    >
+                      <Save className="h-4 w-4" />
+                    </Button>
+                    <Button 
+                      size="sm" 
+                      variant="ghost"
+                      onClick={handleCancelEditTitle}
+                      className="h-8 w-8 p-0"
+                      data-testid="button-cancel-edit-title"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ) : (
+                  <h1 
+                    className="text-3xl font-bold text-gray-900 dark:text-gray-100 mb-2 cursor-pointer hover:text-primary transition-colors flex items-center gap-2 group" 
+                    onClick={handleStartEditTitle}
+                    data-testid="text-goal-title"
+                  >
+                    {goal.title}
+                    <Edit className="h-4 w-4 opacity-0 group-hover:opacity-50 transition-opacity" />
+                  </h1>
+                )}
                 {goal.description && (
                   <p className="text-gray-600 dark:text-gray-400 text-lg leading-relaxed line-clamp-2">
                     {goal.description}
