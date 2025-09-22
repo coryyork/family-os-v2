@@ -53,6 +53,130 @@ import { IsolatedGoalDescription } from "@/components/IsolatedGoalDescription";
 import { useUIInteraction, useEditingGuard } from "@/contexts/ui-interaction-context";
 import { useTeam } from "@/contexts/team-context";
 
+// Isolated Goal Title Component - Decoupled from global context to prevent typing interruption
+const IsolatedGoalTitle = memo(({ 
+  goalId, 
+  initialTitle, 
+  onTitleUpdate 
+}: { 
+  goalId: string; 
+  initialTitle: string; 
+  onTitleUpdate: (newTitle: string) => void; 
+}) => {
+  const [isEditing, setIsEditing] = useState(false);
+  const [editedTitle, setEditedTitle] = useState(initialTitle);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  // Update local state when prop changes
+  useEffect(() => {
+    setEditedTitle(initialTitle);
+  }, [initialTitle]);
+
+  const handleStartEdit = useCallback(() => {
+    setEditedTitle(initialTitle);
+    setIsEditing(true);
+  }, [initialTitle]);
+
+  const handleCancel = useCallback(() => {
+    setIsEditing(false);
+    setEditedTitle(initialTitle);
+  }, [initialTitle]);
+
+  const handleSave = useCallback(async () => {
+    if (isSubmitting) return;
+    
+    const trimmed = editedTitle.trim();
+    if (!trimmed || trimmed === initialTitle) {
+      setIsEditing(false);
+      return;
+    }
+
+    setIsSubmitting(true);
+    
+    try {
+      await apiRequest('PATCH', `/api/goals/${goalId}`, { title: trimmed });
+      
+      // Invalidate queries
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      queryClient.invalidateQueries({ queryKey: ['/api/goals'] });
+      
+      // Update parent component
+      onTitleUpdate(trimmed);
+      
+      setIsEditing(false);
+      toast({ title: "Goal title updated successfully" });
+      
+    } catch (error: any) {
+      console.error('Title update error:', error);
+      toast({ 
+        title: "Failed to update title", 
+        description: error.message || "Please try again",
+        variant: "destructive" 
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [editedTitle, initialTitle, goalId, isSubmitting, onTitleUpdate, queryClient, toast]);
+
+  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !isSubmitting) {
+      handleSave();
+    } else if (e.key === 'Escape') {
+      handleCancel();
+    }
+  }, [handleSave, handleCancel, isSubmitting]);
+
+  if (isEditing) {
+    return (
+      <div className="flex items-center gap-2 mb-2">
+        <Input
+          value={editedTitle}
+          onChange={(e) => setEditedTitle(e.target.value)}
+          className="text-3xl font-bold border-2 border-primary/50 focus:border-primary bg-background px-3 py-2"
+          placeholder="Enter goal title..."
+          data-testid="input-goal-title"
+          onKeyDown={handleKeyDown}
+          autoFocus
+          disabled={isSubmitting}
+        />
+        <Button 
+          size="sm" 
+          variant="ghost"
+          onClick={handleSave}
+          disabled={isSubmitting || !editedTitle.trim()}
+          className="h-8 w-8 p-0"
+          data-testid="button-save-title"
+        >
+          <Save className="h-4 w-4" />
+        </Button>
+        <Button 
+          size="sm" 
+          variant="ghost"
+          onClick={handleCancel}
+          disabled={isSubmitting}
+          className="h-8 w-8 p-0"
+          data-testid="button-cancel-edit-title"
+        >
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <h1 
+      className="text-3xl font-bold text-gray-900 dark:text-gray-100 mb-2 cursor-pointer hover:text-primary transition-colors flex items-center gap-2 group" 
+      onClick={handleStartEdit}
+      data-testid="text-goal-title"
+    >
+      {initialTitle}
+      <Edit className="h-4 w-4 opacity-0 group-hover:opacity-50 transition-opacity" />
+    </h1>
+  );
+});
+
 interface GoalWithDetails extends Goal {
   assignee?: User;
   teams?: Team[];
@@ -435,8 +559,6 @@ export default function GoalDetailsPage() {
   const [isEditingTeam, setIsEditingTeam] = useState(false);
   const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
   const [isEditingOwner, setIsEditingOwner] = useState(false);
-  const [isEditingTitle, setIsEditingTitle] = useState(false);
-  const [editedTitle, setEditedTitle] = useState("");
   const [editedDueDate, setEditedDueDate] = useState("");
   const [selectedStartDate, setSelectedStartDate] = useState<Date>();
   const [selectedDate, setSelectedDate] = useState<Date>();
@@ -898,22 +1020,6 @@ export default function GoalDetailsPage() {
     },
   });
 
-  // Update goal title mutation
-  const updateTitleMutation = useMutation({
-    mutationFn: async (title: string) => {
-      return apiRequest('PATCH', `/api/goals/${goalId}`, { title });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-      queryClient.invalidateQueries({ queryKey: ['/api/dashboard/teammates'] });
-      setIsEditingTitle(false);
-      setEditedTitle("");
-      toast({ title: "Goal title updated successfully" });
-    },
-    onError: () => {
-      toast({ title: "Failed to update goal title", variant: "destructive" });
-    },
-  });
 
 
   const handleStartEditStartDate = () => {
@@ -973,28 +1079,6 @@ export default function GoalDetailsPage() {
     updatePriorityMutation.mutate(priority);
   };
 
-  // Title editing handlers
-  const handleStartEditTitle = () => {
-    console.log("Starting to edit title:", goal?.title);
-    setEditedTitle(goal?.title || "");
-    setIsEditingTitle(true);
-  };
-
-  const handleSaveTitle = () => {
-    if (updateTitleMutation.isPending) return;
-    
-    if (editedTitle.trim() && editedTitle.trim() !== goal?.title) {
-      updateTitleMutation.mutate(editedTitle.trim());
-    } else {
-      setIsEditingTitle(false);
-      setEditedTitle("");
-    }
-  };
-
-  const handleCancelEditTitle = () => {
-    setIsEditingTitle(false);
-    setEditedTitle("");
-  };
 
   // Stable callbacks to prevent re-renders
   const handleQuickTodoCreated = useCallback(() => {
@@ -1055,10 +1139,7 @@ export default function GoalDetailsPage() {
     { value: "personal", label: "Personal", color: "bg-blue-500" }
   ];
 
-  console.log("Goal Details Debug:", { isLoading, error, goal: goal ? { id: goal.id, title: goal.title } : null });
-
   if (isLoading) {
-    console.log("Still loading goal...");
     return (
       <div className="flex items-center justify-center h-64">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-400"></div>
@@ -1068,7 +1149,6 @@ export default function GoalDetailsPage() {
 
   if (error || !goal) {
     console.error('Goal fetch error:', error);
-    console.log("Goal data:", goal);
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
@@ -1086,8 +1166,6 @@ export default function GoalDetailsPage() {
       </div>
     );
   }
-
-  console.log("Rendering goal details for:", goal.title);
 
   return (
     <div className="flex h-screen bg-background">
@@ -1124,53 +1202,19 @@ export default function GoalDetailsPage() {
 
               {/* Goal Title */}
               <div className="mb-6">
-                {isEditingTitle ? (
-                  <div className="flex items-center gap-2 mb-2">
-                    <Input
-                      value={editedTitle}
-                      onChange={(e) => setEditedTitle(e.target.value)}
-                      className="text-3xl font-bold border-2 border-primary/50 focus:border-primary bg-background px-3 py-2"
-                      placeholder="Enter goal title..."
-                      data-testid="input-goal-title"
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !updateTitleMutation.isPending) {
-                          handleSaveTitle();
-                        } else if (e.key === 'Escape') {
-                          handleCancelEditTitle();
-                        }
-                      }}
-                      autoFocus
-                    />
-                    <Button 
-                      size="sm" 
-                      variant="ghost"
-                      onClick={handleSaveTitle}
-                      disabled={updateTitleMutation.isPending || !editedTitle.trim()}
-                      className="h-8 w-8 p-0"
-                      data-testid="button-save-title"
-                    >
-                      <Save className="h-4 w-4" />
-                    </Button>
-                    <Button 
-                      size="sm" 
-                      variant="ghost"
-                      onClick={handleCancelEditTitle}
-                      className="h-8 w-8 p-0"
-                      data-testid="button-cancel-edit-title"
-                    >
-                      <X className="h-4 w-4" />
-                    </Button>
-                  </div>
-                ) : (
-                  <h1 
-                    className="text-3xl font-bold text-gray-900 dark:text-gray-100 mb-2 cursor-pointer hover:text-primary transition-colors flex items-center gap-2 group" 
-                    onClick={handleStartEditTitle}
-                    data-testid="text-goal-title"
-                  >
-                    {goal.title}
-                    <Edit className="h-4 w-4 opacity-0 group-hover:opacity-50 transition-opacity" />
-                  </h1>
-                )}
+                <IsolatedGoalTitle
+                  goalId={goalId}
+                  initialTitle={goal.title}
+                  onTitleUpdate={(newTitle) => {
+                    // Update the local goal data to reflect the change immediately
+                    queryClient.setQueryData([`/api/goals/${goalId}/details`], (oldData: any) => {
+                      if (oldData) {
+                        return { ...oldData, title: newTitle };
+                      }
+                      return oldData;
+                    });
+                  }}
+                />
                 {goal.description && (
                   <p className="text-gray-600 dark:text-gray-400 text-lg leading-relaxed line-clamp-2">
                     {goal.description}
