@@ -31,7 +31,7 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
         </div>
 
         {/* Middle section - Search */}
-        <div className="hidden md:flex flex-1 max-w-md">
+        <div className="flex flex-1 max-w-md">
           <SuperSearch className="w-full" />
         </div>
         
@@ -66,10 +66,6 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
         </div>
       </div>
       
-      {/* Mobile Search - Separate row */}
-      <div className="md:hidden px-4 pb-3 bg-muted/30 border-t border-border">
-        <SuperSearch className="w-full" />
-      </div>
 
       {/* Mobile Team Switcher - Separate row */}
       {teams && teams.length > 0 && onTeamChange && selectedTeamId && (
