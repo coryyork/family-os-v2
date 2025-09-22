@@ -2577,6 +2577,35 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Super search endpoint - searches across goals, todos, issues, headlines, and knowledge base
+  app.get("/api/search", requireAuth, async (req, res, next) => {
+    try {
+      const { q: query, limit = 20, types = 'all' } = req.query as {
+        q: string;
+        limit: string;
+        types: string;
+      };
+
+      if (!query || query.trim().length < 2) {
+        return res.json({
+          results: [],
+          totalCount: 0,
+          message: "Query must be at least 2 characters long"
+        });
+      }
+
+      const searchResults = await storage.superSearch(req.user.id, req.user.companyId, query.trim(), {
+        limit: parseInt(limit),
+        types: types.split(',').filter(t => t.trim())
+      });
+
+      res.json(searchResults);
+    } catch (error) {
+      console.error('Super search error:', error);
+      next(error);
+    }
+  });
+
   app.patch("/api/notifications/:id/read", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;

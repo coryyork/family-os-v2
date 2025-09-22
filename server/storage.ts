@@ -212,6 +212,23 @@ export interface IStorage {
   markAllNotificationsAsRead(userId: string): Promise<void>;
   getUnreadNotificationCount(userId: string): Promise<number>;
 
+  // Super search method
+  superSearch(userId: string, companyId: string, query: string, options: { limit: number; types: string[] }): Promise<{
+    results: Array<{
+      id: string;
+      type: 'goal' | 'todo' | 'issue' | 'headline' | 'knowledge';
+      title: string;
+      description?: string;
+      assignee?: { id: string; name: string; };
+      team?: { id: string; name: string; };
+      status?: string;
+      priority?: string;
+      dueDate?: Date;
+      createdAt: Date;
+    }>;
+    totalCount: number;
+  }>;
+
   // Team Activity methods
   getTeamActivities(teamId: string, limit?: number): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'> })[]>;
   createTeamActivity(activity: InsertTeamActivity): Promise<TeamActivity>;
@@ -4972,6 +4989,219 @@ export class DatabaseStorage implements IStorage {
       .limit(1);
     
     return sharedTeam.length > 0;
+  }
+
+  async superSearch(userId: string, companyId: string, query: string, options: { limit: number; types: string[] }) {
+    console.log(`🔍 [SEARCH] Super search for user ${userId}, query: "${query}", types:`, options.types);
+    
+    const searchTerms = `%${query.toLowerCase()}%`;
+    const results: Array<{
+      id: string;
+      type: 'goal' | 'todo' | 'issue' | 'headline' | 'knowledge';
+      title: string;
+      description?: string;
+      assignee?: { id: string; name: string; };
+      team?: { id: string; name: string; };
+      status?: string;
+      priority?: string;
+      dueDate?: Date;
+      createdAt: Date;
+    }> = [];
+
+    const shouldSearch = (type: string) => 
+      options.types.includes('all') || options.types.includes(type);
+
+    // Search Goals
+    if (shouldSearch('goals') || shouldSearch('goal')) {
+      const goalResults = await db
+        .select({
+          goal: goals,
+          assignee: users,
+          team: teams
+        })
+        .from(goals)
+        .leftJoin(users, eq(goals.assigneeId, users.id))
+        .leftJoin(goalTeams, eq(goals.id, goalTeams.goalId))
+        .leftJoin(teams, eq(goalTeams.teamId, teams.id))
+        .where(
+          and(
+            eq(teams.companyId, companyId),
+            eq(goals.archived, false),
+            or(
+              sql`LOWER(${goals.title}) LIKE ${searchTerms}`,
+              sql`LOWER(${goals.description}) LIKE ${searchTerms}`
+            )
+          )
+        )
+        .limit(Math.ceil(options.limit / 5)); // Distribute limit across entity types
+
+      goalResults.forEach(row => {
+        results.push({
+          id: row.goal.id,
+          type: 'goal',
+          title: row.goal.title,
+          description: row.goal.description || undefined,
+          assignee: row.assignee ? { id: row.assignee.id, name: row.assignee.name } : undefined,
+          team: row.team ? { id: row.team.id, name: row.team.name } : undefined,
+          status: row.goal.status,
+          priority: row.goal.priority,
+          dueDate: row.goal.dueDate || undefined,
+          createdAt: row.goal.createdAt
+        });
+      });
+    }
+
+    // Search Todos
+    if (shouldSearch('todos') || shouldSearch('todo')) {
+      const todoResults = await db
+        .select({
+          todo: todos,
+          assignee: users,
+          team: teams
+        })
+        .from(todos)
+        .leftJoin(users, eq(todos.assigneeId, users.id))
+        .leftJoin(teams, eq(todos.teamId, teams.id))
+        .where(
+          and(
+            eq(teams.companyId, companyId),
+            eq(todos.archived, false),
+            or(
+              sql`LOWER(${todos.title}) LIKE ${searchTerms}`,
+              sql`LOWER(${todos.description}) LIKE ${searchTerms}`
+            )
+          )
+        )
+        .limit(Math.ceil(options.limit / 5));
+
+      todoResults.forEach(row => {
+        results.push({
+          id: row.todo.id,
+          type: 'todo',
+          title: row.todo.title,
+          description: row.todo.description || undefined,
+          assignee: row.assignee ? { id: row.assignee.id, name: row.assignee.name } : undefined,
+          team: row.team ? { id: row.team.id, name: row.team.name } : undefined,
+          status: row.todo.status,
+          priority: row.todo.priority,
+          dueDate: row.todo.dueDate || undefined,
+          createdAt: row.todo.createdAt
+        });
+      });
+    }
+
+    // Search Issues
+    if (shouldSearch('issues') || shouldSearch('issue')) {
+      const issueResults = await db
+        .select({
+          issue: issues,
+          assignee: users,
+          team: teams
+        })
+        .from(issues)
+        .leftJoin(users, eq(issues.assigneeId, users.id))
+        .leftJoin(teams, eq(issues.teamId, teams.id))
+        .where(
+          and(
+            eq(teams.companyId, companyId),
+            or(
+              sql`LOWER(${issues.title}) LIKE ${searchTerms}`,
+              sql`LOWER(${issues.description}) LIKE ${searchTerms}`
+            )
+          )
+        )
+        .limit(Math.ceil(options.limit / 5));
+
+      issueResults.forEach(row => {
+        results.push({
+          id: row.issue.id,
+          type: 'issue',
+          title: row.issue.title,
+          description: row.issue.description || undefined,
+          assignee: row.assignee ? { id: row.assignee.id, name: row.assignee.name } : undefined,
+          team: row.team ? { id: row.team.id, name: row.team.name } : undefined,
+          status: row.issue.status,
+          priority: row.issue.level.toString(),
+          createdAt: row.issue.createdAt
+        });
+      });
+    }
+
+    // Search Headlines
+    if (shouldSearch('headlines') || shouldSearch('headline')) {
+      const headlineResults = await db
+        .select({
+          headline: headlines,
+          team: teams
+        })
+        .from(headlines)
+        .leftJoin(teams, eq(headlines.teamId, teams.id))
+        .where(
+          and(
+            eq(teams.companyId, companyId),
+            or(
+              sql`LOWER(${headlines.title}) LIKE ${searchTerms}`,
+              sql`LOWER(${headlines.description}) LIKE ${searchTerms}`
+            )
+          )
+        )
+        .limit(Math.ceil(options.limit / 5));
+
+      headlineResults.forEach(row => {
+        results.push({
+          id: row.headline.id,
+          type: 'headline',
+          title: row.headline.title,
+          description: row.headline.description || undefined,
+          team: row.team ? { id: row.team.id, name: row.team.name } : undefined,
+          status: row.headline.status,
+          createdAt: row.headline.createdAt
+        });
+      });
+    }
+
+    // Search Knowledge Base
+    if (shouldSearch('knowledge') || shouldSearch('knowledge-base')) {
+      const knowledgeResults = await db
+        .select({
+          knowledge: aiKnowledgeItems,
+          team: teams
+        })
+        .from(aiKnowledgeItems)
+        .leftJoin(teams, eq(aiKnowledgeItems.teamId, teams.id))
+        .where(
+          and(
+            eq(aiKnowledgeItems.companyId, companyId),
+            or(
+              sql`LOWER(${aiKnowledgeItems.title}) LIKE ${searchTerms}`,
+              sql`LOWER(${aiKnowledgeItems.content}) LIKE ${searchTerms}`
+            )
+          )
+        )
+        .limit(Math.ceil(options.limit / 5));
+
+      knowledgeResults.forEach(row => {
+        results.push({
+          id: row.knowledge.id,
+          type: 'knowledge',
+          title: row.knowledge.title,
+          description: row.knowledge.content?.substring(0, 200) + '...' || undefined,
+          team: row.team ? { id: row.team.id, name: row.team.name } : undefined,
+          createdAt: row.knowledge.createdAt
+        });
+      });
+    }
+
+    // Sort by creation date (newest first) and limit results
+    results.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    const limitedResults = results.slice(0, options.limit);
+
+    console.log(`🔍 [SEARCH] Found ${results.length} results, returning ${limitedResults.length}`);
+
+    return {
+      results: limitedResults,
+      totalCount: results.length
+    };
   }
 }
 
