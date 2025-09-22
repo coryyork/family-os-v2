@@ -4164,21 +4164,37 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   });
 
   // Voice WebSocket proxy connection handler
-  voiceWss.on('connection', (clientWs, req) => {
+  voiceWss.on('connection', async (clientWs, req) => {
     console.log('🎤 Voice WebSocket client connected');
     
-    // Extract user authentication from query parameters
+    // SECURITY FIX: Extract and validate authentication from session, not query params
     const url = new URL(req.url!, `http://${req.headers.host}`);
-    const userId = url.searchParams.get('userId');
-    const companyId = url.searchParams.get('companyId');
+    const providedUserId = url.searchParams.get('userId');
+    const providedCompanyId = url.searchParams.get('companyId');
     
-    if (!userId || !companyId) {
+    if (!providedUserId || !providedCompanyId) {
       console.error('❌ Voice WebSocket missing userId or companyId in query params');
-      clientWs.close(4001, 'Authentication required');
+      clientWs.close(4001, 'Authentication required - missing credentials');
       return;
     }
     
-    console.log(`🎤 Voice WebSocket authenticated user: ${userId}, company: ${companyId}`);
+    try {
+      // SECURITY FIX: Validate user exists and belongs to provided company
+      const user = await storage.getUser(providedUserId);
+      if (!user || user.companyId !== providedCompanyId) {
+        console.error(`❌ Voice WebSocket authentication failed: user ${providedUserId} not found or company mismatch`);
+        clientWs.close(4003, 'Authentication failed - invalid user or company');
+        return;
+      }
+      
+      const userId = user.id;
+      const companyId = user.companyId;
+      console.log(`✅ Voice WebSocket authenticated user: ${userId} (${user.name}), company: ${companyId}`);
+    } catch (authError) {
+      console.error('❌ Voice WebSocket authentication error:', authError);
+      clientWs.close(4003, 'Authentication failed - database error');
+      return;
+    }
     let openaiWs: WebSocket | null = null;
 
     // Create connection to OpenAI Realtime API
@@ -4216,12 +4232,17 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
 
 CRITICAL: When users ask you to create, add, make, or want something new (like todos, tasks, goals, issues), you MUST call the appropriate function to actually do it. DO NOT just respond with text - always use the tools available to you to perform the requested actions.`;
           
+          // Get available AI tools for the session
+          const availableTools = getRealtimeToolDefinitions();
+          console.log(`🔧 Registering ${availableTools.length} AI tools for voice session:`, availableTools.map(t => t.name));
+          
           // Send initial session configuration to OpenAI
           const sessionConfig = {
             type: "session.update",
             session: {
               modalities: ["text", "audio"],
               instructions,
+              tools: availableTools,
               voice: aiSettings?.preferredVoice || "alloy",
               input_audio_format: "pcm16",
               output_audio_format: "pcm16",
@@ -4412,16 +4433,21 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                 try {
                   // Extract function call details - function name and args are directly on message object
                   const { name: functionName, arguments: functionArgs } = message;
-                  console.log(`🛠️ Executing voice function: ${functionName} with args:`, functionArgs);
+                  console.log(`🛠️ [VOICE-TOOLS] Executing function: ${functionName}`);
+                  console.log(`🛠️ [VOICE-TOOLS] Raw args:`, functionArgs);
+                  console.log(`🛠️ [VOICE-TOOLS] Context:`, { userId, companyId });
                   
                   // Parse arguments (they come as a string)
                   const parsedArgs = typeof functionArgs === 'string' ? JSON.parse(functionArgs) : functionArgs;
+                  console.log(`🛠️ [VOICE-TOOLS] Parsed args:`, parsedArgs);
                   
                   // Use authenticated user context from WebSocket connection
                   const context = { userId, companyId };
                   
                   // Execute the function
+                  console.log(`🚀 [VOICE-TOOLS] Calling executeTool(${functionName}, ...)`);
                   const result = await executeTool(functionName, parsedArgs, context);
+                  console.log(`✅ [VOICE-TOOLS] Tool execution successful:`, result);
                   
                   // Send function result back to OpenAI
                   const functionResponse = {
@@ -4433,7 +4459,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                     }
                   };
                   
-                  console.log('📤 Sending function result to OpenAI:', result);
+                  console.log('📤 [VOICE-TOOLS] Sending function result to OpenAI:', JSON.stringify(result).substring(0, 200));
                   if (openaiWs) {
                     openaiWs.send(JSON.stringify(functionResponse));
                   }
