@@ -2961,10 +2961,13 @@ export class DatabaseStorage implements IStorage {
     // First delete all related scorecard line item assignments
     await db.delete(scorecardLineItemAssignments).where(eq(scorecardLineItemAssignments.scorecardId, id));
     
-    // The scorecard entries will be automatically disassociated (scorecardId set to null) 
-    // by the database ON DELETE SET NULL constraint
+    // Manually set scorecard entries to null (disassociate them)
+    await db
+      .update(scorecardEntries)
+      .set({ scorecardId: null })
+      .where(eq(scorecardEntries.scorecardId, id));
     
-    // Delete the scorecard itself
+    // Now delete the scorecard itself
     await db.delete(scorecards).where(eq(scorecards.id, id));
   }
 
