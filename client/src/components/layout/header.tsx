@@ -5,6 +5,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePWAInstall } from "@/hooks/use-pwa-install";
 import { Link } from "wouter";
+import { SuperSearch } from "@/components/search/super-search";
 import type { User, Team } from "@shared/schema";
 
 interface HeaderProps {
@@ -20,13 +21,18 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
 
   return (
     <header className="sticky top-0 z-50 bg-card border-b border-border">
-      <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4">
+      <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 gap-4">
         {/* Left section - Title and description */}
         <div className="flex-1 min-w-0 pl-12 md:pl-0">
           <h1 className="text-lg sm:text-2xl font-bold text-card-foreground truncate">Team Dashboard</h1>
           <p className="text-sm text-muted-foreground hidden sm:block mt-0.5">
             Welcome back{user?.name ? `, ${user.name}` : ''}! Here's what's happening with your team.
           </p>
+        </div>
+
+        {/* Middle section - Search */}
+        <div className="hidden md:flex flex-1 max-w-md">
+          <SuperSearch className="w-full" />
         </div>
         
         {/* Right section - Actions */}
@@ -60,6 +66,11 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
         </div>
       </div>
       
+      {/* Mobile Search - Separate row */}
+      <div className="md:hidden px-4 pb-3 bg-muted/30 border-t border-border">
+        <SuperSearch className="w-full" />
+      </div>
+
       {/* Mobile Team Switcher - Separate row */}
       {teams && teams.length > 0 && onTeamChange && selectedTeamId && (
         <div className="md:hidden px-4 pb-3 bg-muted/30 border-t border-border">
