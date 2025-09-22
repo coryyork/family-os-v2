@@ -4178,6 +4178,10 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       return;
     }
     
+    // Declare variables in proper scope
+    let userId: string;
+    let companyId: string;
+    
     try {
       // SECURITY FIX: Validate user exists and belongs to provided company
       const user = await storage.getUser(providedUserId);
@@ -4187,8 +4191,8 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
         return;
       }
       
-      const userId = user.id;
-      const companyId = user.companyId;
+      userId = user.id;
+      companyId = user.companyId;
       console.log(`✅ Voice WebSocket authenticated user: ${userId} (${user.name}), company: ${companyId}`);
     } catch (authError) {
       console.error('❌ Voice WebSocket authentication error:', authError);
