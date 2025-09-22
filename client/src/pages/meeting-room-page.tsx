@@ -348,13 +348,6 @@ export default function MeetingRoomPage() {
     const newSectionKey = viewSectionToTimingKey[newViewSection] || newViewSection;
     const previousSectionKey = viewSectionToTimingKey[previousViewSection] || previousViewSection;
     
-    // VERY OBVIOUS debugging that can't be missed
-    console.log("🚨🚨🚨 SECTION CLICK DETECTED! 🚨🚨🚨");
-    console.log("New section:", newViewSection);
-    console.log("Section key:", newSectionKey);
-    console.log("Meeting status:", meeting?.status);
-    alert(`Section clicked: ${newViewSection} -> ${newSectionKey}`);
-    
     console.log("🐛 DEBUG: Section change", {
       newViewSection,
       newSectionKey,
