@@ -884,6 +884,8 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateGoal(id: string, updates: Partial<Goal>): Promise<Goal> {
+    console.log(`🔧 [DEBUG] updateGoal called with id: ${id}, updates:`, JSON.stringify(updates, null, 2));
+    
     // Transform dueDate from string to Date if present
     if ('dueDate' in updates) {
       if (updates.dueDate === null) {
@@ -900,11 +902,20 @@ export class DatabaseStorage implements IStorage {
       }
     }
 
+    console.log(`🔧 [DEBUG] updateGoal final updates before DB:`, JSON.stringify(updates, null, 2));
+    
     const [goal] = await db
       .update(goals)
       .set(updates)
       .where(eq(goals.id, id))
       .returning();
+      
+    console.log(`🔧 [DEBUG] updateGoal result:`, JSON.stringify({
+      id: goal.id,
+      title: goal.title,
+      assigneeId: goal.assigneeId
+    }, null, 2));
+    
     return goal;
   }
 
