@@ -48,15 +48,6 @@ export function TeamDataSections({ meeting, section }: TeamDataSectionsProps) {
     enabled: !!meeting.teamId
   });
 
-  // DEBUG: Log when todos section is requested
-  if (section === "todos") {
-    console.log("🐛 DEBUG: TeamDataSections rendering todos section", {
-      section,
-      teamDataLoading,
-      teamData,
-      error: error?.message
-    });
-  }
 
   if (teamDataLoading) {
     return (

@@ -619,41 +619,6 @@ export default function MeetingRoomPage() {
                           </CardContent>
                         </Card>
 
-                        {/* Team Scorecard */}
-                        {teamData?.scorecards && teamData.scorecards.length > 0 && (
-                          <Card className="mb-4">
-                            <CardHeader>
-                              <CardTitle className="flex items-center gap-2">
-                                <BarChart3 className="h-5 w-5" />
-                                Team Scorecard
-                              </CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                              <div className="space-y-3">
-                                {teamData.scorecards.map((scorecard) => (
-                                  <div key={scorecard.id} className="border rounded-lg p-4" data-testid={`scorecard-${scorecard.id}`}>
-                                    <div className="flex items-center justify-between mb-2">
-                                      <h4 className="font-medium text-foreground">{scorecard.name}</h4>
-                                      <Badge variant="outline" className="text-xs">
-                                        {scorecard.period}
-                                      </Badge>
-                                    </div>
-                                    
-                                    {scorecard.description && (
-                                      <p className="text-sm text-muted-foreground mb-3">
-                                        {scorecard.description}
-                                      </p>
-                                    )}
-                                    
-                                    <div className="text-sm text-muted-foreground">
-                                      Last updated {scorecard.updatedAt ? formatDistanceToNow(new Date(scorecard.updatedAt)) : 'unknown'} ago
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            </CardContent>
-                          </Card>
-                        )}
 
                         {/* Meeting Notes */}
                         <Card className="flex-1">
