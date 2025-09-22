@@ -743,7 +743,7 @@ export default function CalendarPage() {
                           </div>
                         )}
                         <div className="text-xs opacity-90 mt-1">
-                          {format(event.startTime, "HH:mm")} - {format(event.endTime, "HH:mm")}
+                          {event.startTime && event.endTime ? `${format(event.startTime, "HH:mm")} - ${format(event.endTime, "HH:mm")}` : 'All day'}
                         </div>
                       </div>
                       {getEventIcon(event.type, event.subtype) && (
@@ -997,7 +997,7 @@ export default function CalendarPage() {
                             </div>
                           )}
                           <div className="text-xs opacity-90">
-                            {format(event.startTime, "HH:mm")}
+                            {event.startTime ? format(event.startTime, "HH:mm") : 'All day'}
                           </div>
                         </div>
                       );
