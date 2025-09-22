@@ -319,15 +319,17 @@ export function AIProvider({ children }: { children: ReactNode }) {
       // Import and initialize WebSocketVoiceService (correct architecture)
       const { WebSocketVoiceService } = await import('@/lib/websocket-voice');
       
-      // Reuse existing service if available and still connected
-      let service = voiceService;
-      if (!service || service.getStatus() === "error" || service.getStatus() === "disconnected") {
-        console.log("🔄 Creating new voice service instance...");
-        service = new WebSocketVoiceService();
-        setVoiceService(service);
-      } else {
-        console.log("♻️ Reusing existing voice service...");
+      // FIXED: Always create a fresh service to prevent stale connection issues
+      // Clean up any existing service first
+      if (voiceService) {
+        console.log("🧹 Cleaning up existing voice service...");
+        await voiceService.disconnect();
       }
+      
+      // Always create a new service instance
+      console.log("🔄 Creating fresh voice service instance...");
+      const service = new WebSocketVoiceService();
+      setVoiceService(service);
       
       console.log("🔌 Connecting to OpenAI Realtime API via WebSocket proxy...");
       console.log("🔍 [DEBUG] User authentication state:", {
