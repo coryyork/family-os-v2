@@ -975,11 +975,14 @@ export default function GoalDetailsPage() {
 
   // Title editing handlers
   const handleStartEditTitle = () => {
+    console.log("Starting to edit title:", goal?.title);
     setEditedTitle(goal?.title || "");
     setIsEditingTitle(true);
   };
 
   const handleSaveTitle = () => {
+    if (updateTitleMutation.isPending) return;
+    
     if (editedTitle.trim() && editedTitle.trim() !== goal?.title) {
       updateTitleMutation.mutate(editedTitle.trim());
     } else {
@@ -1124,7 +1127,7 @@ export default function GoalDetailsPage() {
                       placeholder="Enter goal title..."
                       data-testid="input-goal-title"
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
+                        if (e.key === 'Enter' && !updateTitleMutation.isPending) {
                           handleSaveTitle();
                         } else if (e.key === 'Escape') {
                           handleCancelEditTitle();
