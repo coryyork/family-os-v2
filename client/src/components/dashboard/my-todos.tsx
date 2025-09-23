@@ -85,6 +85,27 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const [recurringDialogOpen, setRecurringDialogOpen] = useState(false);
   const [selectedTodoForRecurring, setSelectedTodoForRecurring] = useState<Todo | null>(null);
   const [tempSelectedDate, setTempSelectedDate] = useState<Date | undefined>(undefined);
+  
+  // Viewport detection for proper mobile/desktop separation
+  const [isDesktop, setIsDesktop] = useState(() => {
+    // Avoid hydration mismatch by checking if window exists
+    if (typeof window !== 'undefined') {
+      return window.matchMedia('(min-width: 640px)').matches;
+    }
+    return false;
+  });
+  
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(min-width: 640px)');
+    setIsDesktop(mediaQuery.matches);
+    
+    const handleChange = (e: MediaQueryListEvent) => {
+      setIsDesktop(e.matches);
+    };
+    
+    mediaQuery.addEventListener('change', handleChange);
+    return () => mediaQuery.removeEventListener('change', handleChange);
+  }, []);
 
   const { data: userTodos, isLoading } = useQuery<Todo[]>({
     queryKey: [`/api/users/${user?.id}/todos`],
@@ -828,16 +849,16 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                 {todo.recurrenceType}
                               </span>
                             )}
-                            {/* Due Date */}
-                            {editingDueDate === todo.id ? (
-                              <Popover open={true} onOpenChange={(open) => !open && setEditingDueDate(null)}>
-                                <PopoverTrigger asChild>
-                                  <Button variant="ghost" className="h-auto p-0 text-xs">
-                                    <CalendarIcon className="h-3 w-3 mr-1" />
-                                    {todo.dueDate ? format(new Date(todo.dueDate), "MMM d h:mm a") : "Set date"}
-                                  </Button>
-                                </PopoverTrigger>
-                                <PopoverContent className="w-80 p-0 shadow-lg border border-border" align="start">
+                            {/* Due Date - Desktop Only */}
+                            {isDesktop && editingDueDate === todo.id ? (
+                                <Popover open={true} onOpenChange={(open) => !open && setEditingDueDate(null)}>
+                                  <PopoverTrigger asChild>
+                                    <Button variant="ghost" className="h-auto p-0 text-xs">
+                                      <CalendarIcon className="h-3 w-3 mr-1" />
+                                      {todo.dueDate ? format(new Date(todo.dueDate), "MMM d h:mm a") : "Set date"}
+                                    </Button>
+                                  </PopoverTrigger>
+                                  <PopoverContent className="w-80 p-0 shadow-lg border border-border" align="start">
                                   <div className="bg-card rounded-lg overflow-hidden">
                                     {/* Calendar */}
                                     <div className="p-3">
@@ -1128,7 +1149,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
         )}
         
         {/* Mobile Due Date Editor - Fixed positioning to prevent state resets */}
-        {editingDueDate && (
+        {!isDesktop && editingDueDate && (
           <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setEditingDueDate(null)}>
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
               <div className="p-4">
