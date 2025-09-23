@@ -1678,31 +1678,41 @@ export default function GoalDetailsPage() {
                   </Card>
                 )}
 
-                {/* Goal Owner */}
-                {goal.assignee && (
+                {/* TEMP DEBUG - Goal Object State */}
+                <div className="p-2 bg-blue-100 text-xs border rounded mb-2">
+                  Goal ID: {goal?.id || 'undefined'} | Has Assignee: {goal?.assignee ? 'YES' : 'NO'} | Assignee Name: {goal?.assignee?.name || 'undefined'}
+                </div>
+                
+                {/* Goal Owner - Always Visible */}
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Owner:</span>
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Owner:</span>
-                    <div className="flex items-center gap-2">
-                      <div className="w-6 h-6 bg-cyan-500 rounded-full flex items-center justify-center text-white text-xs font-medium">
-                        {goal.assignee.name.charAt(0).toUpperCase()}
-                      </div>
-                      <span className="text-sm font-medium text-gray-900 dark:text-gray-100">{goal.assignee.name}</span>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          console.log('EDIT OWNER BUTTON CLICKED - Setting isEditingOwner to true');
-                          console.log('Current isEditingOwner state:', isEditingOwner);
-                          setIsEditingOwner(true);
-                        }}
-                        className="h-6 w-6 p-0 ml-1"
-                        data-testid="button-edit-owner-header"
-                      >
-                        <Edit className="h-3 w-3" />
-                      </Button>
-                    </div>
+                    {goal.assignee ? (
+                      <>
+                        <div className="w-6 h-6 bg-cyan-500 rounded-full flex items-center justify-center text-white text-xs font-medium">
+                          {goal.assignee.name.charAt(0).toUpperCase()}
+                        </div>
+                        <span className="text-sm font-medium text-gray-900 dark:text-gray-100">{goal.assignee.name}</span>
+                      </>
+                    ) : (
+                      <span className="text-sm text-gray-500 dark:text-gray-400 italic">Unassigned</span>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        console.log('EDIT OWNER BUTTON CLICKED - Setting isEditingOwner to true');
+                        console.log('Current isEditingOwner state:', isEditingOwner);
+                        console.log('Goal object:', goal);
+                        setIsEditingOwner(true);
+                      }}
+                      className="h-6 w-6 p-0 ml-1"
+                      data-testid="button-edit-owner-header"
+                    >
+                      <Edit className="h-3 w-3" />
+                    </Button>
                   </div>
-                )}
+                </div>
               </div>
             </div>
 
