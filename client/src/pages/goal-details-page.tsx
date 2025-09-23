@@ -2368,7 +2368,10 @@ export default function GoalDetailsPage() {
                                           <CalendarComponent
                                             mode="single"
                                             selected={selectedTodoDueDate}
-                                            onSelect={setSelectedTodoDueDate}
+                                            onSelect={(date) => {
+                                              console.log('Calendar date selected:', date);
+                                              setSelectedTodoDueDate(date);
+                                            }}
                                             initialFocus
                                           />
                                           <div className="flex items-center gap-2">
@@ -2387,12 +2390,16 @@ export default function GoalDetailsPage() {
                                               size="sm" 
                                               onClick={(e) => {
                                                 e.stopPropagation();
+                                                console.log('Save button clicked. selectedTodoDueDate:', selectedTodoDueDate, 'selectedTodoDueTime:', selectedTodoDueTime);
                                                 if (selectedTodoDueDate) {
+                                                  console.log('Calling updateTodoDueDateMutation with:', { todoId: gt.todo.id, dueDate: selectedTodoDueDate, time: selectedTodoDueTime });
                                                   updateTodoDueDateMutation.mutate({ 
                                                     todoId: gt.todo.id, 
                                                     dueDate: selectedTodoDueDate,
                                                     time: selectedTodoDueTime 
                                                   });
+                                                } else {
+                                                  console.log('No selectedTodoDueDate, not saving');
                                                 }
                                               }}
                                               className="h-7 text-xs"
