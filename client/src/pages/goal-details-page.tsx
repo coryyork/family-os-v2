@@ -581,6 +581,23 @@ export default function GoalDetailsPage() {
   
   // File upload state
   const [isUploadingFile, setIsUploadingFile] = useState(false);
+  
+  // TEMP DEBUG - Track all document clicks to find what's intercepting
+  useEffect(() => {
+    const handleDocumentClick = (e: MouseEvent) => {
+      console.log('🔍 DOCUMENT CLICK DETECTED:', {
+        target: (e.target as HTMLElement)?.tagName,
+        className: (e.target as HTMLElement)?.className,
+        testId: (e.target as HTMLElement)?.getAttribute('data-testid'),
+        clientX: e.clientX,
+        clientY: e.clientY,
+        elementAtPoint: document.elementFromPoint(e.clientX, e.clientY)?.tagName
+      });
+    };
+    
+    document.addEventListener('click', handleDocumentClick, true); // Capture phase
+    return () => document.removeEventListener('click', handleDocumentClick, true);
+  }, []);
 
   // Fetch goal details
   const { data: goal, isLoading, error } = useQuery<GoalWithDetails>({
@@ -2748,6 +2765,28 @@ export default function GoalDetailsPage() {
                 <div className="p-2 bg-red-100 text-xs border rounded mb-2">
                   isEditingOwner: {isEditingOwner ? 'TRUE' : 'FALSE'}
                 </div>
+                
+                {/* SIMPLE TEST BUTTON */}
+                <button 
+                  onClick={() => {
+                    console.log('SIMPLE TEST BUTTON CLICKED!');
+                    alert('Simple button works!');
+                    setIsEditingOwner(true);
+                  }}
+                  style={{
+                    background: 'lime',
+                    color: 'black',
+                    padding: '10px',
+                    border: '2px solid black',
+                    margin: '10px',
+                    fontSize: '14px',
+                    cursor: 'pointer',
+                    zIndex: 9999,
+                    position: 'relative'
+                  }}
+                >
+                  SIMPLE TEST - CLICK ME
+                </button>
                 
                 {/* Owner Edit Dialog */}
                 {isEditingOwner && (
