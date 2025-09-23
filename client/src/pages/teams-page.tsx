@@ -499,6 +499,11 @@ export default function TeamsPage() {
           </DialogHeader>
           
           <div className="space-y-4">
+            {/* TEMP DEBUG FOR DESKTOP */}
+            <div className="p-2 bg-blue-100 text-xs border rounded">
+              Role: {user?.role} | Team: {selectedTeamForMembers} | Current: {currentTeam?.id} | Leader: {currentTeam?.leaderId} | Auth: {isUserAuthorizedToManageTeam() ? 'YES' : 'NO'} | Users: {availableUsers?.length || 0}
+            </div>
+            
             {/* Add Member Section - only for authorized users */}
             {isUserAuthorizedToManageTeam() && availableUsers && availableUsers.length > 0 && (
               <div className="border-b pb-4">
