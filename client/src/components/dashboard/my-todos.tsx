@@ -773,15 +773,20 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                             variant="ghost"
                             size="sm"
                             className={cn(
-                              "h-8 px-2 py-1 text-xs font-medium rounded border",
-                              todo.priority === "1" ? "text-red-600 border-red-200 bg-red-50" :
-                              todo.priority === "2" ? "text-orange-600 border-orange-200 bg-orange-50" :
-                              "text-gray-600 border-gray-200 bg-gray-50"
+                              "h-8 px-3 py-1 text-xs font-medium rounded-md",
+                              todo.priority === "1" ? "text-white bg-red-500 hover:bg-red-600 border-red-500" :
+                              todo.priority === "2" ? "text-white bg-orange-500 hover:bg-orange-600 border-orange-500" :
+                              todo.priority === "3" ? "text-white bg-blue-500 hover:bg-blue-600 border-blue-500" :
+                              todo.priority === "4" ? "text-white bg-green-500 hover:bg-green-600 border-green-500" :
+                              "text-white bg-gray-500 hover:bg-gray-600 border-gray-500"
                             )}
                             onClick={() => setEditingPriority(todo.id)}
                             data-testid={`button-edit-priority-mobile-${index}`}
                           >
-                            P{todo.priority || "3"}
+                            {todo.priority === "1" ? "Critical" : 
+                             todo.priority === "2" ? "High" : 
+                             todo.priority === "3" ? "Medium" : 
+                             todo.priority === "4" ? "Low" : "Lowest"}
                           </Button>
                         )}
                         
