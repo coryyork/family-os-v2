@@ -560,6 +560,7 @@ export default function GoalDetailsPage() {
   const [isEditingTeam, setIsEditingTeam] = useState(false);
   const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
   const [isEditingOwner, setIsEditingOwner] = useState(false);
+  const [renderCounter, setRenderCounter] = useState(0);
   const [editedDueDate, setEditedDueDate] = useState("");
   const [selectedStartDate, setSelectedStartDate] = useState<Date>();
   const [selectedDate, setSelectedDate] = useState<Date>();
@@ -1702,6 +1703,7 @@ export default function GoalDetailsPage() {
                         e.stopPropagation();
                         console.log('🔥 OWNER EDIT BUTTON CLICKED!', { isEditingOwner });
                         setIsEditingOwner(true);
+                        setRenderCounter(prev => prev + 1);
                         console.log('🔥 Set isEditingOwner to TRUE');
                       }}
                       className="relative z-50 pointer-events-auto h-8 w-8 p-0 ml-1 bg-red-500 hover:bg-red-600 text-white border-2 border-white"
@@ -2738,7 +2740,7 @@ export default function GoalDetailsPage() {
 
                 {/* TEMP DEBUG - isEditingOwner state */}
                 <div className="p-2 bg-red-100 text-xs border rounded mb-2">
-                  isEditingOwner: {isEditingOwner ? 'TRUE' : 'FALSE'}
+                  isEditingOwner: {isEditingOwner ? 'TRUE' : 'FALSE'} | Counter: {renderCounter} | Timestamp: {Date.now()}
                 </div>
                 
                 {/* SIMPLE TEST BUTTON */}
