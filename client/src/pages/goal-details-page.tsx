@@ -1700,12 +1700,14 @@ export default function GoalDetailsPage() {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
+                        console.log('🔥 OWNER EDIT BUTTON CLICKED!', { isEditingOwner });
                         setIsEditingOwner(true);
+                        console.log('🔥 Set isEditingOwner to TRUE');
                       }}
-                      className="relative z-10 pointer-events-auto h-6 w-6 p-0 ml-1 bg-yellow-200 hover:bg-yellow-300"
+                      className="relative z-50 pointer-events-auto h-8 w-8 p-0 ml-1 bg-red-500 hover:bg-red-600 text-white border-2 border-white"
                       data-testid="button-edit-owner"
                     >
-                      <Edit className="h-3 w-3" />
+                      <Edit className="h-4 w-4" />
                     </Button>
                   </div>
                 </div>
