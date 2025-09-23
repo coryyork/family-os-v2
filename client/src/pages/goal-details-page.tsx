@@ -569,6 +569,7 @@ export default function GoalDetailsPage() {
   const [editingTodoDueDate, setEditingTodoDueDate] = useState<string | null>(null);
   const [selectedTodoDueDate, setSelectedTodoDueDate] = useState<Date>();
   const [selectedTodoDueTime, setSelectedTodoDueTime] = useState<string>("12:00");
+  const [isDueDatePopoverOpen, setIsDueDatePopoverOpen] = useState(false);
   const [editingTodoStartDate, setEditingTodoStartDate] = useState<string | null>(null);
   const [selectedTodoStartDate, setSelectedTodoStartDate] = useState<Date>();
   const [selectedTodoStartTime, setSelectedTodoStartTime] = useState<string>("09:00");
@@ -2341,7 +2342,18 @@ export default function GoalDetailsPage() {
 
                                   {/* Due Date - Inline Editable */}
                                   {editingTodoDueDate === gt.todo.id ? (
-                                    <Popover defaultOpen={true}>
+                                    <Popover 
+                                      open={isDueDatePopoverOpen} 
+                                      onOpenChange={(open) => {
+                                        // Only allow closing via Save/Cancel buttons, not by clicking outside
+                                        if (!open) {
+                                          setIsDueDatePopoverOpen(false);
+                                          setEditingTodoDueDate(null);
+                                          setSelectedTodoDueDate(undefined);
+                                          setSelectedTodoDueTime("12:00");
+                                        }
+                                      }}
+                                    >
                                       <PopoverTrigger asChild>
                                         <Button 
                                           variant="outline" 
@@ -2388,6 +2400,11 @@ export default function GoalDetailsPage() {
                                                     time: selectedTodoDueTime 
                                                   });
                                                 }
+                                                // Close the popover
+                                                setIsDueDatePopoverOpen(false);
+                                                setEditingTodoDueDate(null);
+                                                setSelectedTodoDueDate(undefined);
+                                                setSelectedTodoDueTime("12:00");
                                               }}
                                               className="h-8 px-4 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors cursor-pointer flex items-center justify-center font-medium"
                                               style={{ userSelect: 'none', pointerEvents: 'all' }}
@@ -2396,6 +2413,7 @@ export default function GoalDetailsPage() {
                                             </div>
                                             <div
                                               onMouseDown={() => {
+                                                setIsDueDatePopoverOpen(false);
                                                 setEditingTodoDueDate(null);
                                                 setSelectedTodoDueDate(undefined);
                                                 setSelectedTodoDueTime("12:00");
@@ -2414,6 +2432,7 @@ export default function GoalDetailsPage() {
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         setEditingTodoDueDate(gt.todo.id);
+                                        setIsDueDatePopoverOpen(true);
                                         if (gt.todo.dueDate) {
                                           const dueDate = new Date(gt.todo.dueDate);
                                           setSelectedTodoDueDate(dueDate);
