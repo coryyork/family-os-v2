@@ -1706,7 +1706,13 @@ export default function GoalDetailsPage() {
                         console.log('Goal object:', goal);
                         setIsEditingOwner(true);
                       }}
-                      className="h-6 w-6 p-0 ml-1"
+                      onMouseDown={(e) => {
+                        console.log('BUTTON MOUSEDOWN EVENT:', e.target);
+                        console.log('Event path:', (e.nativeEvent as any).composedPath?.() || 'no composedPath');
+                        e.currentTarget.style.backgroundColor = 'red'; // Visual indicator
+                        setTimeout(() => e.currentTarget.style.backgroundColor = '', 500);
+                      }}
+                      className="h-6 w-6 p-0 ml-1 bg-yellow-200 hover:bg-yellow-300"
                       data-testid="button-edit-owner-header"
                     >
                       <Edit className="h-3 w-3" />
