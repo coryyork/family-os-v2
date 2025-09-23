@@ -579,6 +579,14 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                title={todo.title}>
                               {todo.title}
                             </p>
+                            {/* Team name display */}
+                            {todo.teamName && (
+                              <div className="flex items-center text-xs text-muted-foreground mt-1">
+                                <span className="bg-muted/50 px-2 py-0.5 rounded-md border">
+                                  {todo.teamName}
+                                </span>
+                              </div>
+                            )}
                             {/* Recurring indicator */}
                             {todo.recurrenceType && todo.recurrenceType !== 'none' && (
                               <div className="flex items-center text-blue-600 mt-1" title={`Recurring ${todo.recurrenceType}`}>
@@ -794,13 +802,23 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                         <div className="flex-1 min-w-0 space-y-2 overflow-hidden">
                           {/* Title and Link */}
                           <div className="flex items-start space-x-1 sm:space-x-2">
-                            <p className={cn(
-                              "text-sm font-medium leading-tight flex-1 break-words",
-                              todo.status === "completed" ? "line-through text-muted-foreground" : "text-card-foreground"
-                            )} data-testid={`text-todo-title-${index}`}
-                               title={todo.title}>
-                              {todo.title}
-                            </p>
+                            <div className="flex-1 min-w-0">
+                              <p className={cn(
+                                "text-sm font-medium leading-tight break-words",
+                                todo.status === "completed" ? "line-through text-muted-foreground" : "text-card-foreground"
+                              )} data-testid={`text-todo-title-${index}`}
+                                 title={todo.title}>
+                                {todo.title}
+                              </p>
+                              {/* Team name display for desktop */}
+                              {todo.teamName && (
+                                <div className="flex items-center text-xs text-muted-foreground mt-1">
+                                  <span className="bg-muted/50 px-2 py-0.5 rounded-md border text-xs">
+                                    {todo.teamName}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
                             <Link href={`/todos/${todo.id}`} className="flex-shrink-0">
                               <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 transition-opacity h-5 w-5 p-0" data-testid={`link-todo-details-${index}`}>
                                 <ExternalLink className="h-3 w-3" />

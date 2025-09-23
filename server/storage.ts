@@ -2948,10 +2948,17 @@ export class DatabaseStorage implements IStorage {
         dueDate: todos.dueDate,
         createdAt: todos.createdAt,
         archived: todos.archived,
+        teamId: todos.teamId,
+        teamName: teams.name,
+        goalId: todos.goalId,
         goalTitle: sql<string | null>`${goals.title}`,
+        recurrenceType: todos.recurrenceType,
+        recurrenceInterval: todos.recurrenceInterval,
+        isRecurringInstance: todos.isRecurringInstance,
       })
       .from(todos)
       .leftJoin(goals, eq(todos.goalId, goals.id))
+      .leftJoin(teams, eq(todos.teamId, teams.id))
       .where(and(
         eq(todos.assigneeId, userId),
         eq(todos.archived, false)
