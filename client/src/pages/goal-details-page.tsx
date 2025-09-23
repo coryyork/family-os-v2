@@ -1237,7 +1237,7 @@ export default function GoalDetailsPage() {
               {/* Goal Title */}
               <div className="mb-6">
                 <IsolatedGoalTitle
-                  goalId={goalId}
+                  goalId={goalId || ""}
                   initialTitle={goal.title}
                   onTitleUpdate={(newTitle) => {
                     // Update the local goal data to reflect the change immediately
@@ -2731,9 +2731,15 @@ export default function GoalDetailsPage() {
                       <CardTitle className="text-lg text-cyan-700 dark:text-cyan-300">Edit Goal Owner</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
+                      {/* TEMP DEBUG */}
+                      <div className="p-2 bg-yellow-100 text-xs border rounded">
+                        Current assigneeId: {goal?.assigneeId || 'null'} | TeamMembers: {teamMembers?.length || 0} | GoalTeamIds: {goalTeamIds?.length || 0}
+                      </div>
+                      
                       <Select 
                         value={goal?.assigneeId || "unassigned"} 
                         onValueChange={(assigneeId) => {
+                          console.log('Owner change attempted:', { assigneeId, goalId, finalAssigneeId: assigneeId === "unassigned" ? null : assigneeId });
                           const finalAssigneeId = assigneeId === "unassigned" ? null : assigneeId;
                           updateOwnerMutation.mutate(finalAssigneeId);
                         }}
