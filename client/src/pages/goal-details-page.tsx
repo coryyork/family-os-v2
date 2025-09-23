@@ -2381,10 +2381,8 @@ export default function GoalDetailsPage() {
                                           </div>
                                           <div className="flex gap-2">
                                             <button 
-                                              onClick={(e) => {
-                                                e.preventDefault();
-                                                e.stopPropagation();
-                                                console.log('Save button clicked. selectedTodoDueDate:', selectedTodoDueDate, 'selectedTodoDueTime:', selectedTodoDueTime);
+                                              onMouseDown={() => {
+                                                console.log('Save button clicked (mousedown). selectedTodoDueDate:', selectedTodoDueDate, 'selectedTodoDueTime:', selectedTodoDueTime);
                                                 if (selectedTodoDueDate) {
                                                   console.log('Calling updateTodoDueDateMutation with:', { todoId: gt.todo.id, dueDate: selectedTodoDueDate, time: selectedTodoDueTime });
                                                   updateTodoDueDateMutation.mutate({ 
@@ -2396,24 +2394,22 @@ export default function GoalDetailsPage() {
                                                   console.log('No selectedTodoDueDate, not saving');
                                                 }
                                               }}
-                                              className="h-7 px-3 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
+                                              className="h-7 px-3 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors cursor-pointer"
                                               type="button"
                                             >
-                                              Save
+                                              💾 Save
                                             </button>
                                             <button 
-                                              onClick={(e) => {
-                                                e.preventDefault();
-                                                e.stopPropagation();
-                                                console.log('Cancel button clicked');
+                                              onMouseDown={() => {
+                                                console.log('Cancel button clicked (mousedown)');
                                                 setEditingTodoDueDate(null);
                                                 setSelectedTodoDueDate(undefined);
                                                 setSelectedTodoDueTime("12:00");
                                               }}
-                                              className="h-7 px-3 text-xs bg-gray-200 text-gray-700 rounded hover:bg-gray-300 transition-colors"
+                                              className="h-7 px-3 text-xs bg-gray-200 text-gray-700 rounded hover:bg-gray-300 transition-colors cursor-pointer"
                                               type="button"
                                             >
-                                              Cancel
+                                              ❌ Cancel
                                             </button>
                                           </div>
                                         </div>
