@@ -2764,10 +2764,13 @@ export default function GoalDetailsPage() {
                 </button>
                 
                 {/* Owner Edit Dialog */}
+                <div className="p-2 bg-purple-100 text-xs border rounded mb-2">
+                  DIALOG RENDER CHECK: isEditingOwner = {isEditingOwner ? 'TRUE' : 'FALSE'}
+                </div>
                 {isEditingOwner && (
-                  <Card className="border-cyan-200 dark:border-cyan-800 bg-cyan-50/50 dark:bg-cyan-950/20">
+                  <Card className="border-4 border-red-500 bg-yellow-100 p-4" style={{zIndex: 9999, position: 'relative'}}>
                     <CardHeader>
-                      <CardTitle className="text-lg text-cyan-700 dark:text-cyan-300">Edit Goal Owner</CardTitle>
+                      <CardTitle className="text-lg text-red-900">🚨 EDIT GOAL OWNER DIALOG 🚨</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
                       
