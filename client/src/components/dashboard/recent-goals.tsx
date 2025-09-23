@@ -2,8 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Target, CheckCircle2, Circle } from "lucide-react";
-import { Goal, GoalMilestone } from "@shared/schema";
+import { Badge } from "@/components/ui/badge";
+import { Target, CheckCircle2, Circle, Users } from "lucide-react";
+import { Goal, GoalMilestone, Team } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
 import { format } from "date-fns";
@@ -12,6 +13,7 @@ import { Link } from "wouter";
 
 interface GoalWithMilestones extends Goal {
   milestones?: GoalMilestone[];
+  team?: Team;
 }
 
 interface RecentGoalsProps {
@@ -82,13 +84,25 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
                     <div className="w-12 h-12 bg-blue-500 bg-opacity-10 rounded-lg flex items-center justify-center">
                       <Target className="text-blue-500" />
                     </div>
-                    <div>
+                    <div className="flex-1">
                       <h4 className="font-medium text-card-foreground hover:text-blue-600 transition-colors" data-testid={`text-goal-title-${index}`}>
                         {goal.title}
                       </h4>
-                      <p className="text-muted-foreground text-sm">
-                        {goal.dueDate ? `Due: ${new Date(goal.dueDate).toLocaleDateString()}` : "No due date"}
-                      </p>
+                      <div className="flex items-center gap-2 mt-1">
+                        <p className="text-muted-foreground text-sm">
+                          {goal.dueDate ? `Due: ${new Date(goal.dueDate).toLocaleDateString()}` : "No due date"}
+                        </p>
+                        {goal.team && (
+                          <Badge 
+                            variant="secondary" 
+                            className="bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 text-xs flex items-center gap-1"
+                            data-testid={`badge-goal-team-${index}`}
+                          >
+                            <Users className="h-3 w-3" />
+                            {goal.team.name}
+                          </Badge>
+                        )}
+                      </div>
                     </div>
                   </Link>
                   <div className="flex items-center space-x-3">
