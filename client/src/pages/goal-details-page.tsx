@@ -2341,13 +2341,7 @@ export default function GoalDetailsPage() {
 
                                   {/* Due Date - Inline Editable */}
                                   {editingTodoDueDate === gt.todo.id ? (
-                                    <Popover open={true} onOpenChange={(open) => {
-                                      if (!open) {
-                                        setEditingTodoDueDate(null);
-                                        setSelectedTodoDueDate(undefined);
-                                        setSelectedTodoDueTime("12:00");
-                                      }
-                                    }}>
+                                    <Popover defaultOpen={true}>
                                       <PopoverTrigger asChild>
                                         <Button 
                                           variant="outline" 
