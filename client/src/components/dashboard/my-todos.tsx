@@ -549,8 +549,8 @@ export default function MyTodos({ teamId }: MyTodosProps) {
               return (
                 <div key={todo.id} className={cn(
                   "group border border-border/50 bg-card hover:bg-muted/30 rounded-lg transition-all duration-200",
-                  isOverdue && "animate-pulse border-red-500 bg-red-50",
-                  isDueToday && !isOverdue && "border-green-400 bg-green-50/30 shadow-md shadow-green-300/30 ring-1 ring-green-200"
+                  isOverdue && "animate-pulse border-red-500 bg-red-50 dark:bg-red-950 dark:border-red-700",
+                  isDueToday && !isOverdue && "border-green-400 bg-green-50/30 dark:bg-green-950/30 shadow-md shadow-green-300/30 dark:shadow-green-800/30 ring-1 ring-green-200 dark:ring-green-700"
                 )} data-testid={`card-todo-${index}`}>
                   {/* Mobile: Redesigned layout with separated click areas */}
                   <div className="block sm:hidden p-3">
@@ -590,7 +590,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                             )}
                             {/* Recurring indicator */}
                             {todo.recurrenceType && todo.recurrenceType !== 'none' && (
-                              <div className="flex items-center text-blue-600 mt-1" title={`Recurring ${todo.recurrenceType}`}>
+                              <div className="flex items-center text-blue-600 dark:text-blue-400 mt-1" title={`Recurring ${todo.recurrenceType}`}>
                                 <RefreshCw className="h-3 w-3 mr-1" />
                                 <span className="text-xs">{todo.recurrenceType}</span>
                               </div>
@@ -611,12 +611,12 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           className={cn(
                             "h-8 px-3 py-2 text-xs font-medium rounded-md border transition-all duration-200 w-full justify-start gap-2 touch-manipulation",
                             isOverdue 
-                              ? "text-red-600 border-red-200 bg-red-50 hover:bg-red-100 hover:border-red-300" 
+                              ? "text-red-600 dark:text-red-400 border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950 hover:bg-red-100 dark:hover:bg-red-900 hover:border-red-300 dark:hover:border-red-700" 
                               : isDueToday 
-                              ? "text-amber-600 border-amber-200 bg-amber-50 hover:bg-amber-100 hover:border-amber-300"
+                              ? "text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 hover:bg-amber-100 dark:hover:bg-amber-900 hover:border-amber-300 dark:hover:border-amber-700"
                               : todo.dueDate
-                              ? "text-blue-600 border-blue-200 bg-blue-50 hover:bg-blue-100 hover:border-blue-300"
-                              : "text-muted-foreground border-gray-200 bg-gray-50 hover:bg-gray-100 hover:border-gray-300"
+                              ? "text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950 hover:bg-blue-100 dark:hover:bg-blue-900 hover:border-blue-300 dark:hover:border-blue-700"
+                              : "text-muted-foreground border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 hover:border-gray-300 dark:hover:border-gray-600"
                           )}
                           onClick={(e) => {
                             e.preventDefault();
@@ -678,8 +678,8 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-7 w-7 p-0 text-xs font-medium text-blue-600 hover:bg-blue-50 transition-all shrink-0 rounded",
-                            rescheduleLoading[todo.id] === 'today' && "bg-blue-100 animate-pulse"
+                            "h-7 w-7 p-0 text-xs font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900 transition-all shrink-0 rounded",
+                            rescheduleLoading[todo.id] === 'today' && "bg-blue-100 dark:bg-blue-800 animate-pulse"
                           )}
                           onClick={(e) => {
                             e.preventDefault();
@@ -698,8 +698,8 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-7 w-7 p-0 text-xs font-medium text-orange-600 hover:bg-orange-50 transition-all shrink-0 rounded",
-                            rescheduleLoading[todo.id] === 'tomorrow' && "bg-orange-100 animate-pulse"
+                            "h-7 w-7 p-0 text-xs font-medium text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-900 transition-all shrink-0 rounded",
+                            rescheduleLoading[todo.id] === 'tomorrow' && "bg-orange-100 dark:bg-orange-800 animate-pulse"
                           )}
                           onClick={(e) => {
                             e.preventDefault();
@@ -718,8 +718,8 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-7 w-7 p-0 text-xs font-medium text-green-600 hover:bg-green-50 transition-all shrink-0 rounded",
-                            rescheduleLoading[todo.id] === 'nextMonday' && "bg-green-100 animate-pulse"
+                            "h-7 w-7 p-0 text-xs font-medium text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900 transition-all shrink-0 rounded",
+                            rescheduleLoading[todo.id] === 'nextMonday' && "bg-green-100 dark:bg-green-800 animate-pulse"
                           )}
                           onClick={(e) => {
                             e.preventDefault();
@@ -738,8 +738,8 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-7 w-7 p-0 text-xs font-medium text-purple-600 hover:bg-purple-50 transition-all shrink-0 rounded",
-                            rescheduleLoading[todo.id] === 'nextWeek' && "bg-purple-100 animate-pulse"
+                            "h-7 w-7 p-0 text-xs font-medium text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-900 transition-all shrink-0 rounded",
+                            rescheduleLoading[todo.id] === 'nextWeek' && "bg-purple-100 dark:bg-purple-800 animate-pulse"
                           )}
                           onClick={(e) => {
                             e.preventDefault();
@@ -823,7 +823,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           <div className="flex items-center flex-wrap gap-1 sm:gap-2 text-xs">
                             {/* Recurring indicator */}
                             {todo.recurrenceType && todo.recurrenceType !== 'none' && (
-                              <span className="flex items-center text-blue-600" title={`Recurring ${todo.recurrenceType}`}>
+                              <span className="flex items-center text-blue-600 dark:text-blue-400" title={`Recurring ${todo.recurrenceType}`}>
                                 <RefreshCw className="h-3 w-3 mr-1" />
                                 {todo.recurrenceType}
                               </span>
