@@ -894,15 +894,28 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                 </PopoverContent>
                               </Popover>
                             ) : (
-                              <span 
+                              <Button
+                                variant="ghost"
+                                size="sm"
                                 className={cn(
-                                  "cursor-pointer hover:underline truncate max-w-20 sm:max-w-none",
-                                  isOverdue ? "text-red-600 font-medium" : isDueToday ? "text-amber-600 font-medium" : "text-muted-foreground"
+                                  "h-7 px-2 py-1 text-xs font-medium rounded-md border transition-all duration-200 hover:scale-105",
+                                  "min-w-[80px] justify-start gap-1",
+                                  isOverdue 
+                                    ? "text-red-600 border-red-200 bg-red-50 hover:bg-red-100 hover:border-red-300" 
+                                    : isDueToday 
+                                    ? "text-amber-600 border-amber-200 bg-amber-50 hover:bg-amber-100 hover:border-amber-300"
+                                    : todo.dueDate
+                                    ? "text-blue-600 border-blue-200 bg-blue-50 hover:bg-blue-100 hover:border-blue-300"
+                                    : "text-muted-foreground border-gray-200 bg-gray-50 hover:bg-gray-100 hover:border-gray-300"
                                 )}
                                 onClick={() => handleStartEditDueDate(todo)}
+                                data-testid={`button-edit-due-date-${index}`}
                               >
-                                {todo.dueDate ? formatDueDate(typeof todo.dueDate === 'string' ? todo.dueDate : todo.dueDate.toISOString()) : "No due date"}
-                              </span>
+                                <CalendarIcon className="h-3 w-3 flex-shrink-0" />
+                                <span className="truncate">
+                                  {todo.dueDate ? formatDueDate(typeof todo.dueDate === 'string' ? todo.dueDate : todo.dueDate.toISOString()) : "Set date"}
+                                </span>
+                              </Button>
                             )}
                             
                             <span className="text-muted-foreground">•</span>
