@@ -85,6 +85,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const [recurringDialogOpen, setRecurringDialogOpen] = useState(false);
   const [selectedTodoForRecurring, setSelectedTodoForRecurring] = useState<Todo | null>(null);
   const [tempSelectedDate, setTempSelectedDate] = useState<Date | undefined>(undefined);
+  const [dueDatePopoverOpen, setDueDatePopoverOpen] = useState<string | null>(null);
 
   const { data: userTodos, isLoading } = useQuery<Todo[]>({
     queryKey: [`/api/users/${user?.id}/todos`],
@@ -294,6 +295,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
 
   const handleStartEditDueDate = (todo: Todo) => {
     setEditingDueDate(todo.id);
+    setDueDatePopoverOpen(todo.id); // Explicitly open the popover
     if (todo.dueDate) {
       const currentDate = new Date(todo.dueDate);
       setTempSelectedDate(currentDate);
@@ -595,7 +597,16 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       {/* Left: Due Date (large clickable button) */}
                       <div className="flex-1">
                         {editingDueDate === todo.id ? (
-                          <Popover open={true} onOpenChange={(open) => !open && setEditingDueDate(null)}>
+                          <Popover 
+                            open={dueDatePopoverOpen === todo.id} 
+                            onOpenChange={(open) => {
+                              if (!open) {
+                                // Allow closing when user clicks outside or presses Escape
+                                setEditingDueDate(null);
+                                setDueDatePopoverOpen(null);
+                              }
+                            }}
+                          >
                             <PopoverTrigger asChild>
                               <Button variant="ghost" className="h-auto p-0 text-xs w-full">
                                 <CalendarIcon className="h-3 w-3 mr-1" />
@@ -669,6 +680,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                           updates: { dueDate: null },
                                         });
                                         setEditingDueDate(null);
+                                        setDueDatePopoverOpen(null);
                                       }}
                                       className="text-muted-foreground hover:text-foreground"
                                     >
@@ -678,13 +690,21 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                       <Button
                                         variant="outline"
                                         size="sm"
-                                        onClick={() => setEditingDueDate(null)}
+                                        onClick={() => {
+                                          setEditingDueDate(null);
+                                          setDueDatePopoverOpen(null);
+                                        }}
                                       >
                                         Cancel
                                       </Button>
                                       <Button
                                         size="sm"
-                                        onClick={() => handleUpdateDueDate(todo, tempSelectedDate)}
+                                        onMouseDown={(e) => {
+                                          e.preventDefault();
+                                          e.stopPropagation();
+                                          handleUpdateDueDate(todo, tempSelectedDate);
+                                          setDueDatePopoverOpen(null);
+                                        }}
                                         disabled={!tempSelectedDate}
                                         className="min-w-16"
                                       >
