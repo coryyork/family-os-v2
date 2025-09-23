@@ -432,10 +432,18 @@ export default function TeamsPage() {
                           </div>
                           
                           <div className="flex items-center gap-2">
+                            {/* TEMP DEBUG */}
+                            <div className="p-1 bg-yellow-100 text-xs border rounded">
+                              Btn:{index} | Desktop | Role:{user?.role}
+                            </div>
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => openMembersDialog(team.id)}
+                              onClick={() => {
+                                console.log('MANAGE MEMBERS BUTTON CLICKED:', team.id, team.name);
+                                openMembersDialog(team.id);
+                              }}
+                              className="bg-blue-100 hover:bg-blue-200 border border-blue-300"
                               data-testid={`button-manage-members-${index}`}
                             >
                               <Settings className="h-4 w-4" />
