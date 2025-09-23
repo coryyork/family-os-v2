@@ -19,7 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Plus, Users, Settings, Crown, Loader2, Trash2, Lock } from "lucide-react";
+import { Plus, Users, Settings, Crown, Loader2, Trash2, Lock, UserPlus, X } from "lucide-react";
 
 const createTeamSchema = z.object({
   name: z.string().min(1, "Team name is required"),
@@ -58,11 +58,30 @@ export default function TeamsPage() {
     enabled: !!user?.companyId,
   });
 
+  // Get current team details first
+  const currentTeam = companyTeams?.find(team => team.id === selectedTeamForMembers);
+
+  // Check if current user is authorized to manage team members (admin or team leader)
+  function isUserAuthorizedToManageTeam(): boolean {
+    if (!user || !currentTeam) return false;
+    return user.role === 'company_admin' || 
+           (user.role === 'team_leader' && currentTeam.leaderId === user.id);
+  }
+
   // Fetch team members for the selected team
   const { data: teamMembers, isLoading: membersLoading } = useQuery<User[]>({
     queryKey: ["/api/teams", selectedTeamForMembers, "members"],
     enabled: !!selectedTeamForMembers,
   });
+
+  // Fetch available users that can be added to the team
+  const { data: availableUsers, isLoading: availableUsersLoading } = useQuery<User[]>({
+    queryKey: ["/api/teams", selectedTeamForMembers, "available-users"],
+    enabled: !!selectedTeamForMembers && isUserAuthorizedToManageTeam(),
+  });
+
+  const [showAddMemberDialog, setShowAddMemberDialog] = useState(false);
+  const [selectedUserToAdd, setSelectedUserToAdd] = useState<string>("");
 
   const createTeamForm = useForm<CreateTeamFormData>({
     resolver: zodResolver(createTeamSchema),
@@ -109,6 +128,52 @@ export default function TeamsPage() {
       toast({
         title: "Success",
         description: "Team deleted successfully",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Add team member mutation
+  const addMemberMutation = useMutation({
+    mutationFn: async ({ teamId, userId }: { teamId: string; userId: string }) => {
+      await apiRequest("POST", `/api/teams/${teamId}/members`, { userId });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamForMembers, "members"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamForMembers, "available-users"] });
+      setShowAddMemberDialog(false);
+      setSelectedUserToAdd("");
+      toast({
+        title: "Success",
+        description: "Member added successfully",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Remove team member mutation
+  const removeMemberMutation = useMutation({
+    mutationFn: async ({ teamId, userId }: { teamId: string; userId: string }) => {
+      await apiRequest("DELETE", `/api/teams/${teamId}/members/${userId}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamForMembers, "members"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamForMembers, "available-users"] });
+      toast({
+        title: "Success",
+        description: "Member removed successfully",
       });
     },
     onError: (error: Error) => {
@@ -434,13 +499,33 @@ export default function TeamsPage() {
           </DialogHeader>
           
           <div className="space-y-4">
+            {/* Add Member Section - only for authorized users */}
+            {isUserAuthorizedToManageTeam() && availableUsers && availableUsers.length > 0 && (
+              <div className="border-b pb-4">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="font-medium text-foreground">Add New Member</h4>
+                  <Button
+                    size="sm"
+                    onClick={() => setShowAddMemberDialog(true)}
+                    data-testid="button-add-member"
+                  >
+                    <UserPlus className="h-4 w-4 mr-2" />
+                    Add Member
+                  </Button>
+                </div>
+              </div>
+            )}
+
             {membersLoading ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
               </div>
             ) : teamMembers && teamMembers.length > 0 ? (
               <div className="space-y-3">
-                <h4 className="font-medium text-foreground">Current Members</h4>
+                <div className="flex items-center justify-between">
+                  <h4 className="font-medium text-foreground">Current Members</h4>
+                  <span className="text-sm text-muted-foreground">{teamMembers.length} member{teamMembers.length !== 1 ? 's' : ''}</span>
+                </div>
                 {teamMembers.map((member, index) => (
                   <div 
                     key={member.id} 
@@ -454,9 +539,16 @@ export default function TeamsPage() {
                         </AvatarFallback>
                       </Avatar>
                       <div>
-                        <p className="font-medium text-foreground" data-testid={`text-member-name-${index}`}>
-                          {member.name}
-                        </p>
+                        <div className="flex items-center space-x-2">
+                          <p className="font-medium text-foreground" data-testid={`text-member-name-${index}`}>
+                            {member.name}
+                          </p>
+                          {member.id === currentTeam?.leaderId && (
+                            <span title="Team Leader">
+                              <Crown className="h-4 w-4 text-yellow-500" />
+                            </span>
+                          )}
+                        </div>
                         <p className="text-sm text-muted-foreground" data-testid={`text-member-email-${index}`}>
                           {member.username}
                         </p>
@@ -467,7 +559,25 @@ export default function TeamsPage() {
                       <Badge variant="outline" className="text-xs">
                         {member.role}
                       </Badge>
-                      {/* Add remove member functionality here if needed */}
+                      {/* Remove member button - only for authorized users and not for team leader or self */}
+                      {isUserAuthorizedToManageTeam() && 
+                       member.id !== currentTeam?.leaderId && 
+                       member.id !== user?.id && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => removeMemberMutation.mutate({ 
+                            teamId: selectedTeamForMembers, 
+                            userId: member.id 
+                          })}
+                          disabled={removeMemberMutation.isPending}
+                          className="h-8 w-8 p-0 text-red-500 hover:text-red-700 hover:bg-red-50"
+                          title="Remove member"
+                          data-testid={`button-remove-member-${index}`}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -478,6 +588,79 @@ export default function TeamsPage() {
                 <p className="text-muted-foreground">No members in this team</p>
               </div>
             )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Member Dialog */}
+      <Dialog open={showAddMemberDialog} onOpenChange={setShowAddMemberDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add Team Member</DialogTitle>
+            <DialogDescription>
+              Select a user to add to the team
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            {availableUsersLoading ? (
+              <div className="flex items-center justify-center py-4">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : availableUsers && availableUsers.length > 0 ? (
+              <Select value={selectedUserToAdd} onValueChange={setSelectedUserToAdd}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a user to add" />
+                </SelectTrigger>
+                <SelectContent>
+                  {availableUsers.map((user) => (
+                    <SelectItem key={user.id} value={user.id}>
+                      <div className="flex items-center space-x-2">
+                        <span className="font-medium">{user.name}</span>
+                        <span className="text-sm text-muted-foreground">({user.username})</span>
+                        <Badge variant="outline" className="text-xs ml-2">
+                          {user.role}
+                        </Badge>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <div className="text-center py-4">
+                <Users className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
+                <p className="text-muted-foreground text-sm">No available users to add</p>
+              </div>
+            )}
+          </div>
+
+          <div className="flex gap-3 mt-6">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowAddMemberDialog(false);
+                setSelectedUserToAdd("");
+              }}
+              className="flex-1"
+              data-testid="button-cancel-add-member"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                if (selectedUserToAdd) {
+                  addMemberMutation.mutate({ 
+                    teamId: selectedTeamForMembers, 
+                    userId: selectedUserToAdd 
+                  });
+                }
+              }}
+              disabled={!selectedUserToAdd || addMemberMutation.isPending}
+              className="flex-1"
+              data-testid="button-confirm-add-member"
+            >
+              {addMemberMutation.isPending ? "Adding..." : "Add Member"}
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

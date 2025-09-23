@@ -632,6 +632,171 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Add team member - for company admins and team leaders only
+  app.post("/api/teams/:teamId/members", requireAuth, async (req, res, next) => {
+    try {
+      // Validate path parameters
+      const paramsSchema = z.object({
+        teamId: z.string().uuid("Invalid team ID format"),
+      });
+      
+      // Validate request body
+      const bodySchema = z.object({
+        userId: z.string().uuid("Invalid user ID format"),
+      });
+      
+      const { teamId } = paramsSchema.parse(req.params);
+      const { userId } = bodySchema.parse(req.body);
+      const currentUser = req.user!;
+      
+      // Verify the team exists and get team details
+      const team = await storage.getTeam(teamId);
+      if (!team) {
+        return res.status(404).json({ message: "Team not found" });
+      }
+      
+      // Check if team belongs to user's company
+      if (team.companyId !== currentUser.companyId) {
+        return res.status(403).json({ message: "Not authorized to manage this team" });
+      }
+      
+      // Authorization: only company admins or team leaders can add members
+      if (currentUser.role !== 'company_admin' && 
+          (currentUser.role !== 'team_leader' || team.leaderId !== currentUser.id)) {
+        return res.status(403).json({ message: "Only company admins and team leaders can add members" });
+      }
+      
+      // Verify the user to add exists and belongs to same company
+      const userToAdd = await storage.getUser(userId);
+      if (!userToAdd) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      if (userToAdd.companyId !== currentUser.companyId) {
+        return res.status(403).json({ message: "Cannot add users from different companies" });
+      }
+      
+      // Check if user is already a member
+      const teamMembers = await storage.getTeamMembers(teamId);
+      const isAlreadyMember = teamMembers.some(member => member.id === userId);
+      
+      if (isAlreadyMember) {
+        return res.status(400).json({ message: "User is already a member of this team" });
+      }
+      
+      // Add user to the team
+      await storage.addTeamMember({
+        teamId,
+        userId,
+      });
+      
+      res.status(201).json({ message: "Member added successfully" });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Remove team member - for company admins and team leaders only
+  app.delete("/api/teams/:teamId/members/:userId", requireAuth, async (req, res, next) => {
+    try {
+      // Validate path parameters
+      const paramsSchema = z.object({
+        teamId: z.string().uuid("Invalid team ID format"),
+        userId: z.string().uuid("Invalid user ID format"),
+      });
+      
+      const { teamId, userId } = paramsSchema.parse(req.params);
+      const currentUser = req.user!;
+      
+      // Verify the team exists and get team details
+      const team = await storage.getTeam(teamId);
+      if (!team) {
+        return res.status(404).json({ message: "Team not found" });
+      }
+      
+      // Check if team belongs to user's company
+      if (team.companyId !== currentUser.companyId) {
+        return res.status(403).json({ message: "Not authorized to manage this team" });
+      }
+      
+      // Authorization: only company admins or team leaders can remove members
+      if (currentUser.role !== 'company_admin' && 
+          (currentUser.role !== 'team_leader' || team.leaderId !== currentUser.id)) {
+        return res.status(403).json({ message: "Only company admins and team leaders can remove members" });
+      }
+      
+      // Prevent removing the team leader
+      if (userId === team.leaderId) {
+        return res.status(400).json({ message: "Cannot remove the team leader. Transfer leadership first." });
+      }
+      
+      // Prevent users from removing themselves (they should leave the team instead)
+      if (userId === currentUser.id) {
+        return res.status(400).json({ message: "Use the leave team feature to remove yourself" });
+      }
+      
+      // Check if user is actually a member
+      const teamMembers = await storage.getTeamMembers(teamId);
+      const isMember = teamMembers.some(member => member.id === userId);
+      
+      if (!isMember) {
+        return res.status(404).json({ message: "User is not a member of this team" });
+      }
+      
+      // Remove user from the team
+      await storage.removeTeamMember(teamId, userId);
+      
+      res.json({ message: "Member removed successfully" });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get available users to add to team - for company admins and team leaders only
+  app.get("/api/teams/:teamId/available-users", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const currentUser = req.user!;
+      
+      // Verify the team exists and get team details
+      const team = await storage.getTeam(teamId);
+      if (!team) {
+        return res.status(404).json({ message: "Team not found" });
+      }
+      
+      // Check if team belongs to user's company
+      if (team.companyId !== currentUser.companyId) {
+        return res.status(403).json({ message: "Not authorized to access this team" });
+      }
+      
+      // Authorization: only company admins or team leaders can view available users
+      if (currentUser.role !== 'company_admin' && 
+          (currentUser.role !== 'team_leader' || team.leaderId !== currentUser.id)) {
+        return res.status(403).json({ message: "Only company admins and team leaders can view available users" });
+      }
+      
+      // Get all company users and current team members
+      const allCompanyUsers = await storage.getUsersByCompany(currentUser.companyId);
+      const teamMembers = await storage.getTeamMembers(teamId);
+      
+      // Filter out users who are already team members
+      const teamMemberIds = new Set(teamMembers.map(member => member.id));
+      const availableUsers = allCompanyUsers.filter(user => !teamMemberIds.has(user.id));
+      
+      // Return only necessary user info for security
+      const sanitizedUsers = availableUsers.map(user => ({
+        id: user.id,
+        name: user.name,
+        username: user.username,
+        role: user.role
+      }));
+      
+      res.json(sanitizedUsers);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Team Activity routes
   app.get("/api/teams/:teamId/activities", requireAuth, async (req, res, next) => {
     try {

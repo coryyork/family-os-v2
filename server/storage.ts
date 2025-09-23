@@ -86,6 +86,7 @@ export interface IStorage {
   getAllVisibleTeams(userId: string): Promise<Team[]>; // For teams page - shows all visible teams with access control
   createTeam(team: InsertTeam): Promise<Team>;
   addTeamMember(teamMember: InsertTeamMember): Promise<TeamMember>;
+  removeTeamMember(teamId: string, userId: string): Promise<void>;
   getTeamMembers(teamId: string): Promise<User[]>;
   getAllTeamMembers(userId: string): Promise<User[]>;
   updateTeamQRCode(teamId: string, qrCode: string): Promise<Team>;
@@ -634,6 +635,15 @@ export class DatabaseStorage implements IStorage {
       .values(insertTeamMember)
       .returning();
     return teamMember;
+  }
+
+  async removeTeamMember(teamId: string, userId: string): Promise<void> {
+    await db
+      .delete(teamMembers)
+      .where(and(
+        eq(teamMembers.teamId, teamId),
+        eq(teamMembers.userId, userId)
+      ));
   }
 
   async getTeamMembers(teamId: string): Promise<User[]> {
