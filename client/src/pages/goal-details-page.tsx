@@ -582,22 +582,6 @@ export default function GoalDetailsPage() {
   // File upload state
   const [isUploadingFile, setIsUploadingFile] = useState(false);
   
-  // TEMP DEBUG - Track all document clicks to find what's intercepting
-  useEffect(() => {
-    const handleDocumentClick = (e: MouseEvent) => {
-      console.log('🔍 DOCUMENT CLICK DETECTED:', {
-        target: (e.target as HTMLElement)?.tagName,
-        className: (e.target as HTMLElement)?.className,
-        testId: (e.target as HTMLElement)?.getAttribute('data-testid'),
-        clientX: e.clientX,
-        clientY: e.clientY,
-        elementAtPoint: document.elementFromPoint(e.clientX, e.clientY)?.tagName
-      });
-    };
-    
-    document.addEventListener('click', handleDocumentClick, true); // Capture phase
-    return () => document.removeEventListener('click', handleDocumentClick, true);
-  }, []);
 
   // Fetch goal details
   const { data: goal, isLoading, error } = useQuery<GoalWithDetails>({
@@ -1695,10 +1679,6 @@ export default function GoalDetailsPage() {
                   </Card>
                 )}
 
-                {/* TEMP DEBUG - Goal Object State */}
-                <div className="p-2 bg-blue-100 text-xs border rounded mb-2">
-                  Goal ID: {goal?.id || 'undefined'} | Has Assignee: {goal?.assignee ? 'YES' : 'NO'} | Assignee Name: {goal?.assignee?.name || 'undefined'}
-                </div>
                 
                 {/* Goal Owner - Always Visible */}
                 <div className="flex items-center gap-2">
@@ -1717,20 +1697,13 @@ export default function GoalDetailsPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => {
-                        console.log('EDIT OWNER BUTTON CLICKED - Setting isEditingOwner to true');
-                        console.log('Current isEditingOwner state:', isEditingOwner);
-                        console.log('Goal object:', goal);
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
                         setIsEditingOwner(true);
                       }}
-                      onMouseDown={(e) => {
-                        console.log('BUTTON MOUSEDOWN EVENT:', e.target);
-                        console.log('Event path:', (e.nativeEvent as any).composedPath?.() || 'no composedPath');
-                        e.currentTarget.style.backgroundColor = 'red'; // Visual indicator
-                        setTimeout(() => e.currentTarget.style.backgroundColor = '', 500);
-                      }}
-                      className="h-6 w-6 p-0 ml-1 bg-yellow-200 hover:bg-yellow-300"
-                      data-testid="button-edit-owner-header"
+                      className="relative z-10 pointer-events-auto h-6 w-6 p-0 ml-1 bg-yellow-200 hover:bg-yellow-300"
+                      data-testid="button-edit-owner"
                     >
                       <Edit className="h-3 w-3" />
                     </Button>
@@ -2795,10 +2768,6 @@ export default function GoalDetailsPage() {
                       <CardTitle className="text-lg text-cyan-700 dark:text-cyan-300">Edit Goal Owner</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                      {/* TEMP DEBUG */}
-                      <div className="p-2 bg-yellow-100 text-xs border rounded">
-                        Current assigneeId: {goal?.assigneeId || 'null'} | TeamMembers: {teamMembers?.length || 0} | GoalTeamIds: {goalTeamIds?.length || 0}
-                      </div>
                       
                       <Select 
                         value={goal?.assigneeId || "unassigned"} 
