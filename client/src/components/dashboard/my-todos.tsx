@@ -729,7 +729,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                             variant="ghost"
                             size="sm"
                             className={cn(
-                              "h-11 px-4 py-3 text-sm font-medium rounded-md border transition-all duration-200 w-full justify-start gap-2 min-h-11",
+                              "h-8 px-3 py-2 text-xs font-medium rounded-md border transition-all duration-200 w-full justify-start gap-2",
                               isOverdue 
                                 ? "text-red-600 border-red-200 bg-red-50 hover:bg-red-100 hover:border-red-300" 
                                 : isDueToday 
@@ -741,7 +741,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                             onClick={() => handleStartEditDueDate(todo)}
                             data-testid={`button-edit-due-date-mobile-${index}`}
                           >
-                            <CalendarIcon className="h-4 w-4 flex-shrink-0" />
+                            <CalendarIcon className="h-3 w-3 flex-shrink-0" />
                             <span className="truncate">
                               {todo.dueDate ? formatDueDate(typeof todo.dueDate === 'string' ? todo.dueDate : todo.dueDate.toISOString()) : "Set due date"}
                             </span>
@@ -790,7 +790,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-6 w-6 p-0 text-xs font-medium text-blue-600 hover:bg-blue-50 transition-all shrink-0 rounded-sm",
+                            "h-9 w-9 p-0 text-sm font-medium text-blue-600 hover:bg-blue-50 transition-all shrink-0 rounded-md",
                             rescheduleLoading[todo.id] === 'today' && "bg-blue-100 animate-pulse"
                           )}
                           onClick={(e) => {
@@ -810,7 +810,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-6 w-6 p-0 text-xs font-medium text-orange-600 hover:bg-orange-50 transition-all shrink-0 rounded-sm",
+                            "h-9 w-9 p-0 text-sm font-medium text-orange-600 hover:bg-orange-50 transition-all shrink-0 rounded-md",
                             rescheduleLoading[todo.id] === 'tomorrow' && "bg-orange-100 animate-pulse"
                           )}
                           onClick={(e) => {
@@ -830,7 +830,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-6 w-6 p-0 text-xs font-medium text-green-600 hover:bg-green-50 transition-all shrink-0 rounded-sm",
+                            "h-9 w-9 p-0 text-sm font-medium text-green-600 hover:bg-green-50 transition-all shrink-0 rounded-md",
                             rescheduleLoading[todo.id] === 'nextMonday' && "bg-green-100 animate-pulse"
                           )}
                           onClick={(e) => {
@@ -850,7 +850,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-6 w-6 p-0 text-xs font-medium text-purple-600 hover:bg-purple-50 transition-all shrink-0 rounded-sm",
+                            "h-9 w-9 p-0 text-sm font-medium text-purple-600 hover:bg-purple-50 transition-all shrink-0 rounded-md",
                             rescheduleLoading[todo.id] === 'nextWeek' && "bg-purple-100 animate-pulse"
                           )}
                           onClick={(e) => {
