@@ -2356,16 +2356,15 @@ export default function GoalDetailsPage() {
                                       <PopoverContent 
                                         className="w-auto p-3" 
                                         align="start"
+                                        side="top"
+                                        sideOffset={10}
                                         onClick={(e) => e.stopPropagation()}
                                       >
                                         <div className="space-y-3">
                                           <CalendarComponent
                                             mode="single"
                                             selected={selectedTodoDueDate}
-                                            onSelect={(date) => {
-                                              console.log('Calendar date selected:', date);
-                                              setSelectedTodoDueDate(date);
-                                            }}
+                                            onSelect={setSelectedTodoDueDate}
                                             initialFocus
                                           />
                                           <div className="flex items-center gap-2">
@@ -2382,16 +2381,12 @@ export default function GoalDetailsPage() {
                                           <div className="flex gap-2 mt-3 pt-3 border-t">
                                             <div
                                               onMouseDown={() => {
-                                                console.log('Save button clicked (mousedown). selectedTodoDueDate:', selectedTodoDueDate, 'selectedTodoDueTime:', selectedTodoDueTime);
                                                 if (selectedTodoDueDate) {
-                                                  console.log('Calling updateTodoDueDateMutation with:', { todoId: gt.todo.id, dueDate: selectedTodoDueDate, time: selectedTodoDueTime });
                                                   updateTodoDueDateMutation.mutate({ 
                                                     todoId: gt.todo.id, 
                                                     dueDate: selectedTodoDueDate,
                                                     time: selectedTodoDueTime 
                                                   });
-                                                } else {
-                                                  console.log('No selectedTodoDueDate, not saving');
                                                 }
                                               }}
                                               className="h-8 px-4 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors cursor-pointer flex items-center justify-center font-medium"
@@ -2401,7 +2396,6 @@ export default function GoalDetailsPage() {
                                             </div>
                                             <div
                                               onMouseDown={() => {
-                                                console.log('Cancel button clicked (mousedown)');
                                                 setEditingTodoDueDate(null);
                                                 setSelectedTodoDueDate(undefined);
                                                 setSelectedTodoDueTime("12:00");
