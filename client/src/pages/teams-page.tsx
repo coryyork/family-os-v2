@@ -432,18 +432,11 @@ export default function TeamsPage() {
                           </div>
                           
                           <div className="flex items-center gap-2">
-                            {/* TEMP DEBUG */}
-                            <div className="p-1 bg-yellow-100 text-xs border rounded">
-                              Btn:{index} | Desktop | Role:{user?.role}
-                            </div>
                             <Button
-                              variant="ghost"
+                              variant="outline"
                               size="sm"
-                              onClick={() => {
-                                console.log('MANAGE MEMBERS BUTTON CLICKED:', team.id, team.name);
-                                openMembersDialog(team.id);
-                              }}
-                              className="bg-blue-100 hover:bg-blue-200 border border-blue-300"
+                              onClick={() => openMembersDialog(team.id)}
+                              className="hover:bg-muted"
                               data-testid={`button-manage-members-${index}`}
                             >
                               <Settings className="h-4 w-4" />
@@ -507,10 +500,6 @@ export default function TeamsPage() {
           </DialogHeader>
           
           <div className="space-y-4">
-            {/* TEMP DEBUG FOR DESKTOP */}
-            <div className="p-2 bg-blue-100 text-xs border rounded">
-              Role: {user?.role} | Team: {selectedTeamForMembers} | Current: {currentTeam?.id} | Leader: {currentTeam?.leaderId} | Auth: {isUserAuthorizedToManageTeam() ? 'YES' : 'NO'} | Users: {availableUsers?.length || 0}
-            </div>
             
             {/* Add Member Section - only for authorized users */}
             {isUserAuthorizedToManageTeam() && availableUsers && availableUsers.length > 0 && (
