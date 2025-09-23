@@ -2389,6 +2389,7 @@ export default function GoalDetailsPage() {
                                             <Button 
                                               size="sm" 
                                               onClick={(e) => {
+                                                e.preventDefault();
                                                 e.stopPropagation();
                                                 console.log('Save button clicked. selectedTodoDueDate:', selectedTodoDueDate, 'selectedTodoDueTime:', selectedTodoDueTime);
                                                 if (selectedTodoDueDate) {
@@ -2403,6 +2404,7 @@ export default function GoalDetailsPage() {
                                                 }
                                               }}
                                               className="h-7 text-xs"
+                                              type="button"
                                             >
                                               Save
                                             </Button>
