@@ -1690,7 +1690,11 @@ export default function GoalDetailsPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => setIsEditingOwner(true)}
+                        onClick={() => {
+                          console.log('EDIT OWNER BUTTON CLICKED - Setting isEditingOwner to true');
+                          console.log('Current isEditingOwner state:', isEditingOwner);
+                          setIsEditingOwner(true);
+                        }}
                         className="h-6 w-6 p-0 ml-1"
                         data-testid="button-edit-owner-header"
                       >
@@ -2724,6 +2728,11 @@ export default function GoalDetailsPage() {
             {/* Sidebar */}
             <div className="space-y-6">
 
+                {/* TEMP DEBUG - isEditingOwner state */}
+                <div className="p-2 bg-red-100 text-xs border rounded mb-2">
+                  isEditingOwner: {isEditingOwner ? 'TRUE' : 'FALSE'}
+                </div>
+                
                 {/* Owner Edit Dialog */}
                 {isEditingOwner && (
                   <Card className="border-cyan-200 dark:border-cyan-800 bg-cyan-50/50 dark:bg-cyan-950/20">
