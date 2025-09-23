@@ -606,7 +606,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       <div className="flex-1 min-w-0">
                         {editingDueDate === todo.id ? (
                           <Popover 
-                            open={true} 
+                            open={dueDatePopoverOpen === todo.id} 
                             onOpenChange={(open) => {
                               if (!open) {
                                 // Allow closing when user clicks outside or presses Escape
@@ -727,7 +727,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                             variant="ghost"
                             size="sm"
                             className={cn(
-                              "h-8 px-3 py-2 text-xs font-medium rounded-md border transition-all duration-200 w-full justify-start gap-2",
+                              "h-8 px-3 py-2 text-xs font-medium rounded-md border transition-all duration-200 w-full justify-start gap-2 touch-manipulation",
                               isOverdue 
                                 ? "text-red-600 border-red-200 bg-red-50 hover:bg-red-100 hover:border-red-300" 
                                 : isDueToday 
@@ -736,7 +736,11 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                 ? "text-blue-600 border-blue-200 bg-blue-50 hover:bg-blue-100 hover:border-blue-300"
                                 : "text-muted-foreground border-gray-200 bg-gray-50 hover:bg-gray-100 hover:border-gray-300"
                             )}
-                            onClick={() => handleStartEditDueDate(todo)}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleStartEditDueDate(todo);
+                            }}
                             data-testid={`button-edit-due-date-mobile-${index}`}
                           >
                             <CalendarIcon className="h-3 w-3 flex-shrink-0" />
