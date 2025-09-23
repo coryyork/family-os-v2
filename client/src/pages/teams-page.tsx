@@ -63,9 +63,16 @@ export default function TeamsPage() {
 
   // Check if current user is authorized to manage team members (admin or team leader)
   function isUserAuthorizedToManageTeam(): boolean {
+    console.log('Authorization check:', {
+      user: user ? { id: user.id, role: user.role } : null,
+      currentTeam: currentTeam ? { id: currentTeam.id, leaderId: currentTeam.leaderId } : null,
+      selectedTeamForMembers
+    });
     if (!user || !currentTeam) return false;
-    return user.role === 'company_admin' || 
+    const isAuthorized = user.role === 'company_admin' || 
            (user.role === 'team_leader' && currentTeam.leaderId === user.id);
+    console.log('Is authorized:', isAuthorized);
+    return isAuthorized;
   }
 
   // Fetch team members for the selected team
@@ -75,9 +82,18 @@ export default function TeamsPage() {
   });
 
   // Fetch available users that can be added to the team
-  const { data: availableUsers, isLoading: availableUsersLoading } = useQuery<User[]>({
+  const { data: availableUsers, isLoading: availableUsersLoading, error: availableUsersError } = useQuery<User[]>({
     queryKey: ["/api/teams", selectedTeamForMembers, "available-users"],
     enabled: !!selectedTeamForMembers && isUserAuthorizedToManageTeam(),
+  });
+
+  // Debug available users
+  console.log('Available users debug:', {
+    availableUsers,
+    availableUsersLoading,
+    availableUsersError,
+    selectedTeamForMembers,
+    queryEnabled: !!selectedTeamForMembers && isUserAuthorizedToManageTeam()
   });
 
   const [showAddMemberDialog, setShowAddMemberDialog] = useState(false);
@@ -499,6 +515,20 @@ export default function TeamsPage() {
           </DialogHeader>
           
           <div className="space-y-4">
+            {/* Debug Information - TEMPORARY */}
+            <div className="p-4 bg-yellow-100 text-sm border rounded">
+              <strong>Debug Info:</strong><br/>
+              User Role: {user?.role || 'undefined'}<br/>
+              Selected Team ID: {selectedTeamForMembers || 'none'}<br/>
+              Current Team Found: {currentTeam ? 'yes' : 'no'}<br/>
+              Current Team Leader: {currentTeam?.leaderId || 'none'}<br/>
+              User ID: {user?.id || 'none'}<br/>
+              Is Authorized: {isUserAuthorizedToManageTeam() ? 'yes' : 'no'}<br/>
+              Available Users Count: {availableUsers?.length || 0}<br/>
+              Available Users Loading: {availableUsersLoading ? 'yes' : 'no'}<br/>
+              Available Users Error: {availableUsersError ? 'yes' : 'no'}<br/>
+            </div>
+
             {/* Add Member Section - only for authorized users */}
             {isUserAuthorizedToManageTeam() && availableUsers && availableUsers.length > 0 && (
               <div className="border-b pb-4">
