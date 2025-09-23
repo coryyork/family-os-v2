@@ -49,10 +49,9 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
     );
   }
 
-  // Filter to show only active goals (exclude completed, cancelled, and archived)
+  // Filter to show only active goals (only on_track and off_track status)
   const activeGoals = goals?.filter(goal => 
-    goal.status !== "completed" && 
-    goal.status !== "cancelled" && 
+    (goal.status === "on_track" || goal.status === "off_track") &&
     !goal.archived
   ) || [];
 
