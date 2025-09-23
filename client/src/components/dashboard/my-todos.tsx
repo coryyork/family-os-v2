@@ -601,9 +601,9 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                     </Link>
 
                     {/* Bottom section: Interactive controls (separate click areas) */}
-                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/30">
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/30 overflow-hidden">
                       {/* Left: Due Date (large clickable button) */}
-                      <div className="flex-1">
+                      <div className="flex-1 min-w-0">
                         {editingDueDate === todo.id ? (
                           <Popover 
                             open={dueDatePopoverOpen === todo.id} 
@@ -750,7 +750,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       </div>
                       
                       {/* Right: Priority and Quick Actions */}
-                      <div className="flex items-center space-x-1">
+                      <div className="flex items-center gap-1 flex-shrink-0">
                         {/* Priority */}
                         {editingPriority === todo.id ? (
                           <Select 
@@ -795,7 +795,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-9 w-9 p-0 text-sm font-medium text-blue-600 hover:bg-blue-50 transition-all shrink-0 rounded-md",
+                            "h-7 w-7 p-0 text-xs font-medium text-blue-600 hover:bg-blue-50 transition-all shrink-0 rounded",
                             rescheduleLoading[todo.id] === 'today' && "bg-blue-100 animate-pulse"
                           )}
                           onClick={(e) => {
@@ -815,7 +815,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-9 w-9 p-0 text-sm font-medium text-orange-600 hover:bg-orange-50 transition-all shrink-0 rounded-md",
+                            "h-7 w-7 p-0 text-xs font-medium text-orange-600 hover:bg-orange-50 transition-all shrink-0 rounded",
                             rescheduleLoading[todo.id] === 'tomorrow' && "bg-orange-100 animate-pulse"
                           )}
                           onClick={(e) => {
@@ -835,7 +835,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-9 w-9 p-0 text-sm font-medium text-green-600 hover:bg-green-50 transition-all shrink-0 rounded-md",
+                            "h-7 w-7 p-0 text-xs font-medium text-green-600 hover:bg-green-50 transition-all shrink-0 rounded",
                             rescheduleLoading[todo.id] === 'nextMonday' && "bg-green-100 animate-pulse"
                           )}
                           onClick={(e) => {
@@ -855,7 +855,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           variant="ghost" 
                           size="sm" 
                           className={cn(
-                            "h-9 w-9 p-0 text-sm font-medium text-purple-600 hover:bg-purple-50 transition-all shrink-0 rounded-md",
+                            "h-7 w-7 p-0 text-xs font-medium text-purple-600 hover:bg-purple-50 transition-all shrink-0 rounded",
                             rescheduleLoading[todo.id] === 'nextWeek' && "bg-purple-100 animate-pulse"
                           )}
                           onClick={(e) => {
