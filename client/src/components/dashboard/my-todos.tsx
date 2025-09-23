@@ -294,8 +294,10 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   };
 
   const handleStartEditDueDate = (todo: Todo) => {
+    console.log('📅 Due date clicked for todo:', todo.title);
     setEditingDueDate(todo.id);
     setDueDatePopoverOpen(todo.id); // Explicitly open the popover
+    console.log('📅 Set editing due date:', todo.id, 'popover open:', todo.id);
     if (todo.dueDate) {
       const currentDate = new Date(todo.dueDate);
       setTempSelectedDate(currentDate);
