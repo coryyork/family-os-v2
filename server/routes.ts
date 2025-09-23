@@ -4551,9 +4551,10 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                 // CRITICAL FIX: Don't commit if response is complete OR insufficient duration
                 const estimatedDurationMs = audioChunkCount * 85; // ~85ms per 4096-byte chunk at 24kHz PCM16
                 const hasMinDuration = estimatedDurationMs >= MIN_DURATION_MS;
+                const hasMinChunks = audioChunkCount >= MIN_CHUNKS_BEFORE_COMMIT;
                 
-                if (!responseComplete && hasAudioToCommit && audioChunkCount > 0 && hasMinDuration) {
-                  console.log(`🚀 Speech-triggered commit (chunks: ${audioChunkCount}, duration: ${estimatedDurationMs}ms)`);
+                if (!responseComplete && hasAudioToCommit && audioChunkCount > 0 && hasMinDuration && hasMinChunks) {
+                  console.log(`🚀 Speech-triggered commit (chunks: ${audioChunkCount}, duration: ${estimatedDurationMs}ms, min chunks: ${hasMinChunks}, min duration: ${hasMinDuration})`);
                   // Cancel the timer since we're committing now
                   if (audioBufferTimer) {
                     clearTimeout(audioBufferTimer);
@@ -4570,8 +4571,8 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                   audioChunkCount = 0;
                   speechDetected = false;
                   speechStarted = false;
-                } else if (responseComplete) {
-                  console.log('🛑 Skipping speech-triggered commit - response already complete');
+                } else {
+                  console.log(`🛑 Skipping speech-triggered commit - insufficient audio (chunks: ${audioChunkCount}/${MIN_CHUNKS_BEFORE_COMMIT}, duration: ${estimatedDurationMs}ms/${MIN_DURATION_MS}ms, responseComplete: ${responseComplete})`);
                 }
                 clientWs.send(textData);
               } else if (message.type === 'input_audio_buffer.committed') {
@@ -4845,8 +4846,8 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                 const hasMinDuration = estimatedDurationMs >= MIN_DURATION_MS;
                 const hasReasonableAmount = audioChunkCount >= MIN_CHUNKS_BEFORE_COMMIT;
                 
-                // Always commit if we have minimum duration, regardless of speech detection
-                if (hasMinDuration && hasReasonableAmount) {
+                // ENHANCED: More robust checks to prevent empty commits in production
+                if (hasMinDuration && hasReasonableAmount && audioChunkCount > 0 && hasAudioToCommit) {
                   console.log(`📤 Committing audio buffer (chunks: ${audioChunkCount}, duration: ${estimatedDurationMs}ms, speechDetected: ${speechDetected}, speechStarted: ${speechStarted})`);
                   openaiWs.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
                   
@@ -4856,7 +4857,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
                   speechDetected = false;
                   speechStarted = false;
                 } else {
-                  console.log(`⏳ Delaying commit - need more audio (chunks: ${audioChunkCount}/${MIN_CHUNKS_BEFORE_COMMIT}, duration: ${estimatedDurationMs}ms/${MIN_DURATION_MS}ms)`);
+                  console.log(`⏳ Delaying commit - insufficient audio (chunks: ${audioChunkCount}/${MIN_CHUNKS_BEFORE_COMMIT}, duration: ${estimatedDurationMs}ms/${MIN_DURATION_MS}ms, hasAudio: ${hasAudioToCommit})`);
                 }
               } else if (responseComplete) {
                 console.log('🛑 Skipping timer-triggered commit - response already complete');
