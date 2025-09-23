@@ -549,151 +549,216 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                   isOverdue && "animate-pulse border-red-500 bg-red-50",
                   isDueToday && !isOverdue && "border-green-400 bg-green-50/30 shadow-md shadow-green-300/30 ring-1 ring-green-200"
                 )} data-testid={`card-todo-${index}`}>
-                  {/* Mobile: Clickable card wrapper */}
-                  <Link href={`/todos/${todo.id}`} className="block sm:hidden" data-testid={`link-todo-mobile-${index}`}>
-                    <div className="p-2 sm:p-4">
-                      <div className="flex items-start justify-between gap-2 sm:gap-4">
-                        {/* Left side: Checkbox and Content */}
-                        <div className="flex items-start space-x-2 sm:space-x-3 flex-1 min-w-0">
+                  {/* Mobile: Redesigned layout with separated click areas */}
+                  <div className="block sm:hidden p-3">
+                    {/* Top section: Title and Navigation Link (clickable) */}
+                    <Link href={`/todos/${todo.id}`} data-testid={`link-todo-mobile-${index}`}>
+                      <div className="flex items-start justify-between gap-3 mb-3 py-2 px-1 rounded hover:bg-muted/20 transition-colors">
+                        <div className="flex items-start space-x-3 flex-1 min-w-0">
                           <div 
                             onClick={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
                               handleToggleComplete(todo);
                             }}
-                            className="flex-shrink-0 mt-0.5"
+                            className="flex-shrink-0 mt-0.5 p-1"
                           >
                             <Checkbox 
                               checked={todo.status === "completed"}
-                              className="text-blue-500"
+                              className="text-blue-500 h-5 w-5"
                               data-testid={`checkbox-todo-mobile-${index}`}
                             />
                           </div>
-                          <div className="flex-1 min-w-0 space-y-2 overflow-hidden">
-                            {/* Title */}
-                            <div className="flex items-start space-x-1 sm:space-x-2">
-                              <p className={cn(
-                                "text-sm font-medium leading-tight flex-1 break-words",
-                                todo.status === "completed" ? "line-through text-muted-foreground" : "text-card-foreground"
-                              )} data-testid={`text-todo-title-mobile-${index}`}
-                                 title={todo.title}>
-                                {todo.title}
-                              </p>
-                              <ExternalLink className="h-4 w-4 text-muted-foreground flex-shrink-0 mt-0.5" />
-                            </div>
-                            
-                            {/* Metadata row for mobile */}
-                            <div className="flex items-center space-x-1 text-xs">
-                              {/* Recurring indicator */}
-                              {todo.recurrenceType && todo.recurrenceType !== 'none' && (
-                                <span className="flex items-center text-blue-600" title={`Recurring ${todo.recurrenceType}`}>
-                                  <RefreshCw className="h-3 w-3 mr-1" />
-                                  {todo.recurrenceType}
-                                </span>
-                              )}
-                              {/* Due Date */}
-                              <span 
-                                className={cn(
-                                  "truncate max-w-20",
-                                  isOverdue ? "text-red-600 font-medium" : isDueToday ? "text-amber-600 font-medium" : "text-muted-foreground"
-                                )}
-                              >
-                                {todo.dueDate ? formatDueDate(typeof todo.dueDate === 'string' ? todo.dueDate : todo.dueDate.toISOString()) : "No due date"}
-                              </span>
-                              
-                              <span className="text-muted-foreground">•</span>
-                              
-                              {/* Priority */}
-                              <span 
-                                className={cn(
-                                  todo.priority === "1" ? "text-red-600 font-medium" :
-                                  todo.priority === "2" ? "text-orange-600 font-medium" :
-                                  "text-muted-foreground"
-                                )}
-                              >
-                                P{todo.priority || "3"}
-                              </span>
-                            </div>
+                          <div className="flex-1 min-w-0">
+                            <p className={cn(
+                              "text-sm font-medium leading-tight break-words",
+                              todo.status === "completed" ? "line-through text-muted-foreground" : "text-card-foreground"
+                            )} data-testid={`text-todo-title-mobile-${index}`}
+                               title={todo.title}>
+                              {todo.title}
+                            </p>
+                            {/* Recurring indicator */}
+                            {todo.recurrenceType && todo.recurrenceType !== 'none' && (
+                              <div className="flex items-center text-blue-600 mt-1" title={`Recurring ${todo.recurrenceType}`}>
+                                <RefreshCw className="h-3 w-3 mr-1" />
+                                <span className="text-xs">{todo.recurrenceType}</span>
+                              </div>
+                            )}
                           </div>
                         </div>
-                        
-                        {/* Quick Actions for mobile */}
-                        <div className="flex items-center space-x-0.5 flex-shrink-0">
-                          <div 
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              console.log('Today button clicked for:', todo.title);
-                              const newDate = getQuickRescheduleDate('today');
-                              handleReschedule(todo, newDate, 'today');
-                            }}
+                        <ExternalLink className="h-4 w-4 text-muted-foreground flex-shrink-0 mt-0.5" />
+                      </div>
+                    </Link>
+
+                    {/* Bottom section: Interactive controls (separate click areas) */}
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/30">
+                      {/* Left: Due Date (large clickable button) */}
+                      <div className="flex-1">
+                        {editingDueDate === todo.id ? (
+                          <Popover open={true} onOpenChange={(open) => !open && setEditingDueDate(null)}>
+                            <PopoverTrigger asChild>
+                              <Button variant="ghost" className="h-auto p-0 text-xs w-full">
+                                <CalendarIcon className="h-3 w-3 mr-1" />
+                                {todo.dueDate ? format(new Date(todo.dueDate), "MMM d h:mm a") : "Set date"}
+                              </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-80 p-0 shadow-lg border border-border" align="start">
+                              {/* Same calendar popover content as desktop version */}
+                              <div className="bg-card rounded-lg overflow-hidden">
+                                <div className="p-3">
+                                  <Calendar
+                                    mode="single"
+                                    selected={tempSelectedDate}
+                                    onSelect={setTempSelectedDate}
+                                    initialFocus
+                                    className="rounded-md border-0 p-0 w-full"
+                                  />
+                                </div>
+                                <div className="px-3 py-3 border-t border-border bg-muted/20">
+                                  <div className="space-y-3">
+                                    <div className="flex items-center justify-between">
+                                      <div className="flex items-center space-x-2">
+                                        <Clock className="h-4 w-4 text-muted-foreground" />
+                                        <span className="text-sm font-medium text-foreground">Time</span>
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center justify-center space-x-2">
+                                      <Select value={editingTime.hours} onValueChange={(value) => setEditingTime({...editingTime, hours: value})}>
+                                        <SelectTrigger className="w-20 h-10 text-center">
+                                          <SelectValue placeholder="--" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          {Array.from({ length: 12 }, (_, i) => (
+                                            <SelectItem key={i + 1} value={(i + 1).toString()}>
+                                              {(i + 1).toString().padStart(2, '0')}
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                      <span className="text-lg font-medium text-muted-foreground">:</span>
+                                      <Select value={editingTime.minutes} onValueChange={(value) => setEditingTime({...editingTime, minutes: value})}>
+                                        <SelectTrigger className="w-20 h-10 text-center">
+                                          <SelectValue placeholder="--" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          {["00", "15", "30", "45"].map((minute) => (
+                                            <SelectItem key={minute} value={minute}>
+                                              {minute}
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                      <Select value={editingTime.period} onValueChange={(value) => setEditingTime({...editingTime, period: value})}>
+                                        <SelectTrigger className="w-20 h-10 text-center">
+                                          <SelectValue placeholder="--" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          <SelectItem value="AM">AM</SelectItem>
+                                          <SelectItem value="PM">PM</SelectItem>
+                                        </SelectContent>
+                                      </Select>
+                                    </div>
+                                  </div>
+                                  <div className="flex justify-between items-center space-x-2 pt-4">
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => {
+                                        updateTodoMutation.mutate({
+                                          todoId: todo.id,
+                                          updates: { dueDate: null },
+                                        });
+                                        setEditingDueDate(null);
+                                      }}
+                                      className="text-muted-foreground hover:text-foreground"
+                                    >
+                                      Remove Date
+                                    </Button>
+                                    <div className="flex space-x-2">
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => setEditingDueDate(null)}
+                                      >
+                                        Cancel
+                                      </Button>
+                                      <Button
+                                        size="sm"
+                                        onClick={() => handleUpdateDueDate(todo, tempSelectedDate)}
+                                        disabled={!tempSelectedDate}
+                                        className="min-w-16"
+                                      >
+                                        Save
+                                      </Button>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            </PopoverContent>
+                          </Popover>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
                             className={cn(
-                              "h-6 w-6 flex items-center justify-center text-xs font-medium text-blue-600 hover:bg-blue-50 transition-all shrink-0 rounded-sm cursor-pointer",
-                              rescheduleLoading[todo.id] === 'today' && "bg-blue-100 animate-pulse"
+                              "h-11 px-4 py-3 text-sm font-medium rounded-md border transition-all duration-200 w-full justify-start gap-2 min-h-11",
+                              isOverdue 
+                                ? "text-red-600 border-red-200 bg-red-50 hover:bg-red-100 hover:border-red-300" 
+                                : isDueToday 
+                                ? "text-amber-600 border-amber-200 bg-amber-50 hover:bg-amber-100 hover:border-amber-300"
+                                : todo.dueDate
+                                ? "text-blue-600 border-blue-200 bg-blue-50 hover:bg-blue-100 hover:border-blue-300"
+                                : "text-muted-foreground border-gray-200 bg-gray-50 hover:bg-gray-100 hover:border-gray-300"
                             )}
-                            data-testid={`button-reschedule-today-mobile-${index}`}
-                            title="Reschedule to Today 5PM"
+                            onClick={() => handleStartEditDueDate(todo)}
+                            data-testid={`button-edit-due-date-mobile-${index}`}
                           >
-                            {rescheduleLoading[todo.id] === 'today' ? '⏳' : 'N'}
-                          </div>
-                          
-                          <div 
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              console.log('Tomorrow button clicked for:', todo.title);
-                              const newDate = getQuickRescheduleDate('tomorrow');
-                              handleReschedule(todo, newDate, 'tomorrow');
-                            }}
+                            <CalendarIcon className="h-4 w-4 flex-shrink-0" />
+                            <span className="truncate">
+                              {todo.dueDate ? formatDueDate(typeof todo.dueDate === 'string' ? todo.dueDate : todo.dueDate.toISOString()) : "Set due date"}
+                            </span>
+                          </Button>
+                        )}
+                      </div>
+                      
+                      {/* Right: Priority and Quick Actions */}
+                      <div className="flex items-center space-x-2">
+                        {/* Priority */}
+                        {editingPriority === todo.id ? (
+                          <Select 
+                            value={todo.priority || '3'} 
+                            onValueChange={(value) => handleUpdatePriority(todo, value)}
+                          >
+                            <SelectTrigger className="h-8 text-xs border-none p-2 w-auto min-w-16">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="1">Critical</SelectItem>
+                              <SelectItem value="2">High</SelectItem>
+                              <SelectItem value="3">Medium</SelectItem>
+                              <SelectItem value="4">Low</SelectItem>
+                              <SelectItem value="5">Lowest</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
                             className={cn(
-                              "h-6 w-6 flex items-center justify-center text-xs font-medium text-orange-600 hover:bg-orange-50 transition-all shrink-0 rounded-sm cursor-pointer",
-                              rescheduleLoading[todo.id] === 'tomorrow' && "bg-orange-100 animate-pulse"
+                              "h-8 px-2 py-1 text-xs font-medium rounded border",
+                              todo.priority === "1" ? "text-red-600 border-red-200 bg-red-50" :
+                              todo.priority === "2" ? "text-orange-600 border-orange-200 bg-orange-50" :
+                              "text-gray-600 border-gray-200 bg-gray-50"
                             )}
-                            data-testid={`button-reschedule-tomorrow-mobile-${index}`}
-                            title="Reschedule to Tomorrow 5PM"
+                            onClick={() => setEditingPriority(todo.id)}
+                            data-testid={`button-edit-priority-mobile-${index}`}
                           >
-                            {rescheduleLoading[todo.id] === 'tomorrow' ? '⏳' : 'T'}
-                          </div>
-                          
-                          <div 
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              console.log('Monday button clicked for:', todo.title);
-                              const newDate = getQuickRescheduleDate('nextMonday');
-                              handleReschedule(todo, newDate, 'nextMonday');
-                            }}
-                            className={cn(
-                              "h-6 w-6 flex items-center justify-center text-xs font-medium text-green-600 hover:bg-green-50 transition-all shrink-0 rounded-sm cursor-pointer",
-                              rescheduleLoading[todo.id] === 'nextMonday' && "bg-green-100 animate-pulse"
-                            )}
-                            data-testid={`button-reschedule-monday-mobile-${index}`}
-                            title="Reschedule to Next Monday 5PM"
-                          >
-                            {rescheduleLoading[todo.id] === 'nextMonday' ? '⏳' : 'M'}
-                          </div>
-                          
-                          <div 
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              console.log('Week button clicked for:', todo.title);
-                              const newDate = getQuickRescheduleDate('nextWeek');
-                              handleReschedule(todo, newDate, 'nextWeek');
-                            }}
-                            className={cn(
-                              "h-6 w-6 flex items-center justify-center text-xs font-medium text-purple-600 hover:bg-purple-50 transition-all shrink-0 rounded-sm cursor-pointer",
-                              rescheduleLoading[todo.id] === 'nextWeek' && "bg-purple-100 animate-pulse"
-                            )}
-                            data-testid={`button-reschedule-week-mobile-${index}`}
-                            title="Reschedule to 1 Week Later 5PM"
-                          >
-                            {rescheduleLoading[todo.id] === 'nextWeek' ? '⏳' : 'W'}
-                          </div>
-                        </div>
+                            P{todo.priority || "3"}
+                          </Button>
+                        )}
                       </div>
                     </div>
-                  </Link>
+                  </div>
                   
                   {/* Desktop: Non-clickable card with separate controls */}
                   <div className="hidden sm:block p-2 sm:p-4">
