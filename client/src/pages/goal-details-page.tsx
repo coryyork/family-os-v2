@@ -2386,8 +2386,7 @@ export default function GoalDetailsPage() {
                                             />
                                           </div>
                                           <div className="flex gap-2">
-                                            <Button 
-                                              size="sm" 
+                                            <button 
                                               onClick={(e) => {
                                                 e.preventDefault();
                                                 e.stopPropagation();
@@ -2403,24 +2402,25 @@ export default function GoalDetailsPage() {
                                                   console.log('No selectedTodoDueDate, not saving');
                                                 }
                                               }}
-                                              className="h-7 text-xs"
+                                              className="h-7 px-3 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
                                               type="button"
                                             >
                                               Save
-                                            </Button>
-                                            <Button 
-                                              size="sm" 
-                                              variant="outline"
+                                            </button>
+                                            <button 
                                               onClick={(e) => {
+                                                e.preventDefault();
                                                 e.stopPropagation();
+                                                console.log('Cancel button clicked');
                                                 setEditingTodoDueDate(null);
                                                 setSelectedTodoDueDate(undefined);
                                                 setSelectedTodoDueTime("12:00");
                                               }}
-                                              className="h-7 text-xs"
+                                              className="h-7 px-3 text-xs bg-gray-200 text-gray-700 rounded hover:bg-gray-300 transition-colors"
+                                              type="button"
                                             >
                                               Cancel
-                                            </Button>
+                                            </button>
                                           </div>
                                         </div>
                                       </PopoverContent>
