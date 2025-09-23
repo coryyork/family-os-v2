@@ -606,7 +606,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       <div className="flex-1 min-w-0">
                         {editingDueDate === todo.id ? (
                           <Popover 
-                            open={dueDatePopoverOpen === todo.id} 
+                            open={true} 
                             onOpenChange={(open) => {
                               if (!open) {
                                 // Allow closing when user clicks outside or presses Escape
@@ -621,8 +621,8 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                 {todo.dueDate ? format(new Date(todo.dueDate), "MMM d h:mm a") : "Set date"}
                               </Button>
                             </PopoverTrigger>
-                            <PopoverContent className="w-80 p-0 shadow-lg border border-border" align="start">
-                              {/* Same calendar popover content as desktop version */}
+                            <PopoverContent className="w-screen max-w-sm p-0 shadow-lg border border-border" align="center">
+                              {/* Mobile calendar popover content */}
                               <div className="bg-card rounded-lg overflow-hidden">
                                 <div className="p-3">
                                   <Calendar
@@ -707,9 +707,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                       </Button>
                                       <Button
                                         size="sm"
-                                        onMouseDown={(e) => {
-                                          e.preventDefault();
-                                          e.stopPropagation();
+                                        onClick={() => {
                                           handleUpdateDueDate(todo, tempSelectedDate);
                                           setDueDatePopoverOpen(null);
                                         }}
