@@ -13,6 +13,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
@@ -2765,17 +2766,13 @@ export default function GoalDetailsPage() {
                   SIMPLE TEST - CLICK ME
                 </button>
                 
-                {/* Owner Edit Dialog */}
-                <div className="p-2 bg-purple-100 text-xs border rounded mb-2">
-                  DIALOG RENDER CHECK: isEditingOwner = {isEditingOwner ? 'TRUE' : 'FALSE'}
-                </div>
-                {isEditingOwner && (
-                  <Card className="border-4 border-red-500 bg-yellow-100 p-4" style={{zIndex: 9999, position: 'relative'}}>
-                    <CardHeader>
-                      <CardTitle className="text-lg text-red-900">🚨 EDIT GOAL OWNER DIALOG 🚨</CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                      
+                {/* Owner Edit Dialog - Always mounted, controlled by open prop */}
+                <Dialog open={isEditingOwner} onOpenChange={setIsEditingOwner}>
+                  <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                      <DialogTitle>Edit Goal Owner</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4">
                       <Select 
                         value={goal?.assigneeId || "unassigned"} 
                         onValueChange={(assigneeId) => {
@@ -2796,7 +2793,7 @@ export default function GoalDetailsPage() {
                           ))}
                         </SelectContent>
                       </Select>
-                      <div className="flex gap-2">
+                      <div className="flex gap-2 justify-end">
                         <Button
                           variant="outline"
                           size="sm"
@@ -2806,9 +2803,9 @@ export default function GoalDetailsPage() {
                           Cancel
                         </Button>
                       </div>
-                    </CardContent>
-                  </Card>
-                )}
+                    </div>
+                  </DialogContent>
+                </Dialog>
 
             </div>
           </div>
