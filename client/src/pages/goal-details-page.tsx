@@ -603,9 +603,12 @@ export default function GoalDetailsPage() {
 
 
   // Fetch team members for @mentions
+  // Use goal's teams or fallback to current selected team
+  const { selectedTeamId } = useTeam();
+  const effectiveTeamId = goal?.teams?.[0]?.id || goal?.teamId || selectedTeamId;
   const { data: teamMembers } = useQuery<User[]>({
-    queryKey: ['/api/teams', goal?.teamId, 'members'],
-    enabled: !!goal?.teamId && !!goal.teamId,
+    queryKey: ['/api/teams', effectiveTeamId, 'members'],
+    enabled: !!effectiveTeamId,
     refetchOnWindowFocus: false,
     refetchOnMount: false,
     staleTime: 5 * 60 * 1000, // 5 minutes
