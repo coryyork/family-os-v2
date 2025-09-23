@@ -602,13 +602,42 @@ export default function GoalDetailsPage() {
   });
 
 
-  // Fetch team members for @mentions
-  // Use goal's teams or fallback to current selected team
+  // Fetch team members from ALL teams related to this goal
   const { selectedTeamId } = useTeam();
-  const effectiveTeamId = goal?.teams?.[0]?.id || goal?.teamId || selectedTeamId;
+  const teamsFromGoal = (goal?.teams ?? []).map(t => t.id).filter(Boolean);
+  const goalTeamIds = teamsFromGoal.length > 0
+    ? teamsFromGoal
+    : (goal?.teamId ? [goal.teamId] : (selectedTeamId ? [selectedTeamId] : [])).filter(Boolean);
+  
+  // Create a custom query that fetches and combines members from all teams
   const { data: teamMembers } = useQuery<User[]>({
-    queryKey: ['/api/teams', effectiveTeamId, 'members'],
-    enabled: !!effectiveTeamId,
+    queryKey: ['/api/goal-team-members', goalTeamIds],
+    queryFn: async (): Promise<User[]> => {
+      if (!goalTeamIds.length) return [];
+      
+      // Fetch members from all teams in parallel
+      const memberPromises = goalTeamIds.map(async (teamId) => {
+        const res = await fetch(`/api/teams/${teamId}/members`, { credentials: 'include' });
+        if (!res.ok) throw new Error(`Failed to fetch members for team ${teamId}`);
+        return res.json() as Promise<User[]>;
+      });
+      
+      const allTeamMembers = await Promise.all(memberPromises);
+      
+      // Combine and deduplicate members
+      const allMembers: User[] = [];
+      const seenIds = new Set<string>();
+      
+      allTeamMembers.flat().forEach(member => {
+        if (!seenIds.has(member.id)) {
+          seenIds.add(member.id);
+          allMembers.push(member);
+        }
+      });
+      
+      return allMembers;
+    },
+    enabled: goalTeamIds.length > 0,
     refetchOnWindowFocus: false,
     refetchOnMount: false,
     staleTime: 5 * 60 * 1000, // 5 minutes
