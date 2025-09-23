@@ -884,7 +884,10 @@ export default function GoalDetailsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
       setIsEditingOwner(false);
-      toast({ title: "Goal owner updated successfully" });
+      toast({ 
+        title: "Goal owner updated successfully",
+        duration: 3000 
+      });
     },
     onError: () => {
       toast({ title: "Failed to update goal owner", variant: "destructive" });
