@@ -85,7 +85,6 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const [recurringDialogOpen, setRecurringDialogOpen] = useState(false);
   const [selectedTodoForRecurring, setSelectedTodoForRecurring] = useState<Todo | null>(null);
   const [tempSelectedDate, setTempSelectedDate] = useState<Date | undefined>(undefined);
-  const [dueDatePopoverOpen, setDueDatePopoverOpen] = useState<string | null>(null);
 
   const { data: userTodos, isLoading } = useQuery<Todo[]>({
     queryKey: [`/api/users/${user?.id}/todos`],
@@ -294,8 +293,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   };
 
   const handleStartEditDueDate = (todo: Todo) => {
-    setEditingDueDate(todo.id);
-    setDueDatePopoverOpen(todo.id); // Explicitly open the popover
+    // First set up the date/time state
     if (todo.dueDate) {
       const currentDate = new Date(todo.dueDate);
       setTempSelectedDate(currentDate);
@@ -314,6 +312,9 @@ export default function MyTodos({ teamId }: MyTodosProps) {
       setTempSelectedDate(today);
       setEditingTime({ hours: "5", minutes: "00", period: "PM" });
     }
+    
+    // Then open the inline date picker by setting the state
+    setEditingDueDate(todo.id);
   };
 
   if (isLoading) {
@@ -605,10 +606,95 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                       {/* Left: Due Date (large clickable button) */}
                       <div className="flex-1 min-w-0">
                         {editingDueDate === todo.id ? (
-                          <Button variant="ghost" className="h-auto p-0 text-xs w-full">
-                            <CalendarIcon className="h-3 w-3 mr-1" />
-                            {todo.dueDate ? format(new Date(todo.dueDate), "MMM d h:mm a") : "Set date"}
-                          </Button>
+                          <div className="w-full p-3 bg-white dark:bg-gray-800 border rounded-lg shadow-lg">
+                            <div className="space-y-3">
+                              <Calendar
+                                mode="single"
+                                selected={tempSelectedDate}
+                                onSelect={setTempSelectedDate}
+                                initialFocus
+                                className="rounded-md border-0 w-full"
+                              />
+                              <div className="space-y-2">
+                                <div className="flex items-center space-x-2">
+                                  <Clock className="h-4 w-4 text-muted-foreground" />
+                                  <span className="text-sm font-medium">Time</span>
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                  <Select value={editingTime.hours} onValueChange={(value) => setEditingTime({...editingTime, hours: value})}>
+                                    <SelectTrigger className="w-16" data-testid="select-hours">
+                                      <SelectValue placeholder="--" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {Array.from({ length: 12 }, (_, i) => (
+                                        <SelectItem key={i + 1} value={(i + 1).toString()}>
+                                          {(i + 1).toString().padStart(2, '0')}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                  <span>:</span>
+                                  <Select value={editingTime.minutes} onValueChange={(value) => setEditingTime({...editingTime, minutes: value})}>
+                                    <SelectTrigger className="w-16" data-testid="select-minutes">
+                                      <SelectValue placeholder="--" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {["00", "15", "30", "45"].map((minute) => (
+                                        <SelectItem key={minute} value={minute}>
+                                          {minute}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                  <Select value={editingTime.period} onValueChange={(value) => setEditingTime({...editingTime, period: value})}>
+                                    <SelectTrigger className="w-16" data-testid="select-period">
+                                      <SelectValue placeholder="--" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="AM">AM</SelectItem>
+                                      <SelectItem value="PM">PM</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+                              </div>
+                              <div className="flex justify-between space-x-2">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => {
+                                    updateTodoMutation.mutate({
+                                      todoId: todo.id,
+                                      updates: { dueDate: null },
+                                    });
+                                    setEditingDueDate(null);
+                                  }}
+                                  data-testid="button-remove-date"
+                                >
+                                  Remove
+                                </Button>
+                                <div className="flex space-x-2">
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setEditingDueDate(null)}
+                                    data-testid="button-cancel-date"
+                                  >
+                                    Cancel
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    onClick={() => {
+                                      handleUpdateDueDate(todo, tempSelectedDate);
+                                    }}
+                                    disabled={!tempSelectedDate}
+                                    data-testid="button-save-date"
+                                  >
+                                    Save
+                                  </Button>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
                         ) : (
                           <Button
                             variant="ghost"
@@ -1115,7 +1201,6 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           onClick={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            console.log('Week button clicked for:', todo.title);
                             const newDate = getQuickRescheduleDate('nextWeek');
                             handleReschedule(todo, newDate, 'nextWeek');
                           }}
@@ -1134,113 +1219,6 @@ export default function MyTodos({ teamId }: MyTodosProps) {
           </div>
         )}
         
-        {/* Mobile Due Date Dialog */}
-        <Dialog open={!!editingDueDate} onOpenChange={(open) => {
-          if (!open) {
-            setEditingDueDate(null);
-            setDueDatePopoverOpen(null);
-          }
-        }}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>Set Due Date</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4">
-              <Calendar
-                mode="single"
-                selected={tempSelectedDate}
-                onSelect={setTempSelectedDate}
-                initialFocus
-                className="rounded-md border w-full"
-              />
-              <div className="space-y-3">
-                <div className="flex items-center space-x-2">
-                  <Clock className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-sm font-medium">Time</span>
-                </div>
-                <div className="flex items-center justify-center space-x-2">
-                  <Select value={editingTime.hours} onValueChange={(value) => setEditingTime({...editingTime, hours: value})}>
-                    <SelectTrigger className="w-20">
-                      <SelectValue placeholder="--" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Array.from({ length: 12 }, (_, i) => (
-                        <SelectItem key={i + 1} value={(i + 1).toString()}>
-                          {(i + 1).toString().padStart(2, '0')}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <span className="text-lg font-medium">:</span>
-                  <Select value={editingTime.minutes} onValueChange={(value) => setEditingTime({...editingTime, minutes: value})}>
-                    <SelectTrigger className="w-20">
-                      <SelectValue placeholder="--" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {["00", "15", "30", "45"].map((minute) => (
-                        <SelectItem key={minute} value={minute}>
-                          {minute}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select value={editingTime.period} onValueChange={(value) => setEditingTime({...editingTime, period: value})}>
-                    <SelectTrigger className="w-20">
-                      <SelectValue placeholder="--" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="AM">AM</SelectItem>
-                      <SelectItem value="PM">PM</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div className="flex justify-between space-x-2">
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    if (editingDueDate) {
-                      updateTodoMutation.mutate({
-                        todoId: editingDueDate,
-                        updates: { dueDate: null },
-                      });
-                    }
-                    setEditingDueDate(null);
-                    setDueDatePopoverOpen(null);
-                  }}
-                >
-                  Remove Date
-                </Button>
-                <div className="flex space-x-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setEditingDueDate(null);
-                      setDueDatePopoverOpen(null);
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    onClick={() => {
-                      if (editingDueDate && tempSelectedDate) {
-                        const selectedTodo = sortedTodos.find(t => t.id === editingDueDate);
-                        if (selectedTodo) {
-                          handleUpdateDueDate(selectedTodo, tempSelectedDate);
-                        }
-                      }
-                      setEditingDueDate(null);
-                      setDueDatePopoverOpen(null);
-                    }}
-                    disabled={!tempSelectedDate}
-                  >
-                    Save
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
 
         {/* Recurring Todo Dialog */}
         {selectedTodoForRecurring && (
