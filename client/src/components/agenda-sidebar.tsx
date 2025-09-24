@@ -462,7 +462,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
     saveNotesMutation.mutate({ sectionId, notes });
   };
 
-  // Complete section and automatically navigate to next section
+  // Complete section and automatically start next section with timer
   const handleCompleteSection = useCallback(async (currentSection: AgendaSection) => {
     try {
       // Complete the current section
@@ -474,6 +474,13 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
       const nextSection = sortedSections[currentIndex + 1];
       
       if (nextSection && onSectionChange) {
+        // Automatically START the next section (puts it in "in_progress" status)
+        try {
+          await startSectionMutation.mutateAsync(nextSection.id);
+        } catch (startError) {
+          console.warn("Failed to auto-start next section, continuing with navigation:", startError);
+        }
+        
         // Map the next section to the appropriate view section
         const sectionMap: Record<string, string> = {
           "segue": "overview",
@@ -492,7 +499,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
         
         toast({
           title: "Section Completed",
-          description: `${currentSection.name} completed. Moving to ${nextSection.name}.`,
+          description: `${currentSection.name} completed. ${nextSection.name} started automatically.`,
         });
       } else {
         // No next section - meeting complete
@@ -508,7 +515,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
         variant: "destructive"
       });
     }
-  }, [completeSectionMutation, displaySections, onSectionChange, toast]);
+  }, [completeSectionMutation, startSectionMutation, displaySections, onSectionChange, toast]);
 
   return (
     <>
