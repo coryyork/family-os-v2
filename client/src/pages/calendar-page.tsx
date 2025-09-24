@@ -898,6 +898,42 @@ export default function CalendarPage() {
           })}
         </div>
         
+        {/* All-day events row */}
+        <div className="border-b border-border bg-orange-50 dark:bg-orange-950/20">
+          <div className="flex">
+            {/* Time label column */}
+            <div className="w-16 p-2 text-xs text-muted-foreground text-right">
+              All Day
+            </div>
+            
+            {/* Day columns for all-day events */}
+            {weekDays.map((day) => {
+              const dayEvents = events.filter(event => isSameDay(event.date, day));
+              const allDayEvents = dayEvents.filter(event => event.allDay);
+              
+              return (
+                <div key={day.toISOString()} className="flex-1 p-2 border-r border-border/30 last:border-r-0 min-h-[50px]">
+                  <div className="space-y-1">
+                    {allDayEvents.map((event) => (
+                      <div
+                        key={event.id}
+                        className="p-1 bg-orange-500 text-white text-xs font-medium rounded shadow-sm cursor-pointer hover:shadow-md transition-all"
+                        onClick={() => handleEventClick(event)}
+                        data-testid={`week-allday-event-${event.id}`}
+                      >
+                        <div className="flex items-center gap-1">
+                          {getEventIcon(event.type, event.subtype)}
+                          <span className="truncate">{event.title}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        
         {/* Timeline and events */}
         <div className="flex-1 overflow-y-auto relative">
           <div className="relative" style={{ height: `${totalHours * 60}px` }}>
@@ -935,23 +971,6 @@ export default function CalendarPage() {
                 
                 return (
                   <div key={day.toISOString()} className="flex-1 relative border-r border-border/30 last:border-r-0" data-testid={`day-column-${format(day, "yyyy-MM-dd")}`}>
-                    {/* All-day events at top */}
-                    {allDayEvents.length > 0 && (
-                      <div className="absolute top-0 left-1 right-1 z-10">
-                        {allDayEvents.map((event, index) => (
-                          <div
-                            key={event.id}
-                            className="mb-1 p-1 bg-orange-500 text-white text-xs font-medium rounded shadow-sm cursor-pointer hover:shadow-md transition-all"
-                            onClick={() => handleEventClick(event)}
-                            data-testid={`week-allday-event-${event.id}`}
-                            style={{ top: `${index * 20}px` }}
-                          >
-                            <span className="truncate">{event.title}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
                     {/* Timed events */}
                     {timedEvents.map((event) => {
                       const style = getWeekEventStyle(event);
