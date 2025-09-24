@@ -431,6 +431,40 @@ export interface IStorage {
 
   // Team Meeting Data Integration methods
   getTeamMeetingData(teamId: string): Promise<{ goals: Goal[]; todos: Todo[]; scorecards: any[]; headlines: Headline[]; teamStats: any; }>;
+  
+  // Vision Map methods
+  getVisionMaps(companyId: string, teamId?: string): Promise<VisionMap[]>;
+  getVisionMapById(id: string, companyId: string): Promise<VisionMap | undefined>;
+  getVisionMapWithDetails(id: string, companyId: string): Promise<any>;
+  createVisionMap(data: InsertVisionMap, companyId: string, ownerId: string): Promise<VisionMap>;
+  updateVisionMap(id: string, updates: Partial<VisionMap>, companyId: string): Promise<VisionMap>;
+  deleteVisionMap(id: string, companyId: string): Promise<void>;
+  
+  // Vision Annual methods
+  getVisionAnnuals(visionMapId: string, companyId: string): Promise<VisionAnnual[]>;
+  getVisionAnnualById(id: string, companyId: string): Promise<VisionAnnual | undefined>;
+  createVisionAnnual(data: InsertVisionAnnual): Promise<VisionAnnual>;
+  updateVisionAnnual(id: string, updates: Partial<VisionAnnual>, companyId: string): Promise<VisionAnnual>;
+  deleteVisionAnnual(id: string, companyId: string): Promise<void>;
+  
+  // Vision Annual Goal Slot methods
+  getVisionAnnualGoalSlots(visionAnnualId: string, companyId: string): Promise<VisionAnnualGoalSlot[]>;
+  updateVisionAnnualGoalSlot(id: string, goalId: string | null, companyId: string): Promise<VisionAnnualGoalSlot>;
+  createVisionAnnualGoalSlot(data: InsertVisionAnnualGoalSlot): Promise<VisionAnnualGoalSlot>;
+  deleteVisionAnnualGoalSlot(id: string, companyId: string): Promise<void>;
+  
+  // Vision Quarterly methods
+  getVisionQuarterlies(visionAnnualId: string, companyId: string): Promise<VisionQuarterly[]>;
+  getVisionQuarterlyById(id: string, companyId: string): Promise<VisionQuarterly | undefined>;
+  createVisionQuarterly(data: InsertVisionQuarterly): Promise<VisionQuarterly>;
+  updateVisionQuarterly(id: string, updates: Partial<VisionQuarterly>, companyId: string): Promise<VisionQuarterly>;
+  deleteVisionQuarterly(id: string, companyId: string): Promise<void>;
+  
+  // Vision Quarterly Goal Slot methods
+  getVisionQuarterlyGoalSlots(visionQuarterlyId: string, companyId: string): Promise<VisionQuarterlyGoalSlot[]>;
+  updateVisionQuarterlyGoalSlot(id: string, goalId: string | null, companyId: string): Promise<VisionQuarterlyGoalSlot>;
+  createVisionQuarterlyGoalSlot(data: InsertVisionQuarterlyGoalSlot): Promise<VisionQuarterlyGoalSlot>;
+  deleteVisionQuarterlyGoalSlot(id: string, companyId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -5464,10 +5498,10 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
-  async createVisionMap(visionMap: InsertVisionMap): Promise<VisionMap> {
+  async createVisionMap(data: InsertVisionMap, companyId: string, ownerId: string): Promise<VisionMap> {
     const [result] = await db
       .insert(visionMaps)
-      .values(visionMap)
+      .values({ ...data, companyId, ownerId })
       .returning();
 
     // Create default annual and quarterly structure for the first 3 years
@@ -5538,12 +5572,32 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Vision Annual methods
+  async getVisionAnnuals(visionMapId: string): Promise<VisionAnnual[]> {
+    return await db
+      .select()
+      .from(visionAnnuals)
+      .where(eq(visionAnnuals.visionMapId, visionMapId))
+      .orderBy(visionAnnuals.year);
+  }
+
+  async getVisionAnnualById(id: string): Promise<VisionAnnual | undefined> {
+    const [result] = await db
+      .select()
+      .from(visionAnnuals)
+      .where(eq(visionAnnuals.id, id));
+    return result;
+  }
+
   async createVisionAnnual(annual: InsertVisionAnnual): Promise<VisionAnnual> {
     const [result] = await db
       .insert(visionAnnuals)
       .values(annual)
       .returning();
     return result;
+  }
+
+  async deleteVisionAnnual(id: string): Promise<void> {
+    await db.delete(visionAnnuals).where(eq(visionAnnuals.id, id));
   }
 
   async updateVisionAnnual(id: string, updates: Partial<InsertVisionAnnual>): Promise<VisionAnnual> {
@@ -5556,6 +5610,22 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Vision Annual Goal Slot methods
+  async getVisionAnnualGoalSlots(visionAnnualId: string): Promise<VisionAnnualGoalSlot[]> {
+    return await db
+      .select()
+      .from(visionAnnualGoalSlots)
+      .where(eq(visionAnnualGoalSlots.visionAnnualId, visionAnnualId))
+      .orderBy(visionAnnualGoalSlots.position);
+  }
+
+  async createVisionAnnualGoalSlot(data: InsertVisionAnnualGoalSlot): Promise<VisionAnnualGoalSlot> {
+    const [result] = await db
+      .insert(visionAnnualGoalSlots)
+      .values(data)
+      .returning();
+    return result;
+  }
+
   async updateVisionAnnualGoalSlot(id: string, goalId: string | null): Promise<VisionAnnualGoalSlot> {
     const [result] = await db
       .update(visionAnnualGoalSlots)
@@ -5565,7 +5635,27 @@ export class DatabaseStorage implements IStorage {
     return result;
   }
 
+  async deleteVisionAnnualGoalSlot(id: string): Promise<void> {
+    await db.delete(visionAnnualGoalSlots).where(eq(visionAnnualGoalSlots.id, id));
+  }
+
   // Vision Quarterly methods
+  async getVisionQuarterlies(visionAnnualId: string): Promise<VisionQuarterly[]> {
+    return await db
+      .select()
+      .from(visionQuarterlies)
+      .where(eq(visionQuarterlies.visionAnnualId, visionAnnualId))
+      .orderBy(visionQuarterlies.quarter);
+  }
+
+  async getVisionQuarterlyById(id: string): Promise<VisionQuarterly | undefined> {
+    const [result] = await db
+      .select()
+      .from(visionQuarterlies)
+      .where(eq(visionQuarterlies.id, id));
+    return result;
+  }
+
   async createVisionQuarterly(quarterly: InsertVisionQuarterly): Promise<VisionQuarterly> {
     const [result] = await db
       .insert(visionQuarterlies)
@@ -5581,6 +5671,10 @@ export class DatabaseStorage implements IStorage {
       .where(eq(visionQuarterlies.id, id))
       .returning();
     return result;
+  }
+
+  async deleteVisionQuarterly(id: string): Promise<void> {
+    await db.delete(visionQuarterlies).where(eq(visionQuarterlies.id, id));
   }
 
   // Vision quarterly goal slot methods

@@ -1,11 +1,9 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { formatDistanceToNow } from "date-fns";
+import { format, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfDay, endOfDay } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { BarChart3, Edit2, Check, X, TrendingUp } from "lucide-react";
+import { BarChart3, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
@@ -22,8 +20,12 @@ interface ExtendedScorecardLineItem extends ScorecardLineItem {
 export default function ScorecardMetricsDashboard() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [editingMetric, setEditingMetric] = useState<string | null>(null);
-  const [editValue, setEditValue] = useState<string>("");
+  
+  // Daily data state for entries
+  const [dailyData, setDailyData] = useState<{[key: string]: string}>({});
+  
+  // Debounced save timeout
+  const [saveTimeout, setSaveTimeout] = useState<NodeJS.Timeout | null>(null);
 
   // Fetch user's scorecard line items with latest entries
   const { data: metrics = [], isLoading } = useQuery<ExtendedScorecardLineItem[]>({
@@ -31,75 +33,129 @@ export default function ScorecardMetricsDashboard() {
     enabled: !!user?.id,
   });
 
-  // Update scorecard entry mutation
-  const updateEntryMutation = useMutation({
-    mutationFn: async (data: { lineItemId: string; value: string; notes?: string }) => {
-      const now = new Date();
-      const response = await apiRequest("POST", "/api/scorecard-entries", {
-        lineItemId: data.lineItemId,
-        value: data.value,
-        notes: data.notes || "",
-        periodStart: now,
-        periodEnd: now,
-      });
-      return response.json();
+  // Generate date periods based on line item type
+  const generateDatePeriods = (period: string, count: number = 10) => {
+    switch (period) {
+      case 'daily':
+        return Array.from({ length: count }, (_, i) => {
+          const date = subDays(new Date(), i);
+          return {
+            date,
+            dateKey: format(date, 'yyyy-MM-dd'),
+            displayDate: format(date, 'MMM d')
+          };
+        });
+      
+      case 'weekly':
+        return Array.from({ length: count }, (_, i) => {
+          const weekStart = startOfWeek(subWeeks(new Date(), i), { weekStartsOn: 1 });
+          const weekEnd = endOfWeek(subWeeks(new Date(), i), { weekStartsOn: 1 });
+          return {
+            date: weekStart,
+            dateKey: format(weekStart, 'yyyy-MM-dd'),
+            displayDate: format(weekStart, 'MMM d') + ' - ' + format(weekEnd, 'd')
+          };
+        });
+      
+      case 'monthly':
+        return Array.from({ length: count }, (_, i) => {
+          const monthStart = startOfMonth(subMonths(new Date(), i));
+          return {
+            date: monthStart,
+            dateKey: format(monthStart, 'yyyy-MM-dd'),
+            displayDate: format(monthStart, 'MMM yyyy')
+          };
+        });
+      
+      default:
+        return Array.from({ length: count }, (_, i) => {
+          const date = subDays(new Date(), i);
+          return {
+            date,
+            dateKey: format(date, 'yyyy-MM-dd'),
+            displayDate: format(date, 'MMM d')
+          };
+        });
+    }
+  };
+
+  const getPeriodBounds = (dateStr: string, period: string) => {
+    const date = new Date(dateStr);
+    
+    switch (period) {
+      case 'daily':
+        return {
+          start: startOfDay(date),
+          end: endOfDay(date)
+        };
+      case 'weekly':
+        return {
+          start: startOfWeek(date, { weekStartsOn: 1 }),
+          end: endOfWeek(date, { weekStartsOn: 1 })
+        };
+      case 'monthly':
+        return {
+          start: startOfMonth(date), 
+          end: endOfMonth(date)
+        };
+      default:
+        return {
+          start: startOfDay(date),
+          end: endOfDay(date)
+        };
+    }
+  };
+
+  const saveEntryMutation = useMutation({
+    mutationFn: async (entryData: any) => {
+      return await apiRequest("POST", `/api/scorecard-entries`, entryData);
     },
     onSuccess: () => {
       if (user?.id) {
         queryClient.invalidateQueries({ queryKey: [`/api/users/${user.id}/scorecard-line-items`] });
       }
-      toast({
-        title: "Success",
-        description: "Metric updated successfully",
-      });
-      setEditingMetric(null);
-      setEditValue("");
     },
-    onError: (error: any) => {
+    onError: (error) => {
+      console.error("Failed to save entry:", error);
       toast({
         title: "Error",
-        description: `Failed to update metric: ${error.message}`,
+        description: "Failed to save entry",
         variant: "destructive",
       });
     },
   });
 
-  const handleStartEdit = (metric: ExtendedScorecardLineItem) => {
-    setEditingMetric(metric.id);
-    setEditValue(metric.latestEntry?.value || "");
-  };
-
-  const handleSaveEdit = (lineItemId: string) => {
-    if (editValue.trim()) {
-      updateEntryMutation.mutate({
-        lineItemId,
-        value: editValue.trim(),
-      });
+  const debouncedSaveEntry = (lineItemId: string, periodDateKey: string, value: string, period: string) => {
+    if (saveTimeout) {
+      clearTimeout(saveTimeout);
     }
+    
+    const timeout = setTimeout(() => {
+      if (value.trim()) {
+        const bounds = getPeriodBounds(periodDateKey, period);
+        
+        saveEntryMutation.mutate({
+          lineItemId, 
+          periodStart: bounds.start.toISOString(),
+          periodEnd: bounds.end.toISOString(),
+          value: value.trim()
+        });
+      }
+    }, 1000);
+    
+    setSaveTimeout(timeout);
   };
 
-  const handleCancelEdit = () => {
-    setEditingMetric(null);
-    setEditValue("");
-  };
-
-  const getUnitDisplay = (unitType: string) => {
-    switch (unitType) {
-      case 'percentage': return '%';
-      case 'currency': return '$';
-      case 'number': return '';
-      default: return '';
-    }
-  };
-
-  const getPeriodDisplay = (period: string) => {
-    switch (period) {
-      case 'daily': return 'Daily';
-      case 'weekly': return 'Weekly';
-      case 'monthly': return 'Monthly';
-      case 'quarterly': return 'Quarterly';
-      case 'yearly': return 'Yearly';
-      default: return period;
+  // Unit icon helper function  
+  const getUnitIcon = (unit: string) => {
+    switch (unit) {
+      case 'percentage': return <Percent className="h-4 w-4" />;
+      case 'currency': return <DollarSign className="h-4 w-4" />;
+      case 'number': return <Hash className="h-4 w-4" />;
+      case 'time': return <Clock className="h-4 w-4" />;
+      case 'boolean': return <CheckCircle className="h-4 w-4" />;
+      case 'ratio': return <TrendingUp className="h-4 w-4" />;
+      default: return <Target className="h-4 w-4" />;
     }
   };
 
@@ -149,115 +205,187 @@ export default function ScorecardMetricsDashboard() {
           My Scorecard Metrics
         </CardTitle>
       </CardHeader>
-      <CardContent>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {metrics.map((metric) => (
-            <div 
-              key={metric.id} 
-              className="border rounded-lg p-4 hover:shadow-md transition-shadow"
-              data-testid={`metric-card-${metric.id}`}
-            >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between">
+      <CardContent className="overflow-x-auto">
+        {/* Desktop Table View */}
+        <div className="hidden md:block">
+          <table className="w-full border-collapse">
+            <thead>
+              <tr>
+                <th className="text-left p-2 border-b font-medium">Measurable</th>
+                <th className="text-center p-2 border-b font-medium bg-blue-50 dark:bg-blue-900/20">Total</th>
+                <th className="text-center p-2 border-b font-medium bg-yellow-50 dark:bg-yellow-900/20">Goal</th>
+                {generateDatePeriods(metrics[0]?.periodInterval || 'weekly', 6).map((period) => (
+                  <th key={period.dateKey} className="text-center p-2 border-b font-medium min-w-[100px]">
+                    {period.displayDate}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {metrics.map((metric) => {
+                const periods = generateDatePeriods(metric.periodInterval, 6);
+                
+                return (
+                  <tr key={metric.id} className="group hover:bg-muted/50">
+                    <td className="p-2 border-b">
+                      <div className="flex items-center gap-2">
+                        {getUnitIcon(metric.unitType || 'number')}
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium text-sm truncate" title={metric.title}>
+                            {metric.title}
+                          </div>
+                          {metric.description && (
+                            <div className="text-xs text-muted-foreground truncate">
+                              {metric.description}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    
+                    {/* Total Column */}
+                    <td className="p-2 border-b bg-blue-50 dark:bg-blue-900/20">
+                      <div className="text-center text-sm font-semibold text-blue-700 dark:text-blue-300">
+                        {(() => {
+                          const total = periods.reduce((sum, period) => {
+                            const entryKey = `${metric.id}-${period.dateKey}`;
+                            const value = parseFloat(dailyData[entryKey] || '0') || 0;
+                            return sum + value;
+                          }, 0);
+                          return total > 0 ? total.toFixed(1).replace(/\.0$/, '') : '—';
+                        })()}
+                      </div>
+                    </td>
+                    
+                    {/* Goal Column */}
+                    <td className="p-2 border-b bg-yellow-50 dark:bg-yellow-900/20">
+                      <div className="text-center text-sm font-semibold text-yellow-700 dark:text-yellow-300">
+                        {metric.goalValue || '—'}
+                      </div>
+                    </td>
+                    
+                    {periods.map((period) => {
+                      const entryKey = `${metric.id}-${period.dateKey}`;
+                      const currentValue = dailyData[entryKey] || '';
+                      
+                      return (
+                        <td key={period.dateKey} className="p-1 border-b">
+                          <Input
+                            type="text"
+                            value={currentValue}
+                            onChange={(e) => {
+                              const value = e.target.value;
+                              setDailyData(prev => ({
+                                ...prev,
+                                [entryKey]: value
+                              }));
+                              
+                              // Auto-save after typing stops
+                              debouncedSaveEntry(
+                                metric.id,
+                                period.dateKey,
+                                value,
+                                metric.periodInterval
+                              );
+                            }}
+                            className="w-full h-8 text-center text-sm"
+                            placeholder="0"
+                            data-testid={`input-${metric.id}-${period.dateKey}`}
+                          />
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Mobile View */}
+        <div className="md:hidden space-y-4">
+          {metrics.map((metric) => {
+            const periods = generateDatePeriods(metric.periodInterval, 4);
+            
+            return (
+              <div key={metric.id} className="border rounded-lg p-4 space-y-3">
+                {/* Header */}
+                <div className="flex items-center gap-2">
+                  {getUnitIcon(metric.unitType || 'number')}
                   <div className="flex-1 min-w-0">
-                    <h4 className="font-medium text-sm truncate" title={metric.title}>
+                    <div className="font-medium text-sm truncate">
                       {metric.title}
-                    </h4>
+                    </div>
                     {metric.description && (
-                      <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                      <div className="text-xs text-muted-foreground line-clamp-2">
                         {metric.description}
-                      </p>
+                      </div>
                     )}
                   </div>
-                  <Badge variant="outline" className="text-xs flex-shrink-0 ml-2">
-                    {getPeriodDisplay(metric.periodInterval)}
-                  </Badge>
                 </div>
 
-                <div className="space-y-2">
-                  {editingMetric === metric.id ? (
-                    <div className="flex items-center gap-2">
-                      <div className="flex-1 relative">
+                {/* Summary stats row */}
+                <div className="flex items-center gap-4 text-sm">
+                  {metric.goalValue && (
+                    <div className="flex items-center gap-1">
+                      <span className="text-muted-foreground">Goal:</span>
+                      <span className="font-medium">{metric.goalValue}</span>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-1">
+                    <span className="text-muted-foreground">Total:</span>
+                    <span className="font-medium text-blue-600 dark:text-blue-400">
+                      {(() => {
+                        const total = periods.reduce((sum, period) => {
+                          const entryKey = `${metric.id}-${period.dateKey}`;
+                          const value = parseFloat(dailyData[entryKey] || '0') || 0;
+                          return sum + value;
+                        }, 0);
+                        return total > 0 ? total.toFixed(1).replace(/\.0$/, '') : '—';
+                      })()}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Data input grid */}
+                <div className="grid grid-cols-2 gap-2">
+                  {periods.map((period) => {
+                    const entryKey = `${metric.id}-${period.dateKey}`;
+                    const currentValue = dailyData[entryKey] || '';
+                    
+                    return (
+                      <div key={period.dateKey} className="space-y-1">
+                        <label className="text-xs text-muted-foreground">
+                          {period.displayDate}
+                        </label>
                         <Input
-                          value={editValue}
-                          onChange={(e) => setEditValue(e.target.value)}
-                          placeholder="Enter value"
-                          className="text-lg font-bold pr-8"
-                          autoFocus
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              handleSaveEdit(metric.id);
-                            } else if (e.key === 'Escape') {
-                              handleCancelEdit();
-                            }
+                          type="text"
+                          value={currentValue}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            setDailyData(prev => ({
+                              ...prev,
+                              [entryKey]: value
+                            }));
+                            
+                            debouncedSaveEntry(
+                              metric.id,
+                              period.dateKey,
+                              value,
+                              metric.periodInterval
+                            );
                           }}
-                          data-testid={`input-metric-${metric.id}`}
+                          className="w-full h-8 text-center text-sm"
+                          placeholder="0"
+                          data-testid={`input-mobile-${metric.id}-${period.dateKey}`}
                         />
-                        {getUnitDisplay(metric.unitType) && (
-                          <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-muted-foreground">
-                            {getUnitDisplay(metric.unitType) || ""}
-                          </span>
-                        )}
                       </div>
-                      <div className="flex gap-1">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleSaveEdit(metric.id)}
-                          disabled={updateEntryMutation.isPending}
-                          data-testid={`button-save-metric-${metric.id}`}
-                        >
-                          <Check className="h-3 w-3" />
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={handleCancelEdit}
-                          disabled={updateEntryMutation.isPending}
-                          data-testid={`button-cancel-metric-${metric.id}`}
-                        >
-                          <X className="h-3 w-3" />
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-2xl font-bold text-foreground">
-                          {metric.latestEntry?.value || "--"}
-                        </span>
-                        {getUnitDisplay(metric.unitType) && (
-                          <span className="text-sm text-muted-foreground">
-                            {getUnitDisplay(metric.unitType) || ""}
-                          </span>
-                        )}
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => handleStartEdit(metric)}
-                        data-testid={`button-edit-metric-${metric.id}`}
-                      >
-                        <Edit2 className="h-3 w-3" />
-                      </Button>
-                    </div>
-                  )}
-
-                  {metric.showGoal && metric.goalValue && (
-                    <div className="text-xs text-muted-foreground">
-                      Goal: {metric.goalValue}{getUnitDisplay(metric.unitType) || ""}
-                    </div>
-                  )}
-
-                  {metric.latestEntry?.periodStart && (
-                    <div className="text-xs text-muted-foreground">
-                      Updated {formatDistanceToNow(new Date(metric.latestEntry.periodStart), { addSuffix: true })}
-                    </div>
-                  )}
+                    );
+                  })}
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </CardContent>
     </Card>
