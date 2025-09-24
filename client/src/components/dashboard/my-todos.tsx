@@ -395,7 +395,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const completedTodosCount = sortedTodos.filter(todo => todo.status === "completed").length;
 
   return (
-    <Card className="h-[500px] flex flex-col overflow-hidden">
+    <Card className="h-[500px] md:h-auto md:min-h-[400px] md:max-h-[600px] flex flex-col overflow-hidden">
       <CardHeader className="border-b border-border">
         <div className="flex items-center justify-between">
           <CardTitle className="text-lg font-semibold text-card-foreground">My Todos</CardTitle>
@@ -595,7 +595,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className={cn(
-                              "text-sm font-medium leading-tight break-words",
+                              "text-sm font-medium leading-tight break-words word-break overflow-wrap-anywhere",
                               todo.status === "completed" ? "line-through text-muted-foreground" : 
                               isOverdue ? "text-card-foreground dark:text-white" : "text-card-foreground"
                             )} data-testid={`text-todo-title-mobile-${index}`}
@@ -795,7 +795,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                   <div className="hidden sm:block p-2 sm:p-4">
                     <div className="flex items-start justify-between gap-2 sm:gap-4 min-w-0 w-full">
                       {/* Left side: Checkbox and Content */}
-                      <div className="flex items-start space-x-2 sm:space-x-3 flex-1 min-w-0 max-w-[60%]">
+                      <div className="flex items-start space-x-2 sm:space-x-3 flex-1 min-w-0">
                         <Checkbox 
                           checked={todo.status === "completed"}
                           onCheckedChange={() => handleToggleComplete(todo)}
@@ -807,7 +807,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           <div className="flex items-start space-x-1 sm:space-x-2">
                             <div className="flex-1 min-w-0">
                               <p className={cn(
-                                "text-sm font-medium leading-tight break-words",
+                                "text-sm md:text-base font-medium leading-tight break-words word-break overflow-wrap-anywhere",
                                 todo.status === "completed" ? "line-through text-muted-foreground" : 
                                 isOverdue ? "text-card-foreground dark:text-white" : "text-card-foreground"
                               )} data-testid={`text-todo-title-${index}`}
