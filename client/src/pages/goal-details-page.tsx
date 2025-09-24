@@ -2326,6 +2326,7 @@ export default function GoalDetailsPage() {
                                               console.log("📅 Start date selected:", date);
                                             }}
                                             initialFocus
+                                            className="w-[280px]"
                                           />
                                           <div className="flex items-center gap-2">
                                             <Label className="text-xs">Time:</Label>
@@ -2431,6 +2432,7 @@ export default function GoalDetailsPage() {
                                               console.log("📅 Date selected:", date);
                                             }}
                                             initialFocus
+                                            className="w-[280px]"
                                           />
                                           <div className="flex items-center gap-2">
                                             <Label className="text-xs">Time:</Label>
