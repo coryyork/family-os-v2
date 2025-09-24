@@ -199,7 +199,9 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
   // Format activity description
   const formatActivityDescription = (item: any) => {
     if (item.type === 'comment') {
-      return item.content;
+      // Truncate long comments for the activity line
+      const truncated = item.content.length > 50 ? item.content.substring(0, 50) + '...' : item.content;
+      return `commented: "${truncated}"`;
     }
 
     let changes = {};
@@ -262,34 +264,40 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
               No activity yet
             </div>
           ) : (
-            <div className="space-y-4 pb-4">
+            <div className="space-y-2 pb-4">
               {timeline.map((item: any, index: number) => (
-                <div key={`${item.type}-${item.id}`} className="flex gap-3">
-                  <Avatar className="h-8 w-8">
+                <div key={`${item.type}-${item.id}`} className="flex gap-3 p-3 rounded-lg hover:bg-muted/30 transition-colors">
+                  <Avatar className="h-8 w-8 flex-shrink-0">
                     <AvatarImage src={item.user?.profilePhotoPath} />
                     <AvatarFallback>
                       {item.user?.name?.charAt(0) || 'U'}
                     </AvatarFallback>
                   </Avatar>
-                  <div className="flex-1">
-                    <div className="flex items-start justify-between">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          {getActivityIcon(item.action || 'comment')}
-                          <span className="font-medium text-sm">
-                            {item.user?.name || 'Unknown User'}
-                          </span>
-                          <span className="text-sm text-muted-foreground">
-                            {formatActivityDescription(item)}
-                          </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex items-start gap-2">
+                          <div className="flex-shrink-0 mt-0.5">
+                            {getActivityIcon(item.action || 'comment')}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-medium text-sm truncate">
+                                {item.user?.name || 'Unknown User'}
+                              </span>
+                              <span className="text-sm text-muted-foreground">
+                                {formatActivityDescription(item)}
+                              </span>
+                            </div>
+                          </div>
                         </div>
                         {item.type === 'comment' && (
-                          <div className="mt-2 p-3 bg-muted rounded-lg">
-                            <p className="text-sm whitespace-pre-wrap">{item.content}</p>
+                          <div className="mt-2 p-3 bg-muted/50 rounded-lg border">
+                            <p className="text-sm whitespace-pre-wrap break-words">{item.content}</p>
                           </div>
                         )}
                       </div>
-                      <span className="text-xs text-muted-foreground" title={item.timestamp ? format(new Date(item.timestamp), 'PPpp') : ''}>
+                      <span className="flex-shrink-0 text-xs text-muted-foreground" title={item.timestamp ? format(new Date(item.timestamp), 'PPpp') : ''}>
                         {item.timestamp ? formatDistanceToNow(new Date(item.timestamp), { addSuffix: true }) : ''}
                       </span>
                     </div>
