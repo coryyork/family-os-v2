@@ -2259,11 +2259,8 @@ export default function GoalDetailsPage() {
                                   {/* Start Date - Inline Editable */}
                                   {editingTodoStartDate === gt.todo.id ? (
                                     <Popover open={true} onOpenChange={(open) => {
-                                      if (!open) {
-                                        setEditingTodoStartDate(null);
-                                        setSelectedTodoStartDate(undefined);
-                                        setSelectedTodoStartTime("09:00");
-                                      }
+                                      // CRITICAL FIX: Prevent automatic closing - only Save/Cancel buttons should close the popover
+                                      console.log("🔒 Start Date Popover onOpenChange triggered, but ignoring to prevent premature closure");
                                     }}>
                                       <PopoverTrigger asChild>
                                         <Button 
@@ -2285,7 +2282,11 @@ export default function GoalDetailsPage() {
                                           <CalendarComponent
                                             mode="single"
                                             selected={selectedTodoStartDate}
-                                            onSelect={setSelectedTodoStartDate}
+                                            onSelect={(date) => {
+                                              setSelectedTodoStartDate(date);
+                                              // Prevent any potential event bubbling that might close the popover
+                                              console.log("📅 Start date selected:", date);
+                                            }}
                                             initialFocus
                                           />
                                           <div className="flex items-center gap-2">
@@ -2359,13 +2360,9 @@ export default function GoalDetailsPage() {
                                     <Popover 
                                       open={isDueDatePopoverOpen} 
                                       onOpenChange={(open) => {
-                                        // Only allow closing via Save/Cancel buttons, not by clicking outside
-                                        if (!open) {
-                                          setIsDueDatePopoverOpen(false);
-                                          setEditingTodoDueDate(null);
-                                          setSelectedTodoDueDate(undefined);
-                                          setSelectedTodoDueTime("12:00");
-                                        }
+                                        // CRITICAL FIX: Prevent automatic closing - only Save/Cancel buttons should close the popover
+                                        // Do nothing here - let only the Save/Cancel buttons control the popover state
+                                        console.log("🔒 Popover onOpenChange triggered, but ignoring to prevent premature closure");
                                       }}
                                     >
                                       <PopoverTrigger asChild>
@@ -2390,7 +2387,11 @@ export default function GoalDetailsPage() {
                                           <CalendarComponent
                                             mode="single"
                                             selected={selectedTodoDueDate}
-                                            onSelect={setSelectedTodoDueDate}
+                                            onSelect={(date) => {
+                                              setSelectedTodoDueDate(date);
+                                              // Prevent any potential event bubbling that might close the popover
+                                              console.log("📅 Date selected:", date);
+                                            }}
                                             initialFocus
                                           />
                                           <div className="flex items-center gap-2">
