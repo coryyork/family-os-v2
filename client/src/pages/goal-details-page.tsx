@@ -55,7 +55,7 @@ import { IsolatedGoalDescription } from "@/components/IsolatedGoalDescription";
 import { useUIInteraction, useEditingGuard } from "@/contexts/ui-interaction-context";
 import { useTeam } from "@/contexts/team-context";
 
-// Utility function to format time duration
+// Utility function to format time duration  
 const formatTimeDuration = (seconds: number): string => {
   if (seconds === 0) return "0h 0m";
   
