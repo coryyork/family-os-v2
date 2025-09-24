@@ -22,6 +22,7 @@ import { useAuth } from "@/hooks/use-auth";
 import TodoActivityFeed from "@/components/todo-activity-feed";
 import { TimeTrackingModal } from "@/components/time-tracking-modal";
 import { useToast } from "@/hooks/use-toast";
+import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 
 // Isolated Todo Title Component - Shows edit button when clicked, then edit mode when edit button is clicked
 const IsolatedTodoTitle = memo(({ 
@@ -181,6 +182,8 @@ export default function TodoDetailsPage() {
   // Manual extraction since useParams() might not be working consistently
   const todoId = params.id || location.split('/').pop() || '';
   
+  // New Item Dialog state
+  const [showNewItemDialog, setShowNewItemDialog] = useState(false);
   
   // Description editing state
   const [isEditingDescription, setIsEditingDescription] = useState(false);
@@ -221,7 +224,7 @@ export default function TodoDetailsPage() {
           />
           <div className="flex-1 flex flex-col">
             <Header 
-              onNewItem={() => {}}
+              onNewItem={() => setShowNewItemDialog(true)}
               teams={[]}
               selectedTeamId=""
               onTeamChange={() => {}}
@@ -497,7 +500,7 @@ export default function TodoDetailsPage() {
           />
           <div className="flex-1 flex flex-col">
             <Header 
-              onNewItem={() => {}}
+              onNewItem={() => setShowNewItemDialog(true)}
               teams={teams}
               selectedTeamId=""
               onTeamChange={() => {}}
@@ -528,7 +531,7 @@ export default function TodoDetailsPage() {
           />
           <div className="flex-1 flex flex-col">
             <Header 
-              onNewItem={() => {}}
+              onNewItem={() => setShowNewItemDialog(true)}
               teams={teams}
               selectedTeamId=""
               onTeamChange={() => {}}
@@ -564,7 +567,7 @@ export default function TodoDetailsPage() {
         />
         <div className="flex-1 flex flex-col">
           <Header 
-            onNewItem={() => {}}
+            onNewItem={() => setShowNewItemDialog(true)}
             teams={teams}
             selectedTeamId={todo.teamId}
             onTeamChange={() => {}}
@@ -1169,6 +1172,17 @@ export default function TodoDetailsPage() {
           </main>
         </div>
       </div>
+
+      {/* New Item Dialog */}
+      <UniversalNewItemDialog
+        isOpen={showNewItemDialog}
+        onClose={() => setShowNewItemDialog(false)}
+        onSuccess={() => {
+          setShowNewItemDialog(false);
+          queryClient.invalidateQueries({ queryKey: ["/api/todos"] });
+        }}
+        selectedTeamId={todo?.teamId}
+      />
     </div>
   );
 }
