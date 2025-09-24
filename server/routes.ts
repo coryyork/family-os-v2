@@ -2137,6 +2137,17 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get total time tracked for all todos related to a goal
+  app.get("/api/goals/:goalId/total-time", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const totalTime = await storage.getTotalTimeForGoal(goalId);
+      res.json({ totalTime });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Create a new time entry (manual entry)
   app.post("/api/time-entries", requireAuth, async (req, res, next) => {
     try {

@@ -252,6 +252,7 @@ export interface IStorage {
   getActiveTimer(userId: string): Promise<TimeEntry | undefined>;
   getActiveTimersForTodo(todoId: string): Promise<(TimeEntry & { user: User })[]>;
   getTotalTimeForTodo(todoId: string): Promise<number>; // Total duration in seconds
+  getTotalTimeForGoal(goalId: string): Promise<number>; // Total duration in seconds for all goal-related todos
 
   // Scorecard methods
   getScorecardsByTeam(teamId: string): Promise<Scorecard[]>;
@@ -2839,6 +2840,35 @@ export class DatabaseStorage implements IStorage {
       })
       .from(timeEntries)
       .where(eq(timeEntries.todoId, todoId));
+    
+    return Math.floor(results[0]?.totalDuration || 0);
+  }
+
+  async getTotalTimeForGoal(goalId: string): Promise<number> {
+    // Get all todos related to this goal first
+    const goalTodos = await db
+      .select({ todoId: todos.id })
+      .from(todos)
+      .where(eq(todos.goalId, goalId));
+    
+    if (goalTodos.length === 0) {
+      return 0;
+    }
+    
+    const todoIds = goalTodos.map(todo => todo.todoId);
+    
+    // Sum all time entries for these todos
+    const results = await db
+      .select({
+        totalDuration: sql<number>`COALESCE(SUM(CASE 
+          WHEN ${timeEntries.isRunning} = true THEN 
+            EXTRACT(EPOCH FROM (NOW() - ${timeEntries.startTime}))
+          ELSE 
+            ${timeEntries.duration}
+        END), 0)`.mapWith(Number)
+      })
+      .from(timeEntries)
+      .where(inArray(timeEntries.todoId, todoIds));
     
     return Math.floor(results[0]?.totalDuration || 0);
   }
