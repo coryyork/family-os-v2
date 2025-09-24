@@ -126,11 +126,11 @@ export default function HomePage() {
 
           <TeamMemberTodos teamId={selectedTeamId} />
 
+          {/* Full-width 4-column scorecard */}
+          <ScorecardMetricsDashboard />
+          
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="flex flex-col gap-6">
-              <RecentGoals teamId={selectedTeamId} />
-              <ScorecardMetricsDashboard />
-            </div>
+            <RecentGoals teamId={selectedTeamId} />
             <MyAssignedIssues teamId={selectedTeamId} />
           </div>
         </main>
