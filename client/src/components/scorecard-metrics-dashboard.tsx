@@ -197,15 +197,38 @@ export default function ScorecardMetricsDashboard() {
     );
   }
 
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <BarChart3 className="h-5 w-5" />
-          My Scorecard Metrics
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="overflow-x-auto">
+  // Group metrics by period interval
+  const metricsByPeriod = metrics.reduce((acc, metric) => {
+    const period = metric.periodInterval;
+    if (!acc[period]) acc[period] = [];
+    acc[period].push(metric);
+    return acc;
+  }, {} as Record<string, ExtendedScorecardLineItem[]>);
+
+  // Define period order for consistent display
+  const periodOrder = ['daily', 'weekly', 'monthly', 'quarterly', 'annual'];
+  const sortedPeriods = periodOrder.filter(period => metricsByPeriod[period]?.length > 0);
+
+  const getPeriodDisplayName = (period: string) => {
+    switch (period) {
+      case 'daily': return 'Daily Metrics';
+      case 'weekly': return 'Weekly Metrics';
+      case 'monthly': return 'Monthly Metrics';
+      case 'quarterly': return 'Quarterly Metrics';
+      case 'annual': return 'Annual Metrics';
+      default: return `${period.charAt(0).toUpperCase() + period.slice(1)} Metrics`;
+    }
+  };
+
+  const renderMetricTable = (periodType: string, periodMetrics: ExtendedScorecardLineItem[]) => {
+    const periods = generateDatePeriods(periodType, 6);
+    
+    return (
+      <div key={periodType} className="mb-8">
+        <h3 className="text-lg font-semibold mb-4 text-foreground">
+          {getPeriodDisplayName(periodType)}
+        </h3>
+        
         {/* Desktop Table View */}
         <div className="hidden md:block">
           <table className="w-full border-collapse">
@@ -214,7 +237,7 @@ export default function ScorecardMetricsDashboard() {
                 <th className="text-left p-2 border-b font-medium">Measurable</th>
                 <th className="text-center p-2 border-b font-medium bg-blue-50 dark:bg-blue-900/20">Total</th>
                 <th className="text-center p-2 border-b font-medium bg-yellow-50 dark:bg-yellow-900/20">Goal</th>
-                {generateDatePeriods(metrics[0]?.periodInterval || 'weekly', 6).map((period) => (
+                {periods.map((period) => (
                   <th key={period.dateKey} className="text-center p-2 border-b font-medium min-w-[100px]">
                     {period.displayDate}
                   </th>
@@ -222,90 +245,86 @@ export default function ScorecardMetricsDashboard() {
               </tr>
             </thead>
             <tbody>
-              {metrics.map((metric) => {
-                const periods = generateDatePeriods(metric.periodInterval, 6);
-                
-                return (
-                  <tr key={metric.id} className="group hover:bg-muted/50">
-                    <td className="p-2 border-b">
-                      <div className="flex items-center gap-2">
-                        {getUnitIcon(metric.unitType || 'number')}
-                        <div className="flex-1 min-w-0">
-                          <div className="font-medium text-sm truncate" title={metric.title}>
-                            {metric.title}
-                          </div>
-                          {metric.description && (
-                            <div className="text-xs text-muted-foreground truncate">
-                              {metric.description}
-                            </div>
-                          )}
+              {periodMetrics.map((metric) => (
+                <tr key={metric.id} className="group hover:bg-muted/50">
+                  <td className="p-2 border-b">
+                    <div className="flex items-center gap-2">
+                      {getUnitIcon(metric.unitType || 'number')}
+                      <div className="flex-1 min-w-0">
+                        <div className="font-medium text-sm truncate" title={metric.title}>
+                          {metric.title}
                         </div>
+                        {metric.description && (
+                          <div className="text-xs text-muted-foreground truncate">
+                            {metric.description}
+                          </div>
+                        )}
                       </div>
-                    </td>
+                    </div>
+                  </td>
+                  
+                  {/* Total Column */}
+                  <td className="p-2 border-b bg-blue-50 dark:bg-blue-900/20">
+                    <div className="text-center text-sm font-semibold text-blue-700 dark:text-blue-300">
+                      {(() => {
+                        const total = periods.reduce((sum, period) => {
+                          const entryKey = `${metric.id}-${period.dateKey}`;
+                          const value = parseFloat(dailyData[entryKey] || '0') || 0;
+                          return sum + value;
+                        }, 0);
+                        return total > 0 ? total.toFixed(1).replace(/\.0$/, '') : '—';
+                      })()}
+                    </div>
+                  </td>
+                  
+                  {/* Goal Column */}
+                  <td className="p-2 border-b bg-yellow-50 dark:bg-yellow-900/20">
+                    <div className="text-center text-sm font-semibold text-yellow-700 dark:text-yellow-300">
+                      {metric.goalValue || '—'}
+                    </div>
+                  </td>
+                  
+                  {periods.map((period) => {
+                    const entryKey = `${metric.id}-${period.dateKey}`;
+                    const currentValue = dailyData[entryKey] || '';
                     
-                    {/* Total Column */}
-                    <td className="p-2 border-b bg-blue-50 dark:bg-blue-900/20">
-                      <div className="text-center text-sm font-semibold text-blue-700 dark:text-blue-300">
-                        {(() => {
-                          const total = periods.reduce((sum, period) => {
-                            const entryKey = `${metric.id}-${period.dateKey}`;
-                            const value = parseFloat(dailyData[entryKey] || '0') || 0;
-                            return sum + value;
-                          }, 0);
-                          return total > 0 ? total.toFixed(1).replace(/\.0$/, '') : '—';
-                        })()}
-                      </div>
-                    </td>
-                    
-                    {/* Goal Column */}
-                    <td className="p-2 border-b bg-yellow-50 dark:bg-yellow-900/20">
-                      <div className="text-center text-sm font-semibold text-yellow-700 dark:text-yellow-300">
-                        {metric.goalValue || '—'}
-                      </div>
-                    </td>
-                    
-                    {periods.map((period) => {
-                      const entryKey = `${metric.id}-${period.dateKey}`;
-                      const currentValue = dailyData[entryKey] || '';
-                      
-                      return (
-                        <td key={period.dateKey} className="p-1 border-b">
-                          <Input
-                            type="text"
-                            value={currentValue}
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              setDailyData(prev => ({
-                                ...prev,
-                                [entryKey]: value
-                              }));
-                              
-                              // Auto-save after typing stops
-                              debouncedSaveEntry(
-                                metric.id,
-                                period.dateKey,
-                                value,
-                                metric.periodInterval
-                              );
-                            }}
-                            className="w-full h-8 text-center text-sm"
-                            placeholder="0"
-                            data-testid={`input-${metric.id}-${period.dateKey}`}
-                          />
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
+                    return (
+                      <td key={period.dateKey} className="p-1 border-b">
+                        <Input
+                          type="text"
+                          value={currentValue}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            setDailyData(prev => ({
+                              ...prev,
+                              [entryKey]: value
+                            }));
+                            
+                            // Auto-save after typing stops
+                            debouncedSaveEntry(
+                              metric.id,
+                              period.dateKey,
+                              value,
+                              periodType
+                            );
+                          }}
+                          className="w-full h-8 text-center text-sm"
+                          placeholder="0"
+                          data-testid={`input-${metric.id}-${period.dateKey}`}
+                        />
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
 
         {/* Mobile View */}
         <div className="md:hidden space-y-4">
-          {metrics.map((metric) => {
-            const periods = generateDatePeriods(metric.periodInterval, 4);
+          {periodMetrics.map((metric) => {
+            const mobilePeriods = generateDatePeriods(periodType, 4);
             
             return (
               <div key={metric.id} className="border rounded-lg p-4 space-y-3">
@@ -336,7 +355,7 @@ export default function ScorecardMetricsDashboard() {
                     <span className="text-muted-foreground">Total:</span>
                     <span className="font-medium text-blue-600 dark:text-blue-400">
                       {(() => {
-                        const total = periods.reduce((sum, period) => {
+                        const total = mobilePeriods.reduce((sum, period) => {
                           const entryKey = `${metric.id}-${period.dateKey}`;
                           const value = parseFloat(dailyData[entryKey] || '0') || 0;
                           return sum + value;
@@ -349,7 +368,7 @@ export default function ScorecardMetricsDashboard() {
 
                 {/* Data input grid */}
                 <div className="grid grid-cols-2 gap-2">
-                  {periods.map((period) => {
+                  {mobilePeriods.map((period) => {
                     const entryKey = `${metric.id}-${period.dateKey}`;
                     const currentValue = dailyData[entryKey] || '';
                     
@@ -372,7 +391,7 @@ export default function ScorecardMetricsDashboard() {
                               metric.id,
                               period.dateKey,
                               value,
-                              metric.periodInterval
+                              periodType
                             );
                           }}
                           className="w-full h-8 text-center text-sm"
@@ -387,6 +406,28 @@ export default function ScorecardMetricsDashboard() {
             );
           })}
         </div>
+      </div>
+    );
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <BarChart3 className="h-5 w-5" />
+          My Scorecard Metrics
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="overflow-x-auto">
+        {sortedPeriods.length > 0 ? (
+          sortedPeriods.map(period => renderMetricTable(period, metricsByPeriod[period]))
+        ) : (
+          <div className="text-center py-8 text-muted-foreground">
+            <TrendingUp className="h-12 w-12 mx-auto mb-4 opacity-50" />
+            <p>No scorecard metrics found</p>
+            <p className="text-sm">Create scorecard line items to track your metrics</p>
+          </div>
+        )}
       </CardContent>
     </Card>
   );
