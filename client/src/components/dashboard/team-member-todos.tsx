@@ -796,7 +796,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                             </div>
                                           </PopoverTrigger>
                                           <PopoverContent 
-                                            className="w-auto p-3 bg-gradient-to-br from-slate-900/95 to-slate-800/95 backdrop-blur-sm border border-blue-500/30 shadow-2xl shadow-blue-500/20"
+                                            className="w-72 p-3 bg-gradient-to-br from-slate-900/95 to-slate-800/95 backdrop-blur-sm border border-blue-500/30 shadow-2xl shadow-blue-500/20"
                                             align="start"
                                             side="right"
                                             sideOffset={8}
