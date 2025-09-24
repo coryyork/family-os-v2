@@ -796,7 +796,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                             </div>
                                           </PopoverTrigger>
                                           <PopoverContent 
-                                            className="w-auto p-4 bg-gradient-to-br from-slate-900/95 to-slate-800/95 backdrop-blur-sm border border-blue-500/30 shadow-2xl shadow-blue-500/20"
+                                            className="w-80 max-w-[90vw] p-4 bg-gradient-to-br from-slate-900/95 to-slate-800/95 backdrop-blur-sm border border-blue-500/30 shadow-2xl shadow-blue-500/20"
                                             align="start"
                                           >
                                             <div className="space-y-4">
@@ -809,7 +809,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                                 mode="single"
                                                 selected={selectedDate}
                                                 onSelect={setSelectedDate}
-                                                className="rounded-md border-blue-500/20 bg-slate-800/30"
+                                                className="rounded-md border-blue-500/20 bg-slate-800/30 w-full max-w-full"
                                                 classNames={{
                                                   months: "text-white",
                                                   month: "text-white",
