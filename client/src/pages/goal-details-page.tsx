@@ -406,6 +406,7 @@ const MilestoneForm = memo(({ goalId, onMilestoneCreated, onCancel }: {
               }));
             }}
             initialFocus
+            className="w-[280px]"
           />
         </PopoverContent>
       </Popover>
@@ -1947,6 +1948,7 @@ export default function GoalDetailsPage() {
                                                       selected={selectedMilestoneDate}
                                                       onSelect={setSelectedMilestoneDate}
                                                       initialFocus
+                                                      className="w-[280px]"
                                                     />
                                                   </PopoverContent>
                                                 </Popover>
