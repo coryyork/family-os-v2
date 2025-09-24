@@ -593,6 +593,8 @@ export default function GoalDetailsPage() {
   const [selectedTodoStartDate, setSelectedTodoStartDate] = useState<Date>();
   const [selectedTodoStartTime, setSelectedTodoStartTime] = useState<string>("09:00");
   const [editingTodoAssignee, setEditingTodoAssignee] = useState<string | null>(null);
+  const [editingIssueDueDate, setEditingIssueDueDate] = useState<string | null>(null);
+  const [selectedIssueDueDate, setSelectedIssueDueDate] = useState<Date>();
   const [editingTodoPriority, setEditingTodoPriority] = useState<string | null>(null);
   const [editingMilestoneTitle, setEditingMilestoneTitle] = useState<string | null>(null);
   const [editedMilestoneTitle, setEditedMilestoneTitle] = useState("");
@@ -875,6 +877,30 @@ export default function GoalDetailsPage() {
     },
     onError: () => {
       toast({ title: "Failed to update todo priority", variant: "destructive" });
+    },
+  });
+
+  // Update issue due date mutation
+  const updateIssueDueDateMutation = useMutation({
+    mutationFn: async ({ issueId, dueDate }: { issueId: string; dueDate: Date | null }) => {
+      let finalDate = dueDate;
+      if (dueDate) {
+        // Create a new Date object to avoid mutating the original and normalize to prevent timezone issues
+        finalDate = new Date(dueDate);
+        finalDate.setHours(12, 0, 0, 0); // Set to noon to avoid timezone shifting
+      }
+      return apiRequest('PATCH', `/api/issues/${issueId}`, { 
+        dueDate: finalDate ? finalDate.toISOString() : null 
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      setEditingIssueDueDate(null);
+      setSelectedIssueDueDate(undefined);
+      toast({ title: "Issue due date updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update issue due date", variant: "destructive" });
     },
   });
 
@@ -2171,7 +2197,7 @@ export default function GoalDetailsPage() {
                                       {gi.issue.description}
                                     </p>
                                   )}
-                                  <div className="flex items-center gap-4 mt-2 text-xs text-gray-500 dark:text-gray-400">
+                                  <div className="flex items-center gap-4 mt-2 text-xs text-gray-500 dark:text-gray-400 flex-wrap">
                                     <span className={cn(
                                       "capitalize px-2 py-0.5 rounded-full text-xs",
                                       gi.issue.status === 'open' ? "bg-red-100 text-red-700 dark:bg-red-900/20 dark:text-red-300" :
@@ -2187,6 +2213,110 @@ export default function GoalDetailsPage() {
                                         {teamMembers?.find(m => m.id === gi.issue.assigneeId)?.name || 'Unknown'}
                                       </span>
                                     )}
+                                    
+                                    {/* Due Date - Inline Editable */}
+                                    <div onClick={(e) => e.stopPropagation()}>
+                                      {editingIssueDueDate === gi.issue.id ? (
+                                        <Popover open={true} onOpenChange={() => {
+                                          // Prevent automatic closing - only Save/Cancel buttons should close
+                                        }}>
+                                          <PopoverTrigger asChild>
+                                            <Button 
+                                              variant="outline" 
+                                              size="sm" 
+                                              className="h-6 px-2 text-xs"
+                                              onClick={(e) => e.stopPropagation()}
+                                            >
+                                              <Calendar className="h-3 w-3 mr-1" />
+                                              {selectedIssueDueDate ? format(selectedIssueDueDate, 'MMM d') : 'Select due'}
+                                            </Button>
+                                          </PopoverTrigger>
+                                          <PopoverContent 
+                                            className="w-auto p-3" 
+                                            align="start"
+                                            side="top"
+                                            sideOffset={10}
+                                            onClick={(e) => e.stopPropagation()}
+                                          >
+                                            <div className="space-y-3">
+                                              <CalendarComponent
+                                                mode="single"
+                                                selected={selectedIssueDueDate}
+                                                onSelect={(date) => {
+                                                  setSelectedIssueDueDate(date);
+                                                }}
+                                                initialFocus
+                                                className="w-[280px]"
+                                              />
+                                              <div className="flex gap-2">
+                                                <Button 
+                                                  size="sm" 
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    updateIssueDueDateMutation.mutate({ 
+                                                      issueId: gi.issue.id, 
+                                                      dueDate: selectedIssueDueDate || null 
+                                                    });
+                                                  }}
+                                                  disabled={updateIssueDueDateMutation.isPending}
+                                                  className="h-7 text-xs"
+                                                  data-testid={`button-save-issue-due-date-${gi.issue.id}`}
+                                                >
+                                                  Save
+                                                </Button>
+                                                <Button 
+                                                  size="sm" 
+                                                  variant="outline"
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    updateIssueDueDateMutation.mutate({ 
+                                                      issueId: gi.issue.id, 
+                                                      dueDate: null 
+                                                    });
+                                                  }}
+                                                  disabled={updateIssueDueDateMutation.isPending}
+                                                  className="h-7 text-xs"
+                                                  data-testid={`button-clear-issue-due-date-${gi.issue.id}`}
+                                                >
+                                                  Clear
+                                                </Button>
+                                                <Button 
+                                                  size="sm" 
+                                                  variant="outline"
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setEditingIssueDueDate(null);
+                                                    setSelectedIssueDueDate(undefined);
+                                                  }}
+                                                  className="h-7 text-xs"
+                                                  data-testid={`button-cancel-issue-due-date-${gi.issue.id}`}
+                                                >
+                                                  Cancel
+                                                </Button>
+                                              </div>
+                                            </div>
+                                          </PopoverContent>
+                                        </Popover>
+                                      ) : (
+                                        <button
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setEditingIssueDueDate(gi.issue.id);
+                                            if (gi.issue.dueDate) {
+                                              const dueDate = new Date(gi.issue.dueDate);
+                                              setSelectedIssueDueDate(dueDate);
+                                            } else {
+                                              setSelectedIssueDueDate(undefined);
+                                            }
+                                          }}
+                                          className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors cursor-pointer"
+                                          data-testid={`button-edit-issue-due-date-${gi.issue.id}`}
+                                        >
+                                          <Calendar className="h-3 w-3" />
+                                          {gi.issue.dueDate ? format(new Date(gi.issue.dueDate), 'MMM d, yyyy') : 'Set due date'}
+                                        </button>
+                                      )}
+                                    </div>
                                   </div>
                                 </div>
                               </div>
