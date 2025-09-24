@@ -769,7 +769,7 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(goals.assigneeId, userId), eq(goals.archived, false)))
       .orderBy(desc(goals.createdAt));
 
-    // For each goal, get its milestones
+    // For each goal, get its milestones and teams
     const goalsWithMilestones = await Promise.all(
       goalsData.map(async (goal) => {
         const milestones = await db
@@ -777,10 +777,20 @@ export class DatabaseStorage implements IStorage {
           .from(goalMilestones)
           .where(eq(goalMilestones.goalId, goal.id))
           .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
+
+        // Get associated teams for this goal
+        const associatedTeams = await db
+          .select({
+            team: teams
+          })
+          .from(goalTeams)
+          .innerJoin(teams, eq(goalTeams.teamId, teams.id))
+          .where(eq(goalTeams.goalId, goal.id));
         
         return {
           ...goal,
           milestones,
+          teams: associatedTeams.map(at => at.team)
         };
       })
     );

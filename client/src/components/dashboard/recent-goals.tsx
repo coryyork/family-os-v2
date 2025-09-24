@@ -14,6 +14,7 @@ import { Link } from "wouter";
 interface GoalWithMilestones extends Goal {
   milestones?: GoalMilestone[];
   team?: Team;
+  teams?: Team[]; // Support for multiple teams
 }
 
 interface RecentGoalsProps {
@@ -91,7 +92,24 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
                         <p className="text-muted-foreground text-sm">
                           {goal.dueDate ? `Due: ${new Date(goal.dueDate).toLocaleDateString()}` : "No due date"}
                         </p>
-                        {goal.team && (
+                        {/* Show all teams for this goal */}
+                        {goal.teams && goal.teams.length > 0 && (
+                          <div className="flex items-center gap-1 flex-wrap">
+                            {goal.teams.map((team: Team, teamIndex: number) => (
+                              <Badge 
+                                key={team.id}
+                                variant="secondary" 
+                                className="bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 text-xs flex items-center gap-1"
+                                data-testid={`badge-goal-team-${index}-${teamIndex}`}
+                              >
+                                <Users className="h-3 w-3" />
+                                {team.name}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                        {/* Fallback for legacy single team field */}
+                        {(!goal.teams || goal.teams.length === 0) && goal.team && (
                           <Badge 
                             variant="secondary" 
                             className="bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 text-xs flex items-center gap-1"
