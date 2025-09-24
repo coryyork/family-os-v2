@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +21,7 @@ import type { InsertVisionMap, VisionMap, Goal } from "@shared/schema";
 
 export default function VisionMapPage() {
   const { user } = useAuth();
-  const { selectedTeamId, teams } = useTeam();
+  const { selectedTeamId, teams, handleTeamChange } = useTeam();
   const { toast } = useToast();
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [selectedVisionMap, setSelectedVisionMap] = useState<string | null>(null);
@@ -85,34 +87,51 @@ export default function VisionMapPage() {
   const years = [currentYear, currentYear + 1, currentYear + 2];
 
   return (
-    <div className="flex flex-col h-screen bg-background">
-      {/* Header */}
-      <div className="border-b bg-card px-6 py-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-card-foreground flex items-center gap-2">
-              <Target className="h-6 w-6" />
-              3-Year Vision Map
-            </h1>
-            <p className="text-muted-foreground mt-1">
-              Strategic planning and goal alignment across your organization
-            </p>
+    <div className="flex h-screen overflow-hidden bg-background">
+      <Sidebar 
+        user={user} 
+        teams={teams || []} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={handleTeamChange}
+      />
+      
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <Header 
+          onNewItem={() => {}} 
+          teams={teams || []}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={handleTeamChange}
+          user={user || undefined}
+        />
+        
+        <main className="flex-1 flex flex-col overflow-hidden">
+          {/* Page Header */}
+          <div className="border-b bg-card px-6 py-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-2xl font-bold text-card-foreground flex items-center gap-2">
+                  <Target className="h-6 w-6" />
+                  3-Year Vision Map
+                </h1>
+                <p className="text-muted-foreground mt-1">
+                  Strategic planning and goal alignment across your organization
+                </p>
+              </div>
+              <Button 
+                className="flex items-center gap-2" 
+                onClick={() => setIsCreateDialogOpen(true)}
+                data-testid="button-create-vision-map"
+              >
+                <Plus className="h-4 w-4" />
+                New Vision Map
+              </Button>
+            </div>
           </div>
-          <Button 
-            className="flex items-center gap-2" 
-            onClick={() => setIsCreateDialogOpen(true)}
-            data-testid="button-create-vision-map"
-          >
-            <Plus className="h-4 w-4" />
-            New Vision Map
-          </Button>
-        </div>
-      </div>
 
-      {/* Main Content */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Left Panel - 3-Year Overview */}
-        <div className="w-1/2 border-r overflow-y-auto p-6">
+          {/* Main Content */}
+          <div className="flex-1 flex overflow-hidden">
+            {/* Left Panel - 3-Year Overview */}
+            <div className="w-1/2 border-r overflow-y-auto p-6">
           <div className="mb-6">
             <h2 className="text-lg font-semibold text-card-foreground mb-4 flex items-center gap-2">
               <TrendingUp className="h-5 w-5" />
@@ -229,19 +248,19 @@ export default function VisionMapPage() {
               </Card>
             </div>
           )}
-        </div>
+            </div>
 
-        {/* Right Panel - Quarterly Planning */}
-        <div className="flex-1 overflow-y-auto p-6">
-          <div className="mb-6">
-            <h2 className="text-lg font-semibold text-card-foreground mb-4 flex items-center gap-2">
-              <Zap className="h-5 w-5" />
-              {selectedYear} Quarterly Plan
-            </h2>
+            {/* Right Panel - Quarterly Planning */}
+            <div className="flex-1 overflow-y-auto p-6">
+              <div className="mb-6">
+                <h2 className="text-lg font-semibold text-card-foreground mb-4 flex items-center gap-2">
+                  <Zap className="h-5 w-5" />
+                  {selectedYear} Quarterly Plan
+                </h2>
 
-            {selectedVisionMap ? (
-              <Tabs defaultValue="q1" className="w-full">
-                <TabsList className="grid w-full grid-cols-4">
+                {selectedVisionMap ? (
+                  <Tabs defaultValue="q1" className="w-full">
+                    <TabsList className="grid w-full grid-cols-4">
                   <TabsTrigger value="q1" data-testid="tab-q1">Q1</TabsTrigger>
                   <TabsTrigger value="q2" data-testid="tab-q2">Q2</TabsTrigger>
                   <TabsTrigger value="q3" data-testid="tab-q3">Q3</TabsTrigger>
@@ -347,8 +366,10 @@ export default function VisionMapPage() {
                 </CardContent>
               </Card>
             )}
+              </div>
+            </div>
           </div>
-        </div>
+        </main>
       </div>
 
       {/* Create Vision Map Dialog */}
