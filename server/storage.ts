@@ -106,6 +106,7 @@ export interface IStorage {
   addGoalToTeams(goalId: string, teamIds: string[]): Promise<void>;
   removeGoalFromTeams(goalId: string, teamIds: string[]): Promise<void>;
   getGoalTeams(goalId: string): Promise<Team[]>;
+  getGoalTeamMembers(goalId: string): Promise<User[]>;
   updateGoalTeams(goalId: string, teamIds: string[]): Promise<void>;
   migrateGoalTeamsFromLegacy(companyId: string): Promise<{ 
     migrated: number; 
@@ -1438,6 +1439,27 @@ export class DatabaseStorage implements IStorage {
       .orderBy(teams.name);
 
     return teamsData.map(row => row.team);
+  }
+
+  async getGoalTeamMembers(goalId: string): Promise<User[]> {
+    // Get team members from all teams associated with the goal
+    const teamMembersData = await db
+      .select({
+        user: users
+      })
+      .from(goalTeams)
+      .innerJoin(teamMembers, eq(goalTeams.teamId, teamMembers.teamId))
+      .innerJoin(users, eq(teamMembers.userId, users.id))
+      .where(eq(goalTeams.goalId, goalId))
+      .orderBy(users.name);
+
+    // Remove duplicates in case a user is in multiple teams
+    const uniqueUsers = new Map();
+    teamMembersData.forEach(row => {
+      uniqueUsers.set(row.user.id, row.user);
+    });
+
+    return Array.from(uniqueUsers.values());
   }
 
   async updateGoalTeams(goalId: string, teamIds: string[]): Promise<void> {

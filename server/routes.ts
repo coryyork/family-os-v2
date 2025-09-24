@@ -1478,6 +1478,41 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get team members for a goal (for mentions)
+  app.get("/api/goals/:goalId/team-members", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const userCompanyId = req.user!.companyId;
+      const userId = req.user!.id;
+      
+      // First verify the goal exists and user has access
+      const goalWithDetails = await storage.getGoalWithDetails(goalId, userCompanyId);
+      if (!goalWithDetails) {
+        return res.status(404).json({ error: 'Goal not found' });
+      }
+      
+      // Verify user is a member of at least one of the goal's teams
+      const goalTeams = goalWithDetails.teams || [];
+      const userTeams = await storage.getUserTeams(userId);
+      const userTeamIds = new Set(userTeams.map((t: any) => t.id));
+      
+      const hasTeamAccess = goalTeams.some((team: any) => userTeamIds.has(team.id));
+      if (!hasTeamAccess) {
+        return res.status(403).json({ 
+          error: 'Access denied',
+          message: 'You must be a member of one of this goal\'s teams to view team members.'
+        });
+      }
+      
+      // Get team members for the goal
+      const teamMembers = await storage.getGoalTeamMembers(goalId);
+      res.json(teamMembers);
+    } catch (error) {
+      console.error('Error fetching goal team members:', error);
+      res.status(500).json({ error: 'Failed to fetch goal team members' });
+    }
+  });
+
   // Goal comments endpoints
   app.get("/api/goals/:goalId/comments", requireAuth, async (req, res, next) => {
     try {
@@ -1504,11 +1539,21 @@ export function registerRoutes(app: Express): Server {
       const mentions = content.match(mentionPattern) || [];
       const mentionedUsernames = mentions.map((m: string) => m.substring(1)); // Remove @ symbol
       
-      // Find user IDs for mentioned usernames
+      // Find user IDs for mentioned usernames, but only allow team members
       const mentionedUserIds: string[] = [];
       if (mentionedUsernames.length > 0) {
+        // Get allowed team members for this goal
+        const allowedUsers = await storage.getGoalTeamMembers(goalId);
+        const allowedUserIds = new Set(allowedUsers.map(u => u.id));
+        
         const mentionedUsers = await storage.getUsersByUsernames(mentionedUsernames);
-        mentionedUserIds.push(...mentionedUsers.map(u => u.id));
+        
+        // Only include users who are team members of this goal
+        for (const user of mentionedUsers) {
+          if (allowedUserIds.has(user.id) && !mentionedUserIds.includes(user.id)) {
+            mentionedUserIds.push(user.id);
+          }
+        }
       }
 
       const comment = await storage.createGoalComment({
@@ -1537,6 +1582,21 @@ export function registerRoutes(app: Express): Server {
               relatedEntityType: 'goal',
               read: false,
             });
+
+            // Send email notification
+            const mentionedUser = await storage.getUser(mentionedUserId);
+            if (mentionedUser && commenter && goal) {
+              const { sendGoalMentionEmail } = await import('./email');
+              const emailSent = await sendGoalMentionEmail(
+                mentionedUser.username, // Using username as email (system design)
+                mentionedUser.name,
+                commenter.name,
+                goal.title,
+                content.trim(),
+                goalId
+              );
+              console.log(`📧 Goal mention email notification result for ${mentionedUser.name}: ${emailSent ? 'SUCCESS' : 'FAILED'}`);
+            }
           }
         }
       }

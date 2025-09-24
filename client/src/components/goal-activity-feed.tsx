@@ -201,14 +201,14 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
   const handleSubmitComment = () => {
     if (!comment.trim()) return;
 
-    // Extract mentioned user IDs from comment
+    // Extract mentioned user IDs from comment (only team members)
     const mentionedUserIds: string[] = [];
     const mentionRegex = /@([a-zA-Z0-9._@-]+)/g;
     let match;
     
     while ((match = mentionRegex.exec(comment)) !== null) {
       const username = match[1];
-      const mentionedUser = companyUsers.find((u: any) => u.username === username);
+      const mentionedUser = teamMembers.find((u: any) => u.username === username);
       if (mentionedUser && !mentionedUserIds.includes(mentionedUser.id)) {
         mentionedUserIds.push(mentionedUser.id);
       }
