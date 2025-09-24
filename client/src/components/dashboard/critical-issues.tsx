@@ -3,11 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Bug, AlertTriangle, Building2, User } from "lucide-react";
+import { Bug, AlertTriangle, Building2, User, Calendar, Clock, CheckCircle, Play } from "lucide-react";
 import { Issue } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
 import { Link } from "wouter";
+import { format, differenceInDays } from "date-fns";
 
 interface MyAssignedIssuesProps {
   teamId: string;
@@ -43,6 +44,41 @@ const getPriorityLabel = (priority: string) => {
     case "4": return "Low";
     case "5": return "Level 5";
     default: return "Unknown";
+  }
+};
+
+const getStatusConfig = (status: string) => {
+  switch (status) {
+    case "open":
+      return {
+        label: "Open",
+        icon: Bug,
+        className: "bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800"
+      };
+    case "in_progress":
+      return {
+        label: "In Progress",
+        icon: Play,
+        className: "bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800"
+      };
+    case "resolved":
+      return {
+        label: "Resolved",
+        icon: CheckCircle,
+        className: "bg-green-50 dark:bg-green-950/30 text-green-700 dark:text-green-300 border border-green-200 dark:border-green-800"
+      };
+    case "cancelled":
+      return {
+        label: "Cancelled",
+        icon: Clock,
+        className: "bg-gray-50 dark:bg-gray-950/30 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800"
+      };
+    default:
+      return {
+        label: "Unknown",
+        icon: Bug,
+        className: "bg-gray-50 dark:bg-gray-950/30 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800"
+      };
   }
 };
 
@@ -153,10 +189,41 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
                       {issue.title}
                     </p>
                     <p className="text-xs text-muted-foreground mb-2">{issue.description}</p>
-                    <div className="flex items-center space-x-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {/* Issue Level (Priority) */}
                       <Badge className={`${getPriorityColor(issue.priority || "3")} text-white text-xs font-medium`}>
                         {getPriorityLabel(issue.priority || "3")}
                       </Badge>
+                      
+                      {/* Stage (Status) */}
+                      {(() => {
+                        const statusConfig = getStatusConfig(issue.status || "open");
+                        const StatusIcon = statusConfig.icon;
+                        return (
+                          <Badge className={`${statusConfig.className} text-xs flex items-center gap-1`}>
+                            <StatusIcon className="h-3 w-3" />
+                            {statusConfig.label}
+                          </Badge>
+                        );
+                      })()}
+                      
+                      {/* Due Date */}
+                      {issue.dueDate && (
+                        <Badge variant="outline" className="text-xs flex items-center gap-1">
+                          <Calendar className="h-3 w-3" />
+                          Due: {format(new Date(issue.dueDate), 'MMM d')}
+                        </Badge>
+                      )}
+                      
+                      {/* Days Since Creation */}
+                      {issue.createdAt && (
+                        <Badge variant="outline" className="text-xs flex items-center gap-1">
+                          <Clock className="h-3 w-3" />
+                          Day {differenceInDays(new Date(), new Date(issue.createdAt)) + 1}
+                        </Badge>
+                      )}
+                      
+                      {/* Assignment Status */}
                       <span className="text-xs text-muted-foreground">
                         {issue.assigneeId ? "Assigned" : "Unassigned"}
                       </span>
