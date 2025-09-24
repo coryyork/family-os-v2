@@ -54,6 +54,22 @@ import { IsolatedGoalDescription } from "@/components/IsolatedGoalDescription";
 import { useUIInteraction, useEditingGuard } from "@/contexts/ui-interaction-context";
 import { useTeam } from "@/contexts/team-context";
 
+// Utility function to format time duration
+const formatTimeDuration = (seconds: number): string => {
+  if (seconds === 0) return "0h 0m";
+  
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  
+  if (hours === 0) {
+    return `${minutes}m`;
+  } else if (minutes === 0) {
+    return `${hours}h`;
+  } else {
+    return `${hours}h ${minutes}m`;
+  }
+};
+
 // Isolated Goal Title Component - Decoupled from global context to prevent typing interruption
 const IsolatedGoalTitle = memo(({ 
   goalId, 
@@ -602,6 +618,16 @@ export default function GoalDetailsPage() {
     refetchOnMount: false,
     refetchOnReconnect: false,
     staleTime: 5 * 60 * 1000, // 5 minutes
+  });
+
+  // Fetch total time spent on goal-related todos
+  const { data: goalTotalTime } = useQuery<{ totalTime: number }>({
+    queryKey: [`/api/goals/${goalId}/total-time`],
+    enabled: !!goalId,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    refetchOnReconnect: false,
+    staleTime: 2 * 60 * 1000, // 2 minutes - shorter since time tracking is more dynamic
   });
 
 
@@ -1380,6 +1406,17 @@ export default function GoalDetailsPage() {
                     </div>
                     <span className="text-sm font-semibold text-gray-900 dark:text-gray-100 min-w-[3rem]">
                       {goal.progress}%
+                    </span>
+                  </div>
+                </div>
+
+                {/* Total Time Spent */}
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Time Spent:</span>
+                  <div className="flex items-center gap-1">
+                    <Clock className="h-4 w-4 text-gray-400" />
+                    <span className="text-sm font-semibold text-gray-900 dark:text-gray-100" data-testid="text-goal-total-time">
+                      {goalTotalTime ? formatTimeDuration(goalTotalTime.totalTime) : '0h 0m'}
                     </span>
                   </div>
                 </div>
