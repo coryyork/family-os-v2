@@ -464,21 +464,52 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
 
   // Complete section and automatically start next section with timer
   const handleCompleteSection = useCallback(async (currentSection: AgendaSection) => {
+    console.log("🔄 Starting handleCompleteSection for:", currentSection);
     try {
       // Complete the current section
+      console.log("✅ Completing current section:", currentSection.id);
       await completeSectionMutation.mutateAsync(currentSection.id);
       
       // Find the next section in order
       const sortedSections = [...displaySections].sort((a, b) => a.order - b.order);
       const currentIndex = sortedSections.findIndex(s => s.id === currentSection.id);
       const nextSection = sortedSections[currentIndex + 1];
+      console.log("🔍 Next section found:", nextSection);
       
       if (nextSection && onSectionChange) {
+        // Find the actual session ID for the next section from the sessions data
+        console.log("🔍 Available sessions:", sessions);
+        const nextSessionData = sessions.find(session => {
+          // Map section names to find the corresponding session
+          const sectionNameMap: Record<string, string> = {
+            "segue": "Segue",
+            "scorecard": "Scorecard",
+            "goals": "Goals Review", 
+            "headlines": "Headlines",
+            "todos": "ToDos",
+            "ids": "IDS (Issues)",
+            "conclude": "Conclude"
+          };
+          const match = session.sectionName === sectionNameMap[nextSection.id] || 
+                 session.sectionName === nextSection.name ||
+                 session.id === nextSection.id;
+          console.log(`🔍 Checking session "${session.sectionName}" vs "${sectionNameMap[nextSection.id]}" or "${nextSection.name}": ${match}`);
+          return match;
+        });
+        
+        console.log("🎯 Found next session data:", nextSessionData);
+        
         // Automatically START the next section (puts it in "in_progress" status)
-        try {
-          await startSectionMutation.mutateAsync(nextSection.id);
-        } catch (startError) {
-          console.warn("Failed to auto-start next section, continuing with navigation:", startError);
+        if (nextSessionData) {
+          try {
+            console.log("🚀 Starting next session:", nextSessionData.id);
+            await startSectionMutation.mutateAsync(nextSessionData.id);
+            console.log("✅ Successfully started next session");
+          } catch (startError) {
+            console.warn("❌ Failed to auto-start next section:", startError);
+          }
+        } else {
+          console.warn("❌ Could not find session data for next section:", nextSection);
         }
         
         // Map the next section to the appropriate view section
