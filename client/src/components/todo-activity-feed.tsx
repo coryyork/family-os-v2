@@ -202,7 +202,16 @@ export default function TodoActivityFeed({ todoId }: TodoActivityFeedProps) {
       return item.content;
     }
 
-    const changes = item.changes ? JSON.parse(item.changes) : {};
+    let changes = {};
+    if (item.changes) {
+      try {
+        changes = JSON.parse(item.changes);
+      } catch (error) {
+        // If changes is not valid JSON, treat it as a plain text description
+        console.warn('Invalid JSON in changes field:', item.changes);
+        changes = {};
+      }
+    }
     
     switch (item.action) {
       case 'created':
