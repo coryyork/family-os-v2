@@ -135,6 +135,119 @@ export default function CalendarPage() {
     cachedRects: {}
   });
 
+  // Global mouse event handlers for resizing
+  useEffect(() => {
+    if (!resizeState.isResizing) return;
+
+    let currentMouseY = 0;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      currentMouseY = e.clientY;
+      if (!resizeState.isResizing || !resizeState.originalEvent || !resizeState.todoId) return;
+
+      // Visual feedback: update cursor style
+      document.body.style.cursor = 'ns-resize';
+    };
+
+    const handleMouseUp = () => {
+      if (!resizeState.isResizing || !resizeState.originalEvent || !resizeState.todoId) return;
+
+      const originalEvent = resizeState.originalEvent;
+      const dayKey = format(originalEvent.date, "yyyy-MM-dd");
+      const rect = resizeState.cachedRects[dayKey];
+      
+      if (rect) {
+        // Calculate final time based on mouse position
+        const scrollContainer = document.querySelector('.overflow-y-auto');
+        const scrollTop = scrollContainer ? scrollContainer.scrollTop : 0;
+        const relativeY = currentMouseY - rect.top + scrollTop;
+        
+        // Week view hours (8 AM to 11 PM)
+        const startHour = 8;
+        const endHour = 23;
+        const totalHours = endHour - startHour;
+        const totalMinutes = totalHours * 60;
+        
+        // Map Y position to minutes with precise geometry
+        const minutesFromStart = Math.max(0, Math.min(totalMinutes, (relativeY / rect.height) * totalMinutes));
+        
+        // Snap to 15-minute intervals
+        const snapMinutes = 15;
+        const snappedMinutes = Math.round(minutesFromStart / snapMinutes) * snapMinutes;
+        
+        // Convert back to hours and minutes
+        const newHour = Math.floor(snappedMinutes / 60) + startHour;
+        const newMinutes = snappedMinutes % 60;
+        
+        // Ensure time is within valid bounds
+        const clampedHour = Math.max(startHour, Math.min(endHour - 1, newHour));
+        const clampedMinutes = Math.max(0, Math.min(59, newMinutes));
+        
+        // Create new date with calculated time
+        const newDate = new Date(originalEvent.date);
+        newDate.setHours(clampedHour, clampedMinutes, 0, 0);
+        
+        // Calculate new start and end times based on resize type
+        const originalStart = originalEvent.startTime ? new Date(originalEvent.startTime) : new Date(originalEvent.date);
+        const originalEnd = originalEvent.endTime ? new Date(originalEvent.endTime) : new Date(originalEvent.date);
+        
+        let newStartDate: Date;
+        let newEndDate: Date;
+        
+        if (resizeState.resizeType === 'top') {
+          // Resizing from top changes start time, keep end time
+          newStartDate = newDate;
+          newEndDate = originalEnd;
+          
+          // Ensure start is before end
+          if (newStartDate >= newEndDate) {
+            const minDuration = 15 * 60 * 1000; // 15 minutes minimum
+            newEndDate = new Date(newStartDate.getTime() + minDuration);
+          }
+        } else {
+          // Resizing from bottom changes end time, keep start time  
+          newStartDate = originalStart;
+          newEndDate = newDate;
+          
+          // Ensure end is after start
+          if (newEndDate <= newStartDate) {
+            const minDuration = 15 * 60 * 1000; // 15 minutes minimum
+            newStartDate = new Date(newEndDate.getTime() - minDuration);
+          }
+        }
+        
+        // Update the todo with new times
+        resizeTodoMutation.mutate({
+          todoId: resizeState.todoId,
+          startDate: newStartDate.toISOString(),
+          dueDate: newEndDate.toISOString()
+        });
+      }
+
+      // Reset resize state and cursor
+      setResizeState({
+        isResizing: false,
+        resizeType: null,
+        todoId: null,
+        originalEvent: null,
+        cachedRects: {}
+      });
+      
+      document.body.style.cursor = '';
+    };
+
+    // Add global event listeners
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+
+    // Cleanup
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+      document.body.style.cursor = '';
+    };
+  }, [resizeState.isResizing, resizeState.originalEvent, resizeState.todoId, resizeState.cachedRects, resizeState.resizeType, resizeTodoMutation]);
+
   // Fetch team members
   const { data: teamMembers, isLoading: teamMembersLoading } = useQuery<User[]>({
     queryKey: ["/api/teams", selectedTeamId, "members"],
@@ -1230,15 +1343,15 @@ export default function CalendarPage() {
                         <div
                           key={event.id}
                           className={cn(
-                            "absolute left-1 right-1 rounded p-1 text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-md transition-all border-l-2 border-white/40",
+                            "absolute left-1 right-1 rounded p-1 text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-md transition-all border-l-2 border-white/40 group",
                             bgColor,
-                            isDraggable && "cursor-move"
+                            isDraggable && !resizeState.isResizing && "cursor-move"
                           )}
                           style={style}
                           onClick={() => handleEventClick(event)}
-                          draggable={isDraggable}
+                          draggable={isDraggable && !resizeState.isResizing}
                           onDragStart={(e) => {
-                            if (!isDraggable) return;
+                            if (!isDraggable || resizeState.isResizing) return;
                             
                             // Cache all day column rects for precise calculations
                             const newCachedRects: { [key: string]: DOMRect } = {};
@@ -1292,6 +1405,65 @@ export default function CalendarPage() {
                           <div className="text-xs opacity-90">
                             {event.startTime ? format(event.startTime, "HH:mm") : 'All day'}
                           </div>
+
+                          {/* Resize handles for todos only */}
+                          {isDraggable && (
+                            <>
+                              {/* Top resize handle */}
+                              <div
+                                className="absolute top-0 left-0 right-0 h-1 cursor-ns-resize opacity-0 group-hover:opacity-100 bg-white/30 hover:bg-white/50 transition-opacity"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  
+                                  // Cache column rects for precise calculations
+                                  const newCachedRects: { [key: string]: DOMRect } = {};
+                                  weekDays.forEach((weekDay) => {
+                                    const dayElement = document.querySelector(`[data-testid="day-column-${format(weekDay, "yyyy-MM-dd")}"]`) as HTMLElement;
+                                    if (dayElement) {
+                                      newCachedRects[format(weekDay, "yyyy-MM-dd")] = dayElement.getBoundingClientRect();
+                                    }
+                                  });
+                                  
+                                  setResizeState({
+                                    isResizing: true,
+                                    resizeType: 'top',
+                                    todoId: event.id.replace(/-start$|-due$/, ''),
+                                    originalEvent: event,
+                                    cachedRects: newCachedRects
+                                  });
+                                }}
+                                data-testid={`resize-handle-top-${event.id}`}
+                              />
+
+                              {/* Bottom resize handle */}
+                              <div
+                                className="absolute bottom-0 left-0 right-0 h-1 cursor-ns-resize opacity-0 group-hover:opacity-100 bg-white/30 hover:bg-white/50 transition-opacity"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  
+                                  // Cache column rects for precise calculations
+                                  const newCachedRects: { [key: string]: DOMRect } = {};
+                                  weekDays.forEach((weekDay) => {
+                                    const dayElement = document.querySelector(`[data-testid="day-column-${format(weekDay, "yyyy-MM-dd")}"]`) as HTMLElement;
+                                    if (dayElement) {
+                                      newCachedRects[format(weekDay, "yyyy-MM-dd")] = dayElement.getBoundingClientRect();
+                                    }
+                                  });
+                                  
+                                  setResizeState({
+                                    isResizing: true,
+                                    resizeType: 'bottom',
+                                    todoId: event.id.replace(/-start$|-due$/, ''),
+                                    originalEvent: event,
+                                    cachedRects: newCachedRects
+                                  });
+                                }}
+                                data-testid={`resize-handle-bottom-${event.id}`}
+                              />
+                            </>
+                          )}
                         </div>
                       );
                     })}
