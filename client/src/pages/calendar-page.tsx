@@ -135,119 +135,6 @@ export default function CalendarPage() {
     cachedRects: {}
   });
 
-  // Global mouse event handlers for resizing
-  useEffect(() => {
-    if (!resizeState.isResizing) return;
-
-    let currentMouseY = 0;
-
-    const handleMouseMove = (e: MouseEvent) => {
-      currentMouseY = e.clientY;
-      if (!resizeState.isResizing || !resizeState.originalEvent || !resizeState.todoId) return;
-
-      // Visual feedback: update cursor style
-      document.body.style.cursor = 'ns-resize';
-    };
-
-    const handleMouseUp = () => {
-      if (!resizeState.isResizing || !resizeState.originalEvent || !resizeState.todoId) return;
-
-      const originalEvent = resizeState.originalEvent;
-      const dayKey = format(originalEvent.date, "yyyy-MM-dd");
-      const rect = resizeState.cachedRects[dayKey];
-      
-      if (rect) {
-        // Calculate final time based on mouse position
-        const scrollContainer = document.querySelector('.overflow-y-auto');
-        const scrollTop = scrollContainer ? scrollContainer.scrollTop : 0;
-        const relativeY = currentMouseY - rect.top + scrollTop;
-        
-        // Week view hours (8 AM to 11 PM)
-        const startHour = 8;
-        const endHour = 23;
-        const totalHours = endHour - startHour;
-        const totalMinutes = totalHours * 60;
-        
-        // Map Y position to minutes with precise geometry
-        const minutesFromStart = Math.max(0, Math.min(totalMinutes, (relativeY / rect.height) * totalMinutes));
-        
-        // Snap to 15-minute intervals
-        const snapMinutes = 15;
-        const snappedMinutes = Math.round(minutesFromStart / snapMinutes) * snapMinutes;
-        
-        // Convert back to hours and minutes
-        const newHour = Math.floor(snappedMinutes / 60) + startHour;
-        const newMinutes = snappedMinutes % 60;
-        
-        // Ensure time is within valid bounds
-        const clampedHour = Math.max(startHour, Math.min(endHour - 1, newHour));
-        const clampedMinutes = Math.max(0, Math.min(59, newMinutes));
-        
-        // Create new date with calculated time
-        const newDate = new Date(originalEvent.date);
-        newDate.setHours(clampedHour, clampedMinutes, 0, 0);
-        
-        // Calculate new start and end times based on resize type
-        const originalStart = originalEvent.startTime ? new Date(originalEvent.startTime) : new Date(originalEvent.date);
-        const originalEnd = originalEvent.endTime ? new Date(originalEvent.endTime) : new Date(originalEvent.date);
-        
-        let newStartDate: Date;
-        let newEndDate: Date;
-        
-        if (resizeState.resizeType === 'top') {
-          // Resizing from top changes start time, keep end time
-          newStartDate = newDate;
-          newEndDate = originalEnd;
-          
-          // Ensure start is before end
-          if (newStartDate >= newEndDate) {
-            const minDuration = 15 * 60 * 1000; // 15 minutes minimum
-            newEndDate = new Date(newStartDate.getTime() + minDuration);
-          }
-        } else {
-          // Resizing from bottom changes end time, keep start time  
-          newStartDate = originalStart;
-          newEndDate = newDate;
-          
-          // Ensure end is after start
-          if (newEndDate <= newStartDate) {
-            const minDuration = 15 * 60 * 1000; // 15 minutes minimum
-            newStartDate = new Date(newEndDate.getTime() - minDuration);
-          }
-        }
-        
-        // Update the todo with new times
-        resizeTodoMutation.mutate({
-          todoId: resizeState.todoId,
-          startDate: newStartDate.toISOString(),
-          dueDate: newEndDate.toISOString()
-        });
-      }
-
-      // Reset resize state and cursor
-      setResizeState({
-        isResizing: false,
-        resizeType: null,
-        todoId: null,
-        originalEvent: null,
-        cachedRects: {}
-      });
-      
-      document.body.style.cursor = '';
-    };
-
-    // Add global event listeners
-    document.addEventListener('mousemove', handleMouseMove);
-    document.addEventListener('mouseup', handleMouseUp);
-
-    // Cleanup
-    return () => {
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseup', handleMouseUp);
-      document.body.style.cursor = '';
-    };
-  }, [resizeState.isResizing, resizeState.originalEvent, resizeState.todoId, resizeState.cachedRects, resizeState.resizeType, resizeTodoMutation]);
-
   // Fetch team members
   const { data: teamMembers, isLoading: teamMembersLoading } = useQuery<User[]>({
     queryKey: ["/api/teams", selectedTeamId, "members"],
@@ -422,6 +309,119 @@ export default function CalendarPage() {
       queryClient.invalidateQueries({ queryKey: ['/api/teams', selectedTeamId, 'todos'] });
     }
   });
+
+  // Global mouse event handlers for resizing
+  useEffect(() => {
+    if (!resizeState.isResizing) return;
+
+    let currentMouseY = 0;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      currentMouseY = e.clientY;
+      if (!resizeState.isResizing || !resizeState.originalEvent || !resizeState.todoId) return;
+
+      // Visual feedback: update cursor style
+      document.body.style.cursor = 'ns-resize';
+    };
+
+    const handleMouseUp = () => {
+      if (!resizeState.isResizing || !resizeState.originalEvent || !resizeState.todoId) return;
+
+      const originalEvent = resizeState.originalEvent;
+      const dayKey = format(originalEvent.date, "yyyy-MM-dd");
+      const rect = resizeState.cachedRects[dayKey];
+      
+      if (rect) {
+        // Calculate final time based on mouse position
+        const scrollContainer = document.querySelector('.overflow-y-auto');
+        const scrollTop = scrollContainer ? scrollContainer.scrollTop : 0;
+        const relativeY = currentMouseY - rect.top + scrollTop;
+        
+        // Week view hours (8 AM to 11 PM)
+        const startHour = 8;
+        const endHour = 23;
+        const totalHours = endHour - startHour;
+        const totalMinutes = totalHours * 60;
+        
+        // Map Y position to minutes with precise geometry
+        const minutesFromStart = Math.max(0, Math.min(totalMinutes, (relativeY / rect.height) * totalMinutes));
+        
+        // Snap to 15-minute intervals
+        const snapMinutes = 15;
+        const snappedMinutes = Math.round(minutesFromStart / snapMinutes) * snapMinutes;
+        
+        // Convert back to hours and minutes
+        const newHour = Math.floor(snappedMinutes / 60) + startHour;
+        const newMinutes = snappedMinutes % 60;
+        
+        // Ensure time is within valid bounds
+        const clampedHour = Math.max(startHour, Math.min(endHour - 1, newHour));
+        const clampedMinutes = Math.max(0, Math.min(59, newMinutes));
+        
+        // Create new date with calculated time
+        const newDate = new Date(originalEvent.date);
+        newDate.setHours(clampedHour, clampedMinutes, 0, 0);
+        
+        // Calculate new start and end times based on resize type
+        const originalStart = originalEvent.startTime ? new Date(originalEvent.startTime) : new Date(originalEvent.date);
+        const originalEnd = originalEvent.endTime ? new Date(originalEvent.endTime) : new Date(originalEvent.date);
+        
+        let newStartDate: Date;
+        let newEndDate: Date;
+        
+        if (resizeState.resizeType === 'top') {
+          // Resizing from top changes start time, keep end time
+          newStartDate = newDate;
+          newEndDate = originalEnd;
+          
+          // Ensure start is before end
+          if (newStartDate >= newEndDate) {
+            const minDuration = 15 * 60 * 1000; // 15 minutes minimum
+            newEndDate = new Date(newStartDate.getTime() + minDuration);
+          }
+        } else {
+          // Resizing from bottom changes end time, keep start time  
+          newStartDate = originalStart;
+          newEndDate = newDate;
+          
+          // Ensure end is after start
+          if (newEndDate <= newStartDate) {
+            const minDuration = 15 * 60 * 1000; // 15 minutes minimum
+            newStartDate = new Date(newEndDate.getTime() - minDuration);
+          }
+        }
+        
+        // Update the todo with new times
+        resizeTodoMutation.mutate({
+          todoId: resizeState.todoId,
+          startDate: newStartDate.toISOString(),
+          dueDate: newEndDate.toISOString()
+        });
+      }
+
+      // Reset resize state and cursor
+      setResizeState({
+        isResizing: false,
+        resizeType: null,
+        todoId: null,
+        originalEvent: null,
+        cachedRects: {}
+      });
+      
+      document.body.style.cursor = '';
+    };
+
+    // Add global event listeners
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+
+    // Cleanup
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+      document.body.style.cursor = '';
+    };
+  }, [resizeState.isResizing, resizeState.originalEvent, resizeState.todoId, resizeState.cachedRects, resizeState.resizeType, resizeTodoMutation]);
 
   // Get date range and title based on current view
   const getDateRange = () => {
@@ -1130,7 +1130,61 @@ export default function CalendarPage() {
               const allDayEvents = dayEvents.filter(event => event.allDay);
               
               return (
-                <div key={day.toISOString()} className="flex-1 p-2 border-r border-border/30 last:border-r-0 h-[50px]" data-testid={`allday-column-${format(day, 'yyyy-MM-dd')}`}>
+                <div 
+                  key={day.toISOString()} 
+                  className="flex-1 p-2 border-r border-border/30 last:border-r-0 h-[50px]" 
+                  data-testid={`allday-column-${format(day, 'yyyy-MM-dd')}`}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.currentTarget.classList.add('bg-orange-100', 'dark:bg-orange-900/30', 'border-orange-300', 'dark:border-orange-700');
+                  }}
+                  onDragLeave={(e) => {
+                    e.currentTarget.classList.remove('bg-orange-100', 'dark:bg-orange-900/30', 'border-orange-300', 'dark:border-orange-700');
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    
+                    // Remove visual feedback immediately on drop
+                    e.currentTarget.classList.remove('bg-orange-100', 'dark:bg-orange-900/30', 'border-orange-300', 'dark:border-orange-700');
+                    
+                    try {
+                      const todoData = JSON.parse(e.dataTransfer.getData('application/json'));
+                      
+                      // Convert to all-day by removing times (set to midnight)
+                      const newDate = new Date(day);
+                      newDate.setHours(0, 0, 0, 0); // Midnight = all-day
+                      
+                      // Update the todo based on its subtype, removing times to make it all-day
+                      const updateData: { todoId: string; dueDate?: string; startDate?: string } = {
+                        todoId: todoData.id
+                      };
+                      
+                      if (todoData.subtype === 'due') {
+                        updateData.dueDate = newDate.toISOString();
+                      } else {
+                        updateData.startDate = newDate.toISOString();
+                      }
+                      
+                      // Call the mutation to update the todo
+                      updateTodoDateMutation.mutate(updateData);
+                      
+                      // Add brief success feedback
+                      e.currentTarget.classList.add('bg-green-100', 'dark:bg-green-900/30');
+                      setTimeout(() => {
+                        e.currentTarget.classList.remove('bg-green-100', 'dark:bg-green-900/30');
+                      }, 500);
+                      
+                    } catch (error) {
+                      console.error('Error processing all-day drop:', error);
+                      
+                      // Add error feedback
+                      e.currentTarget.classList.add('bg-red-100', 'dark:bg-red-900/30');
+                      setTimeout(() => {
+                        e.currentTarget.classList.remove('bg-red-100', 'dark:bg-red-900/30');
+                      }, 1000);
+                    }
+                  }}
+                >
                   <div className="space-y-1 h-full overflow-hidden">
                     {allDayEvents.length === 0 ? (
                       <div className="text-xs text-muted-foreground/50 h-6 flex items-center" data-testid="no-allday-events">
