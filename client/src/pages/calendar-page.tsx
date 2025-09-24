@@ -236,6 +236,32 @@ export default function CalendarPage() {
     }
   };
 
+  // Mutation to update todo dates
+  const updateTodoDateMutation = useMutation({
+    mutationFn: async ({ todoId, dueDate, startDate }: { todoId: string; dueDate?: string; startDate?: string }) => {
+      const updates: any = {};
+      if (dueDate !== undefined) updates.dueDate = dueDate;
+      if (startDate !== undefined) updates.startDate = startDate;
+      
+      const response = await fetch(`/api/todos/${todoId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates)
+      });
+      
+      if (!response.ok) {
+        throw new Error('Failed to update todo date');
+      }
+      
+      return response.json();
+    },
+    onSuccess: () => {
+      // Refresh todos data
+      queryClient.invalidateQueries({ queryKey: ['/api/users', user?.id, 'todos'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/teams', selectedTeamId, 'todos'] });
+    }
+  });
+
   // Get date range and title based on current view
   const getDateRange = () => {
     switch (currentView) {
@@ -1012,7 +1038,50 @@ export default function CalendarPage() {
                 const allDayEvents = dayEvents.filter(event => event.allDay);
                 
                 return (
-                  <div key={day.toISOString()} className="flex-1 relative border-r border-border/30 last:border-r-0" data-testid={`day-column-${format(day, "yyyy-MM-dd")}`}>
+                  <div 
+                    key={day.toISOString()} 
+                    className="flex-1 relative border-r border-border/30 last:border-r-0" 
+                    data-testid={`day-column-${format(day, "yyyy-MM-dd")}`}
+                    onDragOver={(e) => {
+                      e.preventDefault(); // Allow drop
+                      e.dataTransfer.dropEffect = 'move';
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      
+                      try {
+                        const todoData = JSON.parse(e.dataTransfer.getData('application/json'));
+                        
+                        // Calculate the new time based on drop position
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const y = e.clientY - rect.top;
+                        const hourHeight = 60; // 60px per hour
+                        const droppedHour = Math.floor(y / hourHeight) + startHour;
+                        const droppedMinutes = Math.round(((y % hourHeight) / hourHeight) * 60 / 15) * 15; // Round to 15-minute intervals
+                        
+                        // Create new date with the dropped day and calculated time
+                        const newDate = new Date(day);
+                        newDate.setHours(droppedHour, droppedMinutes, 0, 0);
+                        
+                        // Update the todo based on its subtype
+                        const updateData: { todoId: string; dueDate?: string; startDate?: string } = {
+                          todoId: todoData.id
+                        };
+                        
+                        if (todoData.subtype === 'due') {
+                          updateData.dueDate = newDate.toISOString();
+                        } else {
+                          updateData.startDate = newDate.toISOString();
+                        }
+                        
+                        // Call the mutation to update the todo
+                        updateTodoDateMutation.mutate(updateData);
+                        
+                      } catch (error) {
+                        console.error('Error processing drop:', error);
+                      }
+                    }}
+                  >
                     {/* Timed events */}
                     {timedEvents.map((event) => {
                       const style = getWeekEventStyle(event);
@@ -1039,15 +1108,41 @@ export default function CalendarPage() {
                           bgColor = "bg-gray-500";
                       }
 
+                      // Only make todos draggable, not goals or other events
+                      const isDraggable = event.type === "todo" && !event.isReadOnly;
+
                       return (
                         <div
                           key={event.id}
                           className={cn(
                             "absolute left-1 right-1 rounded p-1 text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-md transition-all border-l-2 border-white/40",
-                            bgColor
+                            bgColor,
+                            isDraggable && "cursor-move"
                           )}
                           style={style}
                           onClick={() => handleEventClick(event)}
+                          draggable={isDraggable}
+                          onDragStart={(e) => {
+                            if (!isDraggable) return;
+                            
+                            // Store todo data for the drop handler
+                            const todoData = {
+                              id: event.id.replace(/-start$|-due$/, ''), // Get original todo ID
+                              subtype: event.subtype, // 'start' or 'due'
+                              originalDate: event.date,
+                              originalTime: event.startTime
+                            };
+                            
+                            e.dataTransfer.setData('application/json', JSON.stringify(todoData));
+                            e.dataTransfer.effectAllowed = 'move';
+                            
+                            // Add visual feedback
+                            e.currentTarget.style.opacity = '0.5';
+                          }}
+                          onDragEnd={(e) => {
+                            // Reset visual feedback
+                            e.currentTarget.style.opacity = '1';
+                          }}
                           data-testid={`week-event-${event.id}`}
                         >
                           <div className="truncate font-semibold leading-tight">
