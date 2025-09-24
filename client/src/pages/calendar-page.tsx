@@ -377,6 +377,13 @@ export default function CalendarPage() {
       
     });
 
+    // DEBUG: Log final events array
+    console.log("=== FINAL EVENTS ===");
+    console.log("Total events created:", events.length);
+    events.forEach(event => {
+      console.log(`Event: "${event.title}" - Type: ${event.type}, AllDay: ${event.allDay}, Date: ${event.date}`);
+    });
+
     // Add goals with start and due dates
     goals.forEach(goal => {
       const assignee = teamMembers?.find(m => m.id === goal.assigneeId);
@@ -501,6 +508,10 @@ export default function CalendarPage() {
       });
     }
 
+    // Final debug log before filtering
+    console.log("=== RETURNING EVENTS ===");
+    console.log("Events before filtering:", events.length);
+    
     // Apply filters
     return events.filter(event => {
       // Type filter
