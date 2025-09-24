@@ -395,46 +395,44 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         if (this.config?.userId) params.append('userId', this.config.userId);
         if (this.config?.companyId) params.append('companyId', this.config.companyId);
         
-        // CRITICAL FIX: More robust URL construction for WebSocket voice connection
+        // CRITICAL FIX: Robust URL construction for WebSocket voice connection - Production & Development
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         
-        // Build host with proper port handling
+        // Build host with proper port handling - PRODUCTION SAFE
         let host = window.location.host;
         
-        // Environment detection for WebSocket URL construction
-        
-        // Handle various edge cases in host detection
-        if (!host || host === 'undefined' || host.includes(':undefined')) {
-          console.warn("⚠️ [VOICE] Invalid host detected, falling back to defaults");
+        // PRODUCTION FIX: More robust host validation and construction
+        if (!host || host === 'undefined' || host.includes(':undefined') || host === '') {
+          console.warn("⚠️ [VOICE] Invalid host detected, constructing from parts");
           const hostname = window.location.hostname || 'localhost';
-          const port = window.location.port || (protocol === 'wss:' ? '443' : '5000');
-          host = `${hostname}:${port}`;
-          console.log("🔧 [VOICE] Fallback host constructed:", host);
+          const port = window.location.port;
+          
+          // In production (https), don't add port explicitly as it uses standard 443
+          // In development (http), use port 5000
+          if (protocol === 'wss:' && !port) {
+            host = hostname; // Production HTTPS - no explicit port needed
+          } else if (protocol === 'ws:' && !port) {
+            host = `${hostname}:5000`; // Development HTTP - explicit port needed
+          } else {
+            host = `${hostname}:${port}`; // Custom port specified
+          }
+          console.log("🔧 [VOICE] Reconstructed host:", host);
         }
         
-        // Ensure we have the /realtime-voice path for voice WebSocket
+        // CRITICAL FIX: Ensure proper path construction for voice WebSocket
         const wsUrl = `${protocol}//${host}/realtime-voice?${params.toString()}`;
-        console.log("🚀 [VOICE-DEBUG] Connecting to backend proxy:", wsUrl);
-        console.log("🚀 [VOICE-DEBUG] Connection details:", {
-          protocol: window.location.protocol,
-          hostname: window.location.hostname,
-          port: window.location.port,
-          host: window.location.host,
-          constructedHost: host,
-          fullUrl: wsUrl,
-          params: params.toString(),
-          isProduction: window.location.protocol === 'https:'
-        });
+        console.log("🚀 [VOICE] Connecting to backend proxy");
+        console.log("🚀 [VOICE] Environment:", window.location.protocol === 'https:' ? 'Production' : 'Development');
         
-        // CRITICAL DEBUG: Log exactly what URL the WebSocket constructor receives
-        console.log("🔍 [VOICE-DEBUG] About to create WebSocket with URL:", wsUrl);
-        console.log("🔍 [VOICE-DEBUG] URL breakdown:", {
-          urlLength: wsUrl.length,
-          urlFirstChars: wsUrl.substring(0, 50),
-          urlLastChars: wsUrl.substring(wsUrl.length - 50),
-          hasRealtimeVoice: wsUrl.includes('/realtime-voice'),
-          hasSlashOnly: wsUrl.includes('://') && wsUrl.split('://')[1].includes('/')
-        });
+        // PRODUCTION FIX: Validate URL before creating WebSocket
+        if (!wsUrl.includes('/realtime-voice')) {
+          const errorMsg = `❌ [VOICE] Invalid WebSocket URL - missing /realtime-voice path: ${wsUrl}`;
+          console.error(errorMsg);
+          throw new Error(`Voice connection failed: Invalid URL constructed. Expected path '/realtime-voice' but got: ${wsUrl}`);
+        }
+        
+        // Log connection attempt for debugging
+        console.log("🔍 [VOICE] Connecting to:", wsUrl);
         
         this.ws = new WebSocket(wsUrl);
         console.log("🚀 [DEBUG] WebSocket object created, readyState:", this.ws.readyState);
