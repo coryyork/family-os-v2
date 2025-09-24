@@ -193,6 +193,10 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
     // Find sections that are actively running
     const runningSections = sectionTimings.filter(timing => timing.status === 'in_progress');
     
+    console.log('🐛 TIMER DEBUG: All section timings:', sectionTimings);
+    console.log('🐛 TIMER DEBUG: Running sections:', runningSections);
+    console.log('🐛 TIMER DEBUG: Display sections:', displaySections);
+    
     runningSections.forEach(timing => {
       // Map section keys to display section IDs
       const sectionIdMap: Record<string, string> = {
@@ -224,11 +228,28 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
         return section.name === sectionNameMap[timing.sectionKey];
       });
       
+      console.log('🐛 TIMER DEBUG: Processing timing:', {
+        sectionKey: timing.sectionKey,
+        status: timing.status,
+        lastStartedAt: timing.lastStartedAt,
+        displaySectionId,
+        correspondingSection: correspondingSection ? correspondingSection.name : 'NOT FOUND'
+      });
+
       if (correspondingSection && timing.lastStartedAt) {
+        console.log('🐛 TIMER DEBUG: Setting up timer for section:', correspondingSection.name);
         intervals[correspondingSection.id] = setInterval(() => {
           const startTime = new Date(timing.lastStartedAt!).getTime();
           const baseTime = timing.totalMs || 0;
           const currentElapsed = baseTime + Math.max(0, Date.now() - startTime);
+          
+          console.log('🐛 TIMER DEBUG: Updating timer:', {
+            section: correspondingSection.name,
+            startTime: new Date(startTime),
+            baseTime,
+            currentElapsed,
+            formattedTime: Math.floor(currentElapsed / 60000) + ':' + String(Math.floor((currentElapsed % 60000) / 1000)).padStart(2, '0')
+          });
           
           setSectionTimers(prev => ({
             ...prev,
@@ -239,6 +260,11 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
             }
           }));
         }, 1000);
+      } else {
+        console.log('🐛 TIMER DEBUG: Skipping timer setup:', {
+          correspondingSection: !!correspondingSection,
+          lastStartedAt: !!timing.lastStartedAt
+        });
       }
     });
     
