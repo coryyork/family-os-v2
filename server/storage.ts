@@ -3422,35 +3422,43 @@ export class DatabaseStorage implements IStorage {
     
     const lineItem = lineItems[0];
     
-    // Check if user owns this line item OR is a team member of the scorecard's team
-    const scorecard = await db
-      .select()
-      .from(scorecards)
-      .where(eq(scorecards.id, entry.scorecardId))
-      .limit(1);
-    
-    if (scorecard.length === 0) {
-      throw new Error('Scorecard not found');
-    }
-    
-    const scorecardTeamId = scorecard[0].teamId;
-    
-    // Check if user is a team member of the scorecard's team
-    const teamMembership = await db
-      .select()
-      .from(teamMembers)
-      .where(and(
-        eq(teamMembers.teamId, scorecardTeamId),
-        eq(teamMembers.userId, userId)
-      ))
-      .limit(1);
-    
-    const isTeamMember = teamMembership.length > 0;
-    const ownsLineItem = lineItem.ownerId === userId;
-    
-    // Allow access if user owns the line item OR is a team member
-    if (!ownsLineItem && !isTeamMember) {
-      throw new Error('Permission denied: You can only edit entries for measurables you own or for your team\'s scorecards');
+    // Handle personal metrics (no scorecard) vs. scorecard-specific entries
+    if (entry.scorecardId) {
+      // Check if user owns this line item OR is a team member of the scorecard's team
+      const scorecard = await db
+        .select()
+        .from(scorecards)
+        .where(eq(scorecards.id, entry.scorecardId))
+        .limit(1);
+      
+      if (scorecard.length === 0) {
+        throw new Error('Scorecard not found');
+      }
+      
+      const scorecardTeamId = scorecard[0].teamId;
+      
+      // Check if user is a team member of the scorecard's team
+      const teamMembership = await db
+        .select()
+        .from(teamMembers)
+        .where(and(
+          eq(teamMembers.teamId, scorecardTeamId),
+          eq(teamMembers.userId, userId)
+        ))
+        .limit(1);
+      
+      const isTeamMember = teamMembership.length > 0;
+      const ownsLineItem = lineItem.ownerId === userId;
+      
+      // Allow access if user owns the line item OR is a team member
+      if (!ownsLineItem && !isTeamMember) {
+        throw new Error('Permission denied: You can only edit entries for measurables you own or for your team\'s scorecards');
+      }
+    } else {
+      // For personal metrics (no scorecard), user must own the line item
+      if (lineItem.ownerId !== userId) {
+        throw new Error('Permission denied: You can only edit entries for measurables you own');
+      }
     }
     
     // Look for existing entry
