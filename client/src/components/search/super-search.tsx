@@ -91,7 +91,7 @@ export function SuperSearch({ className }: SuperSearchProps) {
   }, [query]);
 
   const { data: searchResults, isLoading } = useQuery({
-    queryKey: ['/api/search', debouncedQuery],
+    queryKey: [`/api/search?q=${encodeURIComponent(debouncedQuery)}`],
     enabled: debouncedQuery.trim().length >= 2,
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
