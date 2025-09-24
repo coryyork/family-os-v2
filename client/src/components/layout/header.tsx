@@ -21,24 +21,24 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
 
   return (
     <header className="sticky top-0 z-50 bg-card border-b border-border">
-      <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 gap-4">
+      <div className="flex items-center px-4 sm:px-6 py-3 sm:py-4 gap-2 sm:gap-4">
         {/* Left section - Title and description */}
-        <div className="hidden sm:flex flex-1 min-w-0 pl-12 md:pl-0">
+        <div className="hidden sm:flex flex-shrink-0 pl-12 md:pl-0">
           <div>
-            <h1 className="text-lg sm:text-2xl font-bold text-card-foreground truncate">Team Dashboard</h1>
-            <p className="text-sm text-muted-foreground hidden lg:block mt-0.5">
+            <h1 className="text-lg sm:text-2xl font-bold text-card-foreground whitespace-nowrap">Team Dashboard</h1>
+            <p className="text-sm text-muted-foreground hidden lg:block mt-0.5 whitespace-nowrap">
               Welcome back{user?.name ? `, ${user.name}` : ''}! Here's what's happening with your team.
             </p>
           </div>
         </div>
 
         {/* Mobile title - simplified */}
-        <div className="sm:hidden flex-1 min-w-0">
-          <h1 className="text-lg font-bold text-card-foreground truncate">Dashboard</h1>
+        <div className="sm:hidden flex-shrink-0">
+          <h1 className="text-lg font-bold text-card-foreground whitespace-nowrap">Dashboard</h1>
         </div>
 
-        {/* Middle section - Search - Always visible */}
-        <div className="flex flex-1 max-w-lg mx-2 sm:mx-4">
+        {/* Middle section - Search - Always visible with guaranteed space */}
+        <div className="flex-1 min-w-0 max-w-lg mx-2 sm:mx-4">
           <SuperSearch className="w-full" />
         </div>
         
