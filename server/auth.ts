@@ -239,8 +239,13 @@ export function setupAuth(app: Express) {
 
         try {
           await sgMail.send(msg);
-        } catch (emailError) {
-          console.error('Error sending password reset email:', emailError);
+          console.log('✅ Password reset email sent successfully to:', email);
+        } catch (emailError: any) {
+          console.error('❌ Error sending password reset email:', emailError);
+          console.error('📧 Email details:', JSON.stringify(msg, null, 2));
+          if (emailError?.response?.body?.errors) {
+            console.error('🔍 SendGrid specific errors:', emailError.response.body.errors);
+          }
           // Continue without failing - token is still valid
         }
       }
