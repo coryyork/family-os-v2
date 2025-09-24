@@ -437,13 +437,13 @@ export default function TodoDetailsPage() {
     // Combine start date with time
     if (selectedStartDate) {
       const combinedStartDate = new Date(selectedStartDate);
-      let startHours = parseInt(startTime.hours);
-      if (startTime.period === "PM" && startHours !== 12) {
+      let startHours = parseInt(startTime?.hours || "12");
+      if ((startTime?.period || "PM") === "PM" && startHours !== 12) {
         startHours += 12;
-      } else if (startTime.period === "AM" && startHours === 12) {
+      } else if ((startTime?.period || "PM") === "AM" && startHours === 12) {
         startHours = 0;
       }
-      combinedStartDate.setHours(startHours, parseInt(startTime.minutes), 0, 0);
+      combinedStartDate.setHours(startHours, parseInt(startTime?.minutes || "00"), 0, 0);
       dateUpdates.startDate = combinedStartDate.toISOString();
     } else {
       dateUpdates.startDate = null;
@@ -452,13 +452,13 @@ export default function TodoDetailsPage() {
     // Combine due date with time
     if (selectedDueDate) {
       const combinedDueDate = new Date(selectedDueDate);
-      let dueHours = parseInt(dueTime.hours);
-      if (dueTime.period === "PM" && dueHours !== 12) {
+      let dueHours = parseInt(dueTime?.hours || "12");
+      if ((dueTime?.period || "PM") === "PM" && dueHours !== 12) {
         dueHours += 12;
-      } else if (dueTime.period === "AM" && dueHours === 12) {
+      } else if ((dueTime?.period || "PM") === "AM" && dueHours === 12) {
         dueHours = 0;
       }
-      combinedDueDate.setHours(dueHours, parseInt(dueTime.minutes), 0, 0);
+      combinedDueDate.setHours(dueHours, parseInt(dueTime?.minutes || "00"), 0, 0);
       dateUpdates.dueDate = combinedDueDate.toISOString();
     } else {
       dateUpdates.dueDate = null;
@@ -724,7 +724,7 @@ export default function TodoDetailsPage() {
                                       !selectedStartDate && "text-muted-foreground"
                                     )}
                                   >
-                                    {selectedStartDate ? `${format(selectedStartDate, "MMM dd")} at ${startTime.hours}:${startTime.minutes} ${startTime.period}` : "Start"}
+                                    {selectedStartDate ? `${format(selectedStartDate, "MMM dd")} at ${startTime?.hours || "12"}:${startTime?.minutes || "00"} ${startTime?.period || "PM"}` : "Start"}
                                   </Button>
                                 </PopoverTrigger>
                                 <PopoverContent className="w-72 p-0" align="start">
@@ -739,7 +739,7 @@ export default function TodoDetailsPage() {
                                     <div className="border-t pt-3 mt-3">
                                       <div className="flex items-center space-x-2">
                                         <span className="text-sm font-medium">Time:</span>
-                                        <Select value={startTime.hours} onValueChange={(value) => setStartTime(prev => ({ ...prev, hours: value }))}>
+                                        <Select value={startTime?.hours || "12"} onValueChange={(value) => setStartTime(prev => ({ ...prev, hours: value }))}>
                                           <SelectTrigger className="w-16">
                                             <SelectValue />
                                           </SelectTrigger>
@@ -752,7 +752,7 @@ export default function TodoDetailsPage() {
                                           </SelectContent>
                                         </Select>
                                         <span>:</span>
-                                        <Select value={startTime.minutes} onValueChange={(value) => setStartTime(prev => ({ ...prev, minutes: value }))}>
+                                        <Select value={startTime?.minutes || "00"} onValueChange={(value) => setStartTime(prev => ({ ...prev, minutes: value }))}>
                                           <SelectTrigger className="w-16">
                                             <SelectValue />
                                           </SelectTrigger>
@@ -764,7 +764,7 @@ export default function TodoDetailsPage() {
                                             ))}
                                           </SelectContent>
                                         </Select>
-                                        <Select value={startTime.period} onValueChange={(value) => setStartTime(prev => ({ ...prev, period: value as "AM" | "PM" }))}>
+                                        <Select value={startTime?.period || "PM"} onValueChange={(value) => setStartTime(prev => ({ ...prev, period: value as "AM" | "PM" }))}>
                                           <SelectTrigger className="w-16">
                                             <SelectValue />
                                           </SelectTrigger>
@@ -789,7 +789,7 @@ export default function TodoDetailsPage() {
                                       !selectedDueDate && "text-muted-foreground"
                                     )}
                                   >
-                                    {selectedDueDate ? `${format(selectedDueDate, "MMM dd")} at ${dueTime.hours}:${dueTime.minutes} ${dueTime.period}` : "Due"}
+                                    {selectedDueDate ? `${format(selectedDueDate, "MMM dd")} at ${dueTime?.hours || "12"}:${dueTime?.minutes || "00"} ${dueTime?.period || "PM"}` : "Due"}
                                   </Button>
                                 </PopoverTrigger>
                                 <PopoverContent className="w-72 p-0" align="start">
@@ -804,7 +804,7 @@ export default function TodoDetailsPage() {
                                     <div className="border-t pt-3 mt-3">
                                       <div className="flex items-center space-x-2">
                                         <span className="text-sm font-medium">Time:</span>
-                                        <Select value={dueTime.hours} onValueChange={(value) => setDueTime(prev => ({ ...prev, hours: value }))}>
+                                        <Select value={dueTime?.hours || "12"} onValueChange={(value) => setDueTime(prev => ({ ...prev, hours: value }))}>
                                           <SelectTrigger className="w-16">
                                             <SelectValue />
                                           </SelectTrigger>
@@ -817,7 +817,7 @@ export default function TodoDetailsPage() {
                                           </SelectContent>
                                         </Select>
                                         <span>:</span>
-                                        <Select value={dueTime.minutes} onValueChange={(value) => setDueTime(prev => ({ ...prev, minutes: value }))}>
+                                        <Select value={dueTime?.minutes || "00"} onValueChange={(value) => setDueTime(prev => ({ ...prev, minutes: value }))}>
                                           <SelectTrigger className="w-16">
                                             <SelectValue />
                                           </SelectTrigger>
@@ -829,7 +829,7 @@ export default function TodoDetailsPage() {
                                             ))}
                                           </SelectContent>
                                         </Select>
-                                        <Select value={dueTime.period} onValueChange={(value) => setDueTime(prev => ({ ...prev, period: value as "AM" | "PM" }))}>
+                                        <Select value={dueTime?.period || "PM"} onValueChange={(value) => setDueTime(prev => ({ ...prev, period: value as "AM" | "PM" }))}>
                                           <SelectTrigger className="w-16">
                                             <SelectValue />
                                           </SelectTrigger>
