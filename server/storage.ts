@@ -2563,16 +2563,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async startTimer(userId: string, todoId: string, description?: string): Promise<TimeEntry> {
-    // Stop any existing timer for this user
-    await db
-      .update(timeEntries)
-      .set({ isRunning: false })
-      .where(and(
-        eq(timeEntries.userId, userId),
-        eq(timeEntries.isRunning, true)
-      ));
-
-    // Start new timer
+    // Start new timer (allow multiple concurrent timers per user)
     const [result] = await db
       .insert(timeEntries)
       .values({
