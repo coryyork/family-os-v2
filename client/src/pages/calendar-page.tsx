@@ -426,7 +426,7 @@ export default function CalendarPage() {
       document.removeEventListener('mouseup', handleMouseUp);
       document.body.style.cursor = '';
     };
-  }, [resizeState.isResizing, resizeState.originalEvent, resizeState.todoId, resizeState.cachedRects, resizeState.resizeType, resizeTodoMutation]);
+  }, [resizeState.isResizing, resizeState.originalEvent, resizeState.todoId, resizeState.cachedRects, resizeState.resizeType]);
 
   // Get date range and title based on current view
   const getDateRange = () => {
