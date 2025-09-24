@@ -4,51 +4,37 @@ import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Target, Calendar, TrendingUp, Zap } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Plus } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { InsertVisionMap, VisionMap, Goal } from "@shared/schema";
+import type { InsertVisionMap, VisionMap } from "@shared/schema";
 
 export default function VisionMapPage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, handleTeamChange } = useTeam();
   const { toast } = useToast();
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
-  const [selectedVisionMap, setSelectedVisionMap] = useState<string | null>(null);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [newVisionMapName, setNewVisionMapName] = useState("");
   const [newVisionMapTeamId, setNewVisionMapTeamId] = useState<string | undefined>(undefined);
 
-  // Fetch vision maps for the company
   const { data: visionMaps = [], isLoading: isLoadingVisionMaps } = useQuery<VisionMap[]>({
     queryKey: ["/api/vision-maps"],
   });
 
-  // Fetch quarterly goals for auto-population
-  const { data: quarterlyGoals } = useQuery<Record<string, Goal[]>>({
-    queryKey: ["/api/vision-maps/quarterly-goals", selectedYear],
-  });
-
-  // Create vision map mutation
   const createVisionMapMutation = useMutation({
-    mutationFn: async (data: InsertVisionMap): Promise<VisionMap> => {
-      const response = await apiRequest("POST", "/api/vision-maps", data);
-      const visionMap = await response.json();
-      return visionMap as VisionMap;
+    mutationFn: async (data: InsertVisionMap) => {
+      return apiRequest("/api/vision-maps", {
+        method: "POST",
+        body: JSON.stringify(data),
+      });
     },
-    onSuccess: (newVisionMap: VisionMap) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/vision-maps"] });
-      setSelectedVisionMap(newVisionMap.id);
       setIsCreateDialogOpen(false);
       setNewVisionMapName("");
       setNewVisionMapTeamId(undefined);
@@ -57,8 +43,7 @@ export default function VisionMapPage() {
         description: "Vision map created successfully",
       });
     },
-    onError: (error) => {
-      console.error("Failed to create vision map:", error);
+    onError: () => {
       toast({
         title: "Error",
         description: "Failed to create vision map",
@@ -83,8 +68,7 @@ export default function VisionMapPage() {
     });
   };
 
-  const currentYear = new Date().getFullYear();
-  const years = [currentYear, currentYear + 1, currentYear + 2];
+  const currentDate = new Date().toLocaleDateString();
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -104,269 +88,229 @@ export default function VisionMapPage() {
           user={user || undefined}
         />
         
-        <main className="flex-1 flex flex-col overflow-hidden">
-          {/* Page Header */}
-          <div className="border-b bg-card px-6 py-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h1 className="text-2xl font-bold text-card-foreground flex items-center gap-2">
-                  <Target className="h-6 w-6" />
-                  3-Year Vision Map
-                </h1>
-                <p className="text-muted-foreground mt-1">
-                  Strategic planning and goal alignment across your organization
-                </p>
-              </div>
-              <Button 
-                className="flex items-center gap-2" 
-                onClick={() => setIsCreateDialogOpen(true)}
-                data-testid="button-create-vision-map"
-              >
-                <Plus className="h-4 w-4" />
-                New Vision Map
-              </Button>
-            </div>
-          </div>
-
-          {/* Main Content */}
-          <div className="flex-1 flex overflow-hidden">
-            {/* Left Panel - 3-Year Overview */}
-            <div className="w-1/2 border-r overflow-y-auto p-6">
-          <div className="mb-6">
-            <h2 className="text-lg font-semibold text-card-foreground mb-4 flex items-center gap-2">
-              <TrendingUp className="h-5 w-5" />
-              3-Year Strategic Overview
-            </h2>
+        <main className="flex-1 overflow-y-auto bg-white">
+          {/* Vision Map Template */}
+          <div className="max-w-[1200px] mx-auto p-8 space-y-12">
             
-            {/* Vision Maps List */}
-            {isLoadingVisionMaps ? (
-              <div className="space-y-4">
-                {[1, 2, 3].map((i) => (
-                  <Card key={i} className="animate-pulse">
-                    <CardHeader className="pb-3">
-                      <div className="h-4 bg-muted rounded w-3/4"></div>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="h-3 bg-muted rounded w-1/2"></div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            ) : visionMaps.length === 0 ? (
-              <Card className="text-center py-12">
-                <CardContent>
-                  <Target className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                  <h3 className="text-lg font-semibold text-card-foreground mb-2">
-                    No Vision Maps Yet
-                  </h3>
-                  <p className="text-muted-foreground mb-4">
-                    Create your first vision map to start strategic planning
-                  </p>
-                  <Button 
-                    onClick={() => setIsCreateDialogOpen(true)}
-                    data-testid="button-create-first-vision-map"
-                  >
-                    <Plus className="h-4 w-4 mr-2" />
-                    Create Vision Map
-                  </Button>
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="space-y-4">
-                {visionMaps.map((visionMap) => (
-                  <Card 
-                    key={visionMap.id}
-                    className={cn(
-                      "cursor-pointer transition-all hover:shadow-md",
-                      selectedVisionMap === visionMap.id && "ring-2 ring-primary"
-                    )}
-                    onClick={() => setSelectedVisionMap(visionMap.id)}
-                    data-testid={`vision-map-${visionMap.id}`}
-                  >
-                    <CardHeader className="pb-3">
-                      <CardTitle className="text-base flex items-center justify-between">
-                        <span>{visionMap.name}</span>
-                        <Badge variant="outline">
-                          {visionMap.teamId ? "Team" : "Company"}
-                        </Badge>
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="text-sm text-muted-foreground">
-                        Created {visionMap.createdAt ? new Date(visionMap.createdAt).toLocaleDateString() : 'Unknown'}
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Year Selector */}
-          <div className="mb-6">
-            <h3 className="text-sm font-medium text-card-foreground mb-3">Planning Period</h3>
-            <div className="flex gap-2">
-              {years.map((year) => (
-                <Button
-                  key={year}
-                  variant={selectedYear === year ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setSelectedYear(year)}
-                  data-testid={`year-${year}`}
-                >
-                  {year}
-                </Button>
-              ))}
-            </div>
-          </div>
-
-          {/* Annual Goals Overview */}
-          {selectedVisionMap && (
-            <div className="space-y-4">
-              <h3 className="text-sm font-medium text-card-foreground">Annual Targets</h3>
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-sm flex items-center gap-2">
-                    <Calendar className="h-4 w-4" />
-                    {selectedYear}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3">
+            {/* 3 Year Vision Map Section */}
+            <div className="border border-gray-300 bg-white shadow-sm">
+              {/* Header */}
+              <div className="border-b border-gray-300 p-4">
+                <div className="flex justify-between items-start">
                   <div>
-                    <Label className="text-xs text-muted-foreground">MRR Target</Label>
-                    <Input placeholder="$0" className="h-8 mt-1" data-testid="input-mrr-target" />
+                    <h1 className="text-2xl font-bold text-gray-800 mb-2">3 Year Vision Map</h1>
+                    <p className="text-sm text-gray-600 max-w-md">
+                      Technology strategy, you need to be clear on where you want to be in 3 years and work backwards 
+                      from that goal to identify the big priorities that will get you there each year.
+                    </p>
                   </div>
-                  <div>
-                    <Label className="text-xs text-muted-foreground">Big Rocks</Label>
-                    <Textarea 
-                      placeholder="Key strategic initiatives for this year..." 
-                      className="min-h-[80px] mt-1"
-                      data-testid="textarea-big-rocks"
-                    />
+                  <div className="flex gap-4">
+                    <div className="text-right">
+                      <label className="text-sm font-medium text-gray-700">Name:</label>
+                      <input 
+                        type="text" 
+                        className="ml-2 border-b border-gray-300 bg-transparent text-sm w-32 focus:outline-none focus:border-gray-500"
+                        placeholder=""
+                      />
+                    </div>
+                    <div className="text-right">
+                      <label className="text-sm font-medium text-gray-700">Date:</label>
+                      <input 
+                        type="text" 
+                        className="ml-2 border-b border-gray-300 bg-transparent text-sm w-24 focus:outline-none focus:border-gray-500"
+                        defaultValue={currentDate}
+                      />
+                    </div>
                   </div>
-                </CardContent>
-              </Card>
-            </div>
-          )}
-            </div>
+                </div>
+              </div>
 
-            {/* Right Panel - Quarterly Planning */}
-            <div className="flex-1 overflow-y-auto p-6">
-              <div className="mb-6">
-                <h2 className="text-lg font-semibold text-card-foreground mb-4 flex items-center gap-2">
-                  <Zap className="h-5 w-5" />
-                  {selectedYear} Quarterly Plan
-                </h2>
+              {/* Content */}
+              <div className="p-4">
+                <div className="flex">
+                  {/* Left Strategy Examples */}
+                  <div className="w-48 pr-4">
+                    <h3 className="text-sm font-semibold text-gray-700 mb-2 italic">Ex. Strategies</h3>
+                    <div className="text-sm text-gray-600 space-y-1 italic">
+                      <div>Product</div>
+                      <div>Marketing</div>
+                      <div>Sales</div>
+                      <div>Partners</div>
+                      <div>Retention</div>
+                      <div>Key Hires</div>
+                      <div>Etc...</div>
+                    </div>
+                  </div>
 
-                {selectedVisionMap ? (
-                  <Tabs defaultValue="q1" className="w-full">
-                    <TabsList className="grid w-full grid-cols-4">
-                  <TabsTrigger value="q1" data-testid="tab-q1">Q1</TabsTrigger>
-                  <TabsTrigger value="q2" data-testid="tab-q2">Q2</TabsTrigger>
-                  <TabsTrigger value="q3" data-testid="tab-q3">Q3</TabsTrigger>
-                  <TabsTrigger value="q4" data-testid="tab-q4">Q4</TabsTrigger>
-                </TabsList>
+                  {/* Main Grid */}
+                  <div className="flex-1">
+                    <div className="grid grid-cols-4 gap-0 border border-gray-300">
+                      {/* Column Headers */}
+                      <div className="bg-gray-50 p-3 border-r border-gray-300 text-center font-medium text-sm">Today</div>
+                      <div className="bg-gray-50 p-3 border-r border-gray-300 text-center font-medium text-sm">Y1</div>
+                      <div className="bg-gray-50 p-3 border-r border-gray-300 text-center font-medium text-sm">Y2</div>
+                      <div className="bg-gray-50 p-3 text-center font-medium text-sm">Y3</div>
 
-                {["q1", "q2", "q3", "q4"].map((quarter, index) => (
-                  <TabsContent key={quarter} value={quarter} className="mt-6">
-                    <div className="space-y-6">
-                      {/* Quarter Header */}
-                      <Card>
-                        <CardHeader>
-                          <CardTitle className="text-base">
-                            Q{index + 1} {selectedYear} 
-                            <span className="text-sm text-muted-foreground ml-2">
-                              ({["Jan-Mar", "Apr-Jun", "Jul-Sep", "Oct-Dec"][index]})
-                            </span>
-                          </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
-                          <div>
-                            <Label className="text-sm font-medium">Theme</Label>
-                            <Input 
-                              placeholder="e.g., Customer Acquisition Focus" 
-                              className="mt-1"
-                              data-testid={`input-q${index + 1}-theme`}
+                      {/* Column Content */}
+                      {["Today", "Y1", "Y2", "Y3"].map((period, index) => (
+                        <div key={period} className={`p-4 min-h-[300px] ${index < 3 ? 'border-r border-gray-300' : ''}`}>
+                          {/* MRR Field */}
+                          <div className="mb-6">
+                            <label className="text-xs font-medium text-gray-600">MRR: $</label>
+                            <input 
+                              type="text" 
+                              className="w-full border-b border-gray-300 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500"
                             />
                           </div>
-                          <div>
-                            <Label className="text-sm font-medium">Objectives</Label>
-                            <Textarea 
-                              placeholder="Key objectives for this quarter..."
-                              className="mt-1 min-h-[80px]"
-                              data-testid={`textarea-q${index + 1}-objectives`}
-                            />
-                          </div>
-                        </CardContent>
-                      </Card>
 
-                      {/* Goal Slots */}
-                      <div>
-                        <h4 className="text-sm font-medium text-card-foreground mb-3">
-                          Goal Slots (5 max per quarter)
-                        </h4>
-                        <div className="grid gap-3">
-                          {[1, 2, 3, 4, 5].map((slot) => (
-                            <Card key={slot} className="border-dashed border-2 hover:border-primary transition-colors">
-                              <CardContent className="p-4">
-                                <div className="text-center text-muted-foreground">
-                                  <Target className="h-6 w-6 mx-auto mb-2 opacity-50" />
-                                  <div className="text-sm">
-                                    Drag a goal here or click to assign
-                                  </div>
-                                </div>
-                              </CardContent>
-                            </Card>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Auto-populated Goals */}
-                      {quarterlyGoals && quarterlyGoals[`Q${index + 1}`]?.length > 0 && (
-                        <div>
-                          <h4 className="text-sm font-medium text-card-foreground mb-3 flex items-center gap-2">
-                            <Calendar className="h-4 w-4" />
-                            Goals Due This Quarter
-                          </h4>
-                          <div className="space-y-2">
-                            {quarterlyGoals[`Q${index + 1}`].map((goal) => (
-                              <Card key={goal.id} className="cursor-pointer hover:shadow-sm transition-shadow">
-                                <CardContent className="p-3">
-                                  <div className="flex items-center justify-between">
-                                    <div>
-                                      <div className="font-medium text-sm">{goal.title}</div>
-                                      <div className="text-xs text-muted-foreground">
-                                        Due: {goal.dueDate ? new Date(goal.dueDate).toLocaleDateString() : 'No due date'}
-                                      </div>
-                                    </div>
-                                    <Badge variant="outline" className="text-xs">
-                                      {goal.status}
-                                    </Badge>
-                                  </div>
-                                </CardContent>
-                              </Card>
+                          {/* Goal Slots */}
+                          <div className="space-y-6">
+                            {[1, 2, 3].map((slot) => (
+                              <div key={slot}>
+                                <div className="text-sm font-medium text-gray-700 mb-2">{slot}.</div>
+                                <textarea 
+                                  className="w-full border border-gray-200 rounded p-2 text-sm min-h-[80px] focus:outline-none focus:border-gray-400 resize-none"
+                                  placeholder=""
+                                />
+                              </div>
                             ))}
                           </div>
                         </div>
-                      )}
+                      ))}
                     </div>
-                  </TabsContent>
-                ))}
-              </Tabs>
-            ) : (
-              <Card className="text-center py-12">
-                <CardContent>
-                  <Calendar className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                  <h3 className="text-lg font-semibold text-card-foreground mb-2">
-                    Select a Vision Map
-                  </h3>
-                  <p className="text-muted-foreground">
-                    Choose a vision map from the left panel to view quarterly planning
-                  </p>
-                </CardContent>
-              </Card>
-            )}
+                  </div>
+                </div>
+
+                {/* Footer */}
+                <div className="mt-6 text-right">
+                  <span className="text-sm text-gray-500">SaaS Academy</span>
+                </div>
               </div>
+            </div>
+
+            {/* 1 Year Strategic Plan Section */}
+            <div className="border border-gray-300 bg-white shadow-sm">
+              {/* Header */}
+              <div className="border-b border-gray-300 p-4">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <h1 className="text-2xl font-bold text-gray-800 mb-2">1 Year Strategic Plan</h1>
+                    <p className="text-sm text-gray-600 max-w-md">
+                      See the quarterly detail view - this is where annual [MRR] and where you'd like
+                      to be in a year, then fill in each quarterly goal. Then outline the 3 strategies per quarter and set the # of
+                      hires and budget required to execute on those strategies.
+                    </p>
+                  </div>
+                  <div className="flex gap-4">
+                    <div className="text-right">
+                      <label className="text-sm font-medium text-gray-700">Name:</label>
+                      <input 
+                        type="text" 
+                        className="ml-2 border-b border-gray-300 bg-transparent text-sm w-32 focus:outline-none focus:border-gray-500"
+                        placeholder=""
+                      />
+                    </div>
+                    <div className="text-right">
+                      <label className="text-sm font-medium text-gray-700">Date:</label>
+                      <input 
+                        type="text" 
+                        className="ml-2 border-b border-gray-300 bg-transparent text-sm w-24 focus:outline-none focus:border-gray-500"
+                        defaultValue={currentDate}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Content */}
+              <div className="p-4">
+                <div className="flex">
+                  {/* Left Strategy Examples */}
+                  <div className="w-48 pr-4">
+                    <h3 className="text-sm font-semibold text-gray-700 mb-2 italic">Ex. Strategies</h3>
+                    <div className="text-sm text-gray-600 space-y-1 italic">
+                      <div>Product</div>
+                      <div>Marketing</div>
+                      <div>Sales</div>
+                      <div>Partners</div>
+                      <div>Retention</div>
+                      <div>Etc...</div>
+                    </div>
+                  </div>
+
+                  {/* Main Grid */}
+                  <div className="flex-1">
+                    <div className="grid grid-cols-4 gap-0 border border-gray-300">
+                      {/* Column Headers */}
+                      <div className="bg-gray-50 p-3 border-r border-gray-300 text-center font-medium text-sm">Q1</div>
+                      <div className="bg-gray-50 p-3 border-r border-gray-300 text-center font-medium text-sm">Q2</div>
+                      <div className="bg-gray-50 p-3 border-r border-gray-300 text-center font-medium text-sm">Q3</div>
+                      <div className="bg-gray-50 p-3 text-center font-medium text-sm">Q4</div>
+
+                      {/* Column Content */}
+                      {["Q1", "Q2", "Q3", "Q4"].map((quarter, index) => (
+                        <div key={quarter} className={`p-4 min-h-[400px] ${index < 3 ? 'border-r border-gray-300' : ''}`}>
+                          {/* MRR, Hires, Budget Fields */}
+                          <div className="space-y-3 mb-6">
+                            <div>
+                              <label className="text-xs font-medium text-gray-600">MRR: $</label>
+                              <input 
+                                type="text" 
+                                className="w-full border-b border-gray-300 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs font-medium text-gray-600">Hires:</label>
+                              <input 
+                                type="text" 
+                                className="w-full border-b border-gray-300 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs font-medium text-gray-600">Budget:</label>
+                              <input 
+                                type="text" 
+                                className="w-full border-b border-gray-300 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Goal Slots */}
+                          <div className="space-y-4">
+                            {[1, 2, 3].map((slot) => (
+                              <div key={slot}>
+                                <div className="text-sm font-medium text-gray-700 mb-2">{slot}.</div>
+                                <textarea 
+                                  className="w-full border border-gray-200 rounded p-2 text-sm min-h-[60px] focus:outline-none focus:border-gray-400 resize-none"
+                                  placeholder=""
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Action Bar */}
+            <div className="flex justify-center gap-4 print:hidden">
+              <Button 
+                variant="outline"
+                onClick={() => setIsCreateDialogOpen(true)}
+                data-testid="button-create-vision-map"
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                New Vision Map
+              </Button>
+              <Button>
+                Save Changes
+              </Button>
+              <Button variant="outline">
+                Print
+              </Button>
             </div>
           </div>
         </main>
