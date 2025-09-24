@@ -127,12 +127,18 @@ export default function CalendarPage() {
     todoId: string | null;
     originalEvent: CalendarEvent | null;
     cachedRects: { [key: string]: DOMRect };
+    previewStart?: Date;
+    previewEnd?: Date;
+    initialMouseY?: number;
   }>({
     isResizing: false,
     resizeType: null,
     todoId: null,
     originalEvent: null,
-    cachedRects: {}
+    cachedRects: {},
+    previewStart: undefined,
+    previewEnd: undefined,
+    initialMouseY: undefined
   });
 
   // Fetch team members
@@ -310,98 +316,113 @@ export default function CalendarPage() {
     }
   });
 
-  // Global mouse event handlers for resizing
+  // Global mouse event handlers for resizing with real-time preview
   useEffect(() => {
     if (!resizeState.isResizing) return;
 
-    let currentMouseY = 0;
-
     const handleMouseMove = (e: MouseEvent) => {
-      currentMouseY = e.clientY;
-      if (!resizeState.isResizing || !resizeState.originalEvent || !resizeState.todoId) return;
-
-      // Visual feedback: update cursor style
-      document.body.style.cursor = 'ns-resize';
-    };
-
-    const handleMouseUp = () => {
       if (!resizeState.isResizing || !resizeState.originalEvent || !resizeState.todoId) return;
 
       const originalEvent = resizeState.originalEvent;
       const dayKey = format(originalEvent.date, "yyyy-MM-dd");
       const rect = resizeState.cachedRects[dayKey];
       
-      if (rect) {
-        // Calculate final time based on mouse position
-        const scrollContainer = document.querySelector('.overflow-y-auto');
-        const scrollTop = scrollContainer ? scrollContainer.scrollTop : 0;
-        const relativeY = currentMouseY - rect.top + scrollTop;
+      if (!rect) return;
+      
+      // Calculate time based on current mouse position
+      const scrollContainer = document.querySelector('.overflow-y-auto');
+      const scrollTop = scrollContainer ? scrollContainer.scrollTop : 0;
+      const relativeY = e.clientY - rect.top + scrollTop;
+      
+      // Week view hours (1 AM to 11 PM)
+      const startHour = 1;
+      const endHour = 23;
+      const totalHours = endHour - startHour;
+      const pixelsPerHour = rect.height / totalHours;
+      const pixelsPerMinute = pixelsPerHour / 60;
+      
+      // Calculate minutes from top with 15-minute snapping
+      const minutesFromTop = Math.max(0, Math.min(totalHours * 60, relativeY / pixelsPerMinute));
+      const snappedMinutes = Math.round(minutesFromTop / 15) * 15;
+      
+      // Calculate the new time
+      const hours = Math.floor(snappedMinutes / 60) + startHour;
+      const minutes = snappedMinutes % 60;
+      
+      // Create preview date
+      const previewDate = new Date(originalEvent.date);
+      previewDate.setHours(Math.min(endHour, hours), minutes, 0, 0);
+      
+      // Calculate preview start and end based on resize type
+      const originalStart = originalEvent.startTime ? new Date(originalEvent.startTime) : new Date(originalEvent.date);
+      const originalEnd = originalEvent.endTime ? new Date(originalEvent.endTime) : new Date(originalEvent.date);
+      
+      let newPreviewStart: Date;
+      let newPreviewEnd: Date;
+      const minDuration = 15 * 60 * 1000; // 15 minutes minimum
+      const maxDuration = 8 * 60 * 60 * 1000; // 8 hours maximum
+      
+      if (resizeState.resizeType === 'top') {
+        // Resizing from top: change start time
+        newPreviewStart = previewDate;
+        newPreviewEnd = originalEnd;
         
-        // Week view hours (1 AM to 11 PM)
-        const startHour = 1;
-        const endHour = 23;
-        const totalHours = endHour - startHour;
-        const totalMinutes = totalHours * 60;
-        
-        // Map Y position to minutes with precise geometry
-        const minutesFromStart = Math.max(0, Math.min(totalMinutes, (relativeY / rect.height) * totalMinutes));
-        
-        // Snap to 15-minute intervals
-        const snapMinutes = 15;
-        const snappedMinutes = Math.round(minutesFromStart / snapMinutes) * snapMinutes;
-        
-        // Convert back to hours and minutes
-        const newHour = Math.floor(snappedMinutes / 60) + startHour;
-        const newMinutes = snappedMinutes % 60;
-        
-        // Ensure time is within valid bounds
-        // Allow times up to endHour:59 (e.g., 23:59 when endHour = 23)
-        const clampedHour = Math.max(startHour, Math.min(endHour, newHour));
-        const clampedMinutes = Math.max(0, Math.min(59, newMinutes));
-        
-        // If hour equals endHour, ensure we don't exceed the valid range
-        const finalHour = clampedHour === endHour ? Math.min(endHour, clampedHour) : clampedHour;
-        const finalMinutes = clampedHour === endHour ? Math.min(59, clampedMinutes) : clampedMinutes;
-        
-        // Create new date with calculated time
-        const newDate = new Date(originalEvent.date);
-        newDate.setHours(finalHour, finalMinutes, 0, 0);
-        
-        // Calculate new start and end times based on resize type
-        const originalStart = originalEvent.startTime ? new Date(originalEvent.startTime) : new Date(originalEvent.date);
-        const originalEnd = originalEvent.endTime ? new Date(originalEvent.endTime) : new Date(originalEvent.date);
-        
-        let newStartDate: Date;
-        let newEndDate: Date;
-        
-        if (resizeState.resizeType === 'top') {
-          // Resizing from top changes start time, keep end time
-          newStartDate = newDate;
-          newEndDate = originalEnd;
-          
-          // Ensure start is before end
-          if (newStartDate >= newEndDate) {
-            const minDuration = 15 * 60 * 1000; // 15 minutes minimum
-            newEndDate = new Date(newStartDate.getTime() + minDuration);
-          }
-        } else {
-          // Resizing from bottom changes end time, keep start time  
-          newStartDate = originalStart;
-          newEndDate = newDate;
-          
-          // Ensure end is after start
-          if (newEndDate <= newStartDate) {
-            const minDuration = 15 * 60 * 1000; // 15 minutes minimum
-            newStartDate = new Date(newEndDate.getTime() - minDuration);
-          }
+        // Enforce minimum duration
+        if (newPreviewStart >= newPreviewEnd) {
+          newPreviewStart = new Date(newPreviewEnd.getTime() - minDuration);
         }
         
-        // Update the todo with new times
-        resizeTodoMutation.mutate({
-          todoId: resizeState.todoId,
-          startDate: newStartDate.toISOString(),
-          dueDate: newEndDate.toISOString()
-        });
+        // Enforce maximum duration
+        const duration = newPreviewEnd.getTime() - newPreviewStart.getTime();
+        if (duration > maxDuration) {
+          newPreviewStart = new Date(newPreviewEnd.getTime() - maxDuration);
+        }
+      } else {
+        // Resizing from bottom: change end time
+        newPreviewStart = originalStart;
+        newPreviewEnd = previewDate;
+        
+        // Enforce minimum duration
+        if (newPreviewEnd <= newPreviewStart) {
+          newPreviewEnd = new Date(newPreviewStart.getTime() + minDuration);
+        }
+        
+        // Enforce maximum duration
+        const duration = newPreviewEnd.getTime() - newPreviewStart.getTime();
+        if (duration > maxDuration) {
+          newPreviewEnd = new Date(newPreviewStart.getTime() + maxDuration);
+        }
+      }
+      
+      // Update preview state for real-time visual feedback
+      setResizeState(prev => ({
+        ...prev,
+        previewStart: newPreviewStart,
+        previewEnd: newPreviewEnd
+      }));
+      
+      // Visual feedback: update cursor style
+      document.body.style.cursor = 'ns-resize';
+    };
+
+    const handleMouseUp = (e: MouseEvent) => {
+      if (!resizeState.isResizing || !resizeState.originalEvent || !resizeState.todoId) return;
+
+      // Use the preview values if they exist, otherwise fall back to original calculation
+      if (resizeState.previewStart && resizeState.previewEnd) {
+        // Validate the final times before sending
+        const duration = resizeState.previewEnd.getTime() - resizeState.previewStart.getTime();
+        const minDuration = 15 * 60 * 1000; // 15 minutes
+        const maxDuration = 8 * 60 * 60 * 1000; // 8 hours
+        
+        if (duration >= minDuration && duration <= maxDuration) {
+          // Update the todo with the preview times
+          resizeTodoMutation.mutate({
+            todoId: resizeState.todoId,
+            startDate: resizeState.previewStart.toISOString(),
+            dueDate: resizeState.previewEnd.toISOString()
+          });
+        }
       }
 
       // Reset resize state and cursor
@@ -410,7 +431,10 @@ export default function CalendarPage() {
         resizeType: null,
         todoId: null,
         originalEvent: null,
-        cachedRects: {}
+        cachedRects: {},
+        previewStart: undefined,
+        previewEnd: undefined,
+        initialMouseY: undefined
       });
       
       document.body.style.cursor = '';
@@ -426,7 +450,7 @@ export default function CalendarPage() {
       document.removeEventListener('mouseup', handleMouseUp);
       document.body.style.cursor = '';
     };
-  }, [resizeState.isResizing, resizeState.originalEvent, resizeState.todoId, resizeState.cachedRects, resizeState.resizeType]);
+  }, [resizeState, resizeTodoMutation]);
 
   // Get date range and title based on current view
   const getDateRange = () => {
@@ -1374,9 +1398,23 @@ export default function CalendarPage() {
                       }
                     }}
                   >
-                    {/* Timed events */}
+                    {/* Timed events with resize preview */}
                     {timedEvents.map((event) => {
-                      const style = getWeekEventStyle(event);
+                      // Check if this event is being resized and use preview values
+                      let eventToRender = event;
+                      if (resizeState.isResizing && 
+                          resizeState.todoId === event.id.replace(/-start$|-due$/, '') &&
+                          resizeState.previewStart && 
+                          resizeState.previewEnd) {
+                        // Create a temporary event with preview times for visual feedback
+                        eventToRender = {
+                          ...event,
+                          startTime: resizeState.previewStart,
+                          endTime: resizeState.previewEnd
+                        };
+                      }
+                      
+                      const style = getWeekEventStyle(eventToRender);
                       let bgColor = "";
                       
                       // DayZero brand colors
@@ -1471,11 +1509,25 @@ export default function CalendarPage() {
                           </div>
 
                           {/* Resize handles for todos only */}
+                          {/* Visual resize indicator line */}
+                          {resizeState.isResizing && 
+                           resizeState.todoId === event.id.replace(/-start$|-due$/, '') && 
+                           resizeState.previewStart && 
+                           resizeState.previewEnd && (
+                            <div 
+                              className="absolute left-0 right-0 h-0.5 bg-amber-500 opacity-75 pointer-events-none z-10"
+                              style={{
+                                [resizeState.resizeType === 'top' ? 'top' : 'bottom']: '0px',
+                                boxShadow: '0 0 4px rgba(251, 146, 60, 0.5)'
+                              }}
+                            />
+                          )}
+
                           {isDraggable && (
                             <>
-                              {/* Top resize handle */}
+                              {/* Top resize handle with better visual feedback */}
                               <div
-                                className="absolute top-0 left-0 right-0 h-1 cursor-ns-resize opacity-0 group-hover:opacity-100 bg-white/30 hover:bg-white/50 transition-opacity"
+                                className="absolute top-0 left-0 right-0 h-2 cursor-ns-resize opacity-0 group-hover:opacity-100 bg-white/40 hover:bg-white/60 transition-all"
                                 onMouseDown={(e) => {
                                   e.preventDefault();
                                   e.stopPropagation();
@@ -1494,15 +1546,18 @@ export default function CalendarPage() {
                                     resizeType: 'top',
                                     todoId: event.id.replace(/-start$|-due$/, ''),
                                     originalEvent: event,
-                                    cachedRects: newCachedRects
+                                    cachedRects: newCachedRects,
+                                    previewStart: event.startTime ? new Date(event.startTime) : undefined,
+                                    previewEnd: event.endTime ? new Date(event.endTime) : undefined,
+                                    initialMouseY: e.clientY
                                   });
                                 }}
                                 data-testid={`resize-handle-top-${event.id}`}
                               />
 
-                              {/* Bottom resize handle */}
+                              {/* Bottom resize handle with better visual feedback */}
                               <div
-                                className="absolute bottom-0 left-0 right-0 h-1 cursor-ns-resize opacity-0 group-hover:opacity-100 bg-white/30 hover:bg-white/50 transition-opacity"
+                                className="absolute bottom-0 left-0 right-0 h-2 cursor-ns-resize opacity-0 group-hover:opacity-100 bg-white/40 hover:bg-white/60 transition-all"
                                 onMouseDown={(e) => {
                                   e.preventDefault();
                                   e.stopPropagation();
@@ -1521,7 +1576,10 @@ export default function CalendarPage() {
                                     resizeType: 'bottom',
                                     todoId: event.id.replace(/-start$|-due$/, ''),
                                     originalEvent: event,
-                                    cachedRects: newCachedRects
+                                    cachedRects: newCachedRects,
+                                    previewStart: event.startTime ? new Date(event.startTime) : undefined,
+                                    previewEnd: event.endTime ? new Date(event.endTime) : undefined,
+                                    initialMouseY: e.clientY
                                   });
                                 }}
                                 data-testid={`resize-handle-bottom-${event.id}`}
