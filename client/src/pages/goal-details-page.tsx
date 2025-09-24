@@ -2095,8 +2095,27 @@ export default function GoalDetailsPage() {
                   </CardContent>
                 </Card>
 
-                {/* Related Issues */}
-                <Card>
+                {/* Activity Feed and Related Items Layout */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  {/* Activity Feed - Left Side (2 columns) */}
+                  <div className="lg:col-span-2">
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                          <MessageCircle className="h-5 w-5 text-cyan-400" />
+                          Activity & Comments
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <GoalActivityFeed goalId={goalId!} />
+                      </CardContent>
+                    </Card>
+                  </div>
+
+                  {/* Related Items - Right Side (1 column) */}
+                  <div className="lg:col-span-1 space-y-6">
+                    {/* Related Issues */}
+                    <Card>
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                       <AlertCircle className="h-5 w-5 text-red-400" />
@@ -2613,6 +2632,8 @@ export default function GoalDetailsPage() {
                     </div>
                   </CardContent>
                 </Card>
+                  </div>
+                </div>
 
                 {/* Goal Files */}
                 <Card>
@@ -2736,18 +2757,6 @@ export default function GoalDetailsPage() {
                   </CardContent>
                 </Card>
 
-                {/* Activity Feed */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <MessageCircle className="h-5 w-5 text-cyan-400" />
-                      Activity & Comments
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <GoalActivityFeed goalId={goalId!} />
-                  </CardContent>
-                </Card>
               </div>
             </div>
 
