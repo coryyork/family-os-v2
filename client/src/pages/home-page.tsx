@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTeam } from "@/contexts/team-context";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import StatsCards from "@/components/dashboard/stats-cards";
 import WorldClocks from "@/components/dashboard/world-clocks";
 import ActiveTimers from "@/components/dashboard/active-timers";
 import RecentGoals from "@/components/dashboard/recent-goals";
@@ -115,8 +114,6 @@ export default function HomePage() {
           <WorldClocks />
           
           <ActiveTimers />
-
-          <ScorecardMetricsDashboard />
           
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
             <div className="md:col-span-1 xl:col-span-2">
@@ -130,7 +127,10 @@ export default function HomePage() {
           <TeamMemberTodos teamId={selectedTeamId} />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <RecentGoals teamId={selectedTeamId} />
+            <div className="flex flex-col gap-6">
+              <RecentGoals teamId={selectedTeamId} />
+              <ScorecardMetricsDashboard />
+            </div>
             <MyAssignedIssues teamId={selectedTeamId} />
           </div>
         </main>
