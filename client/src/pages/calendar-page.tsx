@@ -573,7 +573,7 @@ export default function CalendarPage() {
             });
           }
         } else {
-          // For week view - detect day column
+          // For week view - detect day column and find specific hour slot
           const dayColumn = elementUnder.closest('[data-testid^="day-column-"]');
           if (dayColumn) {
             const dayMatch = dayColumn.getAttribute('data-testid')?.match(/day-column-([\d-]+)/);
@@ -581,22 +581,41 @@ export default function CalendarPage() {
               const dateStr = dayMatch[1];
               const targetDate = new Date(dateStr + 'T00:00:00');
               
-              // Calculate approximate hour based on Y position within the column
-              const columnRect = dayColumn.getBoundingClientRect();
-              const relativeY = touch.clientY - columnRect.top;
-              const hourHeight = columnRect.height / 24; // Approximate hour height
-              const approximateHour = Math.floor(relativeY / hourHeight) + 1; // Start from 1 AM
+              // Find the specific hour slot within this day column
+              const hourSlots = dayColumn.querySelectorAll('[data-testid^="hour-slot-"]');
+              let targetHour = 1; // Default fallback
+              let targetSlot = null;
+              
+              // Find which hour slot contains the touch point
+              for (const slot of hourSlots) {
+                const rect = slot.getBoundingClientRect();
+                if (touch.clientY >= rect.top && touch.clientY <= rect.bottom) {
+                  const hourMatch = slot.getAttribute('data-testid')?.match(/hour-slot-(\d+)/);
+                  if (hourMatch) {
+                    targetHour = parseInt(hourMatch[1]);
+                    targetSlot = slot;
+                    break;
+                  }
+                }
+              }
               
               setTouchState(prev => ({
                 ...prev,
-                dragOverHour: Math.max(1, Math.min(23, approximateHour)), // Clamp between 1-23
+                dragOverHour: targetHour,
                 dragOverDate: targetDate
               }));
               
-              // Add visual indicator to drop zone
-              dayColumn.classList.add('bg-amber-100', 'dark:bg-amber-900/30');
+              // Add visual indicator to specific hour slot if found
+              if (targetSlot) {
+                targetSlot.classList.add('bg-amber-100', 'dark:bg-amber-900/30');
+              }
               
-              // Remove from other day columns
+              // Remove highlights from other slots and columns
+              document.querySelectorAll('[data-testid^="hour-slot-"]').forEach(slot => {
+                if (slot !== targetSlot) {
+                  slot.classList.remove('bg-amber-100', 'dark:bg-amber-900/30');
+                }
+              });
               document.querySelectorAll('[data-testid^="day-column-"]').forEach(column => {
                 if (column !== dayColumn) {
                   column.classList.remove('bg-amber-100', 'dark:bg-amber-900/30');
