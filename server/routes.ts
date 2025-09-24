@@ -1529,9 +1529,29 @@ export function registerRoutes(app: Express): Server {
       const { goalId } = req.params;
       const { content } = req.body;
       const userId = req.user?.id;
+      const userCompanyId = req.user!.companyId;
       
       if (!content?.trim()) {
         return res.status(400).json({ error: 'Comment content is required' });
+      }
+
+      // Verify user has access to this goal
+      const goalWithDetails = await storage.getGoalWithDetails(goalId, userCompanyId);
+      if (!goalWithDetails) {
+        return res.status(404).json({ error: 'Goal not found' });
+      }
+
+      // Verify user is a member of at least one of the goal's teams
+      const goalTeams = goalWithDetails.teams || [];
+      const userTeams = await storage.getUserTeams(userId!);
+      const userTeamIds = new Set(userTeams.map((t: any) => t.id));
+      
+      const hasTeamAccess = goalTeams.some((team: any) => userTeamIds.has(team.id));
+      if (!hasTeamAccess) {
+        return res.status(403).json({ 
+          error: 'Access denied',
+          message: 'You must be a member of one of this goal\'s teams to comment.'
+        });
       }
 
       // Parse @mentions from content
