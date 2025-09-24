@@ -1040,14 +1040,24 @@ export default function CalendarPage() {
                 return (
                   <div 
                     key={day.toISOString()} 
-                    className="flex-1 relative border-r border-border/30 last:border-r-0" 
+                    className="flex-1 relative border-r border-border/30 last:border-r-0 transition-all duration-200" 
                     data-testid={`day-column-${format(day, "yyyy-MM-dd")}`}
                     onDragOver={(e) => {
                       e.preventDefault(); // Allow drop
                       e.dataTransfer.dropEffect = 'move';
+                      
+                      // Add visual feedback for valid drop zone
+                      e.currentTarget.classList.add('bg-amber-50', 'dark:bg-amber-950/20', 'border-amber-300', 'dark:border-amber-700');
+                    }}
+                    onDragLeave={(e) => {
+                      // Remove visual feedback when leaving drop zone
+                      e.currentTarget.classList.remove('bg-amber-50', 'dark:bg-amber-950/20', 'border-amber-300', 'dark:border-amber-700');
                     }}
                     onDrop={(e) => {
                       e.preventDefault();
+                      
+                      // Remove visual feedback immediately on drop
+                      e.currentTarget.classList.remove('bg-amber-50', 'dark:bg-amber-950/20', 'border-amber-300', 'dark:border-amber-700');
                       
                       try {
                         const todoData = JSON.parse(e.dataTransfer.getData('application/json'));
@@ -1059,9 +1069,13 @@ export default function CalendarPage() {
                         const droppedHour = Math.floor(y / hourHeight) + startHour;
                         const droppedMinutes = Math.round(((y % hourHeight) / hourHeight) * 60 / 15) * 15; // Round to 15-minute intervals
                         
+                        // Ensure time is within valid bounds
+                        const finalHour = Math.max(startHour, Math.min(endHour - 1, droppedHour));
+                        const finalMinutes = Math.max(0, Math.min(59, droppedMinutes));
+                        
                         // Create new date with the dropped day and calculated time
                         const newDate = new Date(day);
-                        newDate.setHours(droppedHour, droppedMinutes, 0, 0);
+                        newDate.setHours(finalHour, finalMinutes, 0, 0);
                         
                         // Update the todo based on its subtype
                         const updateData: { todoId: string; dueDate?: string; startDate?: string } = {
@@ -1077,8 +1091,20 @@ export default function CalendarPage() {
                         // Call the mutation to update the todo
                         updateTodoDateMutation.mutate(updateData);
                         
+                        // Add brief success feedback
+                        e.currentTarget.classList.add('bg-green-100', 'dark:bg-green-900/30');
+                        setTimeout(() => {
+                          e.currentTarget.classList.remove('bg-green-100', 'dark:bg-green-900/30');
+                        }, 500);
+                        
                       } catch (error) {
                         console.error('Error processing drop:', error);
+                        
+                        // Add brief error feedback
+                        e.currentTarget.classList.add('bg-red-100', 'dark:bg-red-900/30');
+                        setTimeout(() => {
+                          e.currentTarget.classList.remove('bg-red-100', 'dark:bg-red-900/30');
+                        }, 500);
                       }
                     }}
                   >
