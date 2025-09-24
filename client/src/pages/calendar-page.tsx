@@ -524,6 +524,7 @@ export default function CalendarPage() {
       target.style.zIndex = '1000';
       target.style.boxShadow = '0 8px 25px rgba(0,0,0,0.15)';
       target.style.transition = 'none';
+      target.style.pointerEvents = 'none'; // Disable pointer events for reliable hit testing
       
       // Add stronger haptic feedback when drag starts
       if ('vibrate' in navigator) {
@@ -622,28 +623,44 @@ export default function CalendarPage() {
         suppressClickUntil: 0
       });
       
-      // Reset visual state
+      // Reset visual state smoothly
       const target = e.currentTarget as HTMLElement;
+      target.style.transition = 'all 0.1s ease';
       target.style.opacity = '1';
       target.style.transform = '';
       target.style.zIndex = '';
+      target.style.boxShadow = '';
+      target.style.pointerEvents = ''; // Restore pointer events
       return;
     }
     
     e.preventDefault();
     
-    // Reset visual state
+    // Reset visual state with smooth transition
     const target = e.currentTarget as HTMLElement;
+    target.style.transition = 'all 0.2s ease';
     target.style.opacity = '1';
     target.style.transform = '';
     target.style.zIndex = '';
+    target.style.boxShadow = '';
+    target.style.pointerEvents = ''; // Restore pointer events
     
-    // Handle drop if we're over a valid hour
-    if (touchState.dragOverHour !== null) {
+    // Clean up drop zone highlights
+    document.querySelectorAll('[data-testid^="hour-slot-"], [data-testid^="day-column-"]').forEach(element => {
+      element.classList.remove('bg-amber-100', 'dark:bg-amber-900/30');
+    });
+    
+    // Success haptic feedback if dropped successfully
+    if (touchState.dragOverHour !== null && touchState.dragOverDate !== null && 'vibrate' in navigator) {
+      navigator.vibrate([30, 10, 30]); // Double vibration for successful drop
+    }
+    
+    // Handle drop if we're over a valid hour and date
+    if (touchState.dragOverHour !== null && touchState.dragOverDate !== null) {
       const todoId = touchState.draggedTodo.id.replace(/-start$|-due$/, '');
       
-      // Calculate new start time based on dropped hour
-      const newStartTime = new Date(currentDate);
+      // Calculate new start time based on drop location - use dragOverDate instead of currentDate
+      const newStartTime = new Date(touchState.dragOverDate);
       newStartTime.setHours(touchState.dragOverHour, 0, 0, 0);
       
       // Calculate duration from original todo
@@ -665,14 +682,16 @@ export default function CalendarPage() {
       });
     }
     
-    // Reset touch state
+    // Reset touch state with all fields
     setTouchState({
       isDragging: false,
       draggedTodo: null,
       draggedFromDate: null,
       dragOverHour: null,
+      dragOverDate: null,
       touchStart: null,
-      dragOffset: { x: 0, y: 0 }
+      dragOffset: { x: 0, y: 0 },
+      suppressClickUntil: 0
     });
   };
 
