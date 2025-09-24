@@ -76,10 +76,19 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
     gcTime: 0, // Don't cache in memory to force fresh data
   });
 
-  // Fetch company users for mentions
-  const { data: companyUsers = [] } = useQuery<User[]>({
-    queryKey: [`/api/companies/${user?.companyId}/users`],
-    enabled: !!user?.companyId,
+  // Fetch goal details to get associated teams
+  const { data: goalDetails } = useQuery({
+    queryKey: [`/api/goals/${goalId}/details`],
+    enabled: !!goalId,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Fetch team members for mentions (only from goal's teams)
+  const { data: teamMembers = [] } = useQuery<User[]>({
+    queryKey: [`/api/goals/${goalId}/team-members`],
+    enabled: !!goalId && !!goalDetails?.teams,
     refetchOnWindowFocus: false,
     refetchOnMount: false,
     staleTime: 5 * 60 * 1000, // 5 minutes - OK to cache user list longer
@@ -251,7 +260,7 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
     }
   };
 
-  const filteredUsers = companyUsers.filter((u: any) =>
+  const filteredUsers = teamMembers.filter((u: any) =>
     u.username.toLowerCase().includes(mentionSearch.toLowerCase()) ||
     u.name.toLowerCase().includes(mentionSearch.toLowerCase())
   );
