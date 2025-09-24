@@ -120,6 +120,21 @@ export default function CalendarPage() {
     dragIndicator: null
   });
 
+  // Resize state for todo duration adjustment
+  const [resizeState, setResizeState] = useState<{
+    isResizing: boolean;
+    resizeType: 'top' | 'bottom' | null;
+    todoId: string | null;
+    originalEvent: CalendarEvent | null;
+    cachedRects: { [key: string]: DOMRect };
+  }>({
+    isResizing: false,
+    resizeType: null,
+    todoId: null,
+    originalEvent: null,
+    cachedRects: {}
+  });
+
   // Fetch team members
   const { data: teamMembers, isLoading: teamMembersLoading } = useQuery<User[]>({
     queryKey: ["/api/teams", selectedTeamId, "members"],
@@ -262,6 +277,28 @@ export default function CalendarPage() {
       
       if (!response.ok) {
         throw new Error('Failed to update todo date');
+      }
+      
+      return response.json();
+    },
+    onSuccess: () => {
+      // Refresh todos data
+      queryClient.invalidateQueries({ queryKey: ['/api/users', user?.id, 'todos'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/teams', selectedTeamId, 'todos'] });
+    }
+  });
+
+  // Mutation to resize todo duration (update both start and end times)
+  const resizeTodoMutation = useMutation({
+    mutationFn: async ({ todoId, startDate, dueDate }: { todoId: string; startDate: string; dueDate: string }) => {
+      const response = await fetch(`/api/todos/${todoId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ startDate, dueDate })
+      });
+      
+      if (!response.ok) {
+        throw new Error('Failed to resize todo');
       }
       
       return response.json();
