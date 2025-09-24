@@ -1448,6 +1448,7 @@ export default function GoalDetailsPage() {
                               selected={selectedStartDate}
                               onSelect={setSelectedStartDate}
                               initialFocus
+                              className="w-[280px]"
                             />
                           </PopoverContent>
                         </Popover>
@@ -1508,6 +1509,7 @@ export default function GoalDetailsPage() {
                               selected={selectedDate}
                               onSelect={setSelectedDate}
                               initialFocus
+                              className="w-[280px]"
                             />
                           </PopoverContent>
                         </Popover>
