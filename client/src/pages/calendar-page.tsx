@@ -313,8 +313,14 @@ export default function CalendarPage() {
         
         console.log(`Processing todo "${todo.title}" - Due: ${todo.dueDate}, Hours: ${originalHours}, Minutes: ${originalMinutes}`);
         
-        // More relaxed all-day detection - only treat as all-day if exactly midnight
-        const isAllDay = (originalHours === 0 && originalMinutes === 0);
+        // All-day detection: Check if original date string contains time info
+        // If the original date string is date-only (like "2025-09-25") it will be stored as midnight
+        // If it contains time (like "2025-09-25T14:30"), it will have specific hours/minutes
+        const dueDateString = todo.dueDate;
+        const hasTimeComponent = dueDateString.includes('T') && !dueDateString.endsWith('T00:00:00.000Z') && 
+                               !dueDateString.endsWith('T00:00:00Z') && !dueDateString.endsWith('T00:00:00');
+        
+        const isAllDay = !hasTimeComponent;
         
         const dueTime = setHours(setMinutes(dueDate, originalMinutes), originalHours);
           
@@ -332,7 +338,7 @@ export default function CalendarPage() {
           allDay: isAllDay
         });
         
-        console.log(`Created event for "${todo.title}" - AllDay: ${isAllDay}, StartTime: ${isAllDay ? 'undefined' : dueTime}`);
+        console.log(`Created event for "${todo.title}" - AllDay: ${isAllDay}, HasTime: ${hasTimeComponent}, StartTime: ${isAllDay ? 'undefined' : dueTime}`);
       }
       
       // Add start date event if it exists and NO due date (to avoid duplicates)
@@ -341,11 +347,16 @@ export default function CalendarPage() {
         const originalHours = getHours(startDate);
         const originalMinutes = getMinutes(startDate);
         
-        const isAllDay = (originalHours === 0 && originalMinutes === 0) || 
-                        (originalHours === 17 && originalMinutes === 0) ||
-                        (originalHours === 9 && originalMinutes === 0);
+        console.log(`Processing todo "${todo.title}" - Start: ${todo.startDate}, Hours: ${originalHours}, Minutes: ${originalMinutes}`);
         
-        const startTime = setHours(setMinutes(startDate, 0), originalHours || 9);
+        // Same all-day detection logic for start dates
+        const startDateString = todo.startDate;
+        const hasTimeComponent = startDateString.includes('T') && !startDateString.endsWith('T00:00:00.000Z') && 
+                               !startDateString.endsWith('T00:00:00Z') && !startDateString.endsWith('T00:00:00');
+        
+        const isAllDay = !hasTimeComponent;
+        
+        const startTime = setHours(setMinutes(startDate, originalMinutes), originalHours);
           
         events.push({
           id: `${todo.id}-start`,
@@ -360,6 +371,8 @@ export default function CalendarPage() {
           assignee,
           allDay: isAllDay
         });
+        
+        console.log(`Created start event for "${todo.title}" - AllDay: ${isAllDay}, HasTime: ${hasTimeComponent}`);
       }
       
     });
