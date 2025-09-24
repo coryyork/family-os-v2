@@ -109,6 +109,9 @@ export default function CalendarPage() {
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
   
+  // Mobile state
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  
   // Drag and drop state for better precision
   const [dragState, setDragState] = useState<{
     isDragging: boolean;
@@ -423,6 +426,118 @@ export default function CalendarPage() {
       dragOffset: { x: 0, y: 0 }
     });
   };
+
+  // Render filter content (shared between mobile and desktop)
+  const renderFilterContent = () => (
+    <div className="space-y-4">
+      {/* Event Type Filters */}
+      <div className="space-y-3">
+        <h4 className="text-sm font-medium">Event Types</h4>
+        
+        <div className="space-y-2">
+          <div className="flex items-center space-x-2">
+            <Checkbox 
+              id="todos" 
+              checked={showTodos} 
+              onCheckedChange={(checked) => setShowTodos(checked === true)}
+              data-testid="checkbox-show-todos"
+            />
+            <label htmlFor="todos" className="text-sm flex items-center gap-2">
+              <div className="w-3 h-3 bg-amber-500 rounded"></div>
+              Todos
+            </label>
+          </div>
+          
+          <div className="flex items-center space-x-2">
+            <Checkbox 
+              id="goals" 
+              checked={showGoals} 
+              onCheckedChange={(checked) => setShowGoals(checked === true)}
+              data-testid="checkbox-show-goals"
+            />
+            <label htmlFor="goals" className="text-sm flex items-center gap-2">
+              <div className="w-3 h-3 bg-orange-500 rounded"></div>
+              Goals
+            </label>
+          </div>
+          
+          <div className="flex items-center space-x-2">
+            <Checkbox 
+              id="issues" 
+              checked={showIssues} 
+              onCheckedChange={(checked) => setShowIssues(checked === true)}
+              data-testid="checkbox-show-issues"
+            />
+            <label htmlFor="issues" className="text-sm flex items-center gap-2">
+              <div className="w-3 h-3 bg-red-500 rounded"></div>
+              Issues
+            </label>
+          </div>
+          
+          <div className="flex items-center space-x-2">
+            <Checkbox 
+              id="milestones" 
+              checked={showMilestones} 
+              onCheckedChange={(checked) => setShowMilestones(checked === true)}
+              data-testid="checkbox-show-milestones"
+            />
+            <label htmlFor="milestones" className="text-sm flex items-center gap-2">
+              <div className="w-3 h-3 bg-purple-500 rounded"></div>
+              Milestones
+            </label>
+          </div>
+          
+          <div className="flex items-center space-x-2">
+            <Checkbox 
+              id="google-calendar" 
+              checked={showGoogleCalendar} 
+              onCheckedChange={(checked) => setShowGoogleCalendar(checked === true)}
+              data-testid="checkbox-show-google-calendar"
+            />
+            <label htmlFor="google-calendar" className="text-sm flex items-center gap-2">
+              <div className="w-3 h-3 bg-blue-500 rounded"></div>
+              Google Calendar
+            </label>
+          </div>
+        </div>
+      </div>
+
+      {/* Priority Filter */}
+      <div className="space-y-2">
+        <h4 className="text-sm font-medium">Priority</h4>
+        <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+          <SelectTrigger className="w-full" data-testid="select-priority-filter">
+            <SelectValue placeholder="All priorities" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Priorities</SelectItem>
+            <SelectItem value="low">Low</SelectItem>
+            <SelectItem value="medium">Medium</SelectItem>
+            <SelectItem value="high">High</SelectItem>
+            <SelectItem value="urgent">Urgent</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Assignee Filter */}
+      <div className="space-y-2">
+        <h4 className="text-sm font-medium">Assignee</h4>
+        <Select value={assigneeFilter} onValueChange={setAssigneeFilter}>
+          <SelectTrigger className="w-full" data-testid="select-assignee-filter">
+            <SelectValue placeholder="All assignees" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Assignees</SelectItem>
+            {teamMembers?.map((member) => (
+              <SelectItem key={member.id} value={member.id}>
+                {member.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    </div>
+  );
 
   // Global mouse event handlers for resizing with real-time preview
   useEffect(() => {
@@ -2055,47 +2170,17 @@ export default function CalendarPage() {
         <main className="flex-1 p-4 sm:p-6">
           <div className="flex flex-col space-y-6">
             {/* Calendar Header */}
-            <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
+            <div className="flex flex-col space-y-4">
               <div className="flex items-center gap-4">
                 <Calendar className="h-6 w-6" />
-                <h1 className="text-2xl font-bold" data-testid="text-calendar-title">Calendar</h1>
+                <h1 className="text-xl sm:text-2xl font-bold" data-testid="text-calendar-title">Calendar</h1>
               </div>
               
-              {/* View Toggle and Navigation */}
-              <div className="flex items-center gap-4">
-                {/* Navigation */}
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => navigateDate("prev")}
-                    data-testid="button-prev-date"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </Button>
-                  
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setCurrentDate(new Date())}
-                    data-testid="button-today"
-                  >
-                    Today
-                  </Button>
-                  
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => navigateDate("next")}
-                    data-testid="button-next-date"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
-                </div>
-
-                {/* View Selector */}
+              {/* Mobile View Toggle and Navigation */}
+              <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
+                {/* View Selector - Full width on mobile */}
                 <Select value={currentView} onValueChange={(value: CalendarView) => setCurrentView(value)}>
-                  <SelectTrigger className="w-[120px]" data-testid="select-calendar-view">
+                  <SelectTrigger className="w-full sm:w-[120px]" data-testid="select-calendar-view">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -2105,15 +2190,75 @@ export default function CalendarPage() {
                     <SelectItem value="year">Year</SelectItem>
                   </SelectContent>
                 </Select>
+                
+                {/* Navigation - Expanded on mobile */}
+                <div className="flex items-center justify-between sm:justify-start gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => navigateDate("prev")}
+                    data-testid="button-prev-date"
+                    className="flex-1 sm:flex-none"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    <span className="sm:hidden ml-1">Prev</span>
+                  </Button>
+                  
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentDate(new Date())}
+                    data-testid="button-today"
+                    className="flex-1 sm:flex-none"
+                  >
+                    Today
+                  </Button>
+                  
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => navigateDate("next")}
+                    data-testid="button-next-date"
+                    className="flex-1 sm:flex-none"
+                  >
+                    <span className="sm:hidden mr-1">Next</span>
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
             </div>
 
+            {/* Mobile Filter Toggle */}
+            <div className="md:hidden">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setMobileFiltersOpen(!mobileFiltersOpen)}
+                className="w-full"
+                data-testid="button-mobile-filters"
+              >
+                <Filter className="h-4 w-4 mr-2" />
+                Filters {mobileFiltersOpen ? '(Hide)' : '(Show)'}
+              </Button>
+            </div>
+
+            {/* Mobile Filter Panel */}
+            {mobileFiltersOpen && (
+              <div className="md:hidden">
+                <Card>
+                  <CardContent className="p-4">
+                    {renderFilterContent()}
+                  </CardContent>
+                </Card>
+              </div>
+            )}
+
             {/* Calendar Content */}
-            <div className="flex-1 flex gap-6 min-h-0">
+            <div className="flex-1 flex flex-col md:flex-row gap-4 md:gap-6 min-h-0">
               {/* Main Calendar View */}
               <div className="flex-1 min-w-0">
                 {dataLoading ? (
-                  <div className="flex items-center justify-center h-full">
+                  <div className="flex items-center justify-center h-full py-12">
                     <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
                     <span className="ml-2 text-sm text-muted-foreground">Loading calendar events...</span>
                   </div>
@@ -2127,8 +2272,8 @@ export default function CalendarPage() {
                 )}
               </div>
 
-              {/* Filter Panel */}
-              <div className="w-72 flex-shrink-0">
+              {/* Desktop Filter Panel */}
+              <div className="hidden md:block w-72 flex-shrink-0">
                 <Card className="h-full">
                   <CardHeader className="pb-3">
                     <CardTitle className="flex items-center gap-2 text-sm font-medium">
