@@ -1062,20 +1062,36 @@ export default function CalendarPage() {
                       try {
                         const todoData = JSON.parse(e.dataTransfer.getData('application/json'));
                         
-                        // Calculate the new time based on drop position
+                        // Calculate the new time based on drop position using precise geometry
                         const rect = e.currentTarget.getBoundingClientRect();
-                        const y = e.clientY - rect.top;
-                        const hourHeight = 60; // 60px per hour
-                        const droppedHour = Math.floor(y / hourHeight) + startHour;
-                        const droppedMinutes = Math.round(((y % hourHeight) / hourHeight) * 60 / 15) * 15; // Round to 15-minute intervals
+                        const scrollContainer = document.querySelector('.overflow-y-auto');
+                        const scrollTop = scrollContainer ? scrollContainer.scrollTop : 0;
+                        
+                        // Calculate relative Y position including scroll offset
+                        const relativeY = e.clientY - rect.top + scrollTop;
+                        
+                        // Calculate total time range and container height
+                        const totalHours = endHour - startHour;
+                        const totalMinutes = totalHours * 60;
+                        
+                        // Map Y position to minutes with precise geometry
+                        const minutesFromStart = Math.max(0, Math.min(totalMinutes, (relativeY / rect.height) * totalMinutes));
+                        
+                        // Snap to 15-minute intervals for precision
+                        const snapMinutes = 15;
+                        const snappedMinutes = Math.round(minutesFromStart / snapMinutes) * snapMinutes;
+                        
+                        // Convert back to hours and minutes
+                        const finalHour = Math.floor(snappedMinutes / 60) + startHour;
+                        const finalMinutes = snappedMinutes % 60;
                         
                         // Ensure time is within valid bounds
-                        const finalHour = Math.max(startHour, Math.min(endHour - 1, droppedHour));
-                        const finalMinutes = Math.max(0, Math.min(59, droppedMinutes));
+                        const clampedHour = Math.max(startHour, Math.min(endHour - 1, finalHour));
+                        const clampedMinutes = Math.max(0, Math.min(59, finalMinutes));
                         
                         // Create new date with the dropped day and calculated time
                         const newDate = new Date(day);
-                        newDate.setHours(finalHour, finalMinutes, 0, 0);
+                        newDate.setHours(clampedHour, clampedMinutes, 0, 0);
                         
                         // Update the todo based on its subtype
                         const updateData: { todoId: string; dueDate?: string; startDate?: string } = {
