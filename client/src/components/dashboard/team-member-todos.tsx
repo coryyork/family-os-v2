@@ -796,35 +796,37 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                             </div>
                                           </PopoverTrigger>
                                           <PopoverContent 
-                                            className="w-80 max-w-[90vw] p-4 bg-gradient-to-br from-slate-900/95 to-slate-800/95 backdrop-blur-sm border border-blue-500/30 shadow-2xl shadow-blue-500/20"
+                                            className="w-auto p-3 bg-gradient-to-br from-slate-900/95 to-slate-800/95 backdrop-blur-sm border border-blue-500/30 shadow-2xl shadow-blue-500/20"
                                             align="start"
+                                            side="right"
+                                            sideOffset={8}
                                           >
-                                            <div className="space-y-4">
+                                            <div className="space-y-3">
                                               <div className="text-center">
-                                                <h3 className="text-sm font-semibold text-white mb-1">Set Due Date & Time</h3>
-                                                <p className="text-xs text-muted-foreground">for "{todo.title}"</p>
+                                                <h3 className="text-xs font-semibold text-white mb-1">Set Due Date</h3>
+                                                <p className="text-[10px] text-muted-foreground truncate max-w-[200px]">for "{todo.title}"</p>
                                               </div>
                                               
                                               <CalendarComponent
                                                 mode="single"
                                                 selected={selectedDate}
                                                 onSelect={setSelectedDate}
-                                                className="rounded-md border-blue-500/20 bg-slate-800/30 w-full max-w-full"
+                                                className="rounded-md border-blue-500/20 bg-slate-800/30 p-2"
                                                 classNames={{
-                                                  months: "text-white",
-                                                  month: "text-white",
-                                                  caption: "text-white",
-                                                  caption_label: "text-white font-medium",
-                                                  nav: "text-white",
-                                                  nav_button: "text-white hover:bg-blue-500/20 border-blue-500/30",
+                                                  months: "text-white flex-col",
+                                                  month: "text-white space-y-2",
+                                                  caption: "text-white text-xs",
+                                                  caption_label: "text-white font-medium text-xs",
+                                                  nav: "text-white space-x-1",
+                                                  nav_button: "text-white hover:bg-blue-500/20 border-blue-500/30 h-6 w-6",
                                                   nav_button_previous: "text-white hover:bg-blue-500/20",
                                                   nav_button_next: "text-white hover:bg-blue-500/20",
-                                                  table: "text-white",
-                                                  head_row: "text-white",
-                                                  head_cell: "text-blue-300 font-medium",
-                                                  row: "text-white",
-                                                  cell: "text-white",
-                                                  day: "text-white hover:bg-blue-500/20 aria-selected:bg-blue-500 aria-selected:text-white",
+                                                  table: "text-white w-full border-collapse",
+                                                  head_row: "text-white flex",
+                                                  head_cell: "text-blue-300 font-medium text-xs w-7 text-center",
+                                                  row: "text-white flex w-full",
+                                                  cell: "text-white text-center w-7 h-7 p-0",
+                                                  day: "text-white hover:bg-blue-500/20 aria-selected:bg-blue-500 aria-selected:text-white w-7 h-7 text-xs",
                                                   day_selected: "bg-blue-500 text-white hover:bg-blue-600 font-bold",
                                                   day_today: "bg-blue-500/30 text-blue-200 font-bold border border-blue-400",
                                                   day_outside: "text-slate-500",
@@ -834,22 +836,22 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                                 }}
                                               />
                                               
-                                              <div className="space-y-2">
-                                                <label className="text-xs font-medium text-white">Time</label>
+                                              <div className="space-y-1">
+                                                <label className="text-[10px] font-medium text-white">Time</label>
                                                 <Input
                                                   type="time"
                                                   value={selectedTime}
                                                   onChange={(e) => setSelectedTime(e.target.value)}
-                                                  className="h-8 bg-slate-800/50 border-blue-500/20 text-white focus:border-blue-500"
+                                                  className="h-6 text-xs bg-slate-800/50 border-blue-500/20 text-white focus:border-blue-500"
                                                 />
                                               </div>
                                               
-                                              <div className="flex gap-2 justify-end">
+                                              <div className="flex gap-1 justify-end">
                                                 <Button
                                                   variant="outline"
                                                   size="sm"
                                                   onClick={handleCancelEdit}
-                                                className="h-7 px-3 text-xs border-slate-600 hover:bg-slate-700"
+                                                className="h-6 px-2 text-[10px] border-slate-600 hover:bg-slate-700"
                                               >
                                                 Cancel
                                               </Button>
@@ -857,10 +859,10 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                                 size="sm"
                                                 onClick={handleSaveDueDate}
                                                 disabled={!selectedDate || updateTodoMutation.isPending}
-                                                className="h-7 px-3 text-xs bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
+                                                className="h-6 px-2 text-[10px] bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
                                               >
                                                 {updateTodoMutation.isPending ? (
-                                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                                  <Loader2 className="h-2 w-2 animate-spin" />
                                                 ) : (
                                                   "Save"
                                                 )}
