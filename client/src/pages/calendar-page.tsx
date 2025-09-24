@@ -311,12 +311,12 @@ export default function CalendarPage() {
         const originalHours = getHours(dueDate);
         const originalMinutes = getMinutes(dueDate);
         
-        // Treat as all-day if time is midnight, 9am sharp, or 5pm sharp (likely defaults)
-        const isAllDay = (originalHours === 0 && originalMinutes === 0) || 
-                        (originalHours === 17 && originalMinutes === 0) ||
-                        (originalHours === 9 && originalMinutes === 0);
+        console.log(`Processing todo "${todo.title}" - Due: ${todo.dueDate}, Hours: ${originalHours}, Minutes: ${originalMinutes}`);
         
-        const dueTime = setHours(setMinutes(dueDate, 0), originalHours || 17);
+        // More relaxed all-day detection - only treat as all-day if exactly midnight
+        const isAllDay = (originalHours === 0 && originalMinutes === 0);
+        
+        const dueTime = setHours(setMinutes(dueDate, originalMinutes), originalHours);
           
         events.push({
           id: `${todo.id}-due`,
@@ -331,6 +331,8 @@ export default function CalendarPage() {
           assignee,
           allDay: isAllDay
         });
+        
+        console.log(`Created event for "${todo.title}" - AllDay: ${isAllDay}, StartTime: ${isAllDay ? 'undefined' : dueTime}`);
       }
       
       // Add start date event if it exists and NO due date (to avoid duplicates)
