@@ -338,6 +338,7 @@ export default function CalendarPage() {
           allDay: getHours(dueDate) === 0 && getMinutes(dueDate) === 0
         });
       }
+      
     });
 
     // Add goals with start and due dates
