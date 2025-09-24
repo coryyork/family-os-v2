@@ -5,7 +5,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Target, CheckCircle2, Circle, Users, TrendingUp, AlertTriangle, Clock, ArrowUpDown } from "lucide-react";
+import { Target, CheckCircle2, Circle, Users, TrendingUp, AlertTriangle, Clock, ArrowUpDown, Building, UserCheck, User } from "lucide-react";
 import { Goal, GoalMilestone, Team } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
@@ -61,6 +61,36 @@ function getStatusConfig(status: string) {
         label: "Unknown",
         icon: Clock,
         className: "bg-gray-50 dark:bg-gray-950/30 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800"
+      };
+  }
+}
+
+// Helper function to get priority styling
+function getPriorityConfig(priority: string) {
+  switch (priority) {
+    case "company":
+      return {
+        label: "Company",
+        icon: Building,
+        className: "bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800"
+      };
+    case "team":
+      return {
+        label: "Team",
+        icon: UserCheck,
+        className: "bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800"
+      };
+    case "personal":
+      return {
+        label: "Personal",
+        icon: User,
+        className: "bg-cyan-50 dark:bg-cyan-950/30 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800"
+      };
+    default:
+      return {
+        label: "Personal",
+        icon: User,
+        className: "bg-cyan-50 dark:bg-cyan-950/30 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800"
       };
   }
 }
