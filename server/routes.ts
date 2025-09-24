@@ -2409,8 +2409,21 @@ export function registerRoutes(app: Express): Server {
 
   app.post("/api/issues", requireAuth, async (req, res, next) => {
     try {
+      // Transform dates from string to Date if present, or remove if empty
+      const body = { ...req.body };
+      if (body.dueDate) {
+        if (typeof body.dueDate === 'string') {
+          if (body.dueDate.trim() === '') {
+            // Remove empty string dueDate
+            delete body.dueDate;
+          } else {
+            body.dueDate = new Date(body.dueDate);
+          }
+        }
+      }
+
       const validatedData = insertIssueSchema.parse({
-        ...req.body,
+        ...body,
         reporterId: req.user!.id,
       });
       const issue = await storage.createIssue(validatedData);
