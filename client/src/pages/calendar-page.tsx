@@ -294,6 +294,9 @@ export default function CalendarPage() {
   // Convert data to calendar events with time positioning
   const getCalendarEvents = (): CalendarEvent[] => {
     const events: CalendarEvent[] = [];
+    
+    // Debug: Log todo data
+    console.log("Calendar - Processing todos:", todos.length, todos);
 
     // Add todos with start and due dates
     todos.forEach(todo => {
