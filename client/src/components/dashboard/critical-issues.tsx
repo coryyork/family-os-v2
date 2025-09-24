@@ -1,14 +1,19 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Bug, AlertTriangle, Building2, User, Calendar, Clock, CheckCircle, Play } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar as CalendarComponent } from "@/components/ui/calendar";
+import { Bug, AlertTriangle, Building2, User, Calendar, Clock, CheckCircle, Play, CalendarIcon } from "lucide-react";
 import { Issue } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
 import { Link } from "wouter";
 import { format, differenceInDays } from "date-fns";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 interface MyAssignedIssuesProps {
   teamId: string;
@@ -84,7 +89,52 @@ const getStatusConfig = (status: string) => {
 
 export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [showCompanyLevel5, setShowCompanyLevel5] = useState(false);
+  const [editingField, setEditingField] = useState<{ issueId: string; field: 'priority' | 'status' | 'dueDate' } | null>(null);
+  
+  // Mutations for updating issue properties
+  const updateIssueMutation = useMutation({
+    mutationFn: async ({ issueId, updates }: { issueId: string; updates: Partial<Issue> }) => {
+      return await apiRequest(`/api/issues/${issueId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(updates),
+      });
+    },
+    onSuccess: () => {
+      // Invalidate both team issues and company level 5 issues
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "issues"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/company/level5-issues"] });
+      setEditingField(null);
+      toast({
+        title: "Issue updated",
+        description: "The issue has been successfully updated.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error updating issue",
+        description: "Failed to update the issue. Please try again.",
+        variant: "destructive",
+      });
+      console.error('Failed to update issue:', error);
+    },
+  });
+  
+  // Helper function to prevent Link navigation when editing
+  const handleFieldClick = (e: React.MouseEvent, issueId: string, field: 'priority' | 'status' | 'dueDate') => {
+    e.preventDefault();
+    e.stopPropagation();
+    setEditingField({ issueId, field });
+  };
+  
+  // Helper function to update issue field
+  const updateIssueField = (issueId: string, field: string, value: any) => {
+    updateIssueMutation.mutate({
+      issueId,
+      updates: { [field]: value }
+    });
+  };
   
   const { data: teamIssues, isLoading: teamIssuesLoading } = useQuery<Issue[]>({
     queryKey: ["/api/teams", teamId, "issues"],
@@ -192,29 +242,116 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
                         <p className="text-xs text-muted-foreground mb-3 line-clamp-2">{issue.description}</p>
                       )}
                       <div className="flex items-center gap-2 flex-wrap">
-                        {/* Issue Level (Priority) */}
-                        <Badge className={`${getPriorityColor(issue.priority || "3")} text-white text-xs font-medium px-2 py-1`}>
-                          {getPriorityLabel(issue.priority || "3")}
-                        </Badge>
-                        
-                        {/* Stage (Status) */}
-                        {(() => {
-                          const statusConfig = getStatusConfig(issue.status || "open");
-                          const StatusIcon = statusConfig.icon;
-                          return (
-                            <Badge className={`${statusConfig.className} text-xs flex items-center gap-1 px-2 py-1`}>
-                              <StatusIcon className="h-3 w-3" />
-                              {statusConfig.label}
-                            </Badge>
-                          );
-                        })()}
-                        
-                        {/* Due Date */}
-                        {issue.dueDate && (
-                          <Badge variant="outline" className="text-xs flex items-center gap-1 px-2 py-1">
-                            <Calendar className="h-3 w-3" />
-                            Due: {format(new Date(issue.dueDate), 'MMM d')}
+                        {/* Issue Level (Priority) - Editable */}
+                        {editingField?.issueId === issue.id && editingField?.field === 'priority' ? (
+                          <Select
+                            defaultValue={issue.priority || "3"}
+                            onValueChange={(value) => updateIssueField(issue.id, 'priority', value)}
+                            onOpenChange={(open) => !open && setEditingField(null)}
+                          >
+                            <SelectTrigger className="w-24 h-6 text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="1">Critical</SelectItem>
+                              <SelectItem value="2">High</SelectItem>
+                              <SelectItem value="3">Medium</SelectItem>
+                              <SelectItem value="4">Low</SelectItem>
+                              <SelectItem value="5">Level 5</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <Badge 
+                            className={`${getPriorityColor(issue.priority || "3")} text-white text-xs font-medium px-2 py-1 cursor-pointer hover:opacity-80`}
+                            onClick={(e) => handleFieldClick(e, issue.id, 'priority')}
+                          >
+                            {getPriorityLabel(issue.priority || "3")}
                           </Badge>
+                        )}
+                        
+                        {/* Stage (Status) - Editable */}
+                        {editingField?.issueId === issue.id && editingField?.field === 'status' ? (
+                          <Select
+                            defaultValue={issue.status || "open"}
+                            onValueChange={(value) => updateIssueField(issue.id, 'status', value)}
+                            onOpenChange={(open) => !open && setEditingField(null)}
+                          >
+                            <SelectTrigger className="w-32 h-6 text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="open">Open</SelectItem>
+                              <SelectItem value="in_progress">In Progress</SelectItem>
+                              <SelectItem value="resolved">Resolved</SelectItem>
+                              <SelectItem value="cancelled">Cancelled</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <Badge 
+                            className={`${getStatusConfig(issue.status || "open").className} text-xs flex items-center gap-1 px-2 py-1 cursor-pointer hover:opacity-80`}
+                            onClick={(e) => handleFieldClick(e, issue.id, 'status')}
+                          >
+                            {(() => {
+                              const statusConfig = getStatusConfig(issue.status || "open");
+                              const StatusIcon = statusConfig.icon;
+                              return (
+                                <>
+                                  <StatusIcon className="h-3 w-3" />
+                                  {statusConfig.label}
+                                </>
+                              );
+                            })()}
+                          </Badge>
+                        )}
+                        
+                        {/* Due Date - Editable */}
+                        {editingField?.issueId === issue.id && editingField?.field === 'dueDate' ? (
+                          <Popover open={true} onOpenChange={(open) => !open && setEditingField(null)}>
+                            <PopoverTrigger asChild>
+                              <Button
+                                variant="outline"
+                                className="w-auto h-6 px-2 text-xs"
+                                onClick={(e) => e.preventDefault()}
+                              >
+                                <CalendarIcon className="h-3 w-3 mr-1" />
+                                {issue.dueDate ? format(new Date(issue.dueDate), 'MMM d') : 'Set date'}
+                              </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-auto p-0" align="start">
+                              <CalendarComponent
+                                mode="single"
+                                selected={issue.dueDate ? new Date(issue.dueDate) : undefined}
+                                onSelect={(date) => {
+                                  if (date) {
+                                    updateIssueField(issue.id, 'dueDate', date.toISOString());
+                                  }
+                                }}
+                                initialFocus
+                              />
+                            </PopoverContent>
+                          </Popover>
+                        ) : (
+                          <>
+                            {issue.dueDate ? (
+                              <Badge 
+                                variant="outline" 
+                                className="text-xs flex items-center gap-1 px-2 py-1 cursor-pointer hover:opacity-80"
+                                onClick={(e) => handleFieldClick(e, issue.id, 'dueDate')}
+                              >
+                                <Calendar className="h-3 w-3" />
+                                Due: {format(new Date(issue.dueDate), 'MMM d')}
+                              </Badge>
+                            ) : (
+                              <Badge 
+                                variant="outline" 
+                                className="text-xs flex items-center gap-1 px-2 py-1 cursor-pointer hover:opacity-80 text-muted-foreground"
+                                onClick={(e) => handleFieldClick(e, issue.id, 'dueDate')}
+                              >
+                                <Calendar className="h-3 w-3" />
+                                Add due date
+                              </Badge>
+                            )}
+                          </>
                         )}
                         
                         {/* Days Since Creation */}
