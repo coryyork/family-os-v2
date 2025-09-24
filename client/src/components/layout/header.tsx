@@ -23,15 +23,22 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
     <header className="sticky top-0 z-50 bg-card border-b border-border">
       <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 gap-4">
         {/* Left section - Title and description */}
-        <div className="flex-1 min-w-0 pl-12 md:pl-0">
-          <h1 className="text-lg sm:text-2xl font-bold text-card-foreground truncate">Team Dashboard</h1>
-          <p className="text-sm text-muted-foreground hidden sm:block mt-0.5">
-            Welcome back{user?.name ? `, ${user.name}` : ''}! Here's what's happening with your team.
-          </p>
+        <div className="hidden sm:flex flex-1 min-w-0 pl-12 md:pl-0">
+          <div>
+            <h1 className="text-lg sm:text-2xl font-bold text-card-foreground truncate">Team Dashboard</h1>
+            <p className="text-sm text-muted-foreground hidden lg:block mt-0.5">
+              Welcome back{user?.name ? `, ${user.name}` : ''}! Here's what's happening with your team.
+            </p>
+          </div>
         </div>
 
-        {/* Middle section - Search */}
-        <div className="flex flex-1 max-w-md">
+        {/* Mobile title - simplified */}
+        <div className="sm:hidden flex-1 min-w-0">
+          <h1 className="text-lg font-bold text-card-foreground truncate">Dashboard</h1>
+        </div>
+
+        {/* Middle section - Search - Always visible */}
+        <div className="flex flex-1 max-w-lg mx-2 sm:mx-4">
           <SuperSearch className="w-full" />
         </div>
         
