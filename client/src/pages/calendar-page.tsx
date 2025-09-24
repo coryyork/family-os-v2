@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -316,16 +316,21 @@ export default function CalendarPage() {
     }
   });
 
+  // Stable refs to avoid re-subscribing on every state change
+  const resizeStateRef = useRef(resizeState);
+  resizeStateRef.current = resizeState;
+
   // Global mouse event handlers for resizing with real-time preview
   useEffect(() => {
     if (!resizeState.isResizing) return;
 
     const handleMouseMove = (e: MouseEvent) => {
-      if (!resizeState.isResizing || !resizeState.originalEvent || !resizeState.todoId) return;
+      const state = resizeStateRef.current;
+      if (!state.isResizing || !state.originalEvent || !state.todoId) return;
 
-      const originalEvent = resizeState.originalEvent;
+      const originalEvent = state.originalEvent;
       const dayKey = format(originalEvent.date, "yyyy-MM-dd");
-      const rect = resizeState.cachedRects[dayKey];
+      const rect = state.cachedRects[dayKey];
       
       if (!rect) return;
       
@@ -406,21 +411,22 @@ export default function CalendarPage() {
     };
 
     const handleMouseUp = (e: MouseEvent) => {
-      if (!resizeState.isResizing || !resizeState.originalEvent || !resizeState.todoId) return;
+      const state = resizeStateRef.current;
+      if (!state.isResizing || !state.originalEvent || !state.todoId) return;
 
       // Use the preview values if they exist, otherwise fall back to original calculation
-      if (resizeState.previewStart && resizeState.previewEnd) {
+      if (state.previewStart && state.previewEnd) {
         // Validate the final times before sending
-        const duration = resizeState.previewEnd.getTime() - resizeState.previewStart.getTime();
+        const duration = state.previewEnd.getTime() - state.previewStart.getTime();
         const minDuration = 15 * 60 * 1000; // 15 minutes
         const maxDuration = 8 * 60 * 60 * 1000; // 8 hours
         
         if (duration >= minDuration && duration <= maxDuration) {
           // Update the todo with the preview times
           resizeTodoMutation.mutate({
-            todoId: resizeState.todoId,
-            startDate: resizeState.previewStart.toISOString(),
-            dueDate: resizeState.previewEnd.toISOString()
+            todoId: state.todoId,
+            startDate: state.previewStart.toISOString(),
+            dueDate: state.previewEnd.toISOString()
           });
         }
       }
@@ -450,7 +456,7 @@ export default function CalendarPage() {
       document.removeEventListener('mouseup', handleMouseUp);
       document.body.style.cursor = '';
     };
-  }, [resizeState, resizeTodoMutation]);
+  }, [resizeState.isResizing, resizeTodoMutation]);
 
   // Get date range and title based on current view
   const getDateRange = () => {
@@ -945,7 +951,21 @@ export default function CalendarPage() {
             {/* Absolutely positioned events */}
             <div className="absolute left-0 right-0 top-0 bottom-0 pl-16 pr-4">
               {timedEvents.map((event) => {
-                const style = getEventStyle(event);
+                // Check if this event is being resized and use preview values
+                let eventToRender = event;
+                if (resizeState.isResizing && 
+                    resizeState.todoId === event.id.replace(/-start$|-due$/, '') &&
+                    resizeState.previewStart && 
+                    resizeState.previewEnd) {
+                  // Create a temporary event with preview times for visual feedback
+                  eventToRender = {
+                    ...event,
+                    startTime: resizeState.previewStart,
+                    endTime: resizeState.previewEnd
+                  };
+                }
+                
+                const style = getEventStyle(eventToRender);
                 let bgColor = "";
                 
                 // DayZero brand colors
