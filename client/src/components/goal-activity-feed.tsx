@@ -121,6 +121,10 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
     },
   });
 
+  // Debug logging
+  console.log('DEBUG - Comments data:', comments);
+  console.log('DEBUG - Activities data:', activities);
+
   // Combine activities and comments into a single timeline
   const timeline = [
     ...activities.map((activity) => ({
@@ -138,6 +142,8 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
     const bTime = b.timestamp ? new Date(b.timestamp).getTime() : 0;
     return bTime - aTime; // Most recent first
   });
+
+  console.log('DEBUG - Timeline data:', timeline);
 
 
   // Handle mention selection
