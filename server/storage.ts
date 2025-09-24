@@ -5523,7 +5523,7 @@ export class DatabaseStorage implements IStorage {
           visionMapId: result.id,
           year,
           mrrTarget: null,
-          bigRocks: null
+          notes: null
         })
         .returning();
 
