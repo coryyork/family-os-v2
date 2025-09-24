@@ -32,6 +32,8 @@ import {
   endOfWeek, 
   startOfMonth, 
   endOfMonth, 
+  startOfDay,
+  endOfDay,
   addDays, 
   addWeeks, 
   addMonths, 
@@ -239,8 +241,8 @@ export default function CalendarPage() {
     switch (currentView) {
       case "day":
         return {
-          start: currentDate,
-          end: currentDate,
+          start: startOfDay(currentDate),
+          end: endOfDay(currentDate),
           title: format(currentDate, "EEEE, MMMM d, yyyy")
         };
       case "week":
