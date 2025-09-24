@@ -295,6 +295,13 @@ export default function CalendarPage() {
   const getCalendarEvents = (): CalendarEvent[] => {
     const events: CalendarEvent[] = [];
 
+    // SIMPLE DEBUG: Log what we have
+    console.log("CALENDAR: Processing", todos.length, "todos");
+    todos.forEach(todo => {
+      if (todo.dueDate || todo.startDate) {
+        console.log(`TODO: "${todo.title}" - Due: ${todo.dueDate}, Start: ${todo.startDate}`);
+      }
+    });
 
     // Add todos with start and due dates - SIMPLIFIED LOGIC
     todos.forEach(todo => {
