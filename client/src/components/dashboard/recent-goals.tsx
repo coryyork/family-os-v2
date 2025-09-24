@@ -250,6 +250,21 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
                             </Badge>
                           );
                         })()}
+
+                        {/* Goal Priority Badge */}
+                        {(() => {
+                          const priorityConfig = getPriorityConfig(goal.priority || "personal");
+                          const PriorityIcon = priorityConfig.icon;
+                          return (
+                            <Badge 
+                              className={cn("text-xs flex items-center gap-1", priorityConfig.className)}
+                              data-testid={`badge-goal-priority-${index}`}
+                            >
+                              <PriorityIcon className="h-3 w-3" />
+                              {priorityConfig.label}
+                            </Badge>
+                          );
+                        })()}
                         
                         {/* Show all teams for this goal */}
                         {goal.teams && goal.teams.length > 0 && (
