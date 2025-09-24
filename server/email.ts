@@ -174,7 +174,7 @@ export async function sendTodoAssignmentEmail(
     ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
     : 'your-app.replit.app';
   
-  const baseUrl = process.env.NODE_ENV === 'production' 
+  const baseUrl = process.env.REPLIT_DOMAINS 
     ? `https://${primaryDomain}` 
     : 'http://localhost:5000';
   
@@ -340,7 +340,7 @@ export async function sendMentionEmail(
     ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
     : 'your-app.replit.app';
   
-  const baseUrl = process.env.NODE_ENV === 'production' 
+  const baseUrl = process.env.REPLIT_DOMAINS 
     ? `https://${primaryDomain}` 
     : 'http://localhost:5000';
   
@@ -417,7 +417,7 @@ export async function sendGoalMentionEmail(
     ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
     : 'your-app.replit.app';
   
-  const baseUrl = process.env.NODE_ENV === 'production' 
+  const baseUrl = process.env.REPLIT_DOMAINS 
     ? `https://${primaryDomain}` 
     : 'http://localhost:5000';
   
