@@ -745,7 +745,7 @@ export class DatabaseStorage implements IStorage {
 
     const uniqueGoals = Array.from(allGoalsMap.values());
 
-    // For each goal, get its milestones
+    // For each goal, get its milestones and teams
     const goalsWithMilestones = await Promise.all(
       uniqueGoals.map(async (goal) => {
         const milestones = await db
@@ -753,10 +753,20 @@ export class DatabaseStorage implements IStorage {
           .from(goalMilestones)
           .where(eq(goalMilestones.goalId, goal.id))
           .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
+
+        // Get associated teams for this goal
+        const associatedTeams = await db
+          .select({
+            team: teams
+          })
+          .from(goalTeams)
+          .innerJoin(teams, eq(goalTeams.teamId, teams.id))
+          .where(eq(goalTeams.goalId, goal.id));
         
         return {
           ...goal,
           milestones,
+          teams: associatedTeams.map(at => at.team)
         };
       })
     );
@@ -877,31 +887,35 @@ export class DatabaseStorage implements IStorage {
           .where(eq(goalMilestones.goalId, goal.id))
           .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
         
-        // Get team information for this goal
-        let teamInfo = null;
-        
-        // Try direct teamId first
+        // Get associated teams for this goal
+        const associatedTeams = await db
+          .select({
+            team: teams
+          })
+          .from(goalTeams)
+          .innerJoin(teams, eq(goalTeams.teamId, teams.id))
+          .where(eq(goalTeams.goalId, goal.id));
+
+        // Also check for direct team association (legacy support)
+        let directTeam = null;
         if (goal.teamId) {
-          const [directTeam] = await db
+          const [foundDirectTeam] = await db
             .select()
             .from(teams)
             .where(eq(teams.id, goal.teamId));
-          teamInfo = directTeam;
-        } else {
-          // Look for team via junction table
-          const [junctionTeam] = await db
-            .select({ team: teams })
-            .from(goalTeams)
-            .innerJoin(teams, eq(goalTeams.teamId, teams.id))
-            .where(eq(goalTeams.goalId, goal.id))
-            .limit(1);
-          teamInfo = junctionTeam?.team;
+          directTeam = foundDirectTeam;
+        }
+
+        // Combine all teams, avoiding duplicates
+        const allTeams = [...associatedTeams.map(at => at.team)];
+        if (directTeam && !allTeams.find(t => t.id === directTeam.id)) {
+          allTeams.push(directTeam);
         }
         
         return {
           ...goal,
           milestones,
-          team: teamInfo, // Add team information to the goal
+          teams: allTeams
         };
       })
     );

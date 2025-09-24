@@ -597,14 +597,19 @@ export default function GoalsPage() {
                               <h3 className="font-semibold text-xl text-foreground" data-testid={`text-goal-title-${goal.id}`}>
                                 {goal.title}
                               </h3>
-                              {selectedTeamId === "ALL" && (
-                                <Badge 
-                                  variant="outline" 
-                                  className="text-xs px-2 py-0.5 font-medium border-primary/30 text-primary bg-primary/5"
-                                  data-testid={`badge-goal-team-${goal.id}`}
-                                >
-                                  {(goal as any).team?.name || 'Unknown Team'}
-                                </Badge>
+                              {selectedTeamId === "ALL" && (goal as any).teams && (goal as any).teams.length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                  {(goal as any).teams.map((team: any, index: number) => (
+                                    <Badge 
+                                      key={team.id}
+                                      variant="outline" 
+                                      className="text-xs px-2 py-0.5 font-medium border-primary/30 text-primary bg-primary/5"
+                                      data-testid={`badge-goal-team-${goal.id}-${index}`}
+                                    >
+                                      {team.name}
+                                    </Badge>
+                                  ))}
+                                </div>
                               )}
                             </div>
                           </div>
