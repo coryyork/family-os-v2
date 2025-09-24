@@ -190,6 +190,8 @@ export default function TodoDetailsPage() {
   const [isEditingDates, setIsEditingDates] = useState(false);
   const [selectedStartDate, setSelectedStartDate] = useState<Date | undefined>();
   const [selectedDueDate, setSelectedDueDate] = useState<Date | undefined>();
+  const [startTime, setStartTime] = useState({ hours: "17", minutes: "00", period: "PM" });
+  const [dueTime, setDueTime] = useState({ hours: "17", minutes: "00", period: "PM" });
 
   // Timer state for live updates
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -390,17 +392,77 @@ export default function TodoDetailsPage() {
 
   // Date editing handlers
   const handleStartEditDates = () => {
-    setSelectedStartDate(todo?.startDate ? new Date(todo.startDate) : undefined);
-    setSelectedDueDate(todo?.dueDate ? new Date(todo.dueDate) : undefined);
+    // Initialize start date and time
+    if (todo?.startDate) {
+      const startDate = new Date(todo.startDate);
+      setSelectedStartDate(startDate);
+      const startHours24 = startDate.getHours();
+      const startPeriod = startHours24 >= 12 ? "PM" : "AM";
+      let startHours12 = startHours24 % 12;
+      if (startHours12 === 0) startHours12 = 12;
+      setStartTime({
+        hours: startHours12.toString(),
+        minutes: startDate.getMinutes().toString().padStart(2, '0'),
+        period: startPeriod
+      });
+    } else {
+      setSelectedStartDate(undefined);
+      setStartTime({ hours: "17", minutes: "00", period: "PM" });
+    }
+
+    // Initialize due date and time
+    if (todo?.dueDate) {
+      const dueDate = new Date(todo.dueDate);
+      setSelectedDueDate(dueDate);
+      const dueHours24 = dueDate.getHours();
+      const duePeriod = dueHours24 >= 12 ? "PM" : "AM";
+      let dueHours12 = dueHours24 % 12;
+      if (dueHours12 === 0) dueHours12 = 12;
+      setDueTime({
+        hours: dueHours12.toString(),
+        minutes: dueDate.getMinutes().toString().padStart(2, '0'),
+        period: duePeriod
+      });
+    } else {
+      setSelectedDueDate(undefined);
+      setDueTime({ hours: "17", minutes: "00", period: "PM" });
+    }
+
     setIsEditingDates(true);
   };
 
   const handleSaveDates = () => {
     const dateUpdates: any = {};
     
-    // Always send both fields to ensure clearing works properly
-    dateUpdates.startDate = selectedStartDate ? selectedStartDate.toISOString() : null;
-    dateUpdates.dueDate = selectedDueDate ? selectedDueDate.toISOString() : null;
+    // Combine start date with time
+    if (selectedStartDate) {
+      const combinedStartDate = new Date(selectedStartDate);
+      let startHours = parseInt(startTime.hours);
+      if (startTime.period === "PM" && startHours !== 12) {
+        startHours += 12;
+      } else if (startTime.period === "AM" && startHours === 12) {
+        startHours = 0;
+      }
+      combinedStartDate.setHours(startHours, parseInt(startTime.minutes), 0, 0);
+      dateUpdates.startDate = combinedStartDate.toISOString();
+    } else {
+      dateUpdates.startDate = null;
+    }
+
+    // Combine due date with time
+    if (selectedDueDate) {
+      const combinedDueDate = new Date(selectedDueDate);
+      let dueHours = parseInt(dueTime.hours);
+      if (dueTime.period === "PM" && dueHours !== 12) {
+        dueHours += 12;
+      } else if (dueTime.period === "AM" && dueHours === 12) {
+        dueHours = 0;
+      }
+      combinedDueDate.setHours(dueHours, parseInt(dueTime.minutes), 0, 0);
+      dateUpdates.dueDate = combinedDueDate.toISOString();
+    } else {
+      dateUpdates.dueDate = null;
+    }
     
     console.log('Date updates being sent:', dateUpdates);
     updateTodoMutation.mutate(dateUpdates);
@@ -662,16 +724,58 @@ export default function TodoDetailsPage() {
                                       !selectedStartDate && "text-muted-foreground"
                                     )}
                                   >
-                                    {selectedStartDate ? format(selectedStartDate, "MMM dd") : "Start"}
+                                    {selectedStartDate ? `${format(selectedStartDate, "MMM dd")} at ${startTime.hours}:${startTime.minutes} ${startTime.period}` : "Start"}
                                   </Button>
                                 </PopoverTrigger>
-                                <PopoverContent className="w-auto p-0" align="start">
-                                  <CalendarComponent
-                                    mode="single"
-                                    selected={selectedStartDate}
-                                    onSelect={setSelectedStartDate}
-                                    initialFocus
-                                  />
+                                <PopoverContent className="w-72 p-0" align="start">
+                                  <div className="p-3">
+                                    <CalendarComponent
+                                      mode="single"
+                                      selected={selectedStartDate}
+                                      onSelect={setSelectedStartDate}
+                                      initialFocus
+                                      className="max-w-64"
+                                    />
+                                    <div className="border-t pt-3 mt-3">
+                                      <div className="flex items-center space-x-2">
+                                        <span className="text-sm font-medium">Time:</span>
+                                        <Select value={startTime.hours} onValueChange={(value) => setStartTime(prev => ({ ...prev, hours: value }))}>
+                                          <SelectTrigger className="w-16">
+                                            <SelectValue />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            {Array.from({ length: 12 }, (_, i) => (
+                                              <SelectItem key={i + 1} value={(i + 1).toString()}>
+                                                {i + 1}
+                                              </SelectItem>
+                                            ))}
+                                          </SelectContent>
+                                        </Select>
+                                        <span>:</span>
+                                        <Select value={startTime.minutes} onValueChange={(value) => setStartTime(prev => ({ ...prev, minutes: value }))}>
+                                          <SelectTrigger className="w-16">
+                                            <SelectValue />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            {Array.from({ length: 60 }, (_, i) => (
+                                              <SelectItem key={i} value={i.toString().padStart(2, '0')}>
+                                                {i.toString().padStart(2, '0')}
+                                              </SelectItem>
+                                            ))}
+                                          </SelectContent>
+                                        </Select>
+                                        <Select value={startTime.period} onValueChange={(value) => setStartTime(prev => ({ ...prev, period: value as "AM" | "PM" }))}>
+                                          <SelectTrigger className="w-16">
+                                            <SelectValue />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            <SelectItem value="AM">AM</SelectItem>
+                                            <SelectItem value="PM">PM</SelectItem>
+                                          </SelectContent>
+                                        </Select>
+                                      </div>
+                                    </div>
+                                  </div>
                                 </PopoverContent>
                               </Popover>
                               <span className="text-muted-foreground">-</span>
@@ -685,16 +789,58 @@ export default function TodoDetailsPage() {
                                       !selectedDueDate && "text-muted-foreground"
                                     )}
                                   >
-                                    {selectedDueDate ? format(selectedDueDate, "MMM dd") : "Due"}
+                                    {selectedDueDate ? `${format(selectedDueDate, "MMM dd")} at ${dueTime.hours}:${dueTime.minutes} ${dueTime.period}` : "Due"}
                                   </Button>
                                 </PopoverTrigger>
-                                <PopoverContent className="w-auto p-0" align="start">
-                                  <CalendarComponent
-                                    mode="single"
-                                    selected={selectedDueDate}
-                                    onSelect={setSelectedDueDate}
-                                    initialFocus
-                                  />
+                                <PopoverContent className="w-72 p-0" align="start">
+                                  <div className="p-3">
+                                    <CalendarComponent
+                                      mode="single"
+                                      selected={selectedDueDate}
+                                      onSelect={setSelectedDueDate}
+                                      initialFocus
+                                      className="max-w-64"
+                                    />
+                                    <div className="border-t pt-3 mt-3">
+                                      <div className="flex items-center space-x-2">
+                                        <span className="text-sm font-medium">Time:</span>
+                                        <Select value={dueTime.hours} onValueChange={(value) => setDueTime(prev => ({ ...prev, hours: value }))}>
+                                          <SelectTrigger className="w-16">
+                                            <SelectValue />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            {Array.from({ length: 12 }, (_, i) => (
+                                              <SelectItem key={i + 1} value={(i + 1).toString()}>
+                                                {i + 1}
+                                              </SelectItem>
+                                            ))}
+                                          </SelectContent>
+                                        </Select>
+                                        <span>:</span>
+                                        <Select value={dueTime.minutes} onValueChange={(value) => setDueTime(prev => ({ ...prev, minutes: value }))}>
+                                          <SelectTrigger className="w-16">
+                                            <SelectValue />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            {Array.from({ length: 60 }, (_, i) => (
+                                              <SelectItem key={i} value={i.toString().padStart(2, '0')}>
+                                                {i.toString().padStart(2, '0')}
+                                              </SelectItem>
+                                            ))}
+                                          </SelectContent>
+                                        </Select>
+                                        <Select value={dueTime.period} onValueChange={(value) => setDueTime(prev => ({ ...prev, period: value as "AM" | "PM" }))}>
+                                          <SelectTrigger className="w-16">
+                                            <SelectValue />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            <SelectItem value="AM">AM</SelectItem>
+                                            <SelectItem value="PM">PM</SelectItem>
+                                          </SelectContent>
+                                        </Select>
+                                      </div>
+                                    </div>
+                                  </div>
                                 </PopoverContent>
                               </Popover>
                               <Button
@@ -724,10 +870,10 @@ export default function TodoDetailsPage() {
                               className="h-8 p-0 text-sm font-normal hover:bg-muted justify-start"
                             >
                               {todo.startDate && (
-                                <span>{format(new Date(todo.startDate), "MMM dd")} - </span>
+                                <span>{format(new Date(todo.startDate), "MMM dd 'at' h:mm a")} - </span>
                               )}
                               {todo.dueDate ? (
-                                <span>{format(new Date(todo.dueDate), "MMM dd")}</span>
+                                <span>{format(new Date(todo.dueDate), "MMM dd 'at' h:mm a")}</span>
                               ) : (
                                 <span className="text-muted-foreground">Add dates</span>
                               )}
