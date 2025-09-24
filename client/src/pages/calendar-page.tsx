@@ -112,6 +112,47 @@ export default function CalendarPage() {
   // Mobile state
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   
+  // Touch support for mobile drag and drop
+  const [touchState, setTouchState] = useState<{
+    isDragging: boolean;
+    draggedTodo: CalendarEvent | null;
+    draggedFromDate: Date | null;
+    dragOverHour: number | null;
+    touchStart: { x: number; y: number } | null;
+    dragOffset: { x: number; y: number };
+  }>({
+    isDragging: false,
+    draggedTodo: null,
+    draggedFromDate: null,
+    dragOverHour: null,
+    touchStart: null,
+    dragOffset: { x: 0, y: 0 }
+  });
+  
+  // Touch resize state
+  const [touchResizeState, setTouchResizeState] = useState<{
+    isResizing: boolean;
+    resizeType: 'top' | 'bottom' | null;
+    todoId: string | null;
+    originalEvent: CalendarEvent | null;
+    touchStart: { x: number; y: number } | null;
+    previewStart?: Date;
+    previewEnd?: Date;
+  }>({
+    isResizing: false,
+    resizeType: null,
+    todoId: null,
+    originalEvent: null,
+    touchStart: null,
+    previewStart: undefined,
+    previewEnd: undefined
+  });
+  
+  // Detect if device supports touch
+  const isTouchDevice = () => {
+    return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  };
+  
   // Drag and drop state for better precision
   const [dragState, setDragState] = useState<{
     isDragging: boolean;
@@ -424,6 +465,248 @@ export default function CalendarPage() {
       draggedFromDate: null,
       dragOverHour: null,
       dragOffset: { x: 0, y: 0 }
+    });
+  };
+
+  // Touch event handlers for mobile drag and drop
+  const handleTouchStart = (e: React.TouchEvent, todo: CalendarEvent) => {
+    if (todo.type !== 'todo') return; // Only allow dragging todos
+    
+    const touch = e.touches[0];
+    const touchStart = { x: touch.clientX, y: touch.clientY };
+    
+    setTouchState({
+      isDragging: false, // Set to false initially, will become true on move
+      draggedTodo: todo,
+      draggedFromDate: todo.startTime ? new Date(todo.startTime) : new Date(todo.date),
+      dragOverHour: null,
+      touchStart,
+      dragOffset: { x: 0, y: 0 }
+    });
+    
+    // Prevent default touch behavior
+    e.preventDefault();
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!touchState.touchStart || !touchState.draggedTodo) return;
+    
+    e.preventDefault(); // Prevent scrolling
+    
+    const touch = e.touches[0];
+    const deltaX = touch.clientX - touchState.touchStart.x;
+    const deltaY = touch.clientY - touchState.touchStart.y;
+    
+    // Start dragging if moved enough (threshold to prevent accidental drags)
+    if (!touchState.isDragging && (Math.abs(deltaX) > 10 || Math.abs(deltaY) > 10)) {
+      setTouchState(prev => ({
+        ...prev,
+        isDragging: true,
+        dragOffset: { x: deltaX, y: deltaY }
+      }));
+      
+      // Add visual feedback
+      const target = e.currentTarget as HTMLElement;
+      target.style.opacity = '0.5';
+      target.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
+      target.style.zIndex = '1000';
+    } else if (touchState.isDragging) {
+      // Update drag position
+      setTouchState(prev => ({
+        ...prev,
+        dragOffset: { x: deltaX, y: deltaY }
+      }));
+      
+      // Update visual position
+      const target = e.currentTarget as HTMLElement;
+      target.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
+      
+      // Determine which hour we're over
+      const hourElement = document.elementFromPoint(touch.clientX, touch.clientY);
+      if (hourElement) {
+        const hourSlot = hourElement.closest('[data-testid^="hour-slot-"]');
+        if (hourSlot) {
+          const hourMatch = hourSlot.getAttribute('data-testid')?.match(/hour-slot-(\d+)/);
+          if (hourMatch) {
+            const hour = parseInt(hourMatch[1]);
+            setTouchState(prev => ({
+              ...prev,
+              dragOverHour: hour
+            }));
+          }
+        }
+      }
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (!touchState.isDragging || !touchState.draggedTodo) {
+      // Reset touch state if we weren't dragging
+      setTouchState({
+        isDragging: false,
+        draggedTodo: null,
+        draggedFromDate: null,
+        dragOverHour: null,
+        touchStart: null,
+        dragOffset: { x: 0, y: 0 }
+      });
+      
+      // Reset visual state
+      const target = e.currentTarget as HTMLElement;
+      target.style.opacity = '1';
+      target.style.transform = '';
+      target.style.zIndex = '';
+      return;
+    }
+    
+    e.preventDefault();
+    
+    // Reset visual state
+    const target = e.currentTarget as HTMLElement;
+    target.style.opacity = '1';
+    target.style.transform = '';
+    target.style.zIndex = '';
+    
+    // Handle drop if we're over a valid hour
+    if (touchState.dragOverHour !== null) {
+      const todoId = touchState.draggedTodo.id.replace(/-start$|-due$/, '');
+      
+      // Calculate new start time based on dropped hour
+      const newStartTime = new Date(currentDate);
+      newStartTime.setHours(touchState.dragOverHour, 0, 0, 0);
+      
+      // Calculate duration from original todo
+      let duration = 60; // Default to 1 hour
+      if (touchState.draggedTodo.startTime && touchState.draggedTodo.endTime) {
+        const originalStart = new Date(touchState.draggedTodo.startTime);
+        const originalEnd = new Date(touchState.draggedTodo.endTime);
+        duration = (originalEnd.getTime() - originalStart.getTime()) / (1000 * 60); // minutes
+      }
+      
+      // Calculate new end time
+      const newEndTime = new Date(newStartTime.getTime() + duration * 60 * 1000);
+      
+      // Update the todo
+      updateTodoDateMutation.mutate({
+        todoId,
+        startDate: newStartTime.toISOString(),
+        dueDate: newEndTime.toISOString()
+      });
+    }
+    
+    // Reset touch state
+    setTouchState({
+      isDragging: false,
+      draggedTodo: null,
+      draggedFromDate: null,
+      dragOverHour: null,
+      touchStart: null,
+      dragOffset: { x: 0, y: 0 }
+    });
+  };
+
+  // Touch event handlers for resize functionality
+  const handleResizeTouchStart = (e: React.TouchEvent, resizeType: 'top' | 'bottom', todo: CalendarEvent) => {
+    if (todo.type !== 'todo') return;
+    
+    e.stopPropagation(); // Prevent triggering drag
+    e.preventDefault();
+    
+    const touch = e.touches[0];
+    const touchStart = { x: touch.clientX, y: touch.clientY };
+    
+    setTouchResizeState({
+      isResizing: true,
+      resizeType,
+      todoId: todo.id.replace(/-start$|-due$/, ''),
+      originalEvent: todo,
+      touchStart,
+      previewStart: todo.startTime ? new Date(todo.startTime) : new Date(todo.date),
+      previewEnd: todo.endTime ? new Date(todo.endTime) : new Date(todo.date)
+    });
+  };
+
+  const handleResizeTouchMove = (e: React.TouchEvent) => {
+    if (!touchResizeState.isResizing || !touchResizeState.touchStart || !touchResizeState.originalEvent) return;
+    
+    e.preventDefault();
+    
+    const touch = e.touches[0];
+    const deltaY = touch.clientY - touchResizeState.touchStart.y;
+    const hourHeight = 80; // Height per hour in pixels
+    const minutesPerPixel = 60 / hourHeight; // Minutes per pixel
+    const deltaMinutes = Math.round(deltaY * minutesPerPixel);
+    
+    // Round to 15-minute increments
+    const roundedDeltaMinutes = Math.round(deltaMinutes / 15) * 15;
+    
+    if (touchResizeState.resizeType === 'bottom') {
+      // Resizing from bottom (changing end time)
+      const newEndTime = new Date(touchResizeState.originalEvent.endTime || touchResizeState.originalEvent.date);
+      newEndTime.setMinutes(newEndTime.getMinutes() + roundedDeltaMinutes);
+      
+      // Ensure minimum 15 minutes duration
+      const startTime = new Date(touchResizeState.originalEvent.startTime || touchResizeState.originalEvent.date);
+      if (newEndTime.getTime() - startTime.getTime() < 15 * 60 * 1000) {
+        newEndTime.setTime(startTime.getTime() + 15 * 60 * 1000);
+      }
+      
+      setTouchResizeState(prev => ({
+        ...prev,
+        previewEnd: newEndTime
+      }));
+    } else if (touchResizeState.resizeType === 'top') {
+      // Resizing from top (changing start time)
+      const newStartTime = new Date(touchResizeState.originalEvent.startTime || touchResizeState.originalEvent.date);
+      newStartTime.setMinutes(newStartTime.getMinutes() + roundedDeltaMinutes);
+      
+      // Ensure minimum 15 minutes duration
+      const endTime = new Date(touchResizeState.originalEvent.endTime || touchResizeState.originalEvent.date);
+      if (endTime.getTime() - newStartTime.getTime() < 15 * 60 * 1000) {
+        newStartTime.setTime(endTime.getTime() - 15 * 60 * 1000);
+      }
+      
+      setTouchResizeState(prev => ({
+        ...prev,
+        previewStart: newStartTime
+      }));
+    }
+  };
+
+  const handleResizeTouchEnd = (e: React.TouchEvent) => {
+    if (!touchResizeState.isResizing || !touchResizeState.originalEvent || !touchResizeState.todoId) {
+      setTouchResizeState({
+        isResizing: false,
+        resizeType: null,
+        todoId: null,
+        originalEvent: null,
+        touchStart: null,
+        previewStart: undefined,
+        previewEnd: undefined
+      });
+      return;
+    }
+    
+    e.preventDefault();
+    
+    // Use the preview values for the final update
+    if (touchResizeState.previewStart && touchResizeState.previewEnd) {
+      resizeTodoMutation.mutate({
+        todoId: touchResizeState.todoId,
+        startDate: touchResizeState.previewStart.toISOString(),
+        dueDate: touchResizeState.previewEnd.toISOString()
+      });
+    }
+    
+    // Reset touch resize state
+    setTouchResizeState({
+      isResizing: false,
+      resizeType: null,
+      todoId: null,
+      originalEvent: null,
+      touchStart: null,
+      previewStart: undefined,
+      previewEnd: undefined
     });
   };
 
