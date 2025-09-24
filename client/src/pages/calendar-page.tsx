@@ -484,9 +484,16 @@ export default function CalendarPage() {
       draggedTodo: todo,
       draggedFromDate: todo.startTime ? new Date(todo.startTime) : new Date(todo.date),
       dragOverHour: null,
+      dragOverDate: null,
       touchStart,
-      dragOffset: { x: 0, y: 0 }
+      dragOffset: { x: 0, y: 0 },
+      suppressClickUntil: 0
     });
+    
+    // Add haptic feedback if available to indicate drag readiness
+    if ('vibrate' in navigator) {
+      navigator.vibrate(10); // Short vibration to indicate drag start
+    }
     
     // Prevent default touch behavior
     e.preventDefault();
@@ -501,19 +508,27 @@ export default function CalendarPage() {
     const deltaX = touch.clientX - touchState.touchStart.x;
     const deltaY = touch.clientY - touchState.touchStart.y;
     
-    // Start dragging if moved enough (threshold to prevent accidental drags)
-    if (!touchState.isDragging && (Math.abs(deltaX) > 10 || Math.abs(deltaY) > 10)) {
+    // Start dragging if moved enough (very low threshold for better mobile experience)
+    if (!touchState.isDragging && (Math.abs(deltaX) > 3 || Math.abs(deltaY) > 3)) {
       setTouchState(prev => ({
         ...prev,
         isDragging: true,
-        dragOffset: { x: deltaX, y: deltaY }
+        dragOffset: { x: deltaX, y: deltaY },
+        suppressClickUntil: Date.now() + 300 // Suppress clicks for 300ms after drag starts
       }));
       
-      // Add visual feedback
+      // Enhanced visual feedback for mobile
       const target = e.currentTarget as HTMLElement;
-      target.style.opacity = '0.5';
-      target.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
+      target.style.opacity = '0.7';
+      target.style.transform = `translate(${deltaX}px, ${deltaY}px) scale(1.05)`;
       target.style.zIndex = '1000';
+      target.style.boxShadow = '0 8px 25px rgba(0,0,0,0.15)';
+      target.style.transition = 'none';
+      
+      // Add stronger haptic feedback when drag starts
+      if ('vibrate' in navigator) {
+        navigator.vibrate(25); // Medium vibration for drag start
+      }
     } else if (touchState.isDragging) {
       // Update drag position
       setTouchState(prev => ({
@@ -521,22 +536,72 @@ export default function CalendarPage() {
         dragOffset: { x: deltaX, y: deltaY }
       }));
       
-      // Update visual position
+      // Update visual position with enhanced feedback
       const target = e.currentTarget as HTMLElement;
-      target.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
+      target.style.transform = `translate(${deltaX}px, ${deltaY}px) scale(1.05)`;
       
-      // Determine which hour we're over
-      const hourElement = document.elementFromPoint(touch.clientX, touch.clientY);
-      if (hourElement) {
-        const hourSlot = hourElement.closest('[data-testid^="hour-slot-"]');
+      // Add subtle haptic feedback during drag (every 30px movement)
+      const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+      if ('vibrate' in navigator && Math.floor(distance / 30) > Math.floor((distance - 10) / 30)) {
+        navigator.vibrate(5); // Very short vibration for movement feedback
+      }
+      
+      // Determine which day and hour we're over with visual feedback
+      const elementUnder = document.elementFromPoint(touch.clientX, touch.clientY);
+      if (elementUnder) {
+        // For day view - detect hour slot
+        const hourSlot = elementUnder.closest('[data-testid^="hour-slot-"]');
         if (hourSlot) {
           const hourMatch = hourSlot.getAttribute('data-testid')?.match(/hour-slot-(\d+)/);
           if (hourMatch) {
             const hour = parseInt(hourMatch[1]);
             setTouchState(prev => ({
               ...prev,
-              dragOverHour: hour
+              dragOverHour: hour,
+              dragOverDate: currentDate // Day view uses current date
             }));
+            
+            // Add visual indicator to drop zone
+            hourSlot.classList.add('bg-amber-100', 'dark:bg-amber-900/30');
+            
+            // Remove from other hour slots
+            document.querySelectorAll('[data-testid^="hour-slot-"]').forEach(slot => {
+              if (slot !== hourSlot) {
+                slot.classList.remove('bg-amber-100', 'dark:bg-amber-900/30');
+              }
+            });
+          }
+        } else {
+          // For week view - detect day column
+          const dayColumn = elementUnder.closest('[data-testid^="day-column-"]');
+          if (dayColumn) {
+            const dayMatch = dayColumn.getAttribute('data-testid')?.match(/day-column-([\d-]+)/);
+            if (dayMatch) {
+              const dateStr = dayMatch[1];
+              const targetDate = new Date(dateStr + 'T00:00:00');
+              
+              // Calculate approximate hour based on Y position within the column
+              const columnRect = dayColumn.getBoundingClientRect();
+              const relativeY = touch.clientY - columnRect.top;
+              const hourHeight = columnRect.height / 24; // Approximate hour height
+              const approximateHour = Math.floor(relativeY / hourHeight) + 1; // Start from 1 AM
+              
+              setTouchState(prev => ({
+                ...prev,
+                dragOverHour: Math.max(1, Math.min(23, approximateHour)), // Clamp between 1-23
+                dragOverDate: targetDate
+              }));
+              
+              // Add visual indicator to drop zone
+              dayColumn.classList.add('bg-amber-100', 'dark:bg-amber-900/30');
+              
+              // Remove from other day columns
+              document.querySelectorAll('[data-testid^="day-column-"]').forEach(column => {
+                if (column !== dayColumn) {
+                  column.classList.remove('bg-amber-100', 'dark:bg-amber-900/30');
+                }
+              });
+            }
           }
         }
       }
@@ -551,8 +616,10 @@ export default function CalendarPage() {
         draggedTodo: null,
         draggedFromDate: null,
         dragOverHour: null,
+        dragOverDate: null,
         touchStart: null,
-        dragOffset: { x: 0, y: 0 }
+        dragOffset: { x: 0, y: 0 },
+        suppressClickUntil: 0
       });
       
       // Reset visual state
