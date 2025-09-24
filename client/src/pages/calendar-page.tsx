@@ -255,11 +255,16 @@ export default function CalendarPage() {
 
   // Handler for clicking on time slots to create new todos
   const handleTimeSlotClick = (date: Date, hour: number) => {
-    if (!user || !selectedTeamId) return;
+    console.log('handleTimeSlotClick called', { date: format(date, "yyyy-MM-dd"), hour, user: !!user, selectedTeamId });
+    if (!user || !selectedTeamId) {
+      console.log('Missing user or selectedTeamId', { user: !!user, selectedTeamId });
+      return;
+    }
     
     // Calculate the clicked time by setting the hour on the clicked date
     const clickedDateTime = setHours(setMinutes(date, 0), hour);
     
+    console.log('Setting quickTodoState to creating mode');
     setQuickTodoState({
       isCreating: true,
       selectedDate: date,
@@ -2258,7 +2263,7 @@ export default function CalendarPage() {
                     {hours.map((hour, hourIndex) => (
                       <div
                         key={`hour-overlay-${hour}`}
-                        className="absolute left-0 right-0 cursor-pointer hover:bg-amber-50/20 dark:hover:bg-amber-950/10 transition-colors duration-150 z-0"
+                        className="absolute left-0 right-0 cursor-pointer hover:bg-amber-50/20 dark:hover:bg-amber-950/10 transition-colors duration-150 z-10"
                         style={{
                           top: `${hourIndex * 60}px`,
                           height: "60px"
@@ -2266,6 +2271,7 @@ export default function CalendarPage() {
                         onClick={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
+                          console.log('Time slot clicked:', format(day, "yyyy-MM-dd"), 'hour:', hour);
                           handleTimeSlotClick(day, hour);
                         }}
                         data-testid={`time-slot-${format(day, "yyyy-MM-dd")}-${hour}`}
