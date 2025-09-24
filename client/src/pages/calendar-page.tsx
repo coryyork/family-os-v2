@@ -302,7 +302,15 @@ export default function CalendarPage() {
       // Add start date event if it exists
       if (todo.startDate) {
         const startDate = new Date(todo.startDate);
-        const startTime = setHours(setMinutes(startDate, 0), getHours(startDate) || 9); // Use existing hour or default to 9 AM
+        const originalHours = getHours(startDate);
+        const originalMinutes = getMinutes(startDate);
+        
+        // Check if this is an all-day event (no specific time was set)
+        const isAllDay = (originalHours === 0 && originalMinutes === 0) || 
+                        (originalHours === 17 && originalMinutes === 0) ||
+                        (originalHours === 9 && originalMinutes === 0);
+        
+        const startTime = setHours(setMinutes(startDate, 0), originalHours || 9); // Use existing hour or default to 9 AM
           
         events.push({
           id: `${todo.id}-start`,
@@ -310,19 +318,28 @@ export default function CalendarPage() {
           type: "todo",
           subtype: "start",
           date: startDate,
-          startTime,
-          endTime: setHours(setMinutes(startTime, 0), getHours(startTime) + 1), // Default 1 hour duration
+          startTime: isAllDay ? undefined : startTime,
+          endTime: isAllDay ? undefined : setHours(setMinutes(startTime, 0), getHours(startTime) + 1), // Default 1 hour duration
           priority: todo.priority || undefined,
           status: todo.status || undefined,
           assignee,
-          allDay: getHours(startDate) === 0 && getMinutes(startDate) === 0 // All day if no time component
+          allDay: isAllDay
         });
       }
       
       // Add due date event if it exists and different from start date
       if (todo.dueDate && (!todo.startDate || !isSameDay(new Date(todo.dueDate), new Date(todo.startDate)))) {
         const dueDate = new Date(todo.dueDate);
-        const dueTime = setHours(setMinutes(dueDate, 0), getHours(dueDate) || 17); // Use existing hour or default to 5 PM
+        const originalHours = getHours(dueDate);
+        const originalMinutes = getMinutes(dueDate);
+        
+        // Check if this is an all-day event (no specific time was set)
+        // If original time is 00:00 or if it matches our default times (9 AM or 5 PM with 0 minutes), treat as all-day
+        const isAllDay = (originalHours === 0 && originalMinutes === 0) || 
+                        (originalHours === 17 && originalMinutes === 0) ||
+                        (originalHours === 9 && originalMinutes === 0);
+        
+        const dueTime = setHours(setMinutes(dueDate, 0), originalHours || 17); // Use existing hour or default to 5 PM
           
         events.push({
           id: `${todo.id}-due`,
@@ -330,12 +347,12 @@ export default function CalendarPage() {
           type: "todo",
           subtype: "due",
           date: dueDate,
-          startTime: dueTime,
-          endTime: setHours(setMinutes(dueTime, 0), getHours(dueTime) + 1),
+          startTime: isAllDay ? undefined : dueTime,
+          endTime: isAllDay ? undefined : setHours(setMinutes(dueTime, 0), getHours(dueTime) + 1),
           priority: todo.priority || undefined,
           status: todo.status || undefined,
           assignee,
-          allDay: getHours(dueDate) === 0 && getMinutes(dueDate) === 0
+          allDay: isAllDay
         });
       }
       
