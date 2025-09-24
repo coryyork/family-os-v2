@@ -898,11 +898,11 @@ export default function CalendarPage() {
           })}
         </div>
         
-        {/* All-day events row */}
-        <div className="border-b border-border bg-orange-50 dark:bg-orange-950/20">
+        {/* All-day events row - always visible */}
+        <div className="border-b border-border bg-orange-50 dark:bg-orange-950/20" data-testid="allday-row">
           <div className="flex">
             {/* Time label column */}
-            <div className="w-16 p-2 text-xs text-muted-foreground text-right">
+            <div className="w-16 p-2 text-xs text-muted-foreground text-right" data-testid="allday-label">
               All Day
             </div>
             
@@ -912,21 +912,27 @@ export default function CalendarPage() {
               const allDayEvents = dayEvents.filter(event => event.allDay);
               
               return (
-                <div key={day.toISOString()} className="flex-1 p-2 border-r border-border/30 last:border-r-0 min-h-[50px]">
+                <div key={day.toISOString()} className="flex-1 p-2 border-r border-border/30 last:border-r-0 min-h-[50px]" data-testid={`allday-column-${format(day, 'yyyy-MM-dd')}`}>
                   <div className="space-y-1">
-                    {allDayEvents.map((event) => (
-                      <div
-                        key={event.id}
-                        className="p-1 bg-orange-500 text-white text-xs font-medium rounded shadow-sm cursor-pointer hover:shadow-md transition-all"
-                        onClick={() => handleEventClick(event)}
-                        data-testid={`week-allday-event-${event.id}`}
-                      >
-                        <div className="flex items-center gap-1">
-                          {getEventIcon(event.type, event.subtype)}
-                          <span className="truncate">{event.title}</span>
-                        </div>
+                    {allDayEvents.length === 0 ? (
+                      <div className="text-xs text-muted-foreground/50 h-6 flex items-center" data-testid="no-allday-events">
+                        No all-day events
                       </div>
-                    ))}
+                    ) : (
+                      allDayEvents.map((event) => (
+                        <div
+                          key={event.id}
+                          className="p-1 bg-orange-500 text-white text-xs font-medium rounded shadow-sm cursor-pointer hover:shadow-md transition-all"
+                          onClick={() => handleEventClick(event)}
+                          data-testid={`week-allday-event-${event.id}`}
+                        >
+                          <div className="flex items-center gap-1">
+                            {getEventIcon(event.type, event.subtype)}
+                            <span className="truncate">{event.title}</span>
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
               );
