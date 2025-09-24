@@ -22,7 +22,10 @@ import {
   Calendar,
   Plus,
   Brain,
-  Video
+  Video,
+  TrendingUp,
+  ChevronDown,
+  ChevronRight
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,7 +47,16 @@ interface SidebarProps {
 
 const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 0) => [
   { name: "My Day Zero", icon: Gauge, href: "/", count: null },
-  { name: "Goals", icon: Target, href: "/goals", count: null },
+  { 
+    name: "Goals", 
+    icon: Target, 
+    href: "/goals", 
+    count: null,
+    children: [
+      { name: "Goals List", icon: Target, href: "/goals" },
+      { name: "3-Year Vision Map", icon: TrendingUp, href: "/vision-map" }
+    ]
+  },
   { name: "Todos", icon: CheckSquare, href: "/todos", count: overdueTodosCount > 0 ? overdueTodosCount : null, variant: overdueTodosCount > 0 ? "destructive" as const : "secondary" as const },
   { name: "Issues", icon: Bug, href: "/issues", count: openIssuesCount > 0 ? openIssuesCount : null, variant: "destructive" as const },
   { name: "Scorecards", icon: ClipboardList, href: "/scorecards", count: null },
@@ -169,6 +181,8 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
             handleCompanyChange={handleCompanyChange}
             logoutMutation={logoutMutation}
             closeMobileMenu={closeMobileMenu}
+            expandedMenus={expandedMenus}
+            setExpandedMenus={setExpandedMenus}
           />
         </div>
       </div>
@@ -205,6 +219,8 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
                 handleCompanyChange={handleCompanyChange}
                 logoutMutation={logoutMutation}
                 closeMobileMenu={closeMobileMenu}
+                expandedMenus={expandedMenus}
+                setExpandedMenus={setExpandedMenus}
               />
             </div>
           </div>
@@ -284,7 +300,9 @@ function SidebarContent({
   getUserInitials,
   handleCompanyChange,
   logoutMutation,
-  closeMobileMenu
+  closeMobileMenu,
+  expandedMenus,
+  setExpandedMenus
 }: {
   user: any;
   teams: any[];
@@ -297,6 +315,8 @@ function SidebarContent({
   handleCompanyChange: (value: string) => void;
   logoutMutation: any;
   closeMobileMenu: () => void;
+  expandedMenus: Record<string, boolean>;
+  setExpandedMenus: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
 }) {
   const [location] = useLocation();
 
@@ -370,31 +390,99 @@ function SidebarContent({
           {navigation.map((item) => {
             const Icon = item.icon;
             const isActive = location === item.href;
+            const hasChildren = item.children && item.children.length > 0;
+            const isExpanded = expandedMenus[item.name];
+            const hasActiveChild = hasChildren && item.children.some((child: any) => location === child.href);
+            
+            // Auto-expand Goals menu when on Goals or Vision Map pages
+            if (item.name === "Goals" && (location === "/goals" || location === "/vision-map") && !isExpanded) {
+              setExpandedMenus(prev => ({ ...prev, [item.name]: true }));
+            }
+
             return (
-              <Link
-                key={item.name}
-                href={item.href}
-                className={cn(
-                  "flex items-center space-x-3 px-3 py-2 rounded-md transition-colors",
-                  isActive
-                    ? "bg-primary text-primary-foreground"
-                    : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
-                )}
-                data-testid={`nav-${item.name.toLowerCase()}`}
-                onClick={closeMobileMenu}
-              >
-                <Icon className="w-4 h-4" />
-                <span className="font-medium">{item.name}</span>
-                {item.count !== null && (
-                  <Badge 
-                    variant={item.variant || "secondary"} 
-                    className="ml-auto"
-                    data-testid={`badge-${item.name.toLowerCase()}-count`}
+              <div key={item.name}>
+                {hasChildren ? (
+                  <div>
+                    <button
+                      onClick={() => setExpandedMenus(prev => ({ ...prev, [item.name]: !prev[item.name] }))}
+                      className={cn(
+                        "w-full flex items-center space-x-3 px-3 py-2 rounded-md transition-colors text-left",
+                        (isActive || hasActiveChild)
+                          ? "bg-primary text-primary-foreground"
+                          : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
+                      )}
+                      data-testid={`nav-${item.name.toLowerCase()}`}
+                    >
+                      <Icon className="w-4 h-4" />
+                      <span className="font-medium flex-1">{item.name}</span>
+                      {item.count !== null && (
+                        <Badge 
+                          variant={item.variant || "secondary"} 
+                          className="mr-2"
+                          data-testid={`badge-${item.name.toLowerCase()}-count`}
+                        >
+                          {item.count}
+                        </Badge>
+                      )}
+                      {isExpanded ? (
+                        <ChevronDown className="w-4 h-4" />
+                      ) : (
+                        <ChevronRight className="w-4 h-4" />
+                      )}
+                    </button>
+                    
+                    {isExpanded && (
+                      <div className="ml-6 mt-1 space-y-1">
+                        {item.children.map((child: any) => {
+                          const ChildIcon = child.icon;
+                          const isChildActive = location === child.href;
+                          return (
+                            <Link
+                              key={child.name}
+                              href={child.href}
+                              className={cn(
+                                "flex items-center space-x-3 px-3 py-2 rounded-md transition-colors text-sm",
+                                isChildActive
+                                  ? "bg-accent text-accent-foreground"
+                                  : "text-muted-foreground hover:bg-accent/50 hover:text-accent-foreground"
+                              )}
+                              data-testid={`nav-${child.name.toLowerCase().replace(/\s+/g, '-')}`}
+                              onClick={closeMobileMenu}
+                            >
+                              <ChildIcon className="w-4 h-4" />
+                              <span>{child.name}</span>
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <Link
+                    href={item.href}
+                    className={cn(
+                      "flex items-center space-x-3 px-3 py-2 rounded-md transition-colors",
+                      isActive
+                        ? "bg-primary text-primary-foreground"
+                        : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
+                    )}
+                    data-testid={`nav-${item.name.toLowerCase()}`}
+                    onClick={closeMobileMenu}
                   >
-                    {item.count}
-                  </Badge>
+                    <Icon className="w-4 h-4" />
+                    <span className="font-medium">{item.name}</span>
+                    {item.count !== null && (
+                      <Badge 
+                        variant={item.variant || "secondary"} 
+                        className="ml-auto"
+                        data-testid={`badge-${item.name.toLowerCase()}-count`}
+                      >
+                        {item.count}
+                      </Badge>
+                    )}
+                  </Link>
                 )}
-              </Link>
+              </div>
             );
           })}
         </div>
