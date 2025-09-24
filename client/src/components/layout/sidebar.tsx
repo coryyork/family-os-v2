@@ -84,6 +84,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
   const selectedTeam = teams.find(team => team.id === selectedTeamId);
   const { logoutMutation } = useAuth();
   const queryClient = useQueryClient();
+  const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({});
 
   // Fetch dashboard stats to get overdue todos count
   const { data: dashboardStats } = useQuery({

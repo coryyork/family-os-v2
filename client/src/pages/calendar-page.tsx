@@ -436,9 +436,30 @@ export default function CalendarPage() {
   const handleDrop = (e: React.DragEvent, hour: number) => {
     e.preventDefault();
     
-    if (!dayDragState.draggedTodo) return;
+    let draggedTodo = dayDragState.draggedTodo;
+    let todoId: string | null = null;
     
-    const todoId = dayDragState.draggedTodo.id.replace(/-start$|-due$/, '');
+    // If we don't have the todo from state, try to get it from drag data
+    if (!draggedTodo) {
+      const draggedId = e.dataTransfer.getData('text/plain');
+      if (draggedId) {
+        // Find the todo in our events
+        const events = getEventsForRange();
+        const dayEvents = events.filter(event => isSameDay(event.date, currentDate));
+        draggedTodo = dayEvents.find(event => event.id === draggedId || event.id.startsWith(draggedId)) || null;
+        todoId = draggedId;
+      }
+    }
+    
+    if (!draggedTodo) {
+      console.warn('No dragged todo found for drop operation');
+      return;
+    }
+    
+    // Extract the base todo ID (remove -start or -due suffix)
+    if (!todoId) {
+      todoId = draggedTodo.id.replace(/-start$|-due$/, '');
+    }
     
     // Calculate new start time based on dropped hour - use the currently viewed date, not today
     const newStartTime = new Date(currentDate);
@@ -446,14 +467,16 @@ export default function CalendarPage() {
     
     // Calculate duration from original todo
     let duration = 60; // Default to 1 hour
-    if (dayDragState.draggedTodo.startTime && dayDragState.draggedTodo.endTime) {
-      const originalStart = new Date(dayDragState.draggedTodo.startTime);
-      const originalEnd = new Date(dayDragState.draggedTodo.endTime);
+    if (draggedTodo.startTime && draggedTodo.endTime) {
+      const originalStart = new Date(draggedTodo.startTime);
+      const originalEnd = new Date(draggedTodo.endTime);
       duration = (originalEnd.getTime() - originalStart.getTime()) / (1000 * 60); // minutes
     }
     
     // Calculate new end time
     const newEndTime = new Date(newStartTime.getTime() + duration * 60 * 1000);
+    
+    console.log('Dropping todo', todoId, 'at hour', hour, 'new times:', newStartTime.toISOString(), newEndTime.toISOString());
     
     // Update the todo
     updateTodoDateMutation.mutate({
