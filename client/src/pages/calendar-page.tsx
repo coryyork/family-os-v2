@@ -118,15 +118,19 @@ export default function CalendarPage() {
     draggedTodo: CalendarEvent | null;
     draggedFromDate: Date | null;
     dragOverHour: number | null;
+    dragOverDate: Date | null;
     touchStart: { x: number; y: number } | null;
     dragOffset: { x: number; y: number };
+    suppressClickUntil: number;
   }>({
     isDragging: false,
     draggedTodo: null,
     draggedFromDate: null,
     dragOverHour: null,
+    dragOverDate: null,
     touchStart: null,
-    dragOffset: { x: 0, y: 0 }
+    dragOffset: { x: 0, y: 0 },
+    suppressClickUntil: 0
   });
   
   // Touch resize state
@@ -630,10 +634,18 @@ export default function CalendarPage() {
     if (!touchResizeState.isResizing || !touchResizeState.touchStart || !touchResizeState.originalEvent) return;
     
     e.preventDefault();
+    e.stopPropagation(); // Prevent triggering drag handlers
     
     const touch = e.touches[0];
     const deltaY = touch.clientY - touchResizeState.touchStart.y;
-    const hourHeight = 80; // Height per hour in pixels
+    
+    // Get actual hour height from DOM instead of hardcoded value
+    const hourSlot = document.querySelector('[data-testid^="hour-slot-"]');
+    let hourHeight = 80; // Fallback
+    if (hourSlot) {
+      hourHeight = hourSlot.getBoundingClientRect().height;
+    }
+    
     const minutesPerPixel = 60 / hourHeight; // Minutes per pixel
     const deltaMinutes = Math.round(deltaY * minutesPerPixel);
     
@@ -688,6 +700,7 @@ export default function CalendarPage() {
     }
     
     e.preventDefault();
+    e.stopPropagation(); // Prevent triggering drag handlers
     
     // Use the preview values for the final update
     if (touchResizeState.previewStart && touchResizeState.previewEnd) {
@@ -699,6 +712,40 @@ export default function CalendarPage() {
     }
     
     // Reset touch resize state
+    setTouchResizeState({
+      isResizing: false,
+      resizeType: null,
+      todoId: null,
+      originalEvent: null,
+      touchStart: null,
+      previewStart: undefined,
+      previewEnd: undefined
+    });
+  };
+
+  // Touch cancel handler to reset state on interrupted gestures
+  const handleTouchCancel = (e: React.TouchEvent) => {
+    // Reset visual state
+    const target = e.currentTarget as HTMLElement;
+    target.style.opacity = '1';
+    target.style.transform = '';
+    target.style.zIndex = '';
+    
+    // Reset touch state
+    setTouchState({
+      isDragging: false,
+      draggedTodo: null,
+      draggedFromDate: null,
+      dragOverHour: null,
+      dragOverDate: null,
+      touchStart: null,
+      dragOffset: { x: 0, y: 0 },
+      suppressClickUntil: Date.now() + 200 // Brief click suppression after cancel
+    });
+  };
+
+  // Touch resize cancel handler
+  const handleResizeTouchCancel = (e: React.TouchEvent) => {
     setTouchResizeState({
       isResizing: false,
       resizeType: null,
@@ -1540,13 +1587,16 @@ export default function CalendarPage() {
                     className={cn(
                       "absolute left-0 right-0 rounded-lg p-3 text-white font-medium shadow-md transition-all border-l-4 border-white/40",
                       bgColor,
-                      isDraggable ? "cursor-move hover:shadow-lg" : "cursor-pointer hover:shadow-lg"
+                      isDraggable ? "cursor-move hover:shadow-lg touch-manipulation" : "cursor-pointer hover:shadow-lg touch-manipulation"
                     )}
                     style={style}
                     draggable={isDraggable}
                     onDragStart={(e) => isDraggable ? handleDragStart(e, event) : undefined}
                     onDragEnd={isDraggable ? handleDragEnd : undefined}
-                    onClick={() => !dayDragState.isDragging ? handleEventClick(event) : undefined}
+                    onTouchStart={(e) => isDraggable && isTouchDevice() ? handleTouchStart(e, event) : undefined}
+                    onTouchMove={(e) => isDraggable && isTouchDevice() ? handleTouchMove(e) : undefined}
+                    onTouchEnd={(e) => isDraggable && isTouchDevice() ? handleTouchEnd(e) : undefined}
+                    onClick={() => !dayDragState.isDragging && !touchState.isDragging ? handleEventClick(event) : undefined}
                     data-testid={`day-event-${event.id}`}
                   >
                     <div className="flex items-start justify-between gap-2 h-full">
@@ -2014,13 +2064,16 @@ export default function CalendarPage() {
                         <div
                           key={event.id}
                           className={cn(
-                            "absolute left-1 right-1 rounded p-1 text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-md transition-all border-l-2 border-white/40 group",
+                            "absolute left-1 right-1 rounded p-1 text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-md transition-all border-l-2 border-white/40 group touch-manipulation",
                             bgColor,
                             isDraggable && !resizeState.isResizing && "cursor-move"
                           )}
                           style={style}
                           onClick={() => handleEventClick(event)}
                           draggable={isDraggable && !resizeState.isResizing}
+                          onTouchStart={(e) => isDraggable && !resizeState.isResizing && isTouchDevice() ? handleTouchStart(e, event) : undefined}
+                          onTouchMove={(e) => isDraggable && !resizeState.isResizing && isTouchDevice() ? handleTouchMove(e) : undefined}
+                          onTouchEnd={(e) => isDraggable && !resizeState.isResizing && isTouchDevice() ? handleTouchEnd(e) : undefined}
                           onDragStart={(e) => {
                             if (!isDraggable || resizeState.isResizing) return;
                             
@@ -2096,7 +2149,10 @@ export default function CalendarPage() {
                             <>
                               {/* Top resize handle with better visual feedback */}
                               <div
-                                className="absolute top-0 left-0 right-0 h-2 cursor-ns-resize opacity-0 group-hover:opacity-100 bg-white/40 hover:bg-white/60 transition-all"
+                                className="absolute top-0 left-0 right-0 h-2 cursor-ns-resize opacity-0 group-hover:opacity-100 bg-white/40 hover:bg-white/60 transition-all touch-manipulation"
+                                onTouchStart={(e) => isTouchDevice() ? handleResizeTouchStart(e, 'top', event) : undefined}
+                                onTouchMove={isTouchDevice() ? handleResizeTouchMove : undefined}
+                                onTouchEnd={isTouchDevice() ? handleResizeTouchEnd : undefined}
                                 onMouseDown={(e) => {
                                   e.preventDefault();
                                   e.stopPropagation();
@@ -2126,7 +2182,10 @@ export default function CalendarPage() {
 
                               {/* Bottom resize handle with better visual feedback */}
                               <div
-                                className="absolute bottom-0 left-0 right-0 h-2 cursor-ns-resize opacity-0 group-hover:opacity-100 bg-white/40 hover:bg-white/60 transition-all"
+                                className="absolute bottom-0 left-0 right-0 h-2 cursor-ns-resize opacity-0 group-hover:opacity-100 bg-white/40 hover:bg-white/60 transition-all touch-manipulation"
+                                onTouchStart={(e) => isTouchDevice() ? handleResizeTouchStart(e, 'bottom', event) : undefined}
+                                onTouchMove={isTouchDevice() ? handleResizeTouchMove : undefined}
+                                onTouchEnd={isTouchDevice() ? handleResizeTouchEnd : undefined}
                                 onMouseDown={(e) => {
                                   e.preventDefault();
                                   e.stopPropagation();
