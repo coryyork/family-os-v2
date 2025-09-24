@@ -195,7 +195,7 @@ export default function ScorecardMetricsDashboard() {
                         />
                         {getUnitDisplay(metric.unitType) && (
                           <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-muted-foreground">
-                            {getUnitDisplay(metric.unitType)}
+                            {getUnitDisplay(metric.unitType) || ""}
                           </span>
                         )}
                       </div>
@@ -228,7 +228,7 @@ export default function ScorecardMetricsDashboard() {
                         </span>
                         {getUnitDisplay(metric.unitType) && (
                           <span className="text-sm text-muted-foreground">
-                            {getUnitDisplay(metric.unitType)}
+                            {getUnitDisplay(metric.unitType) || ""}
                           </span>
                         )}
                       </div>
@@ -245,7 +245,7 @@ export default function ScorecardMetricsDashboard() {
 
                   {metric.showGoal && metric.goalValue && (
                     <div className="text-xs text-muted-foreground">
-                      Goal: {metric.goalValue}{getUnitDisplay(metric.unitType)}
+                      Goal: {metric.goalValue}{getUnitDisplay(metric.unitType) || ""}
                     </div>
                   )}
 
