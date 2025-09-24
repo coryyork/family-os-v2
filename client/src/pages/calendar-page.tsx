@@ -355,12 +355,17 @@ export default function CalendarPage() {
         const newMinutes = snappedMinutes % 60;
         
         // Ensure time is within valid bounds
-        const clampedHour = Math.max(startHour, Math.min(endHour - 1, newHour));
+        // Allow times up to endHour:59 (e.g., 23:59 when endHour = 23)
+        const clampedHour = Math.max(startHour, Math.min(endHour, newHour));
         const clampedMinutes = Math.max(0, Math.min(59, newMinutes));
+        
+        // If hour equals endHour, ensure we don't exceed the valid range
+        const finalHour = clampedHour === endHour ? Math.min(endHour, clampedHour) : clampedHour;
+        const finalMinutes = clampedHour === endHour ? Math.min(59, clampedMinutes) : clampedMinutes;
         
         // Create new date with calculated time
         const newDate = new Date(originalEvent.date);
-        newDate.setHours(clampedHour, clampedMinutes, 0, 0);
+        newDate.setHours(finalHour, finalMinutes, 0, 0);
         
         // Calculate new start and end times based on resize type
         const originalStart = originalEvent.startTime ? new Date(originalEvent.startTime) : new Date(originalEvent.date);
@@ -1326,12 +1331,17 @@ export default function CalendarPage() {
                         const finalMinutes = snappedMinutes % 60;
                         
                         // Ensure time is within valid bounds
-                        const clampedHour = Math.max(startHour, Math.min(endHour - 1, finalHour));
+                        // Allow times up to endHour:59 (e.g., 23:59 when endHour = 23)
+                        const clampedHour = Math.max(startHour, Math.min(endHour, finalHour));
                         const clampedMinutes = Math.max(0, Math.min(59, finalMinutes));
+                        
+                        // If hour equals endHour, ensure we don't exceed the valid range
+                        const boundedHour = clampedHour === endHour ? Math.min(endHour, clampedHour) : clampedHour;
+                        const boundedMinutes = clampedHour === endHour ? Math.min(59, clampedMinutes) : clampedMinutes;
                         
                         // Create new date with the dropped day and calculated time
                         const newDate = new Date(day);
-                        newDate.setHours(clampedHour, clampedMinutes, 0, 0);
+                        newDate.setHours(boundedHour, boundedMinutes, 0, 0);
                         
                         // Update the todo based on its subtype
                         const updateData: { todoId: string; dueDate?: string; startDate?: string } = {
