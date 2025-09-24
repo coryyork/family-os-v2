@@ -70,9 +70,10 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
   const { data: comments = [], isLoading: commentsLoading } = useQuery<(GoalComment & { user: User })[]>({
     queryKey: [`/api/goals/${goalId}/comments`],
     enabled: !!goalId,
-    refetchOnWindowFocus: false,
-    refetchOnMount: false,
+    refetchOnWindowFocus: true,
+    refetchOnMount: true,
     staleTime: 0, // Always refetch when data is invalidated
+    gcTime: 0, // Don't cache in memory to force fresh data
   });
 
   // Fetch company users for mentions
@@ -90,14 +91,25 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
       return apiRequest("POST", `/api/goals/${goalId}/comments`, data);
     },
     onSuccess: async () => {
-      // Force refetch comments to ensure immediate display
-      await queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/comments`] });
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/activities`] });
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      // Clear comment immediately and show success message
       setComment("");
       toast({
         title: "Comment added",
         description: "Your comment has been posted successfully.",
+      });
+      
+      // Force refetch comments with explicit cache invalidation
+      await queryClient.invalidateQueries({ 
+        queryKey: [`/api/goals/${goalId}/comments`],
+        refetchType: 'active'
+      });
+      await queryClient.invalidateQueries({ 
+        queryKey: [`/api/goals/${goalId}/activities`],
+        refetchType: 'active'
+      });
+      await queryClient.invalidateQueries({ 
+        queryKey: [`/api/goals/${goalId}/details`],
+        refetchType: 'active'
       });
     },
     onError: () => {
@@ -121,7 +133,11 @@ export default function GoalActivityFeed({ goalId }: GoalActivityFeedProps) {
       type: 'comment' as const,
       timestamp: comment.createdAt,
     })),
-  ].sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
+  ].sort((a, b) => {
+    const aTime = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+    const bTime = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+    return bTime - aTime; // Most recent first
+  });
 
 
   // Handle mention selection
