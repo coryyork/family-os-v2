@@ -173,7 +173,7 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
             </p>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-6">
             {filteredIssues.map((issue, index) => (
               <Link key={issue.id} href={`/issues/${issue.id}`}>
                 <div 
