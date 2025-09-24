@@ -1259,29 +1259,6 @@ export default function GoalDetailsPage() {
                     {goal.description}
                   </p>
                 )}
-                
-                {/* Team Information - Prominent Display */}
-                {goalTeams && goalTeams.length > 0 && (
-                  <div className="flex items-center gap-2 mt-4">
-                    <Users className="h-5 w-5 text-purple-500" />
-                    <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Teams:</span>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {goalTeams.map((team) => (
-                        <Badge 
-                          key={team.id} 
-                          variant="secondary" 
-                          className="bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 px-3 py-1 flex items-center gap-2"
-                          data-testid={`badge-goal-team-${team.id}`}
-                        >
-                          <div className="w-4 h-4 bg-purple-500 rounded-full flex items-center justify-center text-white text-xs font-medium">
-                            {team.name.charAt(0).toUpperCase()}
-                          </div>
-                          {team.name}
-                        </Badge>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
 
               {/* Goal Metadata */}
