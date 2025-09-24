@@ -280,6 +280,20 @@ export default function TodoDetailsPage() {
     enabled: !!todoId,
   });
 
+  // Fetch related goal if todo has a goalId
+  const { data: relatedGoal } = useQuery({
+    queryKey: [`/api/goals/${todo?.goalId}/details`],
+    enabled: !!todo?.goalId,
+    staleTime: 5 * 60 * 1000, // 5 minutes
+  });
+
+  // Fetch related issue if todo has an issueId
+  const { data: relatedIssue } = useQuery({
+    queryKey: [`/api/issues/${todo?.issueId}`],
+    enabled: !!todo?.issueId,
+    staleTime: 5 * 60 * 1000, // 5 minutes
+  });
+
   // Update todo mutation (including status changes)  
   const updateTodoMutation = useMutation({
     mutationFn: async (data: { status?: string, [key: string]: any }) => {
@@ -796,6 +810,75 @@ export default function TodoDetailsPage() {
                       </div>
                     </div>
                   </div>
+
+                  {/* Related Items Section */}
+                  {(relatedGoal || relatedIssue) && (
+                    <div className="bg-muted/10 rounded-lg p-4 mt-6">
+                      <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
+                        <Target className="h-5 w-5" />
+                        Related Items
+                      </h3>
+                      <div className="space-y-3">
+                        {relatedGoal && (
+                          <div className="flex items-center justify-between p-3 bg-background rounded-md border border-border/50 hover:border-border transition-colors">
+                            <div className="flex items-center gap-3">
+                              <div className="p-2 rounded-md bg-blue-100 dark:bg-blue-900/20">
+                                <Target className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                              </div>
+                              <div>
+                                <div className="font-medium text-sm">Goal</div>
+                                <div className="text-foreground font-medium">{relatedGoal.title}</div>
+                                {relatedGoal.description && (
+                                  <div className="text-muted-foreground text-sm mt-1 line-clamp-2">
+                                    {relatedGoal.description}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            <Button 
+                              variant="ghost" 
+                              size="sm" 
+                              onClick={() => setLocation(`/goals/${relatedGoal.id}`)}
+                              data-testid="button-goto-related-goal"
+                              className="hover:bg-muted"
+                            >
+                              View Goal →
+                            </Button>
+                          </div>
+                        )}
+                        
+                        {relatedIssue && (
+                          <div className="flex items-center justify-between p-3 bg-background rounded-md border border-border/50 hover:border-border transition-colors">
+                            <div className="flex items-center gap-3">
+                              <div className="p-2 rounded-md bg-red-100 dark:bg-red-900/20">
+                                <svg className="h-4 w-4 text-red-600 dark:text-red-400" fill="currentColor" viewBox="0 0 20 20">
+                                  <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                                </svg>
+                              </div>
+                              <div>
+                                <div className="font-medium text-sm">Issue</div>
+                                <div className="text-foreground font-medium">{relatedIssue.title}</div>
+                                {relatedIssue.description && (
+                                  <div className="text-muted-foreground text-sm mt-1 line-clamp-2">
+                                    {relatedIssue.description}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            <Button 
+                              variant="ghost" 
+                              size="sm" 
+                              onClick={() => setLocation(`/issues/${relatedIssue.id}`)}
+                              data-testid="button-goto-related-issue"
+                              className="hover:bg-muted"
+                            >
+                              View Issue →
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Time Tracking Sessions */}
                   <div className="space-y-4 mt-8">
