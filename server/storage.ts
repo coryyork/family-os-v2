@@ -5506,10 +5506,10 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
-  async createVisionMap(data: InsertVisionMap, companyId: string, ownerId: string): Promise<VisionMap> {
+  async createVisionMap(data: InsertVisionMap): Promise<VisionMap> {
     const [result] = await db
       .insert(visionMaps)
-      .values({ ...data, companyId, ownerId })
+      .values(data)
       .returning();
 
     // Create default annual and quarterly structure for the first 3 years

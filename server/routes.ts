@@ -3888,11 +3888,14 @@ export function registerRoutes(app: Express): Server {
       const companyId = req.user!.companyId;
       
       // Validate input data
-      const validatedData = insertVisionMapSchema.parse({
-        ...req.body,
+      const validatedData = insertVisionMapSchema.parse(req.body);
+      
+      // Add server-side fields
+      const dataWithServerFields = {
+        ...validatedData,
         companyId,
-        createdBy: userId
-      });
+        ownerId: userId
+      };
       
       // If teamId is specified, verify user has access
       if (validatedData.teamId) {
@@ -3902,7 +3905,7 @@ export function registerRoutes(app: Express): Server {
         }
       }
       
-      const visionMap = await storage.createVisionMap(validatedData);
+      const visionMap = await storage.createVisionMap(dataWithServerFields);
       res.status(201).json(visionMap);
     } catch (error) {
       if (error instanceof z.ZodError) {
