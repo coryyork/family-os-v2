@@ -173,63 +173,65 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
             </p>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-4">
             {filteredIssues.map((issue, index) => (
               <Link key={issue.id} href={`/issues/${issue.id}`}>
                 <div 
-                  className={`p-3 bg-muted rounded-lg border-l-4 ${getPriorityBorderColor(issue.priority || "3")} hover:bg-muted/80 transition-colors cursor-pointer`}
+                  className={`p-4 bg-muted rounded-lg border-l-4 ${getPriorityBorderColor(issue.priority || "3")} hover:bg-muted/80 transition-colors cursor-pointer`}
                   data-testid={`card-issue-${index}`}
                 >
-                <div className="flex items-start space-x-3">
-                  <div className={`w-6 h-6 ${issue.priority === "1" ? "bg-red-500" : "bg-orange-500"} bg-opacity-10 rounded-full flex items-center justify-center flex-shrink-0 mt-1`}>
-                    <AlertTriangle className={`text-xs ${issue.priority === "1" ? "text-red-500" : "text-orange-500"}`} />
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-card-foreground font-medium" data-testid={`text-issue-title-${index}`}>
-                      {issue.title}
-                    </p>
-                    <p className="text-xs text-muted-foreground mb-2">{issue.description}</p>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {/* Issue Level (Priority) */}
-                      <Badge className={`${getPriorityColor(issue.priority || "3")} text-white text-xs font-medium`}>
-                        {getPriorityLabel(issue.priority || "3")}
-                      </Badge>
-                      
-                      {/* Stage (Status) */}
-                      {(() => {
-                        const statusConfig = getStatusConfig(issue.status || "open");
-                        const StatusIcon = statusConfig.icon;
-                        return (
-                          <Badge className={`${statusConfig.className} text-xs flex items-center gap-1`}>
-                            <StatusIcon className="h-3 w-3" />
-                            {statusConfig.label}
+                  <div className="flex items-start gap-4">
+                    <div className={`w-8 h-8 ${issue.priority === "1" ? "bg-red-500" : "bg-orange-500"} bg-opacity-10 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5`}>
+                      <AlertTriangle className={`w-4 h-4 ${issue.priority === "1" ? "text-red-500" : "text-orange-500"}`} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <h4 className="text-card-foreground font-semibold text-sm mb-1" data-testid={`text-issue-title-${index}`}>
+                        {issue.title}
+                      </h4>
+                      {issue.description && (
+                        <p className="text-xs text-muted-foreground mb-3 line-clamp-2">{issue.description}</p>
+                      )}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {/* Issue Level (Priority) */}
+                        <Badge className={`${getPriorityColor(issue.priority || "3")} text-white text-xs font-medium px-2 py-1`}>
+                          {getPriorityLabel(issue.priority || "3")}
+                        </Badge>
+                        
+                        {/* Stage (Status) */}
+                        {(() => {
+                          const statusConfig = getStatusConfig(issue.status || "open");
+                          const StatusIcon = statusConfig.icon;
+                          return (
+                            <Badge className={`${statusConfig.className} text-xs flex items-center gap-1 px-2 py-1`}>
+                              <StatusIcon className="h-3 w-3" />
+                              {statusConfig.label}
+                            </Badge>
+                          );
+                        })()}
+                        
+                        {/* Due Date */}
+                        {issue.dueDate && (
+                          <Badge variant="outline" className="text-xs flex items-center gap-1 px-2 py-1">
+                            <Calendar className="h-3 w-3" />
+                            Due: {format(new Date(issue.dueDate), 'MMM d')}
                           </Badge>
-                        );
-                      })()}
-                      
-                      {/* Due Date */}
-                      {issue.dueDate && (
-                        <Badge variant="outline" className="text-xs flex items-center gap-1">
-                          <Calendar className="h-3 w-3" />
-                          Due: {format(new Date(issue.dueDate), 'MMM d')}
-                        </Badge>
-                      )}
-                      
-                      {/* Days Since Creation */}
-                      {issue.createdAt && (
-                        <Badge variant="outline" className="text-xs flex items-center gap-1">
-                          <Clock className="h-3 w-3" />
-                          Day {differenceInDays(new Date(), new Date(issue.createdAt)) + 1}
-                        </Badge>
-                      )}
-                      
-                      {/* Assignment Status */}
-                      <span className="text-xs text-muted-foreground">
-                        {issue.assigneeId ? "Assigned" : "Unassigned"}
-                      </span>
+                        )}
+                        
+                        {/* Days Since Creation */}
+                        {issue.createdAt && (
+                          <Badge variant="outline" className="text-xs flex items-center gap-1 px-2 py-1">
+                            <Clock className="h-3 w-3" />
+                            Day {differenceInDays(new Date(), new Date(issue.createdAt)) + 1}
+                          </Badge>
+                        )}
+                        
+                        {/* Assignment Status */}
+                        <span className="text-xs text-muted-foreground ml-1">
+                          {issue.assigneeId ? "Assigned" : "Unassigned"}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
                 </div>
               </Link>
             ))}
