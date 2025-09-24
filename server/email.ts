@@ -346,7 +346,7 @@ export async function sendMentionEmail(
   
   const todoUrl = `${baseUrl}/todos/${todoId}`;
   
-  const subject = `You were mentioned by ${commenterName}`;
+  const subject = `You were mentioned by ${commenterName} in "${todoTitle}"`;
   const text = `Hi ${mentionedUserName},
 
 ${commenterName} mentioned you in a comment on the task: "${todoTitle}"
