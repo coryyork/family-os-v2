@@ -1040,7 +1040,31 @@ export default function CalendarPage() {
                 return (
                   <div 
                     key={day.toISOString()} 
-                    className="flex-1 relative border-r border-border/30 last:border-r-0 transition-all duration-200" 
+                    className="flex-1 relative border-r border-border/30 last:border-r-0 transition-all duration-200"
+                    style={{
+                      // Add visual grid lines for 15-minute intervals
+                      backgroundImage: `
+                        repeating-linear-gradient(
+                          to bottom,
+                          transparent 0,
+                          transparent 14px,
+                          rgba(148, 163, 184, 0.15) 14px,
+                          rgba(148, 163, 184, 0.15) 15px,
+                          transparent 15px,
+                          transparent 29px,
+                          rgba(148, 163, 184, 0.15) 29px,
+                          rgba(148, 163, 184, 0.15) 30px,
+                          transparent 30px,
+                          transparent 44px,
+                          rgba(148, 163, 184, 0.15) 44px,
+                          rgba(148, 163, 184, 0.15) 45px,
+                          transparent 45px,
+                          transparent 59px,
+                          rgba(148, 163, 184, 0.3) 59px,
+                          rgba(148, 163, 184, 0.3) 60px
+                        )
+                      `
+                    }} 
                     data-testid={`day-column-${format(day, "yyyy-MM-dd")}`}
                     onDragOver={(e) => {
                       e.preventDefault(); // Allow drop
