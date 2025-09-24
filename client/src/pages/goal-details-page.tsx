@@ -1972,12 +1972,12 @@ export default function GoalDetailsPage() {
                                               </div>
                                             ) : (
                                               <span 
-                                                className="cursor-pointer hover:text-purple-500 transition-colors inline-flex items-center gap-1"
+                                                className="cursor-pointer hover:text-purple-500 transition-colors inline-flex items-center gap-1 max-w-fit text-nowrap"
                                                 onClick={() => handleStartEditMilestoneDueDate(milestone.id, milestone.dueDate)}
                                                 data-testid={`text-milestone-due-date-${milestone.id}`}
                                               >
                                                 <Calendar className="h-3 w-3" />
-                                                Due: {milestone.dueDate ? format(new Date(milestone.dueDate), 'MMM d') : 'Set date'}
+                                                Due: {milestone.dueDate ? format(new Date(milestone.dueDate), 'MMM d, yyyy') : 'Set date'}
                                               </span>
                                             )}
                                           </div>
