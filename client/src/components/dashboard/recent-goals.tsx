@@ -129,19 +129,21 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
           return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
 
         case "team":
-          // Sort by team name alphabetically
-          const getTeamName = (goal: GoalWithMilestones) => {
+          // Sort by team name alphabetically with deterministic multi-team handling
+          const getTeamSortKey = (goal: GoalWithMilestones) => {
             if (goal.teams && goal.teams.length > 0) {
-              return goal.teams[0].name.toLowerCase();
+              // For multi-team goals, create a sorted, pipe-separated key
+              return goal.teams.map(t => t.name.toLowerCase()).sort().join("|");
             }
             if (goal.team) {
               return goal.team.name.toLowerCase();
             }
-            return "";
+            // Place no-team goals last with "~zzz" key
+            return "~zzz";
           };
-          const aTeam = getTeamName(a);
-          const bTeam = getTeamName(b);
-          return aTeam.localeCompare(bTeam);
+          const aTeamKey = getTeamSortKey(a);
+          const bTeamKey = getTeamSortKey(b);
+          return aTeamKey.localeCompare(bTeamKey);
 
         default:
           return 0;
@@ -171,9 +173,9 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
                 </SelectContent>
               </Select>
             </div>
-            <a href="/goals" className="text-primary hover:underline text-sm" data-testid="link-view-all-goals">
+            <Link href="/goals" className="text-primary hover:underline text-sm" data-testid="link-view-all-goals">
               View all
-            </a>
+            </Link>
           </div>
         </div>
       </CardHeader>
@@ -191,7 +193,7 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
               <div key={goal.id} className="p-4 bg-muted rounded-lg space-y-4" data-testid={`card-goal-${index}`}>
                 {/* Goal Header */}
                 <div className="flex items-center justify-between">
-                  <Link href={`/goals/${goal.id}`} className="flex items-center space-x-4 hover:opacity-80 transition-opacity cursor-pointer flex-1">
+                  <Link href={`/goals/${goal.id}`} className="flex items-center space-x-4 hover:opacity-80 transition-opacity cursor-pointer flex-1" data-testid={`link-goal-${index}`}>
                     <div className="w-12 h-12 bg-blue-500 bg-opacity-10 rounded-lg flex items-center justify-center">
                       <Target className="text-blue-500" />
                     </div>
