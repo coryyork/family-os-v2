@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
-import { Target, CheckCircle2, Circle, Users } from "lucide-react";
+import { Target, CheckCircle2, Circle, Users, TrendingUp, AlertTriangle, Clock } from "lucide-react";
 import { Goal, GoalMilestone, Team } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
@@ -19,6 +19,48 @@ interface GoalWithMilestones extends Goal {
 
 interface RecentGoalsProps {
   teamId: string;
+}
+
+// Helper function to get status styling
+function getStatusConfig(status: string) {
+  switch (status) {
+    case "on_track":
+      return {
+        label: "On Track",
+        icon: TrendingUp,
+        className: "bg-green-50 dark:bg-green-950/30 text-green-700 dark:text-green-300 border border-green-200 dark:border-green-800"
+      };
+    case "off_track":
+      return {
+        label: "Off Track", 
+        icon: AlertTriangle,
+        className: "bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800"
+      };
+    case "completed":
+      return {
+        label: "Completed",
+        icon: CheckCircle2,
+        className: "bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800"
+      };
+    case "failed":
+      return {
+        label: "Failed",
+        icon: AlertTriangle,
+        className: "bg-gray-50 dark:bg-gray-950/30 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800"
+      };
+    case "cancelled":
+      return {
+        label: "Cancelled",
+        icon: Circle,
+        className: "bg-yellow-50 dark:bg-yellow-950/30 text-yellow-700 dark:text-yellow-300 border border-yellow-200 dark:border-yellow-800"
+      };
+    default:
+      return {
+        label: "Unknown",
+        icon: Clock,
+        className: "bg-gray-50 dark:bg-gray-950/30 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800"
+      };
+  }
 }
 
 export default function RecentGoals({ teamId }: RecentGoalsProps) {
@@ -88,10 +130,26 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
                       <h4 className="font-medium text-card-foreground hover:text-blue-600 transition-colors" data-testid={`text-goal-title-${index}`}>
                         {goal.title}
                       </h4>
-                      <div className="flex items-center gap-2 mt-1">
+                      <div className="flex items-center gap-2 mt-1 flex-wrap">
                         <p className="text-muted-foreground text-sm">
                           {goal.dueDate ? `Due: ${new Date(goal.dueDate).toLocaleDateString()}` : "No due date"}
                         </p>
+                        
+                        {/* Goal Status Badge */}
+                        {(() => {
+                          const statusConfig = getStatusConfig(goal.status || "on_track");
+                          const StatusIcon = statusConfig.icon;
+                          return (
+                            <Badge 
+                              className={cn("text-xs flex items-center gap-1", statusConfig.className)}
+                              data-testid={`badge-goal-status-${index}`}
+                            >
+                              <StatusIcon className="h-3 w-3" />
+                              {statusConfig.label}
+                            </Badge>
+                          );
+                        })()}
+                        
                         {/* Show all teams for this goal */}
                         {goal.teams && goal.teams.length > 0 && (
                           <div className="flex items-center gap-1 flex-wrap">
