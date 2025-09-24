@@ -141,6 +141,21 @@ export default function CalendarPage() {
     initialMouseY: undefined
   });
 
+  // Drag and drop state for day view todos
+  const [dayDragState, setDayDragState] = useState<{
+    isDragging: boolean;
+    draggedTodo: CalendarEvent | null;
+    draggedFromDate: Date | null;
+    dragOverHour: number | null;
+    dragOffset: { x: number; y: number };
+  }>({
+    isDragging: false,
+    draggedTodo: null,
+    draggedFromDate: null,
+    dragOverHour: null,
+    dragOffset: { x: 0, y: 0 }
+  });
+
   // Fetch team members
   const { data: teamMembers, isLoading: teamMembersLoading } = useQuery<User[]>({
     queryKey: ["/api/teams", selectedTeamId, "members"],
@@ -319,6 +334,95 @@ export default function CalendarPage() {
   // Stable refs to avoid re-subscribing on every state change
   const resizeStateRef = useRef(resizeState);
   resizeStateRef.current = resizeState;
+
+  // Drag and drop handlers for day view
+  const handleDragStart = (e: React.DragEvent, todo: CalendarEvent) => {
+    if (todo.type !== 'todo') return; // Only allow dragging todos
+    
+    setDayDragState({
+      isDragging: true,
+      draggedTodo: todo,
+      draggedFromDate: todo.startTime ? new Date(todo.startTime) : new Date(todo.date),
+      dragOverHour: null,
+      dragOffset: { x: 0, y: 0 }
+    });
+
+    // Set drag data
+    e.dataTransfer.setData('text/plain', todo.id);
+    e.dataTransfer.effectAllowed = 'move';
+    
+    // Add visual feedback
+    (e.currentTarget as HTMLElement).style.opacity = '0.5';
+  };
+
+  const handleDragEnd = (e: React.DragEvent) => {
+    // Reset visual state
+    (e.currentTarget as HTMLElement).style.opacity = '1';
+    
+    setDayDragState({
+      isDragging: false,
+      draggedTodo: null,
+      draggedFromDate: null,
+      dragOverHour: null,
+      dragOffset: { x: 0, y: 0 }
+    });
+  };
+
+  const handleDragOver = (e: React.DragEvent, hour: number) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    
+    setDayDragState(prev => ({
+      ...prev,
+      dragOverHour: hour
+    }));
+  };
+
+  const handleDragLeave = () => {
+    setDayDragState(prev => ({
+      ...prev,
+      dragOverHour: null
+    }));
+  };
+
+  const handleDrop = (e: React.DragEvent, hour: number) => {
+    e.preventDefault();
+    
+    if (!dayDragState.draggedTodo) return;
+    
+    const todoId = dayDragState.draggedTodo.id.replace(/-start$|-due$/, '');
+    
+    // Calculate new start time based on dropped hour - use the currently viewed date, not today
+    const newStartTime = new Date(currentDate);
+    newStartTime.setHours(hour, 0, 0, 0);
+    
+    // Calculate duration from original todo
+    let duration = 60; // Default to 1 hour
+    if (dayDragState.draggedTodo.startTime && dayDragState.draggedTodo.endTime) {
+      const originalStart = new Date(dayDragState.draggedTodo.startTime);
+      const originalEnd = new Date(dayDragState.draggedTodo.endTime);
+      duration = (originalEnd.getTime() - originalStart.getTime()) / (1000 * 60); // minutes
+    }
+    
+    // Calculate new end time
+    const newEndTime = new Date(newStartTime.getTime() + duration * 60 * 1000);
+    
+    // Update the todo
+    updateTodoDateMutation.mutate({
+      todoId,
+      startDate: newStartTime.toISOString(),
+      dueDate: newEndTime.toISOString()
+    });
+    
+    // Reset drag state
+    setDayDragState({
+      isDragging: false,
+      draggedTodo: null,
+      draggedFromDate: null,
+      dragOverHour: null,
+      dragOffset: { x: 0, y: 0 }
+    });
+  };
 
   // Global mouse event handlers for resizing with real-time preview
   useEffect(() => {
@@ -932,9 +1036,17 @@ export default function CalendarPage() {
               return (
                 <div
                   key={hour}
-                  className="absolute w-full h-20 border-b border-border/20"
+                  className={cn(
+                    "absolute w-full h-20 border-b border-border/20 transition-colors",
+                    dayDragState.dragOverHour === hour && dayDragState.isDragging 
+                      ? "bg-amber-100 dark:bg-amber-900/20 border-amber-300" 
+                      : ""
+                  )}
                   style={{ top: `${index * 80}px` }}
                   data-testid={`hour-slot-${hour}`}
+                  onDragOver={(e) => handleDragOver(e, hour)}
+                  onDragLeave={handleDragLeave}
+                  onDrop={(e) => handleDrop(e, hour)}
                 >
                   <div className="p-3">
                     <div className={cn(
@@ -989,15 +1101,21 @@ export default function CalendarPage() {
                     bgColor = "bg-gray-500";
                 }
 
+                const isDraggable = event.type === 'todo';
+
                 return (
                   <div
                     key={event.id}
                     className={cn(
-                      "absolute left-0 right-0 rounded-lg p-3 text-white font-medium shadow-md cursor-pointer hover:shadow-lg transition-all border-l-4 border-white/40",
-                      bgColor
+                      "absolute left-0 right-0 rounded-lg p-3 text-white font-medium shadow-md transition-all border-l-4 border-white/40",
+                      bgColor,
+                      isDraggable ? "cursor-move hover:shadow-lg" : "cursor-pointer hover:shadow-lg"
                     )}
                     style={style}
-                    onClick={() => handleEventClick(event)}
+                    draggable={isDraggable}
+                    onDragStart={(e) => isDraggable ? handleDragStart(e, event) : undefined}
+                    onDragEnd={isDraggable ? handleDragEnd : undefined}
+                    onClick={() => !dayDragState.isDragging ? handleEventClick(event) : undefined}
                     data-testid={`day-event-${event.id}`}
                   >
                     <div className="flex items-start justify-between gap-2 h-full">
