@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,24 +9,77 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
 import { Plus, Target, Calendar, TrendingUp, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { InsertVisionMap, VisionMap, Goal } from "@shared/schema";
 
 export default function VisionMapPage() {
   const { user } = useAuth();
-  const { selectedTeamId } = useTeam();
+  const { selectedTeamId, teams } = useTeam();
+  const { toast } = useToast();
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [selectedVisionMap, setSelectedVisionMap] = useState<string | null>(null);
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [newVisionMapName, setNewVisionMapName] = useState("");
+  const [newVisionMapTeamId, setNewVisionMapTeamId] = useState<string | undefined>(undefined);
 
   // Fetch vision maps for the company
-  const { data: visionMaps = [], isLoading: isLoadingVisionMaps } = useQuery({
+  const { data: visionMaps = [], isLoading: isLoadingVisionMaps } = useQuery<VisionMap[]>({
     queryKey: ["/api/vision-maps"],
   });
 
   // Fetch quarterly goals for auto-population
-  const { data: quarterlyGoals } = useQuery({
+  const { data: quarterlyGoals } = useQuery<Record<string, Goal[]>>({
     queryKey: ["/api/vision-maps/quarterly-goals", selectedYear],
   });
+
+  // Create vision map mutation
+  const createVisionMapMutation = useMutation({
+    mutationFn: async (data: InsertVisionMap): Promise<VisionMap> => {
+      const response = await apiRequest("POST", "/api/vision-maps", data);
+      const visionMap = await response.json();
+      return visionMap as VisionMap;
+    },
+    onSuccess: (newVisionMap: VisionMap) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/vision-maps"] });
+      setSelectedVisionMap(newVisionMap.id);
+      setIsCreateDialogOpen(false);
+      setNewVisionMapName("");
+      setNewVisionMapTeamId(undefined);
+      toast({
+        title: "Success",
+        description: "Vision map created successfully",
+      });
+    },
+    onError: (error) => {
+      console.error("Failed to create vision map:", error);
+      toast({
+        title: "Error",
+        description: "Failed to create vision map",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleCreateVisionMap = () => {
+    if (!newVisionMapName.trim()) {
+      toast({
+        title: "Error",
+        description: "Please enter a name for the vision map",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    createVisionMapMutation.mutate({
+      name: newVisionMapName.trim(),
+      teamId: newVisionMapTeamId || null,
+    });
+  };
 
   const currentYear = new Date().getFullYear();
   const years = [currentYear, currentYear + 1, currentYear + 2];
@@ -45,7 +98,11 @@ export default function VisionMapPage() {
               Strategic planning and goal alignment across your organization
             </p>
           </div>
-          <Button className="flex items-center gap-2" data-testid="button-create-vision-map">
+          <Button 
+            className="flex items-center gap-2" 
+            onClick={() => setIsCreateDialogOpen(true)}
+            data-testid="button-create-vision-map"
+          >
             <Plus className="h-4 w-4" />
             New Vision Map
           </Button>
@@ -86,7 +143,10 @@ export default function VisionMapPage() {
                   <p className="text-muted-foreground mb-4">
                     Create your first vision map to start strategic planning
                   </p>
-                  <Button data-testid="button-create-first-vision-map">
+                  <Button 
+                    onClick={() => setIsCreateDialogOpen(true)}
+                    data-testid="button-create-first-vision-map"
+                  >
                     <Plus className="h-4 w-4 mr-2" />
                     Create Vision Map
                   </Button>
@@ -94,7 +154,7 @@ export default function VisionMapPage() {
               </Card>
             ) : (
               <div className="space-y-4">
-                {visionMaps.map((visionMap: any) => (
+                {visionMaps.map((visionMap) => (
                   <Card 
                     key={visionMap.id}
                     className={cn(
@@ -114,7 +174,7 @@ export default function VisionMapPage() {
                     </CardHeader>
                     <CardContent>
                       <div className="text-sm text-muted-foreground">
-                        Created {new Date(visionMap.createdAt).toLocaleDateString()}
+                        Created {visionMap.createdAt ? new Date(visionMap.createdAt).toLocaleDateString() : 'Unknown'}
                       </div>
                     </CardContent>
                   </Card>
@@ -243,21 +303,21 @@ export default function VisionMapPage() {
                       </div>
 
                       {/* Auto-populated Goals */}
-                      {quarterlyGoals?.[`Q${index + 1}`]?.length > 0 && (
+                      {quarterlyGoals && quarterlyGoals[`Q${index + 1}`]?.length > 0 && (
                         <div>
                           <h4 className="text-sm font-medium text-card-foreground mb-3 flex items-center gap-2">
                             <Calendar className="h-4 w-4" />
                             Goals Due This Quarter
                           </h4>
                           <div className="space-y-2">
-                            {quarterlyGoals[`Q${index + 1}`].map((goal: any) => (
+                            {quarterlyGoals[`Q${index + 1}`].map((goal) => (
                               <Card key={goal.id} className="cursor-pointer hover:shadow-sm transition-shadow">
                                 <CardContent className="p-3">
                                   <div className="flex items-center justify-between">
                                     <div>
                                       <div className="font-medium text-sm">{goal.title}</div>
                                       <div className="text-xs text-muted-foreground">
-                                        Due: {new Date(goal.dueDate).toLocaleDateString()}
+                                        Due: {goal.dueDate ? new Date(goal.dueDate).toLocaleDateString() : 'No due date'}
                                       </div>
                                     </div>
                                     <Badge variant="outline" className="text-xs">
@@ -290,6 +350,65 @@ export default function VisionMapPage() {
           </div>
         </div>
       </div>
+
+      {/* Create Vision Map Dialog */}
+      <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Create New Vision Map</DialogTitle>
+            <DialogDescription>
+              Create a strategic vision map to plan and track your organization's goals over the next 3 years.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="vision-map-name">Name</Label>
+              <Input
+                id="vision-map-name"
+                placeholder="e.g., Company 3-Year Vision, Team Growth Plan"
+                value={newVisionMapName}
+                onChange={(e) => setNewVisionMapName(e.target.value)}
+                data-testid="input-vision-map-name"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="vision-map-team">Scope</Label>
+              <Select
+                value={newVisionMapTeamId || "company"}
+                onValueChange={(value) => setNewVisionMapTeamId(value === "company" ? undefined : value)}
+              >
+                <SelectTrigger data-testid="select-vision-map-scope">
+                  <SelectValue placeholder="Select scope" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="company">Company-wide</SelectItem>
+                  {teams?.map((team) => (
+                    <SelectItem key={team.id} value={team.id}>
+                      {team.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setIsCreateDialogOpen(false)}
+              data-testid="button-cancel-create"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleCreateVisionMap}
+              disabled={createVisionMapMutation.isPending}
+              data-testid="button-confirm-create"
+            >
+              {createVisionMapMutation.isPending ? "Creating..." : "Create Vision Map"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
