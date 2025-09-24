@@ -108,6 +108,17 @@ export default function CalendarPage() {
   const [showGoogleCalendar, setShowGoogleCalendar] = useState(true);
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
+  
+  // Drag and drop state for better precision
+  const [dragState, setDragState] = useState<{
+    isDragging: boolean;
+    cachedRects: { [key: string]: DOMRect };
+    dragIndicator: { show: boolean; x: number; y: number; time: string; day: Date } | null;
+  }>({
+    isDragging: false,
+    cachedRects: {},
+    dragIndicator: null
+  });
 
   // Fetch team members
   const { data: teamMembers, isLoading: teamMembersLoading } = useQuery<User[]>({
@@ -1086,8 +1097,9 @@ export default function CalendarPage() {
                       try {
                         const todoData = JSON.parse(e.dataTransfer.getData('application/json'));
                         
-                        // Calculate the new time based on drop position using precise geometry
-                        const rect = e.currentTarget.getBoundingClientRect();
+                        // Calculate the new time based on drop position using cached rects for precision
+                        const dayKey = format(day, "yyyy-MM-dd");
+                        const rect = dragState.cachedRects[dayKey] || e.currentTarget.getBoundingClientRect();
                         const scrollContainer = document.querySelector('.overflow-y-auto');
                         const scrollTop = scrollContainer ? scrollContainer.scrollTop : 0;
                         
@@ -1191,6 +1203,15 @@ export default function CalendarPage() {
                           onDragStart={(e) => {
                             if (!isDraggable) return;
                             
+                            // Cache all day column rects for precise calculations
+                            const newCachedRects: { [key: string]: DOMRect } = {};
+                            weekDays.forEach((weekDay) => {
+                              const dayElement = document.querySelector(`[data-testid="day-column-${format(weekDay, "yyyy-MM-dd")}"]`) as HTMLElement;
+                              if (dayElement) {
+                                newCachedRects[format(weekDay, "yyyy-MM-dd")] = dayElement.getBoundingClientRect();
+                              }
+                            });
+                            
                             // Store todo data for the drop handler
                             const todoData = {
                               id: event.id.replace(/-start$|-due$/, ''), // Get original todo ID
@@ -1202,12 +1223,24 @@ export default function CalendarPage() {
                             e.dataTransfer.setData('application/json', JSON.stringify(todoData));
                             e.dataTransfer.effectAllowed = 'move';
                             
+                            // Update drag state
+                            setDragState({
+                              isDragging: true,
+                              cachedRects: newCachedRects,
+                              dragIndicator: null
+                            });
+                            
                             // Add visual feedback
                             e.currentTarget.style.opacity = '0.5';
                           }}
                           onDragEnd={(e) => {
-                            // Reset visual feedback
+                            // Reset visual feedback and drag state
                             e.currentTarget.style.opacity = '1';
+                            setDragState({
+                              isDragging: false,
+                              cachedRects: {},
+                              dragIndicator: null
+                            });
                           }}
                           data-testid={`week-event-${event.id}`}
                         >
