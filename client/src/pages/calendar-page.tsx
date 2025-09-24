@@ -337,8 +337,8 @@ export default function CalendarPage() {
         const scrollTop = scrollContainer ? scrollContainer.scrollTop : 0;
         const relativeY = currentMouseY - rect.top + scrollTop;
         
-        // Week view hours (8 AM to 11 PM)
-        const startHour = 8;
+        // Week view hours (1 AM to 11 PM)
+        const startHour = 1;
         const endHour = 23;
         const totalHours = endHour - startHour;
         const totalMinutes = totalHours * 60;
@@ -721,7 +721,7 @@ export default function CalendarPage() {
   const getEventPosition = (time: Date) => {
     const hour = getHours(time);
     const minute = getMinutes(time);
-    const startHour = 8; // 8 AM
+    const startHour = 1; // 1 AM
     const endHour = 23; // 11 PM
     
     if (hour < startHour) return 0;
@@ -788,9 +788,9 @@ export default function CalendarPage() {
     const dayNumber = format(currentDate, "d");
     const monthName = format(currentDate, "MMMM");
 
-    // Define hours from 7 AM to 7 PM for the daily view
-    const startHour = 7;
-    const endHour = 19;
+    // Define hours from 1 AM to 11 PM for the daily view
+    const startHour = 1;
+    const endHour = 23;
     const totalHours = endHour - startHour + 1;
     const hours = Array.from({ length: totalHours }, (_, i) => i + startHour);
 
@@ -1029,9 +1029,9 @@ export default function CalendarPage() {
     const weekNumber = getWeek(start);
     const monthName = format(start, "MMMM");
 
-    // Define hours from 8 AM to 6 PM for the weekly view
-    const startHour = 8;
-    const endHour = 18;
+    // Define hours from 1 AM to 11 PM for the weekly view
+    const startHour = 1;
+    const endHour = 23;
     const totalHours = endHour - startHour + 1;
     const hours = Array.from({ length: totalHours }, (_, i) => i + startHour);
 
