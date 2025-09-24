@@ -295,11 +295,6 @@ export default function CalendarPage() {
   const getCalendarEvents = (): CalendarEvent[] => {
     const events: CalendarEvent[] = [];
 
-    // DEBUG: Log todo data
-    console.log("=== CALENDAR DEBUG ===");
-    console.log("Total todos:", todos.length);
-    console.log("Todos with due dates:", todos.filter(t => t.dueDate).length);
-    console.log("All todos:", todos.map(t => ({ id: t.id, title: t.title, dueDate: t.dueDate, startDate: t.startDate })));
 
     // Add todos with start and due dates - SIMPLIFIED LOGIC
     todos.forEach(todo => {
@@ -311,7 +306,6 @@ export default function CalendarPage() {
         const originalHours = getHours(dueDate);
         const originalMinutes = getMinutes(dueDate);
         
-        console.log(`Processing todo "${todo.title}" - Due: ${todo.dueDate}, Hours: ${originalHours}, Minutes: ${originalMinutes}`);
         
         // All-day detection: Check if original date string contains time info
         // If the original date string is date-only (like "2025-09-25") it will be stored as midnight
@@ -338,7 +332,6 @@ export default function CalendarPage() {
           allDay: isAllDay
         });
         
-        console.log(`Created event for "${todo.title}" - AllDay: ${isAllDay}, HasTime: ${hasTimeComponent}, StartTime: ${isAllDay ? 'undefined' : dueTime}`);
       }
       
       // Add start date event if it exists and NO due date (to avoid duplicates)
@@ -347,7 +340,6 @@ export default function CalendarPage() {
         const originalHours = getHours(startDate);
         const originalMinutes = getMinutes(startDate);
         
-        console.log(`Processing todo "${todo.title}" - Start: ${todo.startDate}, Hours: ${originalHours}, Minutes: ${originalMinutes}`);
         
         // Same all-day detection logic for start dates
         const startDateString = todo.startDate;
@@ -372,17 +364,10 @@ export default function CalendarPage() {
           allDay: isAllDay
         });
         
-        console.log(`Created start event for "${todo.title}" - AllDay: ${isAllDay}, HasTime: ${hasTimeComponent}`);
       }
       
     });
 
-    // DEBUG: Log final events array
-    console.log("=== FINAL EVENTS ===");
-    console.log("Total events created:", events.length);
-    events.forEach(event => {
-      console.log(`Event: "${event.title}" - Type: ${event.type}, AllDay: ${event.allDay}, Date: ${event.date}`);
-    });
 
     // Add goals with start and due dates
     goals.forEach(goal => {
@@ -508,9 +493,6 @@ export default function CalendarPage() {
       });
     }
 
-    // Final debug log before filtering
-    console.log("=== RETURNING EVENTS ===");
-    console.log("Events before filtering:", events.length);
     
     // Apply filters
     return events.filter(event => {
