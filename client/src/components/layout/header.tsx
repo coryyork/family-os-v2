@@ -32,8 +32,8 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
           </div>
         </div>
 
-        {/* Mobile title - simplified */}
-        <div className="sm:hidden flex-shrink-0">
+        {/* Mobile title - simplified with space for menu button */}
+        <div className="sm:hidden flex-shrink-0 ml-8 lg:ml-0">
           <h1 className="text-lg font-bold text-card-foreground whitespace-nowrap">Dashboard</h1>
         </div>
 
