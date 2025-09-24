@@ -1555,7 +1555,7 @@ export function registerRoutes(app: Express): Server {
       }
 
       // Parse @mentions from content
-      const mentionPattern = /@([a-zA-Z0-9._-]+)/g;
+      const mentionPattern = /@([a-zA-Z0-9._@-]+)/g;
       const mentions = content.match(mentionPattern) || [];
       const mentionedUsernames = mentions.map((m: string) => m.substring(1)); // Remove @ symbol
       
