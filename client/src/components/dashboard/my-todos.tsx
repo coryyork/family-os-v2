@@ -563,7 +563,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
         ) : (
           <div className="flex-1 min-h-0 overflow-y-auto space-y-2 sm:space-y-3">
             {sortedTodos.map((todo, index) => {
-              const isOverdue = todo.dueDate && new Date(todo.dueDate) < new Date();
+              const isOverdue = todo.dueDate && new Date(todo.dueDate) < new Date() && todo.status !== "completed";
               const isDueToday = todo.dueDate && 
                 new Date(todo.dueDate).toDateString() === new Date().toDateString();
 
@@ -596,29 +596,42 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           <div className="flex-1 min-w-0">
                             <p className={cn(
                               "text-sm font-medium leading-tight break-words",
-                              todo.status === "completed" ? "line-through text-muted-foreground" : "text-card-foreground"
+                              todo.status === "completed" ? "line-through text-muted-foreground" : 
+                              isOverdue ? "text-card-foreground dark:text-white" : "text-card-foreground"
                             )} data-testid={`text-todo-title-mobile-${index}`}
                                title={todo.title}>
                               {todo.title}
                             </p>
                             {/* Team name display */}
                             {todo.teamName && (
-                              <div className="flex items-center text-xs text-muted-foreground mt-1">
-                                <span className="bg-muted/50 px-2 py-0.5 rounded-md border">
+                              <div className={cn(
+                                "flex items-center text-xs mt-1",
+                                isOverdue ? "text-muted-foreground dark:text-gray-300" : "text-muted-foreground"
+                              )}>
+                                <span className={cn(
+                                  "px-2 py-0.5 rounded-md border",
+                                  isOverdue ? "bg-muted/50 dark:bg-red-900/50 dark:border-red-700" : "bg-muted/50"
+                                )}>
                                   {todo.teamName}
                                 </span>
                               </div>
                             )}
                             {/* Recurring indicator */}
                             {todo.recurrenceType && todo.recurrenceType !== 'none' && (
-                              <div className="flex items-center text-blue-600 dark:text-blue-400 mt-1" title={`Recurring ${todo.recurrenceType}`}>
+                              <div className={cn(
+                                "flex items-center mt-1",
+                                isOverdue ? "text-blue-600 dark:text-blue-300" : "text-blue-600 dark:text-blue-400"
+                              )} title={`Recurring ${todo.recurrenceType}`}>
                                 <RefreshCw className="h-3 w-3 mr-1" />
                                 <span className="text-xs">{todo.recurrenceType}</span>
                               </div>
                             )}
                           </div>
                         </div>
-                        <ExternalLink className="h-4 w-4 text-muted-foreground flex-shrink-0 mt-0.5" />
+                        <ExternalLink className={cn(
+                          "h-4 w-4 flex-shrink-0 mt-0.5",
+                          isOverdue ? "text-muted-foreground dark:text-gray-300" : "text-muted-foreground"
+                        )} />
                       </div>
                     </Link>
 
@@ -795,15 +808,22 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                             <div className="flex-1 min-w-0">
                               <p className={cn(
                                 "text-sm font-medium leading-tight break-words",
-                                todo.status === "completed" ? "line-through text-muted-foreground" : "text-card-foreground"
+                                todo.status === "completed" ? "line-through text-muted-foreground" : 
+                                isOverdue ? "text-card-foreground dark:text-white" : "text-card-foreground"
                               )} data-testid={`text-todo-title-${index}`}
                                  title={todo.title}>
                                 {todo.title}
                               </p>
                               {/* Team name display for desktop */}
                               {todo.teamName && (
-                                <div className="flex items-center text-xs text-muted-foreground mt-1">
-                                  <span className="bg-muted/50 px-2 py-0.5 rounded-md border text-xs">
+                                <div className={cn(
+                                  "flex items-center text-xs mt-1",
+                                  isOverdue ? "text-muted-foreground dark:text-gray-300" : "text-muted-foreground"
+                                )}>
+                                  <span className={cn(
+                                    "px-2 py-0.5 rounded-md border text-xs",
+                                    isOverdue ? "bg-muted/50 dark:bg-red-900/50 dark:border-red-700" : "bg-muted/50"
+                                  )}>
                                     {todo.teamName}
                                   </span>
                                 </div>
@@ -844,7 +864,10 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           <div className="flex items-center flex-wrap gap-1 sm:gap-2 text-xs">
                             {/* Recurring indicator */}
                             {todo.recurrenceType && todo.recurrenceType !== 'none' && (
-                              <span className="flex items-center text-blue-600 dark:text-blue-400" title={`Recurring ${todo.recurrenceType}`}>
+                              <span className={cn(
+                                "flex items-center",
+                                isOverdue ? "text-blue-600 dark:text-blue-300" : "text-blue-600 dark:text-blue-400"
+                              )} title={`Recurring ${todo.recurrenceType}`}>
                                 <RefreshCw className="h-3 w-3 mr-1" />
                                 {todo.recurrenceType}
                               </span>
