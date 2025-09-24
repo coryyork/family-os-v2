@@ -502,39 +502,72 @@ export default function CalendarPage() {
         </div>
       </div>
 
+      <Separator />
+
       {/* Priority Filter */}
       <div className="space-y-2">
         <h4 className="text-sm font-medium">Priority</h4>
         <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-          <SelectTrigger className="w-full" data-testid="select-priority-filter">
+          <SelectTrigger data-testid="select-priority-filter">
             <SelectValue placeholder="All priorities" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Priorities</SelectItem>
-            <SelectItem value="low">Low</SelectItem>
-            <SelectItem value="medium">Medium</SelectItem>
-            <SelectItem value="high">High</SelectItem>
-            <SelectItem value="urgent">Urgent</SelectItem>
+            <SelectItem value="all">All priorities</SelectItem>
+            <SelectItem value="1">Priority 1 (Highest)</SelectItem>
+            <SelectItem value="2">Priority 2</SelectItem>
+            <SelectItem value="3">Priority 3</SelectItem>
+            <SelectItem value="4">Priority 4</SelectItem>
+            <SelectItem value="5">Priority 5 (Lowest)</SelectItem>
           </SelectContent>
         </Select>
       </div>
+
+      <Separator />
 
       {/* Assignee Filter */}
       <div className="space-y-2">
         <h4 className="text-sm font-medium">Assignee</h4>
         <Select value={assigneeFilter} onValueChange={setAssigneeFilter}>
-          <SelectTrigger className="w-full" data-testid="select-assignee-filter">
+          <SelectTrigger data-testid="select-assignee-filter">
             <SelectValue placeholder="All assignees" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Assignees</SelectItem>
-            {teamMembers?.map((member) => (
+            <SelectItem value="all">All assignees</SelectItem>
+            {teamMembers?.map(member => (
               <SelectItem key={member.id} value={member.id}>
-                {member.name}
+                <div className="flex items-center gap-2">
+                  <Avatar className="h-4 w-4">
+                    <AvatarFallback className="text-xs">
+                      {member.name?.charAt(0)}
+                    </AvatarFallback>
+                  </Avatar>
+                  {member.name}
+                </div>
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
+      </div>
+
+      <Separator />
+
+      {/* Quick Stats */}
+      <div className="space-y-2">
+        <h4 className="text-sm font-medium">Quick Stats</h4>
+        <div className="space-y-1 text-sm text-muted-foreground">
+          <div data-testid="text-total-events">
+            Total events: {getEventsForRange().length}
+          </div>
+          <div data-testid="text-todos-count">
+            Todos: {getEventsForRange().filter(e => e.type === 'todo').length}
+          </div>
+          <div data-testid="text-goals-count">
+            Goals: {getEventsForRange().filter(e => e.type === 'goal').length}
+          </div>
+          <div data-testid="text-issues-count">
+            Issues: {getEventsForRange().filter(e => e.type === 'issue').length}
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -2236,6 +2269,8 @@ export default function CalendarPage() {
                 onClick={() => setMobileFiltersOpen(!mobileFiltersOpen)}
                 className="w-full"
                 data-testid="button-mobile-filters"
+                aria-expanded={mobileFiltersOpen}
+                aria-controls="mobile-filter-panel"
               >
                 <Filter className="h-4 w-4 mr-2" />
                 Filters {mobileFiltersOpen ? '(Hide)' : '(Show)'}
@@ -2244,7 +2279,7 @@ export default function CalendarPage() {
 
             {/* Mobile Filter Panel */}
             {mobileFiltersOpen && (
-              <div className="md:hidden">
+              <div className="md:hidden" id="mobile-filter-panel">
                 <Card>
                   <CardContent className="p-4">
                     {renderFilterContent()}
@@ -2281,133 +2316,8 @@ export default function CalendarPage() {
                       Filters
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="space-y-4">
-                    {/* Event Type Filters */}
-                    <div className="space-y-3">
-                      <h4 className="text-sm font-medium">Event Types</h4>
-                      
-                      <div className="space-y-2">
-                        <div className="flex items-center space-x-2">
-                          <Checkbox 
-                            id="todos" 
-                            checked={showTodos} 
-                            onCheckedChange={(checked) => setShowTodos(checked === true)}
-                            data-testid="checkbox-show-todos"
-                          />
-                          <label htmlFor="todos" className="text-sm flex items-center gap-2">
-                            <div className="w-3 h-3 bg-amber-500 rounded"></div>
-                            Todos
-                          </label>
-                        </div>
-                        
-                        <div className="flex items-center space-x-2">
-                          <Checkbox 
-                            id="goals" 
-                            checked={showGoals} 
-                            onCheckedChange={(checked) => setShowGoals(checked === true)}
-                            data-testid="checkbox-show-goals"
-                          />
-                          <label htmlFor="goals" className="text-sm flex items-center gap-2">
-                            <div className="w-3 h-3 bg-orange-500 rounded"></div>
-                            Goals
-                          </label>
-                        </div>
-                        
-                        <div className="flex items-center space-x-2">
-                          <Checkbox 
-                            id="issues" 
-                            checked={showIssues} 
-                            onCheckedChange={(checked) => setShowIssues(checked === true)}
-                            data-testid="checkbox-show-issues"
-                          />
-                          <label htmlFor="issues" className="text-sm flex items-center gap-2">
-                            <div className="w-3 h-3 bg-red-500 rounded"></div>
-                            Issues
-                          </label>
-                        </div>
-                        
-                        <div className="flex items-center space-x-2">
-                          <Checkbox 
-                            id="milestones" 
-                            checked={showMilestones} 
-                            onCheckedChange={(checked) => setShowMilestones(checked === true)}
-                            data-testid="checkbox-show-milestones"
-                          />
-                          <label htmlFor="milestones" className="text-sm flex items-center gap-2">
-                            <div className="w-3 h-3 bg-purple-500 rounded"></div>
-                            Milestones
-                          </label>
-                        </div>
-                      </div>
-                    </div>
-
-                    <Separator />
-
-                    {/* Priority Filter */}
-                    <div className="space-y-2">
-                      <h4 className="text-sm font-medium">Priority</h4>
-                      <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-                        <SelectTrigger data-testid="select-priority-filter">
-                          <SelectValue placeholder="All priorities" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">All priorities</SelectItem>
-                          <SelectItem value="1">Priority 1 (Highest)</SelectItem>
-                          <SelectItem value="2">Priority 2</SelectItem>
-                          <SelectItem value="3">Priority 3</SelectItem>
-                          <SelectItem value="4">Priority 4</SelectItem>
-                          <SelectItem value="5">Priority 5 (Lowest)</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <Separator />
-
-                    {/* Assignee Filter */}
-                    <div className="space-y-2">
-                      <h4 className="text-sm font-medium">Assignee</h4>
-                      <Select value={assigneeFilter} onValueChange={setAssigneeFilter}>
-                        <SelectTrigger data-testid="select-assignee-filter">
-                          <SelectValue placeholder="All assignees" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">All assignees</SelectItem>
-                          {teamMembers?.map(member => (
-                            <SelectItem key={member.id} value={member.id}>
-                              <div className="flex items-center gap-2">
-                                <Avatar className="h-4 w-4">
-                                  <AvatarFallback className="text-xs">
-                                    {member.name?.charAt(0)}
-                                  </AvatarFallback>
-                                </Avatar>
-                                {member.name}
-                              </div>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <Separator />
-
-                    {/* Quick Stats */}
-                    <div className="space-y-2">
-                      <h4 className="text-sm font-medium">Quick Stats</h4>
-                      <div className="space-y-1 text-sm text-muted-foreground">
-                        <div data-testid="text-total-events">
-                          Total events: {getEventsForRange().length}
-                        </div>
-                        <div data-testid="text-todos-count">
-                          Todos: {getEventsForRange().filter(e => e.type === 'todo').length}
-                        </div>
-                        <div data-testid="text-goals-count">
-                          Goals: {getEventsForRange().filter(e => e.type === 'goal').length}
-                        </div>
-                        <div data-testid="text-issues-count">
-                          Issues: {getEventsForRange().filter(e => e.type === 'issue').length}
-                        </div>
-                      </div>
-                    </div>
+                  <CardContent>
+                    {renderFilterContent()}
                   </CardContent>
                 </Card>
               </div>
