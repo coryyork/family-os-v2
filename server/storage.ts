@@ -4,11 +4,16 @@ import {
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees,
+  visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
   type Goal, type InsertGoal,
   type GoalTeam, type InsertGoalTeam,
+  type GoalComment, type InsertGoalComment,
+  type GoalTodo, type InsertGoalTodo,
+  type GoalIssue, type InsertGoalIssue,
+  type GoalMilestone, type InsertGoalMilestone,
   type Todo, type InsertTodo,
   type Issue, type InsertIssue,
   type User, type InsertUser,
@@ -39,7 +44,11 @@ import {
   type MeetingType, type InsertMeetingType,
   type Meeting, type InsertMeeting,
   type MeetingSession, type InsertMeetingSession,
-  type MeetingAttendee, type InsertMeetingAttendee
+  type MeetingAttendee, type InsertMeetingAttendee,
+  type VisionMap, type InsertVisionMap,
+  type VisionAnnual, type InsertVisionAnnual,
+  type VisionAnnualGoalSlot, type InsertVisionAnnualGoalSlot,
+  type VisionQuarterly, type InsertVisionQuarterly
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -130,6 +139,28 @@ export interface IStorage {
   updateGoalMilestone(milestoneId: string, updates: any): Promise<any>;
   deleteGoalMilestone(milestoneId: string): Promise<void>;
   getTeamMilestones(teamId: string): Promise<any[]>;
+  
+  // Vision Map methods
+  getVisionMaps(companyId: string, teamId?: string): Promise<VisionMap[]>;
+  getVisionMapById(id: string): Promise<VisionMap | undefined>;
+  getVisionMapWithDetails(id: string): Promise<any>;
+  createVisionMap(visionMap: InsertVisionMap): Promise<VisionMap>;
+  updateVisionMap(id: string, updates: Partial<InsertVisionMap>): Promise<VisionMap>;
+  deleteVisionMap(id: string): Promise<void>;
+  
+  // Vision Annual methods
+  createVisionAnnual(annual: InsertVisionAnnual): Promise<VisionAnnual>;
+  updateVisionAnnual(id: string, updates: Partial<InsertVisionAnnual>): Promise<VisionAnnual>;
+  
+  // Vision Annual Goal Slot methods
+  updateVisionAnnualGoalSlot(id: string, goalId: string | null): Promise<VisionAnnualGoalSlot>;
+  
+  // Vision Quarterly methods
+  createVisionQuarterly(quarterly: InsertVisionQuarterly): Promise<VisionQuarterly>;
+  updateVisionQuarterly(id: string, updates: Partial<InsertVisionQuarterly>): Promise<VisionQuarterly>;
+  
+  // Vision quarterly goal methods with automatic date-based population
+  getQuarterlyGoalsByDateRange(companyId: string, year: number): Promise<any>;
   
   
   // Todo methods
@@ -5304,6 +5335,274 @@ export class DatabaseStorage implements IStorage {
       results: limitedResults,
       totalCount: results.length
     };
+  }
+
+  // Vision Map methods
+  async getVisionMaps(companyId: string, teamId?: string): Promise<VisionMap[]> {
+    const conditions = [eq(visionMaps.companyId, companyId)];
+    if (teamId) {
+      conditions.push(eq(visionMaps.teamId, teamId));
+    }
+
+    return await db
+      .select()
+      .from(visionMaps)
+      .where(and(...conditions))
+      .orderBy(desc(visionMaps.createdAt));
+  }
+
+  async getVisionMapById(id: string): Promise<VisionMap | undefined> {
+    const [result] = await db
+      .select()
+      .from(visionMaps)
+      .where(eq(visionMaps.id, id));
+    return result || undefined;
+  }
+
+  async getVisionMapWithDetails(id: string): Promise<any> {
+    const [visionMap] = await db
+      .select()
+      .from(visionMaps)
+      .where(eq(visionMaps.id, id));
+
+    if (!visionMap) return undefined;
+
+    // Get annuals with their goal slots
+    const annuals = await db
+      .select()
+      .from(visionAnnuals)
+      .where(eq(visionAnnuals.visionMapId, id))
+      .orderBy(visionAnnuals.year);
+
+    // Get all goal slots for these annuals
+    const annualIds = annuals.map(a => a.id);
+    const goalSlots = annualIds.length > 0 ? await db
+      .select({
+        slot: visionAnnualGoalSlots,
+        goal: goals
+      })
+      .from(visionAnnualGoalSlots)
+      .leftJoin(goals, eq(visionAnnualGoalSlots.goalId, goals.id))
+      .where(inArray(visionAnnualGoalSlots.visionAnnualId, annualIds))
+      .orderBy(visionAnnualGoalSlots.position) : [];
+
+    // Get quarterlies with their goal slots
+    const quarterlies = await db
+      .select()
+      .from(visionQuarterlies)
+      .where(inArray(visionQuarterlies.visionAnnualId, annualIds))
+      .orderBy(visionQuarterlies.quarter);
+
+    const quarterlyIds = quarterlies.map(q => q.id);
+    const quarterlyGoalSlots = quarterlyIds.length > 0 ? await db
+      .select({
+        slot: visionQuarterlyGoalSlots,
+        goal: goals
+      })
+      .from(visionQuarterlyGoalSlots)
+      .leftJoin(goals, eq(visionQuarterlyGoalSlots.goalId, goals.id))
+      .where(inArray(visionQuarterlyGoalSlots.visionQuarterlyId, quarterlyIds))
+      .orderBy(visionQuarterlyGoalSlots.position) : [];
+
+    // Organize the data structure
+    const annualsWithDetails = annuals.map(annual => {
+      const annualGoalSlots = goalSlots
+        .filter(slot => slot.slot.visionAnnualId === annual.id)
+        .map(slot => ({
+          ...slot.slot,
+          goal: slot.goal
+        }));
+
+      const annualQuarterlies = quarterlies
+        .filter(q => q.visionAnnualId === annual.id)
+        .map(quarterly => ({
+          ...quarterly,
+          goalSlots: quarterlyGoalSlots
+            .filter(slot => slot.slot.visionQuarterlyId === quarterly.id)
+            .map(slot => ({
+              ...slot.slot,
+              goal: slot.goal
+            }))
+        }));
+
+      return {
+        ...annual,
+        goalSlots: annualGoalSlots,
+        quarterlies: annualQuarterlies
+      };
+    });
+
+    return {
+      ...visionMap,
+      annuals: annualsWithDetails
+    };
+  }
+
+  async createVisionMap(visionMap: InsertVisionMap): Promise<VisionMap> {
+    const [result] = await db
+      .insert(visionMaps)
+      .values(visionMap)
+      .returning();
+
+    // Create default annual and quarterly structure for the first 3 years
+    const currentYear = new Date().getFullYear();
+    for (let i = 0; i < 3; i++) {
+      const year = currentYear + i;
+      
+      const [annual] = await db
+        .insert(visionAnnuals)
+        .values({
+          visionMapId: result.id,
+          year,
+          mrrTarget: null,
+          bigRocks: null
+        })
+        .returning();
+
+      // Create 10 goal slots for each annual
+      for (let position = 1; position <= 10; position++) {
+        await db
+          .insert(visionAnnualGoalSlots)
+          .values({
+            visionAnnualId: annual.id,
+            position,
+            goalId: null
+          });
+      }
+
+      // Create quarterly structure (Q1-Q4)
+      for (let quarter = 1; quarter <= 4; quarter++) {
+        const [quarterly] = await db
+          .insert(visionQuarterlies)
+          .values({
+            visionAnnualId: annual.id,
+            quarter,
+            theme: null,
+            objectives: null
+          })
+          .returning();
+
+        // Create 5 goal slots for each quarterly
+        for (let position = 1; position <= 5; position++) {
+          await db
+            .insert(visionQuarterlyGoalSlots)
+            .values({
+              visionQuarterlyId: quarterly.id,
+              position,
+              goalId: null
+            });
+        }
+      }
+    }
+
+    return result;
+  }
+
+  async updateVisionMap(id: string, updates: Partial<InsertVisionMap>): Promise<VisionMap> {
+    const [result] = await db
+      .update(visionMaps)
+      .set(updates)
+      .where(eq(visionMaps.id, id))
+      .returning();
+    return result;
+  }
+
+  async deleteVisionMap(id: string): Promise<void> {
+    await db.delete(visionMaps).where(eq(visionMaps.id, id));
+  }
+
+  // Vision Annual methods
+  async createVisionAnnual(annual: InsertVisionAnnual): Promise<VisionAnnual> {
+    const [result] = await db
+      .insert(visionAnnuals)
+      .values(annual)
+      .returning();
+    return result;
+  }
+
+  async updateVisionAnnual(id: string, updates: Partial<InsertVisionAnnual>): Promise<VisionAnnual> {
+    const [result] = await db
+      .update(visionAnnuals)
+      .set(updates)
+      .where(eq(visionAnnuals.id, id))
+      .returning();
+    return result;
+  }
+
+  // Vision Annual Goal Slot methods
+  async updateVisionAnnualGoalSlot(id: string, goalId: string | null): Promise<VisionAnnualGoalSlot> {
+    const [result] = await db
+      .update(visionAnnualGoalSlots)
+      .set({ goalId })
+      .where(eq(visionAnnualGoalSlots.id, id))
+      .returning();
+    return result;
+  }
+
+  // Vision Quarterly methods
+  async createVisionQuarterly(quarterly: InsertVisionQuarterly): Promise<VisionQuarterly> {
+    const [result] = await db
+      .insert(visionQuarterlies)
+      .values(quarterly)
+      .returning();
+    return result;
+  }
+
+  async updateVisionQuarterly(id: string, updates: Partial<InsertVisionQuarterly>): Promise<VisionQuarterly> {
+    const [result] = await db
+      .update(visionQuarterlies)
+      .set(updates)
+      .where(eq(visionQuarterlies.id, id))
+      .returning();
+    return result;
+  }
+
+  // Vision quarterly goal slot methods
+  async updateVisionQuarterlyGoalSlot(id: string, goalId: string | null): Promise<VisionQuarterlyGoalSlot> {
+    const [result] = await db
+      .update(visionQuarterlyGoalSlots)
+      .set({ goalId })
+      .where(eq(visionQuarterlyGoalSlots.id, id))
+      .returning();
+    return result;
+  }
+
+  // Vision quarterly goal methods with automatic date-based population
+  async getQuarterlyGoalsByDateRange(companyId: string, year: number): Promise<any> {
+    // Define quarter date ranges for the given year
+    const quarters = [
+      { quarter: 1, start: new Date(year, 0, 1), end: new Date(year, 2, 31) }, // Q1: Jan-Mar
+      { quarter: 2, start: new Date(year, 3, 1), end: new Date(year, 5, 30) }, // Q2: Apr-Jun
+      { quarter: 3, start: new Date(year, 6, 1), end: new Date(year, 8, 30) }, // Q3: Jul-Sep
+      { quarter: 4, start: new Date(year, 9, 1), end: new Date(year, 11, 31) } // Q4: Oct-Dec
+    ];
+
+    const result: any = {};
+
+    for (const { quarter, start, end } of quarters) {
+      // Get goals that fall within this quarter's date range
+      const goals = await db
+        .select({
+          goal: goals,
+          teams: goalTeams
+        })
+        .from(goals)
+        .leftJoin(goalTeams, eq(goals.id, goalTeams.goalId))
+        .leftJoin(teams, eq(goalTeams.teamId, teams.id))
+        .where(
+          and(
+            eq(teams.companyId, companyId),
+            gte(goals.dueDate, start),
+            lte(goals.dueDate, end),
+            ne(goals.status, 'archived')
+          )
+        )
+        .orderBy(goals.dueDate);
+
+      result[`Q${quarter}`] = goals.map(g => g.goal);
+    }
+
+    return result;
   }
 }
 

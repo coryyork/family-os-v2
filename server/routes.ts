@@ -5,7 +5,9 @@ import { webSocketBroadcaster } from "./websocket-broadcaster";
 import multer from 'multer';
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, User } from "@shared/schema";
+import { db } from "./db";
+import { eq } from "drizzle-orm";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, User } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
@@ -3800,6 +3802,404 @@ export function registerRoutes(app: Express): Server {
       
       await storage.deleteOrgChartRole(roleId);
       res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ========================================
+  // Vision Map API Routes
+  // ========================================
+  
+  // Get all vision maps for a company (with optional team filtering)
+  app.get("/api/vision-maps", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      const { teamId } = req.query;
+      
+      // Verify user has access to the team if specified
+      if (teamId && typeof teamId === 'string') {
+        const hasAccess = await checkUserAccessToTeam(userId, teamId, companyId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied to this team" });
+        }
+      }
+      
+      const visionMaps = await storage.getVisionMaps(
+        companyId, 
+        typeof teamId === 'string' ? teamId : undefined
+      );
+      res.json(visionMaps);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get vision map by ID with full details (annuals, quarterlies, goals)
+  app.get("/api/vision-maps/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      const visionMap = await storage.getVisionMapById(id);
+      if (!visionMap) {
+        return res.status(404).json({ message: "Vision map not found" });
+      }
+      
+      // Verify user has access to this vision map
+      if (visionMap.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied to this vision map" });
+      }
+      
+      // If vision map is team-specific, verify team access
+      if (visionMap.teamId) {
+        const hasAccess = await checkUserAccessToTeam(userId, visionMap.teamId, companyId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied to this team" });
+        }
+      }
+      
+      const visionMapWithDetails = await storage.getVisionMapWithDetails(id);
+      res.json(visionMapWithDetails);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Create new vision map
+  app.post("/api/vision-maps", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Validate input data
+      const validatedData = insertVisionMapSchema.parse({
+        ...req.body,
+        companyId,
+        createdBy: userId
+      });
+      
+      // If teamId is specified, verify user has access
+      if (validatedData.teamId) {
+        const hasAccess = await checkUserAccessToTeam(userId, validatedData.teamId, companyId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied to this team" });
+        }
+      }
+      
+      const visionMap = await storage.createVisionMap(validatedData);
+      res.status(201).json(visionMap);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid vision map data", errors: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  // Update vision map
+  app.patch("/api/vision-maps/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      const existingVisionMap = await storage.getVisionMapById(id);
+      if (!existingVisionMap) {
+        return res.status(404).json({ message: "Vision map not found" });
+      }
+      
+      // Verify user has access to this vision map
+      if (existingVisionMap.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied to this vision map" });
+      }
+      
+      // If vision map is team-specific, verify team access
+      if (existingVisionMap.teamId) {
+        const hasAccess = await checkUserAccessToTeam(userId, existingVisionMap.teamId, companyId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied to this team" });
+        }
+      }
+      
+      const updates = req.body;
+      const updatedVisionMap = await storage.updateVisionMap(id, updates);
+      res.json(updatedVisionMap);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete vision map
+  app.delete("/api/vision-maps/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      const existingVisionMap = await storage.getVisionMapById(id);
+      if (!existingVisionMap) {
+        return res.status(404).json({ message: "Vision map not found" });
+      }
+      
+      // Verify user has access to this vision map
+      if (existingVisionMap.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied to this vision map" });
+      }
+      
+      // If vision map is team-specific, verify team access
+      if (existingVisionMap.teamId) {
+        const hasAccess = await checkUserAccessToTeam(userId, existingVisionMap.teamId, companyId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied to this team" });
+        }
+      }
+      
+      await storage.deleteVisionMap(id);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update annual data (MRR targets, big rocks)
+  app.patch("/api/vision-maps/annuals/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Get the annual and verify access through vision map
+      const annualWithVisionMap = await db
+        .select({
+          annual: visionAnnuals,
+          visionMap: visionMaps
+        })
+        .from(visionAnnuals)
+        .innerJoin(visionMaps, eq(visionAnnuals.visionMapId, visionMaps.id))
+        .where(eq(visionAnnuals.id, id));
+      
+      if (!annualWithVisionMap.length) {
+        return res.status(404).json({ message: "Annual plan not found" });
+      }
+      
+      const { visionMap } = annualWithVisionMap[0];
+      
+      // Verify user has access to this vision map
+      if (visionMap.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied to this annual plan" });
+      }
+      
+      // If vision map is team-specific, verify team access
+      if (visionMap.teamId) {
+        const hasAccess = await checkUserAccessToTeam(userId, visionMap.teamId, companyId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied to this team" });
+        }
+      }
+      
+      const updates = req.body;
+      const updatedAnnual = await storage.updateVisionAnnual(id, updates);
+      res.json(updatedAnnual);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update quarterly data (theme, objectives)
+  app.patch("/api/vision-maps/quarterlies/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Get the quarterly and verify access through vision map
+      const quarterlyWithVisionMap = await db
+        .select({
+          quarterly: visionQuarterlies,
+          annual: visionAnnuals,
+          visionMap: visionMaps
+        })
+        .from(visionQuarterlies)
+        .innerJoin(visionAnnuals, eq(visionQuarterlies.visionAnnualId, visionAnnuals.id))
+        .innerJoin(visionMaps, eq(visionAnnuals.visionMapId, visionMaps.id))
+        .where(eq(visionQuarterlies.id, id));
+      
+      if (!quarterlyWithVisionMap.length) {
+        return res.status(404).json({ message: "Quarterly plan not found" });
+      }
+      
+      const { visionMap } = quarterlyWithVisionMap[0];
+      
+      // Verify user has access to this vision map
+      if (visionMap.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied to this quarterly plan" });
+      }
+      
+      // If vision map is team-specific, verify team access
+      if (visionMap.teamId) {
+        const hasAccess = await checkUserAccessToTeam(userId, visionMap.teamId, companyId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied to this team" });
+        }
+      }
+      
+      const updates = req.body;
+      const updatedQuarterly = await storage.updateVisionQuarterly(id, updates);
+      res.json(updatedQuarterly);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update goal slot assignments (drag and drop goals)
+  app.patch("/api/vision-maps/goal-slots/annual/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const { goalId } = req.body;
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Get the goal slot and verify access through vision map
+      const slotWithVisionMap = await db
+        .select({
+          slot: visionAnnualGoalSlots,
+          annual: visionAnnuals,
+          visionMap: visionMaps
+        })
+        .from(visionAnnualGoalSlots)
+        .innerJoin(visionAnnuals, eq(visionAnnualGoalSlots.visionAnnualId, visionAnnuals.id))
+        .innerJoin(visionMaps, eq(visionAnnuals.visionMapId, visionMaps.id))
+        .where(eq(visionAnnualGoalSlots.id, id));
+      
+      if (!slotWithVisionMap.length) {
+        return res.status(404).json({ message: "Goal slot not found" });
+      }
+      
+      const { visionMap } = slotWithVisionMap[0];
+      
+      // Verify user has access to this vision map
+      if (visionMap.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied to this goal slot" });
+      }
+      
+      // If vision map is team-specific, verify team access
+      if (visionMap.teamId) {
+        const hasAccess = await checkUserAccessToTeam(userId, visionMap.teamId, companyId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied to this team" });
+        }
+      }
+      
+      // If assigning a goal, verify user has access to that goal
+      if (goalId) {
+        const goal = await storage.getGoal(goalId);
+        if (!goal) {
+          return res.status(404).json({ message: "Goal not found" });
+        }
+        
+        // Verify goal belongs to same company through team access
+        const goalTeams = await storage.getGoalTeams(goalId);
+        const accessList = await Promise.all(goalTeams.map(team => 
+          checkUserAccessToTeam(userId, team.id, companyId)
+        ));
+        const hasGoalAccess = accessList.some(Boolean);
+        
+        if (!hasGoalAccess) {
+          return res.status(403).json({ message: "Access denied to this goal" });
+        }
+      }
+      
+      const updatedSlot = await storage.updateVisionAnnualGoalSlot(id, goalId);
+      res.json(updatedSlot);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update quarterly goal slot assignments
+  app.patch("/api/vision-maps/goal-slots/quarterly/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const { goalId } = req.body;
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Get the goal slot and verify access through vision map
+      const slotWithVisionMap = await db
+        .select({
+          slot: visionQuarterlyGoalSlots,
+          quarterly: visionQuarterlies,
+          annual: visionAnnuals,
+          visionMap: visionMaps
+        })
+        .from(visionQuarterlyGoalSlots)
+        .innerJoin(visionQuarterlies, eq(visionQuarterlyGoalSlots.visionQuarterlyId, visionQuarterlies.id))
+        .innerJoin(visionAnnuals, eq(visionQuarterlies.visionAnnualId, visionAnnuals.id))
+        .innerJoin(visionMaps, eq(visionAnnuals.visionMapId, visionMaps.id))
+        .where(eq(visionQuarterlyGoalSlots.id, id));
+      
+      if (!slotWithVisionMap.length) {
+        return res.status(404).json({ message: "Goal slot not found" });
+      }
+      
+      const { visionMap } = slotWithVisionMap[0];
+      
+      // Verify user has access to this vision map
+      if (visionMap.companyId !== companyId) {
+        return res.status(403).json({ message: "Access denied to this goal slot" });
+      }
+      
+      // If vision map is team-specific, verify team access
+      if (visionMap.teamId) {
+        const hasAccess = await checkUserAccessToTeam(userId, visionMap.teamId, companyId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied to this team" });
+        }
+      }
+      
+      // If assigning a goal, verify user has access to that goal
+      if (goalId) {
+        const goal = await storage.getGoal(goalId);
+        if (!goal) {
+          return res.status(404).json({ message: "Goal not found" });
+        }
+        
+        // Verify goal belongs to same company through team access
+        const goalTeams = await storage.getGoalTeams(goalId);
+        const accessList = await Promise.all(goalTeams.map(team => 
+          checkUserAccessToTeam(userId, team.id, companyId)
+        ));
+        const hasGoalAccess = accessList.some(Boolean);
+        
+        if (!hasGoalAccess) {
+          return res.status(403).json({ message: "Access denied to this goal" });
+        }
+      }
+      
+      const updatedSlot = await storage.updateVisionQuarterlyGoalSlot(id, goalId);
+      res.json(updatedSlot);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get quarterly goals by date range (for auto-population)
+  app.get("/api/vision-maps/quarterly-goals/:year", requireAuth, async (req, res, next) => {
+    try {
+      const { year } = req.params;
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      const yearNum = parseInt(year);
+      if (isNaN(yearNum)) {
+        return res.status(400).json({ message: "Invalid year parameter" });
+      }
+      
+      const quarterlyGoals = await storage.getQuarterlyGoalsByDateRange(companyId, yearNum);
+      res.json(quarterlyGoals);
     } catch (error) {
       next(error);
     }

@@ -1163,6 +1163,9 @@ export type InsertMeetingAttendee = z.infer<typeof insertMeetingAttendeeSchema>;
 export const knowledgeScopeEnum = pgEnum("knowledge_scope", ["company", "team", "private"]);
 export const knowledgeTypeEnum = pgEnum("knowledge_type", ["faq", "document"]);
 
+// Vision Map Enums
+export const visionPeriodLabelEnum = pgEnum("vision_period_label", ["today", "y1", "y2", "y3"]);
+
 // AI Knowledge Items table
 export const aiKnowledgeItems = pgTable("ai_knowledge_items", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -1215,6 +1218,65 @@ export const aiConversations = pgTable("ai_conversations", {
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
+
+// Vision Map tables
+export const visionMaps = pgTable("vision_maps", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  companyId: varchar("company_id").references(() => companies.id).notNull(),
+  teamId: varchar("team_id").references(() => teams.id), // nullable - can be company-wide or team-specific
+  ownerId: varchar("owner_id").references(() => users.id).notNull(),
+  name: text("name").notNull(),
+  referenceDate: timestamp("reference_date").defaultNow(), // When the vision starts from
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const visionAnnuals = pgTable("vision_annuals", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  visionMapId: varchar("vision_map_id").references(() => visionMaps.id).notNull(),
+  label: visionPeriodLabelEnum("label").notNull(), // 'today', 'y1', 'y2', 'y3'
+  year: integer("year"), // actual year number for y1, y2, y3 (null for 'today')
+  mrrTarget: bigint("mrr_target", { mode: "number" }), // MRR target in cents
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => ({
+  uniqueVisionMapLabel: unique().on(table.visionMapId, table.label),
+}));
+
+export const visionAnnualGoalSlots = pgTable("vision_annual_goal_slots", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  visionAnnualId: varchar("vision_annual_id").references(() => visionAnnuals.id).notNull(),
+  position: integer("position").notNull(), // 1, 2, or 3
+  goalId: varchar("goal_id").references(() => goals.id), // nullable - slot can be empty
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  uniqueAnnualPosition: unique().on(table.visionAnnualId, table.position),
+}));
+
+export const visionQuarterlies = pgTable("vision_quarterlies", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  visionAnnualId: varchar("vision_annual_id").references(() => visionAnnuals.id).notNull(),
+  quarter: integer("quarter").notNull(), // 1, 2, 3, or 4
+  mrrTarget: bigint("mrr_target", { mode: "number" }), // MRR target in cents
+  hiresTarget: integer("hires_target"),
+  budgetTarget: bigint("budget_target", { mode: "number" }), // Budget in cents
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => ({
+  uniqueAnnualQuarter: unique().on(table.visionAnnualId, table.quarter),
+}));
+
+export const visionQuarterlyGoalSlots = pgTable("vision_quarterly_goal_slots", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  visionQuarterlyId: varchar("vision_quarterly_id").references(() => visionQuarterlies.id).notNull(),
+  position: integer("position").notNull(), // 1-5 for the 5 goal slots
+  goalId: varchar("goal_id").references(() => goals.id), // nullable - slot can be empty
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  uniqueQuarterlyPosition: unique().on(table.visionQuarterlyId, table.position),
+}));
 
 // Google Calendar Connections table
 export const googleCalendarConnections = pgTable("google_calendar_connections", {
@@ -1310,3 +1372,101 @@ export const insertInboundEmailEventSchema = createInsertSchema(inboundEmailEven
 
 export type InboundEmailEvent = typeof inboundEmailEvents.$inferSelect;
 export type InsertInboundEmailEvent = z.infer<typeof insertInboundEmailEventSchema>;
+
+// Vision Map relations
+export const visionMapsRelations = relations(visionMaps, ({ one, many }) => ({
+  company: one(companies, {
+    fields: [visionMaps.companyId],
+    references: [companies.id],
+  }),
+  team: one(teams, {
+    fields: [visionMaps.teamId],
+    references: [teams.id],
+  }),
+  owner: one(users, {
+    fields: [visionMaps.ownerId],
+    references: [users.id],
+  }),
+  annuals: many(visionAnnuals),
+}));
+
+export const visionAnnualsRelations = relations(visionAnnuals, ({ one, many }) => ({
+  visionMap: one(visionMaps, {
+    fields: [visionAnnuals.visionMapId],
+    references: [visionMaps.id],
+  }),
+  goalSlots: many(visionAnnualGoalSlots),
+  quarterlies: many(visionQuarterlies),
+}));
+
+export const visionAnnualGoalSlotsRelations = relations(visionAnnualGoalSlots, ({ one }) => ({
+  visionAnnual: one(visionAnnuals, {
+    fields: [visionAnnualGoalSlots.visionAnnualId],
+    references: [visionAnnuals.id],
+  }),
+  goal: one(goals, {
+    fields: [visionAnnualGoalSlots.goalId],
+    references: [goals.id],
+  }),
+}));
+
+export const visionQuarterliesRelations = relations(visionQuarterlies, ({ one, many }) => ({
+  visionAnnual: one(visionAnnuals, {
+    fields: [visionQuarterlies.visionAnnualId],
+    references: [visionAnnuals.id],
+  }),
+  goalSlots: many(visionQuarterlyGoalSlots),
+}));
+
+export const visionQuarterlyGoalSlotsRelations = relations(visionQuarterlyGoalSlots, ({ one }) => ({
+  visionQuarterly: one(visionQuarterlies, {
+    fields: [visionQuarterlyGoalSlots.visionQuarterlyId],
+    references: [visionQuarterlies.id],
+  }),
+  goal: one(goals, {
+    fields: [visionQuarterlyGoalSlots.goalId],
+    references: [goals.id],
+  }),
+}));
+
+// Vision Map schemas and types
+export const insertVisionMapSchema = createInsertSchema(visionMaps).omit({
+  id: true,
+  companyId: true, // Set server-side
+  ownerId: true, // Set server-side
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertVisionAnnualSchema = createInsertSchema(visionAnnuals).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertVisionAnnualGoalSlotSchema = createInsertSchema(visionAnnualGoalSlots).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertVisionQuarterlySchema = createInsertSchema(visionQuarterlies).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertVisionQuarterlyGoalSlotSchema = createInsertSchema(visionQuarterlyGoalSlots).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type VisionMap = typeof visionMaps.$inferSelect;
+export type InsertVisionMap = z.infer<typeof insertVisionMapSchema>;
+export type VisionAnnual = typeof visionAnnuals.$inferSelect;
+export type InsertVisionAnnual = z.infer<typeof insertVisionAnnualSchema>;
+export type VisionAnnualGoalSlot = typeof visionAnnualGoalSlots.$inferSelect;
+export type InsertVisionAnnualGoalSlot = z.infer<typeof insertVisionAnnualGoalSlotSchema>;
+export type VisionQuarterly = typeof visionQuarterlies.$inferSelect;
+export type InsertVisionQuarterly = z.infer<typeof insertVisionQuarterlySchema>;
+export type VisionQuarterlyGoalSlot = typeof visionQuarterlyGoalSlots.$inferSelect;
+export type InsertVisionQuarterlyGoalSlot = z.infer<typeof insertVisionQuarterlyGoalSlotSchema>;
