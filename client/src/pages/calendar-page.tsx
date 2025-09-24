@@ -56,6 +56,8 @@ import {
 } from "date-fns";
 import { cn } from "@/lib/utils";
 import type { Todo, Goal, Issue, User } from "@shared/schema";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
 
 type CalendarView = "day" | "week" | "month" | "year";
 
@@ -94,6 +96,7 @@ const EVENT_COLORS = {
 export default function CalendarPage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
+  const { toast } = useToast();
   const [, setLocation] = useLocation();
   
   // Calendar state
@@ -203,6 +206,101 @@ export default function CalendarPage() {
     dragOverHour: null,
     dragOffset: { x: 0, y: 0 }
   });
+
+  // Quick todo creation state
+  const [quickTodoState, setQuickTodoState] = useState<{
+    isCreating: boolean;
+    selectedDate: Date | null;
+    selectedTime: { hour: number; minute: number } | null;
+    title: string;
+  }>({
+    isCreating: false,
+    selectedDate: null,
+    selectedTime: null,
+    title: ""
+  });
+
+  // Create todo mutation for quick creation
+  const createTodoMutation = useMutation({
+    mutationFn: async (todoData: { title: string; description?: string; assigneeId: string; teamId: string; dueDate?: string; startDate?: string }) => {
+      const res = await apiRequest("POST", "/api/todos", todoData);
+      return await res.json();
+    },
+    onSuccess: () => {
+      // Refresh todos data - invalidate all possible todo queries
+      queryClient.invalidateQueries({ queryKey: ['/api/users', user?.id, 'todos'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/teams', selectedTeamId, 'todos'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/dashboard/team-todos'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/dashboard/stats'] });
+      // Clear quick todo state
+      setQuickTodoState({
+        isCreating: false,
+        selectedDate: null,
+        selectedTime: null,
+        title: ""
+      });
+      toast({
+        title: "Success",
+        description: "Todo created successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: `Failed to create todo: ${error.message}`,
+        variant: "destructive",
+      });
+    }
+  });
+
+  // Handler for clicking on time slots to create new todos
+  const handleTimeSlotClick = (date: Date, hour: number) => {
+    if (!user || !selectedTeamId) return;
+    
+    // Calculate the clicked time by setting the hour on the clicked date
+    const clickedDateTime = setHours(setMinutes(date, 0), hour);
+    
+    setQuickTodoState({
+      isCreating: true,
+      selectedDate: date,
+      selectedTime: { hour, minute: 0 },
+      title: ""
+    });
+  };
+
+  // Handler for creating the quick todo
+  const handleQuickTodoSubmit = () => {
+    if (!quickTodoState.title.trim() || !quickTodoState.selectedDate || !quickTodoState.selectedTime || !user || !selectedTeamId) {
+      return;
+    }
+
+    const startDateTime = setHours(
+      setMinutes(quickTodoState.selectedDate, quickTodoState.selectedTime.minute), 
+      quickTodoState.selectedTime.hour
+    );
+    const endDateTime = setHours(
+      setMinutes(quickTodoState.selectedDate, quickTodoState.selectedTime.minute), 
+      quickTodoState.selectedTime.hour + 1
+    );
+
+    createTodoMutation.mutate({
+      title: quickTodoState.title,
+      assigneeId: user.id,
+      teamId: selectedTeamId,
+      startDate: startDateTime.toISOString(),
+      dueDate: endDateTime.toISOString()
+    });
+  };
+
+  // Handler for canceling quick todo creation
+  const handleQuickTodoCancel = () => {
+    setQuickTodoState({
+      isCreating: false,
+      selectedDate: null,
+      selectedTime: null,
+      title: ""
+    });
+  };
 
   // Fetch team members
   const { data: teamMembers, isLoading: teamMembersLoading } = useQuery<User[]>({
@@ -2156,6 +2254,24 @@ export default function CalendarPage() {
                       }
                     }}
                   >
+                    {/* Invisible hour overlays for click-to-create */}
+                    {hours.map((hour, hourIndex) => (
+                      <div
+                        key={`hour-overlay-${hour}`}
+                        className="absolute left-0 right-0 cursor-pointer hover:bg-amber-50/20 dark:hover:bg-amber-950/10 transition-colors duration-150 z-0"
+                        style={{
+                          top: `${hourIndex * 60}px`,
+                          height: "60px"
+                        }}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleTimeSlotClick(day, hour);
+                        }}
+                        data-testid={`time-slot-${format(day, "yyyy-MM-dd")}-${hour}`}
+                      />
+                    ))}
+                  
                     {/* Timed events with resize preview */}
                     {timedEvents.map((event) => {
                       // Check if this event is being resized and use preview values
@@ -2806,6 +2922,72 @@ export default function CalendarPage() {
           </div>
         </main>
       </div>
+      
+      {/* Quick Todo Creation Overlay */}
+      {quickTodoState.isCreating && quickTodoState.selectedDate && quickTodoState.selectedTime && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" data-testid="quick-todo-overlay">
+          <div className="bg-white dark:bg-card rounded-lg shadow-lg p-6 w-full max-w-md mx-4">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold">Create Todo</h3>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleQuickTodoCancel}
+                data-testid="button-cancel-quick-todo"
+              >
+                ✕
+              </Button>
+            </div>
+            
+            <div className="space-y-4">
+              <div>
+                <label className="text-sm text-muted-foreground">
+                  {format(quickTodoState.selectedDate, "EEEE, MMMM d, yyyy")} at{" "}
+                  {quickTodoState.selectedTime.hour > 12 
+                    ? `${quickTodoState.selectedTime.hour - 12}:00 PM` 
+                    : quickTodoState.selectedTime.hour === 12 
+                    ? "12:00 PM"
+                    : `${quickTodoState.selectedTime.hour}:00 AM`}
+                </label>
+              </div>
+              
+              <input
+                type="text"
+                placeholder="What needs to be done?"
+                value={quickTodoState.title}
+                onChange={(e) => setQuickTodoState(prev => ({ ...prev, title: e.target.value }))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    handleQuickTodoSubmit();
+                  } else if (e.key === 'Escape') {
+                    handleQuickTodoCancel();
+                  }
+                }}
+                className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 dark:bg-muted dark:border-muted-foreground/20"
+                autoFocus
+                data-testid="input-quick-todo-title"
+              />
+              
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="outline"
+                  onClick={handleQuickTodoCancel}
+                  data-testid="button-cancel-quick-todo-form"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={handleQuickTodoSubmit}
+                  disabled={!quickTodoState.title.trim() || createTodoMutation.isPending}
+                  data-testid="button-create-quick-todo"
+                >
+                  {createTodoMutation.isPending ? "Creating..." : "Create Todo"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
