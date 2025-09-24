@@ -351,9 +351,19 @@ export default function CalendarPage() {
       return response.json();
     },
     onSuccess: () => {
-      // Refresh todos data
+      // Refresh todos data - invalidate all possible todo queries
       queryClient.invalidateQueries({ queryKey: ['/api/users', user?.id, 'todos'] });
       queryClient.invalidateQueries({ queryKey: ['/api/teams', selectedTeamId, 'todos'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/dashboard/team-todos'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/dashboard/stats'] });
+      // Invalidate any queries that might contain todo data
+      queryClient.invalidateQueries({ 
+        predicate: (query) => {
+          return query.queryKey.some(key => 
+            typeof key === 'string' && (key.includes('todos') || key.includes('dashboard'))
+          );
+        }
+      });
     }
   });
 
