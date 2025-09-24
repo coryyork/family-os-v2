@@ -941,26 +941,31 @@ export default function CalendarPage() {
               const allDayEvents = dayEvents.filter(event => event.allDay);
               
               return (
-                <div key={day.toISOString()} className="flex-1 p-2 border-r border-border/30 last:border-r-0 min-h-[50px]" data-testid={`allday-column-${format(day, 'yyyy-MM-dd')}`}>
-                  <div className="space-y-1">
+                <div key={day.toISOString()} className="flex-1 p-2 border-r border-border/30 last:border-r-0 h-[50px]" data-testid={`allday-column-${format(day, 'yyyy-MM-dd')}`}>
+                  <div className="space-y-1 h-full overflow-hidden">
                     {allDayEvents.length === 0 ? (
                       <div className="text-xs text-muted-foreground/50 h-6 flex items-center" data-testid="no-allday-events">
                         No all-day events
                       </div>
                     ) : (
-                      allDayEvents.map((event) => (
+                      allDayEvents.slice(0, 1).map((event) => (
                         <div
                           key={event.id}
-                          className="p-1 bg-orange-500 text-white text-xs font-medium rounded shadow-sm cursor-pointer hover:shadow-md transition-all"
+                          className="p-1 bg-orange-500 text-white text-xs font-medium rounded shadow-sm cursor-pointer hover:shadow-md transition-all h-6 flex items-center"
                           onClick={() => handleEventClick(event)}
                           data-testid={`week-allday-event-${event.id}`}
                         >
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1 w-full min-w-0">
                             {getEventIcon(event.type, event.subtype)}
-                            <span className="truncate">{event.title}</span>
+                            <span className="truncate flex-1">{event.title}</span>
                           </div>
                         </div>
                       ))
+                    )}
+                    {allDayEvents.length > 1 && (
+                      <div className="text-xs text-muted-foreground/70 truncate">
+                        +{allDayEvents.length - 1} more
+                      </div>
                     )}
                   </div>
                 </div>
