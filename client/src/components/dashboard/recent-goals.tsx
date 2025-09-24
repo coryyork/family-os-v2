@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
-import { Target, CheckCircle2, Circle, Users, TrendingUp, AlertTriangle, Clock } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Target, CheckCircle2, Circle, Users, TrendingUp, AlertTriangle, Clock, ArrowUpDown } from "lucide-react";
 import { Goal, GoalMilestone, Team } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
@@ -63,8 +65,11 @@ function getStatusConfig(status: string) {
   }
 }
 
+type SortOption = "priority" | "status" | "due_date" | "team";
+
 export default function RecentGoals({ teamId }: RecentGoalsProps) {
   const { user } = useAuth();
+  const [sortBy, setSortBy] = useState<SortOption>("priority");
   
   const { data: goals, isLoading } = useQuery<GoalWithMilestones[]>({
     queryKey: ["/api/users", user?.id, "goals"],
@@ -98,18 +103,82 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
     !goal.archived
   ) || [];
 
+  // Sorting logic
+  const sortGoals = (goals: GoalWithMilestones[], sortBy: SortOption): GoalWithMilestones[] => {
+    return [...goals].sort((a, b) => {
+      switch (sortBy) {
+        case "priority":
+          // Priority order: company > team > personal
+          const priorityOrder = { company: 1, team: 2, personal: 3 };
+          const aPriority = priorityOrder[a.priority as keyof typeof priorityOrder] || 4;
+          const bPriority = priorityOrder[b.priority as keyof typeof priorityOrder] || 4;
+          return aPriority - bPriority;
+
+        case "status":
+          // Status order: off_track > on_track (show urgent ones first)
+          const statusOrder = { off_track: 1, on_track: 2 };
+          const aStatus = statusOrder[a.status as keyof typeof statusOrder] || 3;
+          const bStatus = statusOrder[b.status as keyof typeof statusOrder] || 3;
+          return aStatus - bStatus;
+
+        case "due_date":
+          // Sort by due date: overdue first, then upcoming dates, no due date last
+          if (!a.dueDate && !b.dueDate) return 0;
+          if (!a.dueDate) return 1;
+          if (!b.dueDate) return -1;
+          return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+
+        case "team":
+          // Sort by team name alphabetically
+          const getTeamName = (goal: GoalWithMilestones) => {
+            if (goal.teams && goal.teams.length > 0) {
+              return goal.teams[0].name.toLowerCase();
+            }
+            if (goal.team) {
+              return goal.team.name.toLowerCase();
+            }
+            return "";
+          };
+          const aTeam = getTeamName(a);
+          const bTeam = getTeamName(b);
+          return aTeam.localeCompare(bTeam);
+
+        default:
+          return 0;
+      }
+    });
+  };
+
+  const sortedGoals = sortGoals(activeGoals, sortBy);
+
   return (
     <Card>
       <CardHeader className="border-b border-border">
         <div className="flex items-center justify-between">
           <CardTitle className="text-lg font-semibold text-card-foreground">Active Goals</CardTitle>
-          <a href="/goals" className="text-primary hover:underline text-sm" data-testid="link-view-all-goals">
-            View all
-          </a>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              <ArrowUpDown className="h-4 w-4 text-muted-foreground" />
+              <Select value={sortBy} onValueChange={(value: SortOption) => setSortBy(value)}>
+                <SelectTrigger className="w-32 h-8" data-testid="select-goals-sort">
+                  <SelectValue placeholder="Sort by..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="priority" data-testid="select-goals-sort-priority">Priority</SelectItem>
+                  <SelectItem value="status" data-testid="select-goals-sort-status">Status</SelectItem>
+                  <SelectItem value="due_date" data-testid="select-goals-sort-due-date">Due Date</SelectItem>
+                  <SelectItem value="team" data-testid="select-goals-sort-team">Team</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <a href="/goals" className="text-primary hover:underline text-sm" data-testid="link-view-all-goals">
+              View all
+            </a>
+          </div>
         </div>
       </CardHeader>
       <CardContent className="p-6">
-        {activeGoals.length === 0 ? (
+        {sortedGoals.length === 0 ? (
           <div className="text-center py-8">
             <Target className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
             <p className="text-muted-foreground">No active goals</p>
@@ -118,7 +187,7 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
         ) : (
           <ScrollArea className="h-[600px] w-full">
             <div className="space-y-4 pr-4">
-              {activeGoals.map((goal, index) => (
+              {sortedGoals.map((goal, index) => (
               <div key={goal.id} className="p-4 bg-muted rounded-lg space-y-4" data-testid={`card-goal-${index}`}>
                 {/* Goal Header */}
                 <div className="flex items-center justify-between">
