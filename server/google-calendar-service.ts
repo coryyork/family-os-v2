@@ -54,9 +54,26 @@ export class GoogleCalendarService {
     // Construct redirect URI based on environment
     const redirectUri = process.env.GOOGLE_REDIRECT_URI || this.getDefaultRedirectUri();
     
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    
+    if (!clientId || !clientSecret) {
+      console.error('❌ Missing Google OAuth credentials:', {
+        hasClientId: !!clientId,
+        hasClientSecret: !!clientSecret
+      });
+      throw new Error('Google Calendar OAuth is not properly configured. Please ensure GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set.');
+    }
+    
+    console.log('🔧 Creating OAuth2 client with:', {
+      clientId: clientId.substring(0, 10) + '...',
+      clientSecret: clientSecret ? 'SET' : 'NOT SET',
+      redirectUri
+    });
+    
     return new google.auth.OAuth2(
-      process.env.GOOGLE_CLIENT_ID,
-      process.env.GOOGLE_CLIENT_SECRET,
+      clientId,
+      clientSecret,
       redirectUri
     );
   }
@@ -79,21 +96,35 @@ export class GoogleCalendarService {
    * Generate OAuth2 authorization URL for user to connect their Google Calendar
    */
   generateAuthUrl(state?: string): string {
-    const oauth2Client = this.createOAuth2Client();
-    
-    // Get the redirect URI for debugging
-    const redirectUri = process.env.GOOGLE_REDIRECT_URI || this.getDefaultRedirectUri();
-    console.log('🔗 Using redirect URI for Google OAuth:', redirectUri);
-    
-    const authUrl = oauth2Client.generateAuthUrl({
-      access_type: 'offline',
-      scope: SCOPES,
-      prompt: 'consent', // Force consent to get refresh token
-      state: state // Pass user ID or other state data
-    });
-    
-    console.log('🚀 Generated Google OAuth URL (first 100 chars):', authUrl.substring(0, 100) + '...');
-    return authUrl;
+    try {
+      const oauth2Client = this.createOAuth2Client();
+      
+      // Get the redirect URI for debugging
+      const redirectUri = process.env.GOOGLE_REDIRECT_URI || this.getDefaultRedirectUri();
+      console.log('🔗 Using redirect URI for Google OAuth:', redirectUri);
+      
+      // Log the actual OAuth2 client configuration
+      console.log('📋 OAuth2 Client Config:', {
+        clientId: oauth2Client._clientId ? oauth2Client._clientId.substring(0, 20) + '...' : 'NOT SET',
+        clientSecret: oauth2Client._clientSecret ? 'SET' : 'NOT SET',
+        redirectUri: oauth2Client.redirectUri
+      });
+      
+      const authUrl = oauth2Client.generateAuthUrl({
+        access_type: 'offline',
+        scope: SCOPES,
+        prompt: 'consent', // Force consent to get refresh token
+        state: state // Pass user ID or other state data
+      });
+      
+      console.log('🚀 Generated Google OAuth URL (first 500 chars):', authUrl.substring(0, 500));
+      console.log('🔍 Full OAuth URL:', authUrl);
+      
+      return authUrl;
+    } catch (error) {
+      console.error('❌ Error generating OAuth URL:', error);
+      throw error;
+    }
   }
 
   /**
