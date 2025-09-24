@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -119,6 +119,18 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
   const [selectedTime, setSelectedTime] = useState("");
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  
+  // Mobile detection
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.matchMedia('(max-width: 768px)').matches);
+    };
+    checkMobile();
+    const mediaQuery = window.matchMedia('(max-width: 768px)');
+    mediaQuery.addListener(checkMobile);
+    return () => mediaQuery.removeListener(checkMobile);
+  }, []);
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
@@ -687,71 +699,156 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                     }`} />
                                     
                                     {editingTodoId === todo.id && isDatePickerOpen ? (
-                                      <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
-                                        <PopoverTrigger asChild>
-                                          <div className="flex items-center gap-1">
-                                            <p className="text-[10px] font-medium text-blue-400">
-                                              Editing...
-                                            </p>
-                                            {updateTodoMutation.isPending && (
-                                              <Loader2 className="h-2 w-2 animate-spin" />
-                                            )}
-                                          </div>
-                                        </PopoverTrigger>
-                                        <PopoverContent 
-                                          className="w-auto p-4 bg-gradient-to-br from-slate-900/95 to-slate-800/95 backdrop-blur-sm border border-blue-500/30 shadow-2xl shadow-blue-500/20"
-                                          align="start"
-                                        >
-                                          <div className="space-y-4">
-                                            <div className="text-center">
-                                              <h3 className="text-sm font-semibold text-white mb-1">Set Due Date & Time</h3>
+                                      isMobile ? (
+                                        // Mobile: Use Dialog modal instead of Popover
+                                        <Dialog open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
+                                          <DialogTrigger asChild>
+                                            <div className="flex items-center gap-1">
+                                              <p className="text-[10px] font-medium text-blue-400">
+                                                Editing...
+                                              </p>
+                                              {updateTodoMutation.isPending && (
+                                                <Loader2 className="h-2 w-2 animate-spin" />
+                                              )}
+                                            </div>
+                                          </DialogTrigger>
+                                          <DialogContent className="w-[90vw] max-w-md bg-gradient-to-br from-slate-900/95 to-slate-800/95 backdrop-blur-sm border border-blue-500/30 shadow-2xl shadow-blue-500/20">
+                                            <DialogHeader>
+                                              <DialogTitle className="text-white">Set Due Date & Time</DialogTitle>
                                               <p className="text-xs text-muted-foreground">for "{todo.title}"</p>
-                                            </div>
-                                            
-                                            <CalendarComponent
-                                              mode="single"
-                                              selected={selectedDate}
-                                              onSelect={setSelectedDate}
-                                              className="rounded-md border-blue-500/20 bg-slate-800/30"
-                                              classNames={{
-                                                months: "text-white",
-                                                month: "text-white",
-                                                caption: "text-white",
-                                                caption_label: "text-white font-medium",
-                                                nav: "text-white",
-                                                nav_button: "text-white hover:bg-blue-500/20 border-blue-500/30",
-                                                nav_button_previous: "text-white hover:bg-blue-500/20",
-                                                nav_button_next: "text-white hover:bg-blue-500/20",
-                                                table: "text-white",
-                                                head_row: "text-white",
-                                                head_cell: "text-blue-300 font-medium",
-                                                row: "text-white",
-                                                cell: "text-white",
-                                                day: "text-white hover:bg-blue-500/20 aria-selected:bg-blue-500 aria-selected:text-white",
-                                                day_selected: "bg-blue-500 text-white hover:bg-blue-600 font-bold",
-                                                day_today: "bg-blue-500/30 text-blue-200 font-bold border border-blue-400",
-                                                day_outside: "text-slate-500",
-                                                day_disabled: "text-slate-600",
-                                                day_range_middle: "aria-selected:bg-blue-500/20 aria-selected:text-white",
-                                                day_hidden: "invisible",
-                                              }}
-                                            />
-                                            
-                                            <div className="space-y-2">
-                                              <label className="text-xs font-medium text-white">Time</label>
-                                              <Input
-                                                type="time"
-                                                value={selectedTime}
-                                                onChange={(e) => setSelectedTime(e.target.value)}
-                                                className="h-8 bg-slate-800/50 border-blue-500/20 text-white focus:border-blue-500"
+                                            </DialogHeader>
+                                            <div className="space-y-4">
+                                              <CalendarComponent
+                                                mode="single"
+                                                selected={selectedDate}
+                                                onSelect={setSelectedDate}
+                                                className="rounded-md border-blue-500/20 bg-slate-800/30 mx-auto"
+                                                classNames={{
+                                                  months: "text-white",
+                                                  month: "text-white",
+                                                  caption: "text-white",
+                                                  caption_label: "text-white font-medium",
+                                                  nav: "text-white",
+                                                  nav_button: "text-white hover:bg-blue-500/20 border-blue-500/30",
+                                                  nav_button_previous: "text-white hover:bg-blue-500/20",
+                                                  nav_button_next: "text-white hover:bg-blue-500/20",
+                                                  table: "text-white w-full",
+                                                  head_row: "text-white",
+                                                  head_cell: "text-blue-300 font-medium text-xs",
+                                                  row: "text-white",
+                                                  cell: "text-white p-0",
+                                                  day: "h-8 w-8 text-xs text-white hover:bg-blue-500/20 aria-selected:bg-blue-500 aria-selected:text-white",
+                                                  day_selected: "bg-blue-500 text-white hover:bg-blue-600 font-bold",
+                                                  day_today: "bg-blue-500/30 text-blue-200 font-bold border border-blue-400",
+                                                  day_outside: "text-slate-500",
+                                                  day_disabled: "text-slate-600",
+                                                  day_range_middle: "aria-selected:bg-blue-500/20 aria-selected:text-white",
+                                                  day_hidden: "invisible",
+                                                }}
                                               />
+                                              
+                                              <div className="space-y-2">
+                                                <label className="text-xs font-medium text-white">Time</label>
+                                                <Input
+                                                  type="time"
+                                                  value={selectedTime}
+                                                  onChange={(e) => setSelectedTime(e.target.value)}
+                                                  className="h-8 bg-slate-800/50 border-blue-500/20 text-white focus:border-blue-500"
+                                                />
+                                              </div>
+                                              
+                                              <div className="flex gap-2 justify-end">
+                                                <Button
+                                                  variant="outline"
+                                                  size="sm"
+                                                  onClick={handleCancelEdit}
+                                                  className="border-blue-500/30 text-white hover:bg-blue-500/20"
+                                                >
+                                                  Cancel
+                                                </Button>
+                                                <Button
+                                                  size="sm"
+                                                  onClick={handleSaveDueDate}
+                                                  disabled={!selectedDate || updateTodoMutation.isPending}
+                                                  className="bg-blue-500 hover:bg-blue-600 text-white"
+                                                >
+                                                  {updateTodoMutation.isPending ? (
+                                                    <><Loader2 className="h-3 w-3 animate-spin mr-1" /> Saving...</>
+                                                  ) : (
+                                                    "Save"
+                                                  )}
+                                                </Button>
+                                              </div>
                                             </div>
-                                            
-                                            <div className="flex gap-2 justify-end">
-                                              <Button
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={handleCancelEdit}
+                                          </DialogContent>
+                                        </Dialog>
+                                      ) : (
+                                        // Desktop: Use Popover as before
+                                        <Popover open={isDatePickerOpen} onOpenChange={setIsDatePickerOpen}>
+                                          <PopoverTrigger asChild>
+                                            <div className="flex items-center gap-1">
+                                              <p className="text-[10px] font-medium text-blue-400">
+                                                Editing...
+                                              </p>
+                                              {updateTodoMutation.isPending && (
+                                                <Loader2 className="h-2 w-2 animate-spin" />
+                                              )}
+                                            </div>
+                                          </PopoverTrigger>
+                                          <PopoverContent 
+                                            className="w-auto p-4 bg-gradient-to-br from-slate-900/95 to-slate-800/95 backdrop-blur-sm border border-blue-500/30 shadow-2xl shadow-blue-500/20"
+                                            align="start"
+                                          >
+                                            <div className="space-y-4">
+                                              <div className="text-center">
+                                                <h3 className="text-sm font-semibold text-white mb-1">Set Due Date & Time</h3>
+                                                <p className="text-xs text-muted-foreground">for "{todo.title}"</p>
+                                              </div>
+                                              
+                                              <CalendarComponent
+                                                mode="single"
+                                                selected={selectedDate}
+                                                onSelect={setSelectedDate}
+                                                className="rounded-md border-blue-500/20 bg-slate-800/30"
+                                                classNames={{
+                                                  months: "text-white",
+                                                  month: "text-white",
+                                                  caption: "text-white",
+                                                  caption_label: "text-white font-medium",
+                                                  nav: "text-white",
+                                                  nav_button: "text-white hover:bg-blue-500/20 border-blue-500/30",
+                                                  nav_button_previous: "text-white hover:bg-blue-500/20",
+                                                  nav_button_next: "text-white hover:bg-blue-500/20",
+                                                  table: "text-white",
+                                                  head_row: "text-white",
+                                                  head_cell: "text-blue-300 font-medium",
+                                                  row: "text-white",
+                                                  cell: "text-white",
+                                                  day: "text-white hover:bg-blue-500/20 aria-selected:bg-blue-500 aria-selected:text-white",
+                                                  day_selected: "bg-blue-500 text-white hover:bg-blue-600 font-bold",
+                                                  day_today: "bg-blue-500/30 text-blue-200 font-bold border border-blue-400",
+                                                  day_outside: "text-slate-500",
+                                                  day_disabled: "text-slate-600",
+                                                  day_range_middle: "aria-selected:bg-blue-500/20 aria-selected:text-white",
+                                                  day_hidden: "invisible",
+                                                }}
+                                              />
+                                              
+                                              <div className="space-y-2">
+                                                <label className="text-xs font-medium text-white">Time</label>
+                                                <Input
+                                                  type="time"
+                                                  value={selectedTime}
+                                                  onChange={(e) => setSelectedTime(e.target.value)}
+                                                  className="h-8 bg-slate-800/50 border-blue-500/20 text-white focus:border-blue-500"
+                                                />
+                                              </div>
+                                              
+                                              <div className="flex gap-2 justify-end">
+                                                <Button
+                                                  variant="outline"
+                                                  size="sm"
+                                                  onClick={handleCancelEdit}
                                                 className="h-7 px-3 text-xs border-slate-600 hover:bg-slate-700"
                                               >
                                                 Cancel
@@ -772,6 +869,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                           </div>
                                         </PopoverContent>
                                       </Popover>
+                                      )
                                     ) : (
                                       <div 
                                         onClick={() => handleStartEditDate(todo.id, todo.dueDate ? new Date(todo.dueDate).toISOString() : null)}
