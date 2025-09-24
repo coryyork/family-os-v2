@@ -3023,7 +3023,7 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/users/:userId/scorecard-line-items", requireAuth, async (req, res, next) => {
     try {
       const { userId } = req.params;
-      const lineItems = await storage.getScorecardLineItemsByOwner(userId);
+      const lineItems = await storage.getScorecardLineItemsWithLatestEntries(userId);
       res.json(lineItems);
     } catch (error) {
       next(error);

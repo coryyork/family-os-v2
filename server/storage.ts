@@ -302,6 +302,7 @@ export interface IStorage {
   
   // Scorecard Line Item methods
   getScorecardLineItemsByOwner(ownerId: string): Promise<ScorecardLineItem[]>;
+  getScorecardLineItemsWithLatestEntries(ownerId: string): Promise<(ScorecardLineItem & { latestEntry?: ScorecardEntry })[]>;
   createScorecardLineItem(lineItem: InsertScorecardLineItem, ownerId: string): Promise<ScorecardLineItem>;
   updateScorecardLineItem(id: string, updates: Partial<ScorecardLineItem>): Promise<ScorecardLineItem>;
   deleteScorecardLineItem(id: string): Promise<void>;
@@ -3193,6 +3194,31 @@ export class DatabaseStorage implements IStorage {
       .from(scorecardLineItems)
       .where(eq(scorecardLineItems.ownerId, ownerId))
       .orderBy(desc(scorecardLineItems.createdAt));
+  }
+
+  async getScorecardLineItemsWithLatestEntries(ownerId: string): Promise<(ScorecardLineItem & { latestEntry?: ScorecardEntry })[]> {
+    // Get all line items for the owner
+    const lineItems = await this.getScorecardLineItemsByOwner(ownerId);
+    
+    // For each line item, get the latest entry
+    const lineItemsWithEntries = await Promise.all(
+      lineItems.map(async (lineItem) => {
+        const latestEntry = await db
+          .select()
+          .from(scorecardEntries)
+          .where(eq(scorecardEntries.lineItemId, lineItem.id))
+          .orderBy(desc(scorecardEntries.createdAt))
+          .limit(1)
+          .then(entries => entries[0] || null);
+        
+        return {
+          ...lineItem,
+          latestEntry: latestEntry || undefined,
+        };
+      })
+    );
+    
+    return lineItemsWithEntries;
   }
 
   async createScorecardLineItem(lineItem: InsertScorecardLineItem, ownerId: string): Promise<ScorecardLineItem> {

@@ -15,6 +15,7 @@ import TeamMemberTodos from "@/components/dashboard/team-member-todos";
 import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
+import ScorecardMetricsDashboard from "@/components/scorecard-metrics-dashboard";
 import { Loader2 } from "lucide-react";
 import { Team, User } from "@shared/schema";
 
@@ -114,6 +115,8 @@ export default function HomePage() {
           <WorldClocks />
           
           <ActiveTimers />
+
+          <ScorecardMetricsDashboard />
           
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
             <div className="md:col-span-1 xl:col-span-2">
