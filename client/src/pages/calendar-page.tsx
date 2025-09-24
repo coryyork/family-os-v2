@@ -587,7 +587,8 @@ export default function CalendarPage() {
               let targetSlot = null;
               
               // Find which hour slot contains the touch point
-              for (const slot of hourSlots) {
+              for (let i = 0; i < hourSlots.length; i++) {
+                const slot = hourSlots[i];
                 const rect = slot.getBoundingClientRect();
                 if (touch.clientY >= rect.top && touch.clientY <= rect.bottom) {
                   const hourMatch = slot.getAttribute('data-testid')?.match(/hour-slot-(\d+)/);
@@ -1221,7 +1222,7 @@ export default function CalendarPage() {
         // All-day detection: Check if original date string contains time info
         // If the original date string is date-only (like "2025-09-25") it will be stored as midnight
         // If it contains time (like "2025-09-25T14:30"), it will have specific hours/minutes
-        const dueDateString = todo.dueDate;
+        const dueDateString = typeof todo.dueDate === 'string' ? todo.dueDate : todo.dueDate.toISOString();
         const hasTimeComponent = dueDateString.includes('T') && !dueDateString.endsWith('T00:00:00.000Z') && 
                                !dueDateString.endsWith('T00:00:00Z') && !dueDateString.endsWith('T00:00:00');
         
@@ -1253,7 +1254,7 @@ export default function CalendarPage() {
         
         
         // Same all-day detection logic for start dates
-        const startDateString = todo.startDate;
+        const startDateString = typeof todo.startDate === 'string' ? todo.startDate : todo.startDate.toISOString();
         const hasTimeComponent = startDateString.includes('T') && !startDateString.endsWith('T00:00:00.000Z') && 
                                !startDateString.endsWith('T00:00:00Z') && !startDateString.endsWith('T00:00:00');
         
@@ -1766,7 +1767,7 @@ export default function CalendarPage() {
   const renderWeekView = () => {
     const { start } = getDateRange();
     const events = getEventsForRange();
-    const weekDays = [];
+    const weekDays: Date[] = [];
     
     // Generate week days (Monday to Sunday)
     for (let i = 0; i < 7; i++) {
