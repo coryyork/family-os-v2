@@ -295,13 +295,6 @@ export default function CalendarPage() {
   const getCalendarEvents = (): CalendarEvent[] => {
     const events: CalendarEvent[] = [];
 
-    // SIMPLE DEBUG: Log what we have
-    console.log("CALENDAR: Processing", todos.length, "todos");
-    todos.forEach(todo => {
-      if (todo.dueDate || todo.startDate) {
-        console.log(`TODO: "${todo.title}" - Due: ${todo.dueDate}, Start: ${todo.startDate}`);
-      }
-    });
 
     // Add todos with start and due dates - SIMPLIFIED LOGIC
     todos.forEach(todo => {
@@ -938,7 +931,7 @@ export default function CalendarPage() {
         <div className="border-b border-border bg-orange-50 dark:bg-orange-950/20" data-testid="allday-row">
           <div className="flex">
             {/* Time label column */}
-            <div className="w-16 p-2 text-xs text-muted-foreground text-right" data-testid="allday-label">
+            <div className="w-16 p-2 text-xs text-muted-foreground text-right border-r border-border/30" data-testid="allday-label">
               All Day
             </div>
             
