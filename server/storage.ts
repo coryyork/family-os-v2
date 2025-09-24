@@ -5709,7 +5709,7 @@ export class DatabaseStorage implements IStorage {
 
     for (const { quarter, start, end } of quarters) {
       // Get goals that fall within this quarter's date range
-      const goals = await db
+      const quarterlyGoals = await db
         .select({
           goal: goals,
           teams: goalTeams
@@ -5727,7 +5727,7 @@ export class DatabaseStorage implements IStorage {
         )
         .orderBy(goals.dueDate);
 
-      result[`Q${quarter}`] = goals.map(g => g.goal);
+      result[`Q${quarter}`] = quarterlyGoals.map(g => g.goal);
     }
 
     return result;
