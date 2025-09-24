@@ -205,11 +205,11 @@ const getNotificationUrl = (notification: Notification): string | null => {
 
   switch (notification.relatedEntityType) {
     case 'todo':
-      return `/todos?highlight=${notification.relatedEntityId}`;
+      return `/todos/${notification.relatedEntityId}`;
     case 'issue':
-      return `/issues?highlight=${notification.relatedEntityId}`;
+      return `/issues/${notification.relatedEntityId}`;
     case 'goal':
-      return `/goals?highlight=${notification.relatedEntityId}`;
+      return `/goals/${notification.relatedEntityId}`;
     default:
       return null;
   }

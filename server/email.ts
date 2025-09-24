@@ -183,10 +183,10 @@ export async function sendTodoAssignmentEmail(
     primaryDomain,
     NODE_ENV: process.env.NODE_ENV,
     baseUrl,
-    finalUrl: `${baseUrl}/todos?highlight=${todoId}`
+    finalUrl: `${baseUrl}/todos/${todoId}`
   });
   
-  const todoUrl = `${baseUrl}/todos?highlight=${todoId}`;
+  const todoUrl = `${baseUrl}/todos/${todoId}`;
   
   const subject = `New Task Assigned: ${todoTitle}`;
   const text = `Hi ${assigneeName},
