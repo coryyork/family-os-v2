@@ -722,7 +722,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                                 mode="single"
                                                 selected={selectedDate}
                                                 onSelect={setSelectedDate}
-                                                className="rounded-md border-blue-500/20 bg-slate-800/30 mx-auto"
+                                                className="rounded-md border-blue-500/20 bg-slate-800/30 mx-auto max-w-64"
                                                 classNames={{
                                                   months: "text-white",
                                                   month: "text-white",
@@ -811,7 +811,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                                 mode="single"
                                                 selected={selectedDate}
                                                 onSelect={setSelectedDate}
-                                                className="rounded-md border-blue-500/20 bg-slate-800/30 p-2"
+                                                className="rounded-md border-blue-500/20 bg-slate-800/30 p-2 max-w-64 mx-auto"
                                                 classNames={{
                                                   months: "text-white flex-col",
                                                   month: "text-white space-y-2",
