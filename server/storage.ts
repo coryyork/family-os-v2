@@ -122,6 +122,7 @@ export interface IStorage {
   
   // Goal comments methods
   createGoalComment(comment: any): Promise<any>;
+  getGoalComments(goalId: string): Promise<(GoalComment & { user: User })[]>;
   
   // Goal milestones methods  
   createGoalMilestone(milestone: any): Promise<any>;
@@ -1242,6 +1243,23 @@ export class DatabaseStorage implements IStorage {
       .values(comment)
       .returning();
     return newComment;
+  }
+
+  async getGoalComments(goalId: string): Promise<(GoalComment & { user: User })[]> {
+    const results = await db
+      .select({
+        comment: goalComments,
+        user: users
+      })
+      .from(goalComments)
+      .innerJoin(users, eq(goalComments.userId, users.id))
+      .where(eq(goalComments.goalId, goalId))
+      .orderBy(desc(goalComments.createdAt));
+    
+    return results.map(r => ({
+      ...r.comment,
+      user: r.user
+    }));
   }
 
   async createGoalMilestone(milestone: any) {

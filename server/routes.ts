@@ -1479,6 +1479,16 @@ export function registerRoutes(app: Express): Server {
   });
 
   // Goal comments endpoints
+  app.get("/api/goals/:goalId/comments", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const comments = await storage.getGoalComments(goalId);
+      res.json(comments);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post("/api/goals/:goalId/comments", requireAuth, async (req, res, next) => {
     try {
       const { goalId } = req.params;
