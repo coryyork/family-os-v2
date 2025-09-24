@@ -26,6 +26,16 @@ export default function VisionMapPage() {
     queryKey: ["/api/vision-maps"],
   });
 
+  const currentYear = new Date().getFullYear();
+  const { data: quarterlyGoals = {} } = useQuery<{
+    Q1: Array<{ id: string; title: string; dueDate: string; status: string }>;
+    Q2: Array<{ id: string; title: string; dueDate: string; status: string }>;
+    Q3: Array<{ id: string; title: string; dueDate: string; status: string }>;
+    Q4: Array<{ id: string; title: string; dueDate: string; status: string }>;
+  }>({
+    queryKey: ["/api/vision-maps/quarterly-goals", currentYear],
+  });
+
   const createVisionMapMutation = useMutation({
     mutationFn: async (data: InsertVisionMap) => {
       return apiRequest("/api/vision-maps", {
@@ -275,17 +285,27 @@ export default function VisionMapPage() {
                             </div>
                           </div>
 
-                          {/* Goal Slots */}
+                          {/* Company Rocks (Goals) */}
                           <div className="space-y-4">
-                            {[1, 2, 3].map((slot) => (
-                              <div key={slot}>
-                                <div className="text-sm font-medium text-gray-700 mb-2">{slot}.</div>
-                                <textarea 
-                                  className="w-full border border-gray-200 rounded p-2 text-sm min-h-[60px] focus:outline-none focus:border-gray-400 resize-none"
-                                  placeholder=""
-                                />
+                            <div className="text-sm font-semibold text-gray-700 mb-3">Company Rocks:</div>
+                            {(quarterlyGoals[quarter as keyof typeof quarterlyGoals] || []).map((goal, index) => (
+                              <div key={goal.id} className="p-3 bg-blue-50 border border-blue-200 rounded">
+                                <div className="text-sm font-medium text-gray-800 mb-1">{index + 1}. {goal.title}</div>
+                                <div className="text-xs text-gray-600">
+                                  Due: {new Date(goal.dueDate).toLocaleDateString()}
+                                </div>
+                                <div className={`text-xs px-2 py-1 rounded mt-2 inline-block ${
+                                  goal.status === 'completed' ? 'bg-green-100 text-green-700' :
+                                  goal.status === 'in_progress' ? 'bg-yellow-100 text-yellow-700' :
+                                  'bg-gray-100 text-gray-700'
+                                }`}>
+                                  {goal.status.replace('_', ' ').toUpperCase()}
+                                </div>
                               </div>
                             ))}
+                            {(quarterlyGoals[quarter as keyof typeof quarterlyGoals] || []).length === 0 && (
+                              <div className="text-sm text-gray-500 italic">No company rocks assigned to this quarter</div>
+                            )}
                           </div>
                         </div>
                       ))}
