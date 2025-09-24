@@ -231,68 +231,72 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
                       <h4 className="font-medium text-card-foreground hover:text-blue-600 transition-colors" data-testid={`text-goal-title-${index}`}>
                         {goal.title}
                       </h4>
-                      <div className="flex items-center gap-2 mt-1 flex-wrap">
+                      <div className="space-y-2 mt-1">
+                        {/* Due Date */}
                         <p className="text-muted-foreground text-sm">
                           {goal.dueDate ? `Due: ${new Date(goal.dueDate).toLocaleDateString()}` : "No due date"}
                         </p>
                         
-                        {/* Goal Status Badge */}
-                        {(() => {
-                          const statusConfig = getStatusConfig(goal.status || "on_track");
-                          const StatusIcon = statusConfig.icon;
-                          return (
-                            <Badge 
-                              className={cn("text-xs flex items-center gap-1", statusConfig.className)}
-                              data-testid={`badge-goal-status-${index}`}
-                            >
-                              <StatusIcon className="h-3 w-3" />
-                              {statusConfig.label}
-                            </Badge>
-                          );
-                        })()}
-
-                        {/* Goal Priority Badge */}
-                        {(() => {
-                          const priorityConfig = getPriorityConfig(goal.priority || "personal");
-                          const PriorityIcon = priorityConfig.icon;
-                          return (
-                            <Badge 
-                              className={cn("text-xs flex items-center gap-1", priorityConfig.className)}
-                              data-testid={`badge-goal-priority-${index}`}
-                            >
-                              <PriorityIcon className="h-3 w-3" />
-                              {priorityConfig.label}
-                            </Badge>
-                          );
-                        })()}
-                        
-                        {/* Show all teams for this goal */}
-                        {goal.teams && goal.teams.length > 0 && (
-                          <div className="flex items-center gap-1 flex-wrap">
-                            {goal.teams.map((team: Team, teamIndex: number) => (
+                        {/* Badges Row */}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {/* Goal Status Badge */}
+                          {(() => {
+                            const statusConfig = getStatusConfig(goal.status || "on_track");
+                            const StatusIcon = statusConfig.icon;
+                            return (
                               <Badge 
-                                key={team.id}
-                                variant="secondary" 
-                                className="bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 text-xs flex items-center gap-1"
-                                data-testid={`badge-goal-team-${index}-${teamIndex}`}
+                                className={cn("text-xs flex items-center gap-1", statusConfig.className)}
+                                data-testid={`badge-goal-status-${index}`}
                               >
-                                <Users className="h-3 w-3" />
-                                {team.name}
+                                <StatusIcon className="h-3 w-3" />
+                                {statusConfig.label}
                               </Badge>
-                            ))}
-                          </div>
-                        )}
-                        {/* Fallback for legacy single team field */}
-                        {(!goal.teams || goal.teams.length === 0) && goal.team && (
-                          <Badge 
-                            variant="secondary" 
-                            className="bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 text-xs flex items-center gap-1"
-                            data-testid={`badge-goal-team-${index}`}
-                          >
-                            <Users className="h-3 w-3" />
-                            {goal.team.name}
-                          </Badge>
-                        )}
+                            );
+                          })()}
+
+                          {/* Goal Priority Badge */}
+                          {(() => {
+                            const priorityConfig = getPriorityConfig(goal.priority || "personal");
+                            const PriorityIcon = priorityConfig.icon;
+                            return (
+                              <Badge 
+                                className={cn("text-xs flex items-center gap-1", priorityConfig.className)}
+                                data-testid={`badge-goal-priority-${index}`}
+                              >
+                                <PriorityIcon className="h-3 w-3" />
+                                {priorityConfig.label}
+                              </Badge>
+                            );
+                          })()}
+                          
+                          {/* Show all teams for this goal */}
+                          {goal.teams && goal.teams.length > 0 && (
+                            <>
+                              {goal.teams.map((team: Team, teamIndex: number) => (
+                                <Badge 
+                                  key={team.id}
+                                  variant="secondary" 
+                                  className="bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 text-xs flex items-center gap-1"
+                                  data-testid={`badge-goal-team-${index}-${teamIndex}`}
+                                >
+                                  <Users className="h-3 w-3" />
+                                  {team.name}
+                                </Badge>
+                              ))}
+                            </>
+                          )}
+                          {/* Fallback for legacy single team field */}
+                          {(!goal.teams || goal.teams.length === 0) && goal.team && (
+                            <Badge 
+                              variant="secondary" 
+                              className="bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 text-xs flex items-center gap-1"
+                              data-testid={`badge-goal-team-${index}`}
+                            >
+                              <Users className="h-3 w-3" />
+                              {goal.team.name}
+                            </Badge>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </Link>
