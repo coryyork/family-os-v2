@@ -59,6 +59,8 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   private sessionReady = false;
   private audioBuffer: ArrayBuffer[] = [];
   private maxBufferSize = 100; // Maximum number of audio chunks to buffer
+  private heartbeatInterval: number | null = null;
+  private lastPongTime = Date.now();
   
   // CRITICAL FIX: Audio deduplication and queuing to prevent double playback
   private audioChunkQueue: ArrayBuffer[] = [];
@@ -471,12 +473,39 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             actualUrl: this.ws?.url
           });
           this.setStatus("connected");
+          this.lastPongTime = Date.now();
+          
+          // Start heartbeat for iOS mobile stability (every 25 seconds)
+          this.heartbeatInterval = window.setInterval(() => {
+            if (this.ws?.readyState === WebSocket.OPEN) {
+              this.ws.send(JSON.stringify({ type: 'ping', timestamp: Date.now() }));
+              
+              // Check if we've missed a pong (timeout after 35 seconds)
+              if (Date.now() - this.lastPongTime > 35000) {
+                console.warn('🔔 [VOICE] Heartbeat timeout, reconnecting...');
+                this.ws?.close(1000, 'Heartbeat timeout');
+              }
+            }
+          }, 25000);
+          
           resolve();
         };
 
         this.ws.onmessage = (event) => {
           // Handle both text (JSON) and binary (audio) messages
           if (typeof event.data === 'string') {
+            // Check for heartbeat pong first
+            try {
+              const data = JSON.parse(event.data);
+              if (data.type === 'pong') {
+                this.lastPongTime = Date.now();
+                console.log('💓 [VOICE] Heartbeat pong received');
+                return;
+              }
+            } catch (e) {
+              // Not JSON or not a pong, continue with normal processing
+            }
+            
             // Text message (JSON events)
             console.log("📝 [DEBUG] WebSocket TEXT message received:", {
               data: event.data.substring(0, 200) + '...',
@@ -1068,6 +1097,12 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     
     this.cleanup = true;
     this.isListening = false;
+    
+    // Clear heartbeat interval
+    if (this.heartbeatInterval) {
+      clearInterval(this.heartbeatInterval);
+      this.heartbeatInterval = null;
+    }
     this.sessionReady = false;
     this.audioBuffer = [];
     

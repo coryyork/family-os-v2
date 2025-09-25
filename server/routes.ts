@@ -4904,6 +4904,24 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       console.log(`User ${userId} connected to WebSocket`);
     }
     
+    // iOS mobile heartbeat handler - ping/pong for connection stability
+    ws.on('message', (message) => {
+      try {
+        const data = JSON.parse(message.toString());
+        
+        if (data.type === 'ping') {
+          // Respond to iOS mobile heartbeat ping with pong
+          ws.send(JSON.stringify({ type: 'pong', timestamp: Date.now() }));
+          console.log('💓 [PRESENCE] Heartbeat ping received, pong sent');
+        } else {
+          console.log('Received presence message from client:', data);
+          // Handle other message types here as needed
+        }
+      } catch (error) {
+        console.error('Error parsing presence WebSocket message:', error);
+      }
+    });
+
     ws.on('close', () => {
       if (userId && companyId) {
         connectedUsers.delete(userId);

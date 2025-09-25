@@ -34,6 +34,8 @@ export function usePresence(): UsePresenceReturn {
   const [isConnected, setIsConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<number | null>(null);
+  const heartbeatIntervalRef = useRef<number | null>(null);
+  const lastPongRef = useRef<number>(Date.now());
 
   const connect = () => {
     if (!user?.id || !user?.companyId || wsRef.current?.readyState === WebSocket.OPEN) {
@@ -97,19 +99,36 @@ export function usePresence(): UsePresenceReturn {
       ws.onopen = () => {
         console.log('WebSocket connected for presence tracking');
         setIsConnected(true);
+        lastPongRef.current = Date.now();
         
         // Clear any existing reconnect timeout
         if (reconnectTimeoutRef.current) {
           clearTimeout(reconnectTimeoutRef.current);
           reconnectTimeoutRef.current = null;
         }
+        
+        // Start heartbeat for mobile stability (every 25 seconds)
+        heartbeatIntervalRef.current = window.setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'ping', timestamp: Date.now() }));
+            
+            // Check if we've missed a pong (timeout after 10 seconds)
+            if (Date.now() - lastPongRef.current > 35000) {
+              console.warn('🔔 [PRESENCE] Heartbeat timeout, reconnecting...');
+              ws.close(1000, 'Heartbeat timeout');
+            }
+          }
+        }, 25000);
       };
 
       ws.onmessage = (event) => {
         try {
-          const data: PresenceUpdate | CacheInvalidateMessage = JSON.parse(event.data);
+          const data: PresenceUpdate | CacheInvalidateMessage | { type: 'pong' } = JSON.parse(event.data);
           
-          if (data.type === 'presence_update') {
+          if (data.type === 'pong') {
+            lastPongRef.current = Date.now();
+            console.log('💓 [PRESENCE] Heartbeat pong received');
+          } else if (data.type === 'presence_update') {
             const presenceData = data as PresenceUpdate;
             setOnlineUsers(prev => {
               const newSet = new Set(prev);
@@ -143,6 +162,12 @@ export function usePresence(): UsePresenceReturn {
         console.log('WebSocket disconnected');
         setIsConnected(false);
         
+        // Clear heartbeat interval
+        if (heartbeatIntervalRef.current) {
+          clearInterval(heartbeatIntervalRef.current);
+          heartbeatIntervalRef.current = null;
+        }
+        
         // Attempt to reconnect after 3 seconds
         reconnectTimeoutRef.current = window.setTimeout(() => {
           console.log('Attempting to reconnect WebSocket...');
@@ -168,6 +193,11 @@ export function usePresence(): UsePresenceReturn {
     if (reconnectTimeoutRef.current) {
       clearTimeout(reconnectTimeoutRef.current);
       reconnectTimeoutRef.current = null;
+    }
+    
+    if (heartbeatIntervalRef.current) {
+      clearInterval(heartbeatIntervalRef.current);
+      heartbeatIntervalRef.current = null;
     }
     
     setIsConnected(false);
