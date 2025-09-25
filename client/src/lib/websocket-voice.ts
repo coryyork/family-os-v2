@@ -406,8 +406,41 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         let wsUrl: string;
         
         if (isStandalone && window.location.host.includes('localhost')) {
-          // iOS PWA reporting localhost in production - use environment fallback
-          const baseUrl = import.meta.env.VITE_PUBLIC_BASE_URL || window.location.origin;
+          // iOS PWA reporting localhost in production - use environment fallback or reconstruct from document URL
+          let baseUrl = import.meta.env.VITE_PUBLIC_BASE_URL;
+          
+          if (!baseUrl) {
+            // Fallback: Try to extract the real domain from document.referrer or use hardcoded production domains
+            if (document.referrer) {
+              try {
+                const referrerUrl = new URL(document.referrer);
+                baseUrl = referrerUrl.origin;
+                console.log("🍎 [VOICE-iOS] Using referrer for base URL:", baseUrl);
+              } catch (e) {
+                console.error("🍎 [VOICE-iOS] Failed to parse referrer:", e);
+              }
+            }
+            
+            // Final fallback: Check if we're on a known production domain
+            if (!baseUrl && typeof window !== 'undefined') {
+              // Try to detect the actual production domain from the page URL
+              const scripts = Array.from(document.getElementsByTagName('script'));
+              for (let script of scripts) {
+                if (script.src && script.src.includes('.replit.app')) {
+                  const scriptUrl = new URL(script.src);
+                  baseUrl = scriptUrl.origin;
+                  console.log("🍎 [VOICE-iOS] Detected production URL from script:", baseUrl);
+                  break;
+                }
+              }
+            }
+            
+            if (!baseUrl) {
+              // If still no URL, we can't connect
+              throw new Error("Unable to determine production URL for iOS PWA. Please ensure VITE_PUBLIC_BASE_URL is set.");
+            }
+          }
+          
           const prodUrl = new URL('/realtime-voice', baseUrl);
           prodUrl.protocol = prodUrl.protocol === 'https:' ? 'wss:' : 'ws:';
           if (this.config?.userId) prodUrl.searchParams.set('userId', this.config.userId);

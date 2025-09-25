@@ -51,8 +51,40 @@ export function usePresence(): UsePresenceReturn {
     let wsUrl: string;
     
     if (isStandalone && window.location.host.includes('localhost')) {
-      // iOS PWA reporting localhost in production - use environment fallback
-      const baseUrl = import.meta.env.VITE_PUBLIC_BASE_URL || window.location.origin;
+      // iOS PWA reporting localhost in production - use environment fallback or reconstruct
+      let baseUrl = import.meta.env.VITE_PUBLIC_BASE_URL;
+      
+      if (!baseUrl) {
+        // Try to detect actual production URL from various sources
+        if (document.referrer) {
+          try {
+            const referrerUrl = new URL(document.referrer);
+            baseUrl = referrerUrl.origin;
+            console.log("🍎 [PRESENCE-iOS] Using referrer for base URL:", baseUrl);
+          } catch (e) {
+            console.error("🍎 [PRESENCE-iOS] Failed to parse referrer:", e);
+          }
+        }
+        
+        // Check script sources for production domain
+        if (!baseUrl && typeof window !== 'undefined') {
+          const scripts = Array.from(document.getElementsByTagName('script'));
+          for (let script of scripts) {
+            if (script.src && script.src.includes('.replit.app')) {
+              const scriptUrl = new URL(script.src);
+              baseUrl = scriptUrl.origin;
+              console.log("🍎 [PRESENCE-iOS] Detected production URL from script:", baseUrl);
+              break;
+            }
+          }
+        }
+        
+        if (!baseUrl) {
+          console.error("🍎 [PRESENCE-iOS] Unable to determine production URL. VITE_PUBLIC_BASE_URL not set.");
+          return; // Can't connect without URL
+        }
+      }
+      
       const prodUrl = new URL('/ws', baseUrl);
       prodUrl.protocol = prodUrl.protocol === 'https:' ? 'wss:' : 'ws:';
       prodUrl.searchParams.set('userId', user.id);
