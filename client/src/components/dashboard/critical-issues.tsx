@@ -139,14 +139,11 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
   };
   
   const { data: userAssignedIssues, isLoading: userIssuesLoading } = useQuery<Issue[]>({
-    queryKey: [`/api/users/assigned-issues?v=${Date.now()}`], // Add timestamp to URL
+    queryKey: ["/api/users/assigned-issues"],
     enabled: !showCompanyLevel5,
-    staleTime: 0,
-    cacheTime: 0, // Don't cache at all
+    staleTime: 5 * 60 * 1000, // Cache for 5 minutes
+    gcTime: 10 * 60 * 1000, // Keep in cache for 10 minutes
   });
-
-  // Debug log to check data structure
-  console.log('User assigned issues:', userAssignedIssues);
 
   const { data: companyLevel5Issues, isLoading: companyIssuesLoading } = useQuery<Issue[]>({
     queryKey: ["/api/company/level5-issues"],
