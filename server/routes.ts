@@ -4850,7 +4850,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   });
 
   // Generate ephemeral session token for OpenAI Realtime API
-  app.post("/api/ai/realtime-session", requireAuth, async (req: AuthRequest, res, next) => {
+  app.post("/api/ai/realtime-session", requireAuth, async (req, res, next) => {
     try {
       if (!process.env.OPENAI_API_KEY) {
         return res.status(500).json({ message: "OpenAI API key not configured" });

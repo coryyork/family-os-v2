@@ -413,10 +413,16 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             const response = await fetch('/api/ws-config', { credentials: 'include' });
             if (response.ok) {
               const wsConfig = await response.json();
-              const url = new URL(wsConfig.voiceUrl);
-              if (this.config?.userId) url.searchParams.set('userId', this.config.userId);
-              if (this.config?.companyId) url.searchParams.set('companyId', this.config.companyId);
-              wsUrl = url.toString();
+              // Parse the server-provided URL 
+              wsUrl = wsConfig.voiceUrl;
+              // Add query parameters
+              const separator = wsUrl.includes('?') ? '&' : '?';
+              const queryParams = [];
+              if (this.config?.userId) queryParams.push(`userId=${this.config.userId}`);
+              if (this.config?.companyId) queryParams.push(`companyId=${this.config.companyId}`);
+              if (queryParams.length > 0) {
+                wsUrl += separator + queryParams.join('&');
+              }
               console.log("🍎 [VOICE-iOS] Using server-provided URL:", wsUrl);
             } else {
               throw new Error(`Failed to fetch WebSocket config: ${response.status}`);

@@ -58,10 +58,11 @@ export function usePresence(): UsePresenceReturn {
         const response = await fetch('/api/ws-config', { credentials: 'include' });
         if (response.ok) {
           const wsConfig = await response.json();
-          const url = new URL(wsConfig.presenceUrl);
-          url.searchParams.set('userId', user.id);
-          url.searchParams.set('companyId', user.companyId);
-          wsUrl = url.toString();
+          // Use the server-provided URL directly
+          wsUrl = wsConfig.presenceUrl;
+          // Add query parameters
+          const separator = wsUrl.includes('?') ? '&' : '?';
+          wsUrl += `${separator}userId=${user.id}&companyId=${user.companyId}`;
           console.log("🍎 [PRESENCE-iOS] Using server-provided URL:", wsUrl);
         } else {
           console.error("🍎 [PRESENCE-iOS] Failed to fetch WebSocket config:", response.status);
