@@ -561,6 +561,12 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             cleanupFlag: this.cleanup
           });
           
+          // Clear heartbeat interval on close
+          if (this.heartbeatInterval) {
+            clearInterval(this.heartbeatInterval);
+            this.heartbeatInterval = null;
+          }
+          
           // Log common close codes for debugging
           const closeCodeMeanings = {
             1000: "Normal closure",
