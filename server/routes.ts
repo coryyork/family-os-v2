@@ -2891,8 +2891,8 @@ export function registerRoutes(app: Express): Server {
         });
       }
 
-      const searchResults = await storage.superSearch(req.user.id, req.user.companyId, query.trim(), {
-        limit: parseInt(limit),
+      const searchResults = await storage.superSearch(req.user!.id, req.user!.companyId, query.trim(), {
+        limit: parseInt(limit, 10),
         types: types.split(',').filter(t => t.trim())
       });
 

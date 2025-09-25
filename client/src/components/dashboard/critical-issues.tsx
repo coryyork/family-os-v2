@@ -98,10 +98,7 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
   // Mutations for updating issue properties
   const updateIssueMutation = useMutation({
     mutationFn: async ({ issueId, updates }: { issueId: string; updates: Partial<Issue> }) => {
-      return await apiRequest(`/api/issues/${issueId}`, {
-        method: 'PATCH',
-        body: JSON.stringify(updates),
-      });
+      return await apiRequest('PATCH', `/api/issues/${issueId}`, updates);
     },
     onSuccess: () => {
       // Invalidate both user assigned issues and company level 5 issues
