@@ -40,35 +40,54 @@ export function usePresence(): UsePresenceReturn {
       return;
     }
 
-    // CRITICAL FIX: More robust URL construction for WebSocket presence connection
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    // iOS PWA CRITICAL FIX: Detect standalone mode and force production URLs
+    const isStandalone = (navigator as any).standalone || 
+                        window.matchMedia('(display-mode: standalone)').matches;
+    const isSecureContext = window.isSecureContext;
     
-    // Build host with proper port handling
-    let host = window.location.host;
+    // Build production-safe WebSocket URL
+    let wsUrl: string;
     
-    // Handle various edge cases in host detection
-    if (!host || host === 'undefined' || host.includes(':undefined')) {
-      console.warn("⚠️ [PRESENCE] Invalid host detected, falling back to defaults");
-      const hostname = window.location.hostname || 'localhost';
-      const port = window.location.port || (protocol === 'wss:' ? '443' : '5000');
-      host = `${hostname}:${port}`;
+    if (isStandalone && window.location.host.includes('localhost')) {
+      // iOS PWA reporting localhost in production - use environment fallback
+      const baseUrl = import.meta.env.VITE_PUBLIC_BASE_URL || window.location.origin;
+      const prodUrl = new URL('/ws', baseUrl);
+      prodUrl.protocol = prodUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+      prodUrl.searchParams.set('userId', user.id);
+      prodUrl.searchParams.set('companyId', user.companyId);
+      wsUrl = prodUrl.toString();
+      console.log("🍎 [PRESENCE-iOS] Using production fallback for PWA:", wsUrl);
+    } else {
+      // Standard URL construction with production safety
+      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+      let host = window.location.host;
+      
+      // Handle edge cases in host detection
+      if (!host || host === 'undefined' || host.includes(':undefined')) {
+        console.warn("⚠️ [PRESENCE] Invalid host detected, reconstructing");
+        const hostname = window.location.hostname || 'localhost';
+        const port = window.location.port || (protocol === 'wss:' ? '' : '5000');
+        host = port ? `${hostname}:${port}` : hostname;
+      }
+      
+      const params = new URLSearchParams({
+        userId: user.id,
+        companyId: user.companyId
+      });
+      wsUrl = `${protocol}//${host}/ws?${params.toString()}`;
     }
     
-    // Ensure we have the /ws path for presence WebSocket
-    const params = new URLSearchParams({
-      userId: user.id,
-      companyId: user.companyId
-    });
-    const wsUrl = `${protocol}//${host}/ws?${params.toString()}`;
-    
-    console.log("🔗 [PRESENCE] Connecting to presence WebSocket:", wsUrl);
-    console.log("🔍 [PRESENCE] Connection details:", {
+    // iOS mobile debugging telemetry
+    console.log("🔗 [PRESENCE] iOS Mobile Diagnostics:", {
+      isStandalone,
+      isSecureContext,
+      userAgent: navigator.userAgent.includes('iPhone') || navigator.userAgent.includes('iPad'),
       protocol: window.location.protocol,
       hostname: window.location.hostname,
-      port: window.location.port,
       host: window.location.host,
-      finalHost: host,
-      finalUrl: wsUrl
+      origin: window.location.origin,
+      finalUrl: wsUrl,
+      timestamp: new Date().toISOString()
     });
     
     try {
