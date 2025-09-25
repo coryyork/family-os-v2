@@ -4842,6 +4842,9 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
         return res.status(500).json({ message: "OpenAI API key not configured" });
       }
 
+      // Get user's AI settings for voice preference
+      const aiSettings = await storage.getAISettings(req.session.user!.id);
+
       // Generate ephemeral session token using OpenAI API
       const response = await fetch("https://api.openai.com/v1/realtime/sessions", {
         method: "POST",
@@ -4851,7 +4854,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
         },
         body: JSON.stringify({
           model: "gpt-4o-realtime-preview-2024-12-17",
-          voice: "alloy", // Using alloy to match the WebRTC frontend configuration
+          voice: aiSettings?.preferredVoice || "alloy", // Use user's preferred voice setting
         }),
       });
 
