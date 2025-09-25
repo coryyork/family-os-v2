@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -93,6 +93,11 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
   const [showCompanyLevel5, setShowCompanyLevel5] = useState(false);
   const [editingField, setEditingField] = useState<{ issueId: string; field: 'priority' | 'status' | 'dueDate' } | null>(null);
   
+  // Invalidate cache on component mount to get fresh data with team names
+  React.useEffect(() => {
+    queryClient.invalidateQueries({ queryKey: ["/api/users/assigned-issues"] });
+  }, []);
+  
   // Mutations for updating issue properties
   const updateIssueMutation = useMutation({
     mutationFn: async ({ issueId, updates }: { issueId: string; updates: Partial<Issue> }) => {
@@ -139,7 +144,11 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
   const { data: userAssignedIssues, isLoading: userIssuesLoading } = useQuery<Issue[]>({
     queryKey: ["/api/users/assigned-issues"],
     enabled: !showCompanyLevel5,
+    staleTime: 0, // Force fresh data to get team names
   });
+
+  // Debug log to check data structure
+  console.log('User assigned issues:', userAssignedIssues);
 
   const { data: companyLevel5Issues, isLoading: companyIssuesLoading } = useQuery<Issue[]>({
     queryKey: ["/api/company/level5-issues"],
