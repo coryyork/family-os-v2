@@ -5353,6 +5353,28 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     
     clientWs.on('message', (data: Buffer, isBinary: boolean) => {
       if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
+        if (!isBinary) {
+          // Handle JSON messages - filter out heartbeat ping/pong before forwarding to OpenAI
+          try {
+            const messageStr = data.toString('utf8');
+            const message = JSON.parse(messageStr);
+            
+            if (message.type === 'ping') {
+              // iOS mobile heartbeat - respond with pong and don't forward to OpenAI
+              clientWs.send(JSON.stringify({ type: 'pong', timestamp: Date.now() }));
+              console.log('💓 [VOICE] Heartbeat ping received, pong sent');
+              return; // Don't forward ping to OpenAI
+            }
+            
+            // Forward all other JSON messages to OpenAI
+            console.log('📨 Forwarding text message from client:', messageStr);
+            openaiWs.send(messageStr);
+          } catch (error) {
+            console.error('❌ Error parsing JSON message from voice client:', error);
+          }
+          return;
+        }
+        
         if (isBinary) {
           // CRITICAL FIX: Convert binary audio to base64 and wrap in JSON
           // OpenAI expects JSON messages, not raw binary!
@@ -5416,11 +5438,6 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
             console.log('🛑 Skipping audio buffer timer - response already complete');
           }
           
-        } else {
-          // Text data (JSON commands) - forward as text
-          const textData = data.toString();
-          console.log('📨 Forwarding text message from client:', textData.substring(0, 100));
-          openaiWs.send(textData);
         }
       }
     });
