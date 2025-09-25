@@ -37,7 +37,7 @@ export function usePresence(): UsePresenceReturn {
   const heartbeatIntervalRef = useRef<number | null>(null);
   const lastPongRef = useRef<number>(Date.now());
 
-  const connect = () => {
+  const connect = async () => {
     if (!user?.id || !user?.companyId || wsRef.current?.readyState === WebSocket.OPEN) {
       return;
     }
@@ -51,46 +51,26 @@ export function usePresence(): UsePresenceReturn {
     let wsUrl: string;
     
     if (isStandalone && window.location.host.includes('localhost')) {
-      // iOS PWA reporting localhost in production - use environment fallback or reconstruct
-      let baseUrl = import.meta.env.VITE_PUBLIC_BASE_URL;
+      // iOS PWA reporting localhost - fetch correct URL from server
+      console.log("🍎 [PRESENCE-iOS] Detected iOS PWA, fetching WebSocket config from server...");
       
-      if (!baseUrl) {
-        // Try to detect actual production URL from various sources
-        if (document.referrer) {
-          try {
-            const referrerUrl = new URL(document.referrer);
-            baseUrl = referrerUrl.origin;
-            console.log("🍎 [PRESENCE-iOS] Using referrer for base URL:", baseUrl);
-          } catch (e) {
-            console.error("🍎 [PRESENCE-iOS] Failed to parse referrer:", e);
-          }
-        }
-        
-        // Check script sources for production domain
-        if (!baseUrl && typeof window !== 'undefined') {
-          const scripts = Array.from(document.getElementsByTagName('script'));
-          for (let script of scripts) {
-            if (script.src && script.src.includes('.replit.app')) {
-              const scriptUrl = new URL(script.src);
-              baseUrl = scriptUrl.origin;
-              console.log("🍎 [PRESENCE-iOS] Detected production URL from script:", baseUrl);
-              break;
-            }
-          }
-        }
-        
-        if (!baseUrl) {
-          console.error("🍎 [PRESENCE-iOS] Unable to determine production URL. VITE_PUBLIC_BASE_URL not set.");
+      try {
+        const response = await fetch('/api/ws-config', { credentials: 'include' });
+        if (response.ok) {
+          const wsConfig = await response.json();
+          const url = new URL(wsConfig.presenceUrl);
+          url.searchParams.set('userId', user.id);
+          url.searchParams.set('companyId', user.companyId);
+          wsUrl = url.toString();
+          console.log("🍎 [PRESENCE-iOS] Using server-provided URL:", wsUrl);
+        } else {
+          console.error("🍎 [PRESENCE-iOS] Failed to fetch WebSocket config:", response.status);
           return; // Can't connect without URL
         }
+      } catch (error) {
+        console.error("🍎 [PRESENCE-iOS] Failed to fetch WebSocket config:", error);
+        return; // Can't connect without URL
       }
-      
-      const prodUrl = new URL('/ws', baseUrl);
-      prodUrl.protocol = prodUrl.protocol === 'https:' ? 'wss:' : 'ws:';
-      prodUrl.searchParams.set('userId', user.id);
-      prodUrl.searchParams.set('companyId', user.companyId);
-      wsUrl = prodUrl.toString();
-      console.log("🍎 [PRESENCE-iOS] Using production fallback for PWA:", wsUrl);
     } else {
       // Standard URL construction with production safety
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";

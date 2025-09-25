@@ -4835,8 +4835,22 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     }
   });
 
+  // Get WebSocket URLs for iOS PWAs
+  app.get("/api/ws-config", requireAuth, (req, res) => {
+    // Extract the actual host from the request headers
+    const host = req.get('host') || 'localhost:5000';
+    const protocol = req.secure || req.get('x-forwarded-proto') === 'https' ? 'wss' : 'ws';
+    
+    res.json({
+      voiceUrl: `${protocol}://${host}/realtime-voice`,
+      presenceUrl: `${protocol}://${host}/ws`,
+      host,
+      protocol
+    });
+  });
+
   // Generate ephemeral session token for OpenAI Realtime API
-  app.post("/api/ai/realtime-session", requireAuth, async (req, res, next) => {
+  app.post("/api/ai/realtime-session", requireAuth, async (req: AuthRequest, res, next) => {
     try {
       if (!process.env.OPENAI_API_KEY) {
         return res.status(500).json({ message: "OpenAI API key not configured" });

@@ -389,7 +389,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   }
 
   private async connectToBackendProxy(): Promise<void> {
-    return new Promise((resolve, reject) => {
+    return new Promise(async (resolve, reject) => {
       try {
         // Connect to our backend WebSocket proxy (not directly to OpenAI)
         // Include userId and companyId for authentication
@@ -406,47 +406,25 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         let wsUrl: string;
         
         if (isStandalone && window.location.host.includes('localhost')) {
-          // iOS PWA reporting localhost in production - use environment fallback or reconstruct from document URL
-          let baseUrl = import.meta.env.VITE_PUBLIC_BASE_URL;
+          // iOS PWA reporting localhost - fetch correct URL from server
+          console.log("🍎 [VOICE-iOS] Detected iOS PWA, fetching WebSocket config from server...");
           
-          if (!baseUrl) {
-            // Fallback: Try to extract the real domain from document.referrer or use hardcoded production domains
-            if (document.referrer) {
-              try {
-                const referrerUrl = new URL(document.referrer);
-                baseUrl = referrerUrl.origin;
-                console.log("🍎 [VOICE-iOS] Using referrer for base URL:", baseUrl);
-              } catch (e) {
-                console.error("🍎 [VOICE-iOS] Failed to parse referrer:", e);
-              }
+          try {
+            const response = await fetch('/api/ws-config', { credentials: 'include' });
+            if (response.ok) {
+              const wsConfig = await response.json();
+              const url = new URL(wsConfig.voiceUrl);
+              if (this.config?.userId) url.searchParams.set('userId', this.config.userId);
+              if (this.config?.companyId) url.searchParams.set('companyId', this.config.companyId);
+              wsUrl = url.toString();
+              console.log("🍎 [VOICE-iOS] Using server-provided URL:", wsUrl);
+            } else {
+              throw new Error(`Failed to fetch WebSocket config: ${response.status}`);
             }
-            
-            // Final fallback: Check if we're on a known production domain
-            if (!baseUrl && typeof window !== 'undefined') {
-              // Try to detect the actual production domain from the page URL
-              const scripts = Array.from(document.getElementsByTagName('script'));
-              for (let script of scripts) {
-                if (script.src && script.src.includes('.replit.app')) {
-                  const scriptUrl = new URL(script.src);
-                  baseUrl = scriptUrl.origin;
-                  console.log("🍎 [VOICE-iOS] Detected production URL from script:", baseUrl);
-                  break;
-                }
-              }
-            }
-            
-            if (!baseUrl) {
-              // If still no URL, we can't connect
-              throw new Error("Unable to determine production URL for iOS PWA. Please ensure VITE_PUBLIC_BASE_URL is set.");
-            }
+          } catch (error) {
+            console.error("🍎 [VOICE-iOS] Failed to fetch WebSocket config:", error);
+            throw new Error("Unable to determine production URL for iOS PWA. Please try refreshing the app.");
           }
-          
-          const prodUrl = new URL('/realtime-voice', baseUrl);
-          prodUrl.protocol = prodUrl.protocol === 'https:' ? 'wss:' : 'ws:';
-          if (this.config?.userId) prodUrl.searchParams.set('userId', this.config.userId);
-          if (this.config?.companyId) prodUrl.searchParams.set('companyId', this.config.companyId);
-          wsUrl = prodUrl.toString();
-          console.log("🍎 [VOICE-iOS] Using production fallback for PWA:", wsUrl);
         } else {
           // Standard URL construction with production safety
           const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
