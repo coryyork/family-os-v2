@@ -4837,16 +4837,29 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
 
   // Get WebSocket URLs for iOS PWAs
   app.get("/api/ws-config", requireAuth, (req, res) => {
-    // Extract the actual host from the request headers
-    const host = req.get('host') || 'localhost:5000';
-    const protocol = req.secure || req.get('x-forwarded-proto') === 'https' ? 'wss' : 'ws';
+    // Use x-forwarded headers for proper proxy/CDN support
+    const xfProto = req.headers['x-forwarded-proto'] ?? req.protocol;
+    const xfHost = req.headers['x-forwarded-host'] ?? req.get('host');
+    const wsScheme = (Array.isArray(xfProto) ? xfProto[0] : xfProto) === 'https' ? 'wss' : 'ws';
+    const host = Array.isArray(xfHost) ? xfHost[0] : xfHost;
     
-    res.json({
-      voiceUrl: `${protocol}://${host}/realtime-voice`,
-      presenceUrl: `${protocol}://${host}/ws`,
+    const config = {
+      voiceUrl: `${wsScheme}://${host}/realtime-voice`,
+      presenceUrl: `${wsScheme}://${host}/ws`,
       host,
-      protocol
+      protocol: wsScheme
+    };
+    
+    // Debug logging for iOS PWA troubleshooting
+    console.log("📡 [WS-CONFIG] Generated URLs:", config);
+    console.log("📡 [WS-CONFIG] Headers:", {
+      'x-forwarded-proto': req.headers['x-forwarded-proto'],
+      'x-forwarded-host': req.headers['x-forwarded-host'],
+      'host': req.get('host'),
+      'user-agent': req.get('user-agent')?.includes('iPhone') || req.get('user-agent')?.includes('iPad') ? 'iOS' : 'Other'
     });
+    
+    res.json(config);
   });
 
   // Generate ephemeral session token for OpenAI Realtime API
@@ -5477,7 +5490,10 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
   // Handle WebSocket upgrade requests
   httpServer.on('upgrade', (request, socket, head) => {
     const pathname = request.url?.split('?')[0] || '';
-    console.log('🔌 Processing upgrade for path:', pathname);
+    const url = new URL(request.url || '', `http://${request.headers.host}`);
+    const hasVoiceParams = url.searchParams.has('userId') && url.searchParams.has('companyId');
+    
+    console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams);
     
     if (pathname === '/ws') {
       console.log('🚀 Upgrading presence WebSocket');
@@ -5489,8 +5505,16 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       voiceWss.handleUpgrade(request, socket, head, (ws) => {
         voiceWss.emit('connection', ws, request);
       });
+    } else if (pathname === '/' && hasVoiceParams) {
+      // DEFENSIVE: iOS PWA pathless URL fallback - route to voice WebSocket if it has voice params
+      console.log('🔧 DEFENSIVE: Routing pathless voice request to /realtime-voice');
+      // Modify the request URL to include the correct path
+      request.url = request.url?.replace('/?', '/realtime-voice?') || '/realtime-voice';
+      voiceWss.handleUpgrade(request, socket, head, (ws) => {
+        voiceWss.emit('connection', ws, request);
+      });
     } else {
-      console.log('❌ Unknown WebSocket path, rejecting:', pathname);
+      console.log('❌ Unknown WebSocket path, rejecting:', pathname, 'URL:', request.url);
       socket.destroy();
     }
   });

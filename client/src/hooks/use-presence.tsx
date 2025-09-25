@@ -58,12 +58,22 @@ export function usePresence(): UsePresenceReturn {
         const response = await fetch('/api/ws-config', { credentials: 'include' });
         if (response.ok) {
           const wsConfig = await response.json();
-          // Use the server-provided URL directly
-          wsUrl = wsConfig.presenceUrl;
+          
+          // Normalize URL and enforce correct path
+          let baseUrl = wsConfig.presenceUrl;
+          const urlObj = new URL(baseUrl || `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws`);
+          
+          // Force correct path if missing or incorrect
+          if (!urlObj.pathname || urlObj.pathname === '/') {
+            urlObj.pathname = '/ws';
+          }
+          
           // Add query parameters
-          const separator = wsUrl.includes('?') ? '&' : '?';
-          wsUrl += `${separator}userId=${user.id}&companyId=${user.companyId}`;
-          console.log("🍎 [PRESENCE-iOS] Using server-provided URL:", wsUrl);
+          urlObj.searchParams.set('userId', user.id);
+          urlObj.searchParams.set('companyId', user.companyId);
+          
+          wsUrl = urlObj.toString();
+          console.log("🍎 [PRESENCE-iOS] Normalized URL:", wsUrl);
         } else {
           console.error("🍎 [PRESENCE-iOS] Failed to fetch WebSocket config:", response.status);
           return; // Can't connect without URL
@@ -85,11 +95,20 @@ export function usePresence(): UsePresenceReturn {
         host = port ? `${hostname}:${port}` : hostname;
       }
       
-      const params = new URLSearchParams({
-        userId: user.id,
-        companyId: user.companyId
-      });
-      wsUrl = `${protocol}//${host}/ws?${params.toString()}`;
+      // Construct URL with proper path normalization
+      const urlObj = new URL(`${protocol}//${host}`);
+      urlObj.pathname = '/ws';
+      urlObj.searchParams.set('userId', user.id);
+      urlObj.searchParams.set('companyId', user.companyId);
+      wsUrl = urlObj.toString();
+    }
+    
+    // Final path validation
+    const finalUrlObj = new URL(wsUrl);
+    if (!finalUrlObj.pathname || finalUrlObj.pathname === '/') {
+      finalUrlObj.pathname = '/ws';
+      wsUrl = finalUrlObj.toString();
+      console.log("🔧 [PRESENCE] Enforced correct path:", wsUrl);
     }
     
     // iOS mobile debugging telemetry
@@ -102,6 +121,7 @@ export function usePresence(): UsePresenceReturn {
       host: window.location.host,
       origin: window.location.origin,
       finalUrl: wsUrl,
+      finalPath: finalUrlObj.pathname,
       timestamp: new Date().toISOString()
     });
     

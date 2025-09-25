@@ -413,17 +413,22 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             const response = await fetch('/api/ws-config', { credentials: 'include' });
             if (response.ok) {
               const wsConfig = await response.json();
-              // Parse the server-provided URL 
-              wsUrl = wsConfig.voiceUrl;
-              // Add query parameters
-              const separator = wsUrl.includes('?') ? '&' : '?';
-              const queryParams = [];
-              if (this.config?.userId) queryParams.push(`userId=${this.config.userId}`);
-              if (this.config?.companyId) queryParams.push(`companyId=${this.config.companyId}`);
-              if (queryParams.length > 0) {
-                wsUrl += separator + queryParams.join('&');
+              
+              // Normalize URL and enforce correct path
+              let baseUrl = wsConfig.voiceUrl;
+              const urlObj = new URL(baseUrl || `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/realtime-voice`);
+              
+              // Force correct path if missing or incorrect
+              if (!urlObj.pathname || urlObj.pathname === '/') {
+                urlObj.pathname = '/realtime-voice';
               }
-              console.log("🍎 [VOICE-iOS] Using server-provided URL:", wsUrl);
+              
+              // Add query parameters
+              if (this.config?.userId) urlObj.searchParams.set('userId', this.config.userId);
+              if (this.config?.companyId) urlObj.searchParams.set('companyId', this.config.companyId);
+              
+              wsUrl = urlObj.toString();
+              console.log("🍎 [VOICE-iOS] Normalized URL:", wsUrl);
             } else {
               throw new Error(`Failed to fetch WebSocket config: ${response.status}`);
             }
@@ -452,7 +457,20 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             console.log("🔧 [VOICE] Reconstructed host:", host);
           }
           
-          wsUrl = `${protocol}//${host}/realtime-voice?${params.toString()}`;
+          // Standard URL construction with path normalization
+          const baseUrl = `${protocol}//${host}`;
+          const urlObj = new URL(baseUrl);
+          urlObj.pathname = '/realtime-voice';
+          params.forEach((value, key) => urlObj.searchParams.set(key, value));
+          wsUrl = urlObj.toString();
+        }
+        
+        // Final URL validation and path enforcement
+        const finalUrlObj = new URL(wsUrl);
+        if (!finalUrlObj.pathname || finalUrlObj.pathname === '/') {
+          finalUrlObj.pathname = '/realtime-voice';
+          wsUrl = finalUrlObj.toString();
+          console.log("🔧 [VOICE] Enforced correct path:", wsUrl);
         }
         
         // iOS mobile debugging telemetry
@@ -465,6 +483,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           host: window.location.host,
           origin: window.location.origin,
           finalUrl: wsUrl,
+          finalPath: finalUrlObj.pathname,
           hasAudioContext: !!(window.AudioContext || (window as any).webkitAudioContext),
           timestamp: new Date().toISOString()
         });
