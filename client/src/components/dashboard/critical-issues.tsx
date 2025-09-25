@@ -360,6 +360,14 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
                           </Badge>
                         )}
                         
+                        {/* Team Name */}
+                        {(issue as any).teamName && (
+                          <Badge variant="outline" className="text-xs flex items-center gap-1 px-2 py-1">
+                            <Building2 className="h-3 w-3" />
+                            {(issue as any).teamName}
+                          </Badge>
+                        )}
+                        
                         {/* Assignment Status */}
                         <span className="text-xs text-muted-foreground ml-1">
                           {issue.assigneeId ? "Assigned" : "Unassigned"}

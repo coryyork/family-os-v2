@@ -2148,7 +2148,10 @@ export class DatabaseStorage implements IStorage {
         )
         .orderBy(desc(issues.createdAt));
 
-      return result.map(r => r.issue);
+      return result.map(r => ({
+        ...r.issue,
+        teamName: r.team.name
+      }));
     } catch (error) {
       console.error('Error in getUserAssignedIssues:', error);
       throw error;
