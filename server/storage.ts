@@ -2121,33 +2121,38 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getUserAssignedIssues(userId: string, companyId: string): Promise<Issue[]> {
-    // Get user's teams to ensure we only fetch from teams they're part of
-    const userTeams = await this.getUserTeams(userId);
-    const userTeamIds = userTeams.map(team => team.id);
+    try {
+      // Get user's teams to ensure we only fetch from teams they're part of
+      const userTeams = await this.getUserTeams(userId);
+      const userTeamIds = userTeams.map(team => team.id);
 
-    if (userTeamIds.length === 0) {
-      return [];
-    }
+      if (userTeamIds.length === 0) {
+        return [];
+      }
 
-    // Get all issues assigned to this user from teams they're part of
-    const result = await db
-      .select({
-        issue: issues,
-        team: teams
-      })
-      .from(issues)
-      .innerJoin(teams, eq(issues.teamId, teams.id))
-      .where(
-        and(
-          eq(issues.assigneeId, userId),
-          eq(teams.companyId, companyId),
-          inArray(teams.id, userTeamIds),
-          ne(issues.status, 'cancelled') // Exclude cancelled issues
+      // Get all issues assigned to this user from teams they're part of
+      const result = await db
+        .select({
+          issue: issues,
+          team: teams
+        })
+        .from(issues)
+        .innerJoin(teams, eq(issues.teamId, teams.id))
+        .where(
+          and(
+            eq(issues.assigneeId, userId),
+            eq(teams.companyId, companyId),
+            inArray(teams.id, userTeamIds),
+            ne(issues.status, 'cancelled') // Exclude cancelled issues
+          )
         )
-      )
-      .orderBy(desc(issues.createdAt));
+        .orderBy(desc(issues.createdAt));
 
-    return result.map(r => r.issue);
+      return result.map(r => r.issue);
+    } catch (error) {
+      console.error('Error in getUserAssignedIssues:', error);
+      throw error;
+    }
   }
 
   async getCompanyLevel5Issues(userId: string, companyId: string): Promise<Issue[]> {
