@@ -2877,7 +2877,7 @@ export function registerRoutes(app: Express): Server {
   // Super search endpoint - searches across goals, todos, issues, headlines, and knowledge base
   app.get("/api/search", requireAuth, async (req, res, next) => {
     try {
-      const { q: query, limit = 20, types = 'all' } = req.query as {
+      const { q: query, limit = '20', types = 'all' } = req.query as {
         q: string;
         limit: string;
         types: string;
