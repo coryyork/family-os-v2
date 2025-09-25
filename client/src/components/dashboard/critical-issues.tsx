@@ -93,10 +93,7 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
   const [showCompanyLevel5, setShowCompanyLevel5] = useState(false);
   const [editingField, setEditingField] = useState<{ issueId: string; field: 'priority' | 'status' | 'dueDate' } | null>(null);
   
-  // Invalidate cache on component mount to get fresh data with team names
-  React.useEffect(() => {
-    queryClient.invalidateQueries({ queryKey: ["/api/users/assigned-issues"] });
-  }, []);
+  // Remove the useEffect since we're forcing fresh data with timestamp
   
   // Mutations for updating issue properties
   const updateIssueMutation = useMutation({
@@ -142,9 +139,10 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
   };
   
   const { data: userAssignedIssues, isLoading: userIssuesLoading } = useQuery<Issue[]>({
-    queryKey: ["/api/users/assigned-issues"],
+    queryKey: [`/api/users/assigned-issues?v=${Date.now()}`], // Add timestamp to URL
     enabled: !showCompanyLevel5,
-    staleTime: 0, // Force fresh data to get team names
+    staleTime: 0,
+    cacheTime: 0, // Don't cache at all
   });
 
   // Debug log to check data structure
