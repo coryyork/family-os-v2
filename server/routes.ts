@@ -2373,6 +2373,17 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  app.get("/api/users/assigned-issues", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      const issues = await storage.getUserAssignedIssues(userId, companyId);
+      res.json(issues);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get("/api/company/level5-issues", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;

@@ -194,6 +194,7 @@ export interface IStorage {
   
   // Issue methods
   getIssuesByTeam(teamId: string): Promise<Issue[]>;
+  getUserAssignedIssues(userId: string, companyId: string): Promise<Issue[]>;
   getCompanyLevel5Issues(userId: string, companyId: string): Promise<Issue[]>;
   getIssue(id: string): Promise<Issue | undefined>;
   createIssue(issue: InsertIssue): Promise<Issue>;
@@ -2117,6 +2118,36 @@ export class DatabaseStorage implements IStorage {
       .from(issues)
       .where(eq(issues.teamId, teamId))
       .orderBy(desc(issues.createdAt));
+  }
+
+  async getUserAssignedIssues(userId: string, companyId: string): Promise<Issue[]> {
+    // Get user's teams to ensure we only fetch from teams they're part of
+    const userTeams = await this.getUserTeams(userId);
+    const userTeamIds = userTeams.map(team => team.id);
+
+    if (userTeamIds.length === 0) {
+      return [];
+    }
+
+    // Get all issues assigned to this user from teams they're part of
+    const result = await db
+      .select({
+        issue: issues,
+        team: teams
+      })
+      .from(issues)
+      .innerJoin(teams, eq(issues.teamId, teams.id))
+      .where(
+        and(
+          eq(issues.assigneeId, userId),
+          eq(teams.companyId, companyId),
+          inArray(teams.id, userTeamIds),
+          ne(issues.status, 'cancelled') // Exclude cancelled issues
+        )
+      )
+      .orderBy(desc(issues.createdAt));
+
+    return result.map(r => r.issue);
   }
 
   async getCompanyLevel5Issues(userId: string, companyId: string): Promise<Issue[]> {

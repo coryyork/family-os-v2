@@ -102,8 +102,8 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
       });
     },
     onSuccess: () => {
-      // Invalidate both team issues and company level 5 issues
-      queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "issues"] });
+      // Invalidate both user assigned issues and company level 5 issues
+      queryClient.invalidateQueries({ queryKey: ["/api/users/assigned-issues"] });
       queryClient.invalidateQueries({ queryKey: ["/api/company/level5-issues"] });
       setEditingField(null);
       toast({
@@ -136,9 +136,9 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
     });
   };
   
-  const { data: teamIssues, isLoading: teamIssuesLoading } = useQuery<Issue[]>({
-    queryKey: ["/api/teams", teamId, "issues"],
-    enabled: !!teamId && !showCompanyLevel5,
+  const { data: userAssignedIssues, isLoading: userIssuesLoading } = useQuery<Issue[]>({
+    queryKey: ["/api/users/assigned-issues"],
+    enabled: !showCompanyLevel5,
   });
 
   const { data: companyLevel5Issues, isLoading: companyIssuesLoading } = useQuery<Issue[]>({
@@ -146,8 +146,8 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
     enabled: showCompanyLevel5,
   });
 
-  const issues = showCompanyLevel5 ? companyLevel5Issues : teamIssues;
-  const isLoading = showCompanyLevel5 ? companyIssuesLoading : teamIssuesLoading;
+  const issues = showCompanyLevel5 ? companyLevel5Issues : userAssignedIssues;
+  const isLoading = showCompanyLevel5 ? companyIssuesLoading : userIssuesLoading;
 
   if (isLoading) {
     return (
@@ -176,10 +176,8 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
       // For company level 5 view, show all level 5 issues (already filtered by API)
       return issues?.slice(0, 10) || [];
     } else {
-      // For my assigned issues view, filter by assignee
-      return issues?.filter(issue => 
-        issue.status === "open" && issue.assigneeId === user?.id
-      ).slice(0, 5) || [];
+      // For my assigned issues view, show open issues (already filtered by API to assigned issues)
+      return issues?.filter(issue => issue.status === "open").slice(0, 5) || [];
     }
   })();
 
