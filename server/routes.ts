@@ -977,6 +977,29 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get user's full calendar data across all teams
+  app.get("/api/users/calendar-data", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Fetch all calendar-related data for the user across all teams
+      const [todos, goals, issues] = await Promise.all([
+        storage.getUserTodos(userId),
+        storage.getGoalsByUser(userId),
+        storage.getUserAssignedIssues(userId, companyId)
+      ]);
+
+      res.json({
+        todos,
+        goals,
+        issues
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Profile routes
   
   // Get user profile details
