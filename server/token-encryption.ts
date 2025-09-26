@@ -161,8 +161,8 @@ export class TokenEncryption {
 }
 
 // Export convenience functions
-export const encryptToken = TokenEncryption.encrypt;
-export const decryptToken = TokenEncryption.decrypt;
+export const encryptToken = (token: string): string => TokenEncryption.encrypt(token);
+export const decryptToken = (encryptedToken: string): string => TokenEncryption.decrypt(encryptedToken);
 export const validateTokenEncryption = TokenEncryption.validateEncryption;
 export const generateEncryptionKey = TokenEncryption.generateEncryptionKey;
 export const attemptTokenMigration = TokenEncryption.attemptTokenMigration;
