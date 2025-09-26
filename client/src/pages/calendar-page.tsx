@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, DragEvent, TouchEvent } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -497,7 +497,7 @@ export default function CalendarPage() {
   resizeStateRef.current = resizeState;
 
   // Drag and drop handlers for day view
-  const handleDragStart = (e: DragEvent, todo: CalendarEvent) => {
+  const handleDragStart = (e: DragEvent<HTMLElement>, todo: CalendarEvent) => {
     if (todo.type !== 'todo') return; // Only allow dragging todos
     
     setDayDragState({
@@ -516,7 +516,7 @@ export default function CalendarPage() {
     (e.currentTarget as HTMLElement).style.opacity = '0.5';
   };
 
-  const handleDragEnd = (e: DragEvent) => {
+  const handleDragEnd = (e: DragEvent<HTMLElement>) => {
     // Reset visual state
     (e.currentTarget as HTMLElement).style.opacity = '1';
     
@@ -529,7 +529,7 @@ export default function CalendarPage() {
     });
   };
 
-  const handleDragOver = (e: DragEvent, hour: number) => {
+  const handleDragOver = (e: DragEvent<HTMLElement>, hour: number) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     
@@ -546,7 +546,7 @@ export default function CalendarPage() {
     }));
   };
 
-  const handleDrop = (e: DragEvent, hour: number) => {
+  const handleDrop = (e: DragEvent<HTMLElement>, hour: number) => {
     e.preventDefault();
     
     let draggedTodo = dayDragState.draggedTodo;
@@ -609,7 +609,7 @@ export default function CalendarPage() {
   };
 
   // Touch event handlers for mobile drag and drop
-  const handleTouchStart = (e: TouchEvent, todo: CalendarEvent) => {
+  const handleTouchStart = (e: TouchEvent<HTMLElement>, todo: CalendarEvent) => {
     if (todo.type !== 'todo') return; // Only allow dragging todos
     
     const touch = e.touches[0];
@@ -635,7 +635,7 @@ export default function CalendarPage() {
     e.preventDefault();
   };
 
-  const handleTouchMove = (e: TouchEvent) => {
+  const handleTouchMove = (e: TouchEvent<HTMLElement>) => {
     if (!touchState.touchStart || !touchState.draggedTodo) return;
     
     e.preventDefault(); // Prevent scrolling
@@ -765,7 +765,7 @@ export default function CalendarPage() {
     }
   };
 
-  const handleTouchEnd = (e: TouchEvent) => {
+  const handleTouchEnd = (e: TouchEvent<HTMLElement>) => {
     if (!touchState.isDragging || !touchState.draggedTodo) {
       // Reset touch state if we weren't dragging
       setTouchState({
@@ -852,7 +852,7 @@ export default function CalendarPage() {
   };
 
   // Touch event handlers for resize functionality
-  const handleResizeTouchStart = (e: TouchEvent, resizeType: 'top' | 'bottom', todo: CalendarEvent) => {
+  const handleResizeTouchStart = (e: TouchEvent<HTMLElement>, resizeType: 'top' | 'bottom', todo: CalendarEvent) => {
     if (todo.type !== 'todo') return;
     
     e.stopPropagation(); // Prevent triggering drag
@@ -872,7 +872,7 @@ export default function CalendarPage() {
     });
   };
 
-  const handleResizeTouchMove = (e: TouchEvent) => {
+  const handleResizeTouchMove = (e: TouchEvent<HTMLElement>) => {
     if (!touchResizeState.isResizing || !touchResizeState.touchStart || !touchResizeState.originalEvent) return;
     
     e.preventDefault();
@@ -927,7 +927,7 @@ export default function CalendarPage() {
     }
   };
 
-  const handleResizeTouchEnd = (e: TouchEvent) => {
+  const handleResizeTouchEnd = (e: TouchEvent<HTMLElement>) => {
     if (!touchResizeState.isResizing || !touchResizeState.originalEvent || !touchResizeState.todoId) {
       setTouchResizeState({
         isResizing: false,
@@ -966,7 +966,7 @@ export default function CalendarPage() {
   };
 
   // Touch cancel handler to reset state on interrupted gestures
-  const handleTouchCancel = (e: TouchEvent) => {
+  const handleTouchCancel = (e: TouchEvent<HTMLElement>) => {
     // Reset visual state
     const target = e.currentTarget as HTMLElement;
     target.style.opacity = '1';
@@ -987,7 +987,7 @@ export default function CalendarPage() {
   };
 
   // Touch resize cancel handler
-  const handleResizeTouchCancel = (e: TouchEvent) => {
+  const handleResizeTouchCancel = (e: TouchEvent<HTMLElement>) => {
     setTouchResizeState({
       isResizing: false,
       resizeType: null,
