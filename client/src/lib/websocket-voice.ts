@@ -220,17 +220,44 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         destination: !!this.audioContext.destination
       });
       
-      // Check if context needs to be resumed (Chrome requirement)
+      // Check if context needs to be resumed (iOS/Chrome requirement)
       if (this.audioContext.state === 'suspended') {
         console.log("🔊 [DEBUG] AudioContext suspended, attempting to resume...");
-        await this.audioContext.resume();
+        
+        // iOS CRITICAL FIX: AudioContext resume requires user interaction
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+        if (isIOS) {
+          console.log("🍎 [iOS-VOICE] Detected iOS device, ensuring AudioContext resume in user gesture...");
+          
+          // For iOS, we need to resume in response to user interaction
+          // This should already be called from a user gesture (voice button click)
+          try {
+            await this.audioContext.resume();
+            console.log("🍎 [iOS-VOICE] AudioContext resumed successfully on iOS");
+          } catch (error) {
+            console.error("🍎 [iOS-VOICE] Failed to resume AudioContext:", error);
+            throw new Error("iOS AudioContext activation failed. Please try tapping the voice button again.");
+          }
+        } else {
+          await this.audioContext.resume();
+        }
         console.log("🔊 [DEBUG] AudioContext resumed, new state:", this.audioContext.state);
       }
       
       // Get microphone access
       console.log("🎤 [DEBUG] Requesting microphone access...");
+      
+      // iOS CRITICAL FIX: Use iOS-optimized audio constraints
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
       const constraints = {
-        audio: {
+        audio: isIOS ? {
+          // iOS-optimized constraints for better compatibility
+          sampleRate: { ideal: 24000, min: 8000, max: 48000 },
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: false, // iOS sometimes has issues with AGC
+        } : {
           sampleRate: { ideal: 24000, min: 16000, max: 48000 },
           channelCount: 1,
           echoCancellation: true,
@@ -239,8 +266,27 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         }
       };
       console.log("🎤 [DEBUG] Using constraints:", constraints);
+      console.log("🍎 [iOS-VOICE] iOS device detected:", isIOS);
 
-      this.mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+      try {
+        this.mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (error) {
+        console.error("🎤 [DEBUG] Microphone access failed:", error);
+        
+        // iOS CRITICAL FIX: Provide iOS-specific error messages
+        const errorObj = error as any;
+        if (isIOS) {
+          if (errorObj?.name === 'NotAllowedError') {
+            throw new Error("Microphone access denied. Please go to Settings > Safari > Microphone and allow access for this website.");
+          } else if (errorObj?.name === 'NotFoundError') {
+            throw new Error("No microphone found. Please check your device settings.");
+          } else if (errorObj?.name === 'NotReadableError') {
+            throw new Error("Microphone is being used by another app. Please close other apps and try again.");
+          }
+        }
+        
+        throw new Error(`Microphone access failed: ${errorObj?.message || 'Unknown error'}`);
+      }
       console.log("🎤 [DEBUG] Microphone access granted!");
       console.log("🎤 [DEBUG] MediaStream details:", {
         id: this.mediaStream.id,
@@ -422,13 +468,23 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         const isStandalone = (navigator as any).standalone || 
                             window.matchMedia('(display-mode: standalone)').matches;
         const isSecureContext = window.isSecureContext;
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+        
+        console.log("🍎 [iOS-VOICE] iOS Detection:", {
+          isIOS,
+          isStandalone,
+          isSecureContext,
+          userAgent: navigator.userAgent,
+          locationHost: window.location.host,
+          locationProtocol: window.location.protocol
+        });
         
         // Build production-safe WebSocket URL for voice connection
         let wsUrl: string;
         
-        if (isStandalone && window.location.host.includes('localhost')) {
-          // iOS PWA reporting localhost - fetch correct URL from server
-          console.log("🍎 [VOICE-iOS] Detected iOS PWA, fetching WebSocket config from server...");
+        if ((isStandalone || isIOS) && (window.location.host.includes('localhost') || window.location.host.includes('undefined'))) {
+          // iOS PWA/Browser reporting localhost - fetch correct URL from server
+          console.log("🍎 [VOICE-iOS] Detected iOS device or PWA with localhost, fetching WebSocket config from server...");
           
           try {
             const response = await fetch('/api/ws-config', { credentials: 'include' });
@@ -520,18 +576,45 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         const connectionId = `voice-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
         console.log("🎤 [VOICE] Creating voice WebSocket with ID:", connectionId, "URL:", wsUrl);
         
+        // iOS CRITICAL FIX: Add connection timeout and debugging
+        console.log("🍎 [iOS-VOICE] Creating WebSocket connection...", {
+          url: wsUrl,
+          hasUserId: !!this.config?.userId,
+          hasCompanyId: !!this.config?.companyId,
+          isIOS: /iPad|iPhone|iPod/.test(navigator.userAgent),
+          isProduction: window.location.hostname.includes('.replit.app') || window.location.hostname.includes('.repl.co'),
+          isSecureContext: window.isSecureContext
+        });
+        
         this.ws = new WebSocket(wsUrl);
         console.log("🚀 [DEBUG] Voice WebSocket object created, readyState:", this.ws.readyState);
+        
+        // iOS CRITICAL FIX: Set connection timeout for production
+        const isProduction = window.location.hostname.includes('.replit.app') || window.location.hostname.includes('.repl.co');
+        const connectionTimeout = setTimeout(() => {
+          if (this.ws?.readyState === WebSocket.CONNECTING) {
+            console.error("🍎 [iOS-VOICE] WebSocket connection timeout in production");
+            this.ws?.close();
+            reject(new Error("Voice connection timeout. This may be due to production SSL requirements on iOS. Please check your internet connection and try again."));
+          }
+        }, isProduction ? 20000 : 10000); // Longer timeout for production
+        
+        const clearConnectionTimeout = () => {
+          clearTimeout(connectionTimeout);
+        };
 
         // Add detailed event listeners with debugging
         this.ws.onopen = (event) => {
+          clearConnectionTimeout(); // Clear timeout on successful connection
           console.log("✅ [VOICE-DEBUG] WebSocket opened successfully!");
           console.log("✅ [VOICE-DEBUG] Open event details:", {
             readyState: this.ws?.readyState,
             url: this.ws?.url,
             protocol: this.ws?.protocol,
             extensions: this.ws?.extensions,
-            actualUrl: this.ws?.url
+            actualUrl: this.ws?.url,
+            isProduction: window.location.hostname.includes('.replit.app') || window.location.hostname.includes('.repl.co'),
+            secureContext: window.isSecureContext
           });
           this.setStatus("connected");
           this.lastPongTime = Date.now();
@@ -598,28 +681,50 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         };
 
         this.ws.onerror = (error) => {
+          clearConnectionTimeout(); // Clear timeout on error
           console.error("❌ [DEBUG] WebSocket error event:", error);
           console.error("❌ [DEBUG] WebSocket state during error:", {
             readyState: this.ws?.readyState,
             url: this.ws?.url,
-            bufferedAmount: this.ws?.bufferedAmount
+            bufferedAmount: this.ws?.bufferedAmount,
+            isProduction: window.location.hostname.includes('.replit.app') || window.location.hostname.includes('.repl.co'),
+            isIOS: /iPad|iPhone|iPod/.test(navigator.userAgent),
+            secureContext: window.isSecureContext,
+            userAgent: navigator.userAgent.substring(0, 100) + '...'
           });
           
           // CRITICAL FIX: Better error handling to prevent blocking
           this.setStatus("error");
-          const connectionError = new Error("WebSocket connection error - please check your internet connection and try again");
+          
+          // Production and iOS specific error messages
+          const isProduction = window.location.hostname.includes('.replit.app') || window.location.hostname.includes('.repl.co');
+          const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+          
+          let errorMsg = "Voice connection failed - please check your internet connection and try again";
+          if (isProduction && isIOS) {
+            errorMsg = "Voice connection failed on iOS in production. This may be due to SSL requirements or network restrictions. Please ensure you have a stable internet connection and try again.";
+          } else if (isIOS) {
+            errorMsg = "Voice connection failed on iOS. Please check your microphone permissions and internet connection.";
+          } else if (isProduction) {
+            errorMsg = "Voice connection failed in production environment. Please check your internet connection.";
+          }
+          
+          const connectionError = new Error(errorMsg);
           this.config?.onError?.(connectionError);
           reject(connectionError);
         };
 
         this.ws.onclose = (event) => {
+          clearConnectionTimeout(); // Clear timeout on close
           console.log("🔌 [DEBUG] WebSocket connection closed");
           console.log("🔌 [DEBUG] Close event details:", {
             code: event.code,
             reason: event.reason,
             wasClean: event.wasClean,
             timestamp: new Date().toISOString(),
-            cleanupFlag: this.cleanup
+            cleanupFlag: this.cleanup,
+            isProduction: window.location.hostname.includes('.replit.app') || window.location.hostname.includes('.repl.co'),
+            isIOS: /iPad|iPhone|iPod/.test(navigator.userAgent)
           });
           
           // Clear heartbeat interval on close
