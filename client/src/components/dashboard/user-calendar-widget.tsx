@@ -46,6 +46,7 @@ interface GoogleCalendarConnection {
 
 interface GoogleCalendarEvent {
   id: string;
+  title?: string;  // Added title field that API actually returns
   summary?: string;
   description?: string;
   location?: string;
@@ -54,12 +55,12 @@ interface GoogleCalendarEvent {
     dateTime?: string;
     date?: string;
     timeZone?: string;
-  };
+  } | string;  // Also handle flat string format
   end?: {
     dateTime?: string;
     date?: string;
     timeZone?: string;
-  };
+  } | string;  // Also handle flat string format
 }
 
 export default function UserCalendarWidget() {
@@ -86,10 +87,31 @@ export default function UserCalendarWidget() {
   // Fetch Google Calendar events for the month
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(currentDate);
-  const { data: googleCalendarEvents } = useQuery<GoogleCalendarEvent[]>({
+  const { data: googleCalendarEventsData } = useQuery<{events: GoogleCalendarEvent[]}>({
     queryKey: ["/api/google-calendar/events", monthStart.toISOString(), monthEnd.toISOString()],
+    queryFn: async () => {
+      const params = new URLSearchParams({
+        startDate: monthStart.toISOString(),
+        endDate: monthEnd.toISOString()
+      });
+      const response = await fetch(`/api/google-calendar/events?${params}`);
+      if (!response.ok) {
+        throw new Error(`Failed to fetch Google Calendar events: ${response.status}`);
+      }
+      const result = await response.json();
+      console.log('📅 Processing Google Calendar events:', {
+        showGoogleCalendar: !!googleCalendarConnection?.connected,
+        hasEvents: result.events && result.events.length > 0,
+        eventCount: result.events?.length || 0,
+        eventsArray: result.events || []
+      });
+      return result;
+    },
     enabled: !!user?.id && !!googleCalendarConnection?.connected,
   });
+
+  // Extract events array from the response
+  const googleCalendarEvents = googleCalendarEventsData?.events || [];
 
   // Update todo mutation for drag and drop
   const updateTodoMutation = useMutation({
