@@ -70,9 +70,9 @@ export default function UserCalendarWidget() {
     },
   });
 
-  // Auto-scroll to current time when day view loads
+  // Auto-scroll to current time when day view loads or when calendar data loads
   useEffect(() => {
-    if (viewMode === 'day' && isSameDay(currentDate, new Date()) && scrollContainerRef.current) {
+    if (viewMode === 'day' && isSameDay(currentDate, new Date()) && scrollContainerRef.current && calendarData) {
       const now = new Date();
       const nowHour = getHours(now);
       const nowMinute = getMinutes(now);
@@ -83,13 +83,18 @@ export default function UserCalendarWidget() {
         // Scroll to current time minus some offset to center it better
         const scrollTo = Math.max(0, currentTimeTop - 120);
         
-        scrollContainerRef.current.scrollTo({
-          top: scrollTo,
-          behavior: 'smooth'
-        });
+        // Add a small delay to ensure DOM is ready
+        setTimeout(() => {
+          if (scrollContainerRef.current) {
+            scrollContainerRef.current.scrollTo({
+              top: scrollTo,
+              behavior: 'smooth'
+            });
+          }
+        }, 100);
       }
     }
-  }, [viewMode, currentDate]);
+  }, [viewMode, currentDate, calendarData]);
 
   // Helper function to parse date strings properly (handling date-only as local dates)
   const parseEventDate = (dateString: string): Date => {
