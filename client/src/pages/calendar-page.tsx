@@ -369,46 +369,149 @@ export default function CalendarPage() {
       weekDays.push(addDays(weekStart, i));
     }
 
+    // Generate time slots (24 hours)
+    const timeSlots = [];
+    for (let hour = 0; hour < 24; hour++) {
+      timeSlots.push(hour);
+    }
+
     return (
       <Card>
         <CardHeader>
           <CardTitle>Week View</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-7 gap-2">
+          {/* Week header with dates */}
+          <div className="grid grid-cols-8 gap-0 border-b mb-4">
+            <div className="p-2 w-16"></div> {/* Empty corner for time column */}
             {weekDays.map((day, index) => {
-              const dayEvents = filteredEvents.filter(event => isSameDay(event.date, day));
               const isToday = isSameDay(day, new Date());
-              
               return (
-                <div key={index} className="min-h-[200px] border rounded p-2">
-                  <div className={`text-center font-medium mb-2 ${isToday ? 'text-blue-600 dark:text-blue-400' : ''}`}>
-                    {format(day, "EEE")}
-                    <br />
-                    {format(day, "d")}
-                  </div>
-                  
-                  <div className="space-y-1">
-                    {dayEvents.map((event, eventIndex) => (
-                      <div 
-                        key={eventIndex}
-                        className={`p-1 rounded text-xs flex items-center gap-1 ${getEventColor(event.type)}`}
-                        title={`${event.title} (${event.type})`}
-                        onClick={() => {
-                          if (event.htmlLink) {
-                            window.open(event.htmlLink, '_blank');
-                          }
-                        }}
-                        style={{ cursor: event.htmlLink ? 'pointer' : 'default' }}
-                      >
-                        {getEventIcon(event.type, event.subtype)}
-                        <span className="truncate">{event.title}</span>
-                      </div>
-                    ))}
+                <div key={index} className={`p-2 text-center border-r ${isToday ? 'bg-blue-50 dark:bg-blue-900/20' : ''}`}>
+                  <div className="text-xs text-muted-foreground">{format(day, 'EEE').toUpperCase()}</div>
+                  <div className={`text-xl font-bold ${isToday ? 'bg-blue-600 text-white rounded-full w-8 h-8 flex items-center justify-center mx-auto' : ''}`}>
+                    {format(day, 'd')}
                   </div>
                 </div>
               );
             })}
+          </div>
+
+          {/* All-day events section */}
+          <div className="grid grid-cols-8 gap-0 border-b mb-2">
+            <div className="p-2 text-xs text-muted-foreground w-16">All day</div>
+            {weekDays.map((day, index) => {
+              const allDayEvents = filteredEvents.filter(event => 
+                isSameDay(event.date, day) && (event.allDay || (!event.startTime && !event.endTime && event.type !== 'google-calendar'))
+              );
+              
+              return (
+                <div key={index} className="p-1 border-r min-h-[50px]">
+                  {allDayEvents.slice(0, 2).map((event, eventIndex) => (
+                    <div 
+                      key={eventIndex} 
+                      className={`text-xs p-1 rounded mb-1 cursor-pointer ${getEventColor(event.type)}`}
+                      onClick={() => {
+                        if (event.htmlLink) {
+                          window.open(event.htmlLink, '_blank');
+                        }
+                      }}
+                      title={event.title}
+                    >
+                      <div className="flex items-center gap-1">
+                        {getEventIcon(event.type)}
+                        <span className="truncate">{event.title}</span>
+                      </div>
+                    </div>
+                  ))}
+                  {allDayEvents.length > 2 && (
+                    <div className="text-xs text-muted-foreground">+{allDayEvents.length - 2}</div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Time grid */}
+          <div className="relative max-h-[600px] overflow-y-auto">
+            <div className="grid grid-cols-8 gap-0">
+              {/* Time column */}
+              <div className="border-r w-16">
+                {timeSlots.map((hour) => (
+                  <div key={hour} className="h-12 border-b flex items-start justify-end pr-2 pt-1">
+                    <span className="text-xs text-muted-foreground">
+                      {hour === 0 ? '12 AM' : hour < 12 ? `${hour} AM` : hour === 12 ? '12 PM' : `${hour - 12} PM`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Day columns */}
+              {weekDays.map((day, dayIndex) => {
+                const timedEvents = filteredEvents.filter(event => {
+                  if (!isSameDay(event.date, day)) return false;
+                  // Include Google Calendar events or events with startTime/endTime
+                  return (event.type === 'google-calendar' && event.startTime) || 
+                         (event.startTime && event.endTime && !event.allDay);
+                });
+                
+                return (
+                  <div key={dayIndex} className="border-r relative">
+                    {timeSlots.map((hour) => (
+                      <div key={hour} className="h-12 border-b"></div>
+                    ))}
+                    
+                    {/* Position events */}
+                    {timedEvents.map((event, eventIndex) => {
+                      let eventHour = 0;
+                      let eventMinute = 0;
+                      let duration = 1; // Default 1 hour
+                      
+                      if (event.startTime) {
+                        eventHour = event.startTime.getHours();
+                        eventMinute = event.startTime.getMinutes();
+                        
+                        if (event.endTime) {
+                          const startMs = event.startTime.getTime();
+                          const endMs = event.endTime.getTime();
+                          duration = (endMs - startMs) / (1000 * 60 * 60); // Hours
+                        }
+                      }
+                      
+                      const topPosition = (eventHour * 48) + (eventMinute * 48 / 60) + 1; // 48px per hour + offset
+                      const height = Math.max(20, duration * 48 - 2); // Minimum 20px height
+                      
+                      return (
+                        <div
+                          key={eventIndex}
+                          className={`absolute left-0 right-0 mx-1 p-1 rounded text-xs cursor-pointer z-10 ${getEventColor(event.type)}`}
+                          style={{
+                            top: `${topPosition}px`,
+                            height: `${height}px`
+                          }}
+                          onClick={() => {
+                            if (event.htmlLink) {
+                              window.open(event.htmlLink, '_blank');
+                            }
+                          }}
+                          title={`${event.title} ${event.startTime ? format(event.startTime, 'h:mm a') : ''}`}
+                        >
+                          <div className="flex items-center gap-1">
+                            {getEventIcon(event.type)}
+                            <span className="truncate font-medium">{event.title}</span>
+                          </div>
+                          {event.startTime && (
+                            <div className="text-xs opacity-75 mt-1">
+                              {format(event.startTime, 'h:mm a')}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </CardContent>
       </Card>
