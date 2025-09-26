@@ -1823,13 +1823,14 @@ export default function CalendarPage() {
     };
 
     return (
-      <div className="flex-1 flex flex-col bg-white dark:bg-card rounded-lg border max-w-md mx-auto relative">
+      <div className="flex-1 flex flex-col bg-white dark:bg-card rounded-lg border max-w-full md:max-w-md mx-auto relative">
         {/* DayZero.TEAM Header */}
-        <div className="flex items-center justify-between p-4 border-b border-border bg-white dark:bg-card">
+        <div className="flex items-center justify-between p-3 md:p-4 border-b border-border bg-white dark:bg-card">
           <div className="flex items-center gap-3">
             <Button
               variant="ghost"
               size="sm"
+              className="touch-manipulation min-h-[44px] min-w-[44px] p-2"
               onClick={() => navigateDate("prev")}
               data-testid="button-prev-day"
             >
@@ -1844,6 +1845,7 @@ export default function CalendarPage() {
             <Button
               variant="ghost"
               size="sm"
+              className="touch-manipulation min-h-[44px] min-w-[44px] p-2"
               onClick={() => navigateDate("next")}
               data-testid="button-next-day"
             >
@@ -1861,7 +1863,7 @@ export default function CalendarPage() {
         </div>
 
         {/* Compact Date Display - matching mobile design */}
-        <div className="px-4 py-3 bg-slate-50 dark:bg-slate-900 border-b border-border">
+        <div className="px-3 md:px-4 py-3 bg-slate-50 dark:bg-slate-900 border-b border-border">
           <div className="flex items-center gap-3">
             <div className="text-sm font-semibold text-muted-foreground" data-testid="text-day-of-week">
               {dayOfWeek}
@@ -1874,7 +1876,7 @@ export default function CalendarPage() {
 
         {/* All-day events section */}
         {allDayEvents.length > 0 && (
-          <div className="px-4 py-3 border-b border-border bg-orange-50 dark:bg-orange-950/20">
+          <div className="px-3 md:px-4 py-3 border-b border-border bg-orange-50 dark:bg-orange-950/20">
             <div className="space-y-2">
               {allDayEvents.map((event) => (
                 <div
@@ -2093,11 +2095,12 @@ export default function CalendarPage() {
     return (
       <div className="flex-1 flex flex-col bg-white dark:bg-card rounded-lg border max-h-[calc(100vh-200px)] overflow-hidden">
         {/* DayZero Week Header */}
-        <div className="flex items-center justify-between p-4 border-b border-border bg-white dark:bg-card">
+        <div className="flex items-center justify-between p-3 md:p-4 border-b border-border bg-white dark:bg-card">
           <div className="flex items-center gap-3">
             <Button
               variant="ghost"
               size="sm"
+              className="touch-manipulation min-h-[44px] min-w-[44px] p-2"
               onClick={() => navigateDate("prev")}
               data-testid="button-prev-week"
             >
@@ -2122,6 +2125,7 @@ export default function CalendarPage() {
             <Button
               variant="ghost"
               size="sm"
+              className="touch-manipulation min-h-[44px] min-w-[44px] p-2"
               onClick={() => navigateDate("next")}
               data-testid="button-next-week"
             >
@@ -2138,30 +2142,32 @@ export default function CalendarPage() {
           </Button>
         </div>
         
-        {/* Week number and days header - STICKY */}
-        <div className="sticky top-0 z-20 flex border-b border-border bg-slate-50 dark:bg-slate-900">
-          {/* Week number */}
-          <div className="w-16 p-3 text-center border-r border-border">
-            <div className="text-xs font-medium text-muted-foreground">
-              {weekNumber}
+        {/* Week number and days header - STICKY - Mobile scrollable */}
+        <div className="sticky top-0 z-20 overflow-x-auto md:overflow-x-visible">
+          <div className="flex border-b border-border bg-slate-50 dark:bg-slate-900 min-w-[640px] md:min-w-0">
+            {/* Week number */}
+            <div className="w-12 md:w-16 p-2 md:p-3 text-center border-r border-border flex-shrink-0">
+              <div className="text-xs font-medium text-muted-foreground">
+                {weekNumber}
+              </div>
             </div>
-          </div>
           
           {/* Days */}
           {weekDays.map(day => {
             const isToday = isSameDay(day, new Date());
             const dayLetter = format(day, "EEEEE"); // Single letter (M, T, W, T, F, S, S)
             return (
-              <div key={day.toISOString()} className="flex-1 p-3 text-center border-r border-border last:border-r-0">
+              <div key={day.toISOString()} className="flex-1 min-w-[80px] p-2 md:p-3 text-center border-r border-border last:border-r-0">
                 <div className={cn("text-xs font-medium mb-1", isToday ? "text-amber-600" : "text-muted-foreground")}>
                   {dayLetter}
                 </div>
-                <div className={cn("text-lg font-bold", isToday ? "text-amber-600" : "text-foreground")}>
+                <div className={cn("text-sm md:text-lg font-bold", isToday ? "text-amber-600" : "text-foreground")}>
                   {format(day, "d")}
                 </div>
               </div>
             );
-          })}
+            })}
+          </div>
         </div>
         
         {/* All-day events row - STICKY below header */}
@@ -2718,23 +2724,23 @@ export default function CalendarPage() {
     }
 
     return (
-      <div className="flex-1 flex flex-col bg-card rounded-lg border">
+      <div className="flex-1 flex flex-col bg-card rounded-lg border overflow-hidden">
         {/* Month header */}
-        <div className="p-4 border-b border-border">
+        <div className="p-3 md:p-4 border-b border-border">
           <h3 className="text-lg font-semibold text-center" data-testid="text-month-title">{title}</h3>
         </div>
         
         {/* Days of week header */}
-        <div className="grid grid-cols-7 border-b border-border">
+        <div className="grid grid-cols-7 border-b border-border bg-slate-50 dark:bg-slate-900">
           {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(day => (
-            <div key={day} className="p-3 text-center text-sm font-medium border-r border-border last:border-r-0">
+            <div key={day} className="p-2 md:p-3 text-center text-xs md:text-sm font-medium border-r border-border last:border-r-0">
               {day}
             </div>
           ))}
         </div>
         
-        {/* Calendar grid */}
-        <div className="flex-1 grid grid-cols-7 auto-rows-fr">
+        {/* Calendar grid - Mobile optimized */}
+        <div className="flex-1 grid grid-cols-7 auto-rows-fr overflow-y-auto">
           {calendarDays.map(day => {
             const dayEvents = events.filter(event => {
               // For Google Calendar events with start/end times, check if the event overlaps with this day
@@ -2753,26 +2759,26 @@ export default function CalendarPage() {
             const weekNumber = getWeek(day);
             
             return (
-              <div key={day.toISOString()} className="min-h-[120px] p-2 border-r border-b border-border last:border-r-0" data-testid={`month-day-${format(day, "yyyy-MM-dd")}`}>
+              <div key={day.toISOString()} className="min-h-[100px] md:min-h-[120px] p-2 md:p-3 border-r border-b border-border last:border-r-0 touch-manipulation" data-testid={`month-day-${format(day, "yyyy-MM-dd")}`}>
                 <div className="flex items-center justify-between mb-2">
                   <span className={cn(
-                    "text-sm font-medium",
+                    "text-xs md:text-sm font-medium",
                     !isCurrentMonth && "text-muted-foreground",
                     isToday && "text-amber-500 font-bold"
                   )}>
                     {format(day, "d")}
                   </span>
                   {format(day, "E") === "Sun" && (
-                    <span className="text-xs text-muted-foreground">W{weekNumber}</span>
+                    <span className="text-xs text-muted-foreground hidden md:inline">W{weekNumber}</span>
                   )}
                 </div>
                 
                 <div className="space-y-1">
-                  {dayEvents.slice(0, 3).map(event => (
+                  {dayEvents.slice(0, window.innerWidth < 768 ? 2 : 3).map(event => (
                     <div
                       key={event.id}
                       className={cn(
-                        "text-xs p-1 rounded text-white font-medium truncate cursor-pointer hover:shadow-md transition-shadow",
+                        "text-xs p-1 md:p-2 rounded text-white font-medium truncate cursor-pointer hover:shadow-md transition-shadow touch-manipulation",
                         EVENT_COLORS[event.type]
                       )}
                       onClick={() => handleEventClick(event)}
@@ -2781,9 +2787,9 @@ export default function CalendarPage() {
                       {event.title}
                     </div>
                   ))}
-                  {dayEvents.length > 3 && (
+                  {dayEvents.length > (window.innerWidth < 768 ? 2 : 3) && (
                     <div className="text-xs text-muted-foreground" data-testid={`text-more-events-${format(day, "yyyy-MM-dd")}`}>
-                      +{dayEvents.length - 3} more
+                      +{dayEvents.length - (window.innerWidth < 768 ? 2 : 3)} more
                     </div>
                   )}
                 </div>
@@ -2816,27 +2822,27 @@ export default function CalendarPage() {
     ];
 
     return (
-      <div className="flex-1 flex bg-card rounded-lg border">
-        {/* Legend Sidebar */}
-        <div className="w-64 p-6 border-r border-border bg-card/50">
-          <div className="mb-6">
-            <h3 className="text-lg font-semibold mb-4" data-testid="text-year-title">{selectedTeamId && teams?.find(t => t.id === selectedTeamId)?.name} {title}</h3>
+      <div className="flex-1 flex flex-col lg:flex-row bg-card rounded-lg border overflow-hidden">
+        {/* Legend Sidebar - Mobile: Top, Desktop: Side */}
+        <div className="w-full lg:w-64 p-4 lg:p-6 border-b lg:border-b-0 lg:border-r border-border bg-card/50">
+          <div className="mb-4 lg:mb-6">
+            <h3 className="text-base lg:text-lg font-semibold mb-2 lg:mb-4" data-testid="text-year-title">{selectedTeamId && teams?.find(t => t.id === selectedTeamId)?.name} {title}</h3>
           </div>
           
-          <div>
-            <h4 className="text-sm font-semibold text-muted-foreground mb-3 uppercase tracking-wide">Legend</h4>
-            <div className="space-y-2">
+          <div className="mb-4 lg:mb-0">
+            <h4 className="text-sm font-semibold text-muted-foreground mb-2 lg:mb-3 uppercase tracking-wide">Legend</h4>
+            <div className="grid grid-cols-3 lg:grid-cols-1 gap-2 lg:space-y-2 lg:gap-0">
               {legendItems.map(item => (
-                <div key={item.type} className="flex items-center gap-2">
+                <div key={item.type} className="flex items-center gap-2 text-xs lg:text-sm">
                   <div className={cn("w-3 h-3 rounded", item.color)}></div>
-                  <span className="text-sm">{item.label}</span>
+                  <span>{item.label}</span>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Event counts for the year */}
-          <div className="mt-6 pt-6 border-t border-border">
+          {/* Event counts for the year - Hidden on mobile to save space */}
+          <div className="hidden lg:block mt-6 pt-6 border-t border-border">
             <h4 className="text-sm font-semibold text-muted-foreground mb-3 uppercase tracking-wide">Summary</h4>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
@@ -2859,9 +2865,9 @@ export default function CalendarPage() {
           </div>
         </div>
         
-        {/* Year grid */}
-        <div className="flex-1 p-6">
-          <div className="grid grid-cols-4 gap-6 h-full">
+        {/* Year grid - Mobile optimized */}
+        <div className="flex-1 p-3 lg:p-6 overflow-y-auto">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-6 h-full">
             {months.map(month => {
               const monthEvents = events.filter(event => isSameMonth(event.date, month));
               const monthStart = startOfMonth(month);
@@ -2869,16 +2875,16 @@ export default function CalendarPage() {
               const firstDayOfWeek = monthStart.getDay();
               
               return (
-                <div key={month.toISOString()} className="bg-white dark:bg-card border rounded-lg overflow-hidden shadow-sm" data-testid={`year-month-${format(month, "yyyy-MM")}`}>
+                <div key={month.toISOString()} className="bg-white dark:bg-card border rounded-lg overflow-hidden shadow-sm touch-manipulation" data-testid={`year-month-${format(month, "yyyy-MM")}`}>
                   {/* Month header */}
-                  <div className="bg-slate-800 dark:bg-slate-700 text-white px-3 py-2 text-center">
-                    <h4 className="text-sm font-semibold">
+                  <div className="bg-slate-800 dark:bg-slate-700 text-white px-2 lg:px-3 py-1 lg:py-2 text-center">
+                    <h4 className="text-xs lg:text-sm font-semibold">
                       {format(month, "MMMM")}
                     </h4>
                   </div>
                   
                   {/* Mini calendar grid */}
-                  <div className="p-3">
+                  <div className="p-2 lg:p-3">
                     {/* Days of week header */}
                     <div className="grid grid-cols-7 mb-1">
                       {["S", "M", "T", "W", "T", "F", "S"].map(day => (
