@@ -632,22 +632,46 @@ export default function UserCalendarWidget() {
                       />
                     ))}
                     
+                    {/* Drop zones for each hour */}
+                    {timeSlots.map((hour) => (
+                      <div
+                        key={`drop-zone-${hour}`}
+                        className={cn(
+                          "absolute w-full h-[60px] transition-colors",
+                          dropTargetTime !== null && dropTargetTime >= (hour - 6) * 60 && dropTargetTime < (hour - 6) * 60 + 60
+                            ? "bg-blue-100 dark:bg-blue-900/20 border-2 border-dashed border-blue-400"
+                            : "hover:bg-muted/20"
+                        )}
+                        style={{ top: `${(hour - 6) * 60}px` }}
+                        onDragOver={(e) => handleDragOver(e, hour, 0)}
+                        onDragLeave={handleDragLeave}
+                        onDrop={(e) => handleDrop(e, hour, 0)}
+                      />
+                    ))}
+                    
                     {/* Timed Events */}
                     {dayEvents.filter(event => !isAllDayEvent(event)).map((event) => {
                       const position = getEventPosition(event);
+                      const isDraggable = event.type === 'todo' && !event.isUndated && event.dueDate;
+                      
                       return (
                         <div
                           key={event.id}
                           className={cn(
                             "absolute left-1 right-1 rounded-md p-2 text-xs font-medium text-white border border-white/20",
-                            getEventTypeColor(event.type)
+                            getEventTypeColor(event.type),
+                            isDraggable ? "cursor-move hover:opacity-80" : "cursor-default"
                           )}
                           style={{
                             top: `${position.top}px`,
                             height: `${position.height}px`,
                             minHeight: '30px'
                           }}
+                          draggable={isDraggable}
+                          onDragStart={(e) => isDraggable && handleDragStart(e, event)}
+                          onDragEnd={handleDragEnd}
                           data-testid={`day-event-${event.id}`}
+                          title={isDraggable ? "Drag to reschedule" : "Cannot reschedule this item"}
                         >
                           <div className="truncate font-medium">{event.title}</div>
                           {event.dueDate && (
