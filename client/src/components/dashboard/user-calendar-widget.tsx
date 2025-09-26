@@ -31,7 +31,7 @@ interface UserCalendarData {
 export default function UserCalendarWidget() {
   const { user } = useAuth();
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [viewMode, setViewMode] = useState<'month' | 'day'>('month');
+  const [viewMode, setViewMode] = useState<'month' | 'day'>('day');
 
   // Fetch user's full calendar data across all teams
   const { data: calendarData, isLoading, error } = useQuery<UserCalendarData>({
