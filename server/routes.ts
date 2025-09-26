@@ -5729,7 +5729,7 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       // Transform and clean event data like the working implementation
       const events = response.data.items?.map(event => ({
         id: event.id,
-        title: event.summary || 'No title',
+        title: event.summary || event.title || 'Untitled Event',
         start: event.start?.dateTime || event.start?.date,
         end: event.end?.dateTime || event.end?.date,
         description: event.description,
