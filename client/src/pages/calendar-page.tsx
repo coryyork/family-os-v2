@@ -4,6 +4,7 @@ import { useTeam } from "@/contexts/team-context";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
@@ -531,42 +532,91 @@ export default function CalendarPage() {
       day = addDays(day, 1);
     }
 
+    // Get event category for styling
+    const getEventCategory = (event) => {
+      if (event.type === 'google-calendar') return 'Office';
+      if (event.type === 'todo') return 'Office';
+      if (event.type === 'goal') return 'Home';
+      if (event.type === 'milestone') return 'Office';
+      if (event.type === 'issue') return 'Home';
+      return 'Office';
+    };
+
+    const getCategoryColor = (category) => {
+      switch (category) {
+        case 'Office': return 'bg-orange-500';
+        case 'Home': return 'bg-red-500';
+        default: return 'bg-blue-500';
+      }
+    };
+
     return (
       <Card>
         <CardHeader>
           <CardTitle>Month View - {format(currentDate, "MMMM yyyy")}</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-7 gap-1">
-            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((dayName) => (
-              <div key={dayName} className="p-2 text-center font-medium text-muted-foreground">
+          <div className="grid grid-cols-7 gap-0 border">
+            {/* Header row */}
+            {["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"].map((dayName) => (
+              <div key={dayName} className="p-3 text-center font-medium text-muted-foreground border-r border-b bg-muted/30">
                 {dayName}
               </div>
             ))}
+            
+            {/* Calendar days */}
             {days.map((day, index) => {
               const dayEvents = filteredEvents.filter(event => isSameDay(event.date, day));
               const isToday = isSameDay(day, new Date());
               const isCurrentMonth = day.getMonth() === currentDate.getMonth();
+              const maxEventsToShow = 4;
               
               return (
-                <div key={index} className={`min-h-[80px] border rounded p-1 ${!isCurrentMonth ? 'bg-muted/50' : ''}`}>
-                  <div className={`text-xs font-medium mb-1 ${isToday ? 'text-blue-600 dark:text-blue-400' : ''} ${!isCurrentMonth ? 'text-muted-foreground' : ''}`}>
-                    {format(day, "d")}
+                <div key={index} className={`min-h-[120px] border-r border-b p-2 ${!isCurrentMonth ? 'bg-muted/20' : 'bg-background'}`}>
+                  {/* Day number */}
+                  <div className="flex items-center justify-between mb-2">
+                    <div className={`text-sm font-medium ${isToday ? 'bg-blue-600 text-white rounded-full w-6 h-6 flex items-center justify-center' : ''} ${!isCurrentMonth ? 'text-muted-foreground' : ''}`}>
+                      {format(day, "d")}
+                    </div>
                   </div>
                   
+                  {/* Events */}
                   <div className="space-y-1">
-                    {dayEvents.slice(0, 3).map((event, eventIndex) => (
-                      <div 
-                        key={eventIndex}
-                        className={`px-1 py-0.5 rounded text-xs truncate ${getEventColor(event.type)}`}
-                        title={`${event.title} (${event.type})`}
-                      >
-                        {event.title}
-                      </div>
-                    ))}
-                    {dayEvents.length > 3 && (
-                      <div className="text-xs text-muted-foreground">
-                        +{dayEvents.length - 3} more
+                    {dayEvents.slice(0, maxEventsToShow).map((event, eventIndex) => {
+                      const category = getEventCategory(event);
+                      const showTime = event.startTime && !event.allDay;
+                      
+                      return (
+                        <div 
+                          key={eventIndex}
+                          className={`group relative px-2 py-1 rounded text-xs cursor-pointer transition-colors hover:opacity-80 ${getEventColor(event.type)}`}
+                          onClick={() => {
+                            if (event.htmlLink) {
+                              window.open(event.htmlLink, '_blank');
+                            }
+                          }}
+                          title={`${event.title}${showTime ? ` - ${format(event.startTime, 'h:mm a')}` : ''}`}
+                        >
+                          {/* Category indicator */}
+                          <div className="flex items-center gap-1">
+                            <div className={`w-2 h-2 rounded-full flex-shrink-0 ${getCategoryColor(category)}`}></div>
+                            <div className="flex-1 min-w-0">
+                              {showTime && (
+                                <span className="text-xs opacity-75 mr-1">
+                                  {format(event.startTime, 'h:mm a')}
+                                </span>
+                              )}
+                              <span className="truncate font-medium">{event.title}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    
+                    {/* More events indicator */}
+                    {dayEvents.length > maxEventsToShow && (
+                      <div className="text-xs text-muted-foreground pl-2 py-1">
+                        {dayEvents.length - maxEventsToShow} more
                       </div>
                     )}
                   </div>
