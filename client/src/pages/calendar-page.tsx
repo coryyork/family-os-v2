@@ -1321,7 +1321,7 @@ export default function CalendarPage() {
   // Fetch Google Calendar events based on current date range
   const dateRange = getDateRange();
   const { data: googleCalendarEventsData = { events: [] }, isLoading: googleEventsLoading } = useQuery<{events: any[]}>({
-    queryKey: ["/api/google-calendar/events", dateRange.start.toISOString(), dateRange.end.toISOString(), "v2"],
+    queryKey: ["/api/google-calendar/events", dateRange.start.toISOString(), dateRange.end.toISOString()],
     queryFn: async () => {
       const params = new URLSearchParams({
         startDate: dateRange.start.toISOString(),
