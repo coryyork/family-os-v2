@@ -202,42 +202,135 @@ export default function CalendarPage() {
     const dayEvents = allEvents.filter(event => isSameDay(event.date, currentDate));
     const isToday = isSameDay(currentDate, new Date());
     
+    // Separate all-day and timed events
+    const allDayEvents = dayEvents.filter(event => event.allDay || (!event.startTime && !event.endTime));
+    const timedEvents = dayEvents.filter(event => !event.allDay && event.startTime && event.endTime);
+    
+    // Generate hour slots from 6 AM to 11 PM
+    const hours = [];
+    for (let i = 6; i <= 23; i++) {
+      hours.push(i);
+    }
+    
+    // Position events on the timeline
+    const getEventPosition = (event) => {
+      if (!event.startTime || !event.endTime) return { top: 0, height: 60 };
+      
+      const startHour = event.startTime.getHours() + event.startTime.getMinutes() / 60;
+      const endHour = event.endTime.getHours() + event.endTime.getMinutes() / 60;
+      
+      // Each hour is 80px, starting from 6 AM
+      const top = (startHour - 6) * 80;
+      const height = (endHour - startHour) * 80;
+      
+      return { top: Math.max(0, top), height: Math.max(20, height) };
+    };
+    
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Day View - {format(currentDate, "EEEE, MMMM d, yyyy")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-2">
-            {dayEvents.length === 0 ? (
-              <div className="text-center text-muted-foreground py-8">
-                No events scheduled for this day
+      <Card className="flex-1">
+        <CardHeader className="pb-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className="flex flex-col items-center">
+                <div className="text-sm font-medium text-muted-foreground">
+                  {format(currentDate, "EEE").toUpperCase()}
+                </div>
+                <div className={`text-3xl font-bold ${isToday ? 'text-blue-600 bg-blue-100 rounded-full w-12 h-12 flex items-center justify-center' : ''}`}>
+                  {format(currentDate, "d")}
+                </div>
               </div>
-            ) : (
-              dayEvents.map((event, index) => (
+              <div>
+                <div className="text-lg font-semibold">{format(currentDate, "MMMM d, yyyy")}</div>
+                <div className="text-sm text-muted-foreground">{dayEvents.length} events</div>
+              </div>
+            </div>
+          </div>
+          
+          {/* All-day events */}
+          {allDayEvents.length > 0 && (
+            <div className="mt-4 space-y-1">
+              {allDayEvents.map((event, index) => (
                 <div
                   key={index}
-                  className={`p-3 rounded flex items-center gap-3 ${getEventColor(event.type)}`}
+                  className={`p-2 rounded text-sm font-medium ${getEventColor(event.type)} cursor-pointer`}
                   onClick={() => {
                     if (event.htmlLink) {
                       window.open(event.htmlLink, '_blank');
                     }
                   }}
-                  style={{ cursor: event.htmlLink ? 'pointer' : 'default' }}
+                  title={`${event.title} (All day)`}
                 >
-                  {getEventIcon(event.type, event.subtype)}
-                  <div className="flex-1">
-                    <div className="font-medium">{event.title}</div>
-                    {event.startTime && event.endTime && (
-                      <div className="text-xs">
-                        {format(event.startTime, "h:mm a")} - {format(event.endTime, "h:mm a")}
-                      </div>
+                  <div className="flex items-center gap-2">
+                    {getEventIcon(event.type, event.subtype)}
+                    <span>{event.title}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className="relative">
+            {/* Hour grid */}
+            <div className="grid grid-cols-[60px_1fr] gap-0">
+              {hours.map((hour, index) => (
+                <React.Fragment key={hour}>
+                  {/* Hour label */}
+                  <div className="text-xs text-muted-foreground text-right pr-3 py-4 h-20 flex items-start">
+                    {hour === 12 ? '12 PM' : hour > 12 ? `${hour - 12} PM` : `${hour} AM`}
+                  </div>
+                  
+                  {/* Hour slot */}
+                  <div className="border-t border-border h-20 relative">
+                    {/* Current time indicator */}
+                    {isToday && (() => {
+                      const now = new Date();
+                      const currentHour = now.getHours() + now.getMinutes() / 60;
+                      if (currentHour >= hour && currentHour < hour + 1) {
+                        const offsetPercent = ((currentHour - hour) * 100);
+                        return (
+                          <div 
+                            className="absolute left-0 right-0 h-0.5 bg-red-500 z-10"
+                            style={{ top: `${offsetPercent}%` }}
+                          >
+                            <div className="absolute -left-1 -top-1 w-2 h-2 bg-red-500 rounded-full"></div>
+                          </div>
+                        );
+                      }
+                      return null;
+                    })()}
+                  </div>
+                </React.Fragment>
+              ))}
+            </div>
+            
+            {/* Timed events overlay */}
+            <div className="absolute top-0 left-[60px] right-0 h-full pointer-events-none">
+              {timedEvents.map((event, index) => {
+                const { top, height } = getEventPosition(event);
+                return (
+                  <div
+                    key={index}
+                    className={`absolute left-1 right-1 rounded p-2 text-xs font-medium shadow-sm border-l-4 pointer-events-auto cursor-pointer ${getEventColor(event.type)}`}
+                    style={{ top: `${top}px`, height: `${height}px`, minHeight: '20px' }}
+                    onClick={() => {
+                      if (event.htmlLink) {
+                        window.open(event.htmlLink, '_blank');
+                      }
+                    }}
+                    title={`${event.title} - ${format(event.startTime, "h:mm a")} to ${format(event.endTime, "h:mm a")}`}
+                  >
+                    <div className="font-medium truncate">{event.title}</div>
+                    <div className="text-xs opacity-80">
+                      {format(event.startTime, "h:mm a")} - {format(event.endTime, "h:mm a")}
+                    </div>
+                    {event.location && (
+                      <div className="text-xs opacity-80 truncate">{event.location}</div>
                     )}
                   </div>
-                  <div className="text-xs capitalize">{event.type}</div>
-                </div>
-              ))
-            )}
+                );
+              })}
+            </div>
           </div>
         </CardContent>
       </Card>
