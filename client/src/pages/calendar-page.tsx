@@ -2325,12 +2325,16 @@ export default function CalendarPage() {
                         <div
                           key={event.id}
                           className={cn(
-                            "absolute left-1 right-1 rounded p-1 text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-md transition-all border-l-2 border-white/40 group touch-manipulation",
+                            "absolute left-1 right-1 rounded p-1 text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-md transition-all border-l-2 border-white/40 group touch-manipulation z-20",
                             bgColor,
                             isDraggable && !resizeState.isResizing && "cursor-move"
                           )}
                           style={style}
-                          onClick={() => handleEventClick(event)}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            handleEventClick(event);
+                          }}
                           draggable={isDraggable && !resizeState.isResizing}
                           onTouchStart={(e) => isDraggable && !resizeState.isResizing && isTouchDevice() ? handleTouchStart(e, event) : undefined}
                           onTouchMove={(e) => isDraggable && !resizeState.isResizing && isTouchDevice() ? handleTouchMove(e) : undefined}
