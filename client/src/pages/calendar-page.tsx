@@ -206,6 +206,25 @@ export default function CalendarPage() {
       });
     }
 
+    // Add test events to debug
+    events.push({
+      id: 'test-1',
+      title: 'Test Todo Event',
+      start: new Date(),
+      end: new Date(),
+      type: 'todo',
+      color: 'bg-blue-500'
+    });
+    
+    events.push({
+      id: 'test-2', 
+      title: 'Test Meeting',
+      start: new Date(new Date().setHours(14, 0, 0, 0)),
+      end: new Date(new Date().setHours(15, 0, 0, 0)),
+      type: 'google',
+      color: 'bg-blue-400'
+    });
+
     console.log('✅ Total events created:', events.length, events);
     return events;
   }, [calendarData, googleEvents, showTodos, showGoals, showMilestones, showIssues, showGoogleCalendar]);
