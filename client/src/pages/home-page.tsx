@@ -117,28 +117,16 @@ export default function HomePage() {
           <ActiveTimers />
           
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-            <div className="md:col-span-1 xl:col-span-2">
+            {/* Left column - wider */}
+            <div className="md:col-span-1 xl:col-span-2 space-y-6">
               <TeamActivity teamId={selectedTeamId} />
-            </div>
-            <div className="md:col-span-1 xl:col-span-1">
-              <MyTodos teamId={selectedTeamId} />
-            </div>
-          </div>
-
-          {/* Team Members - 2 columns */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="lg:col-span-2">
               <TeamMemberTodos teamId={selectedTeamId} />
             </div>
-          </div>
-
-          {/* Calendar widget - full width on mobile, takes one column on larger screens */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-            <div className="md:col-span-1 xl:col-span-1">
+            
+            {/* Right column - narrower */}
+            <div className="md:col-span-1 xl:col-span-1 space-y-6">
+              <MyTodos teamId={selectedTeamId} />
               <UserCalendarWidget />
-            </div>
-            <div className="md:col-span-1 xl:col-span-2">
-              {/* This can hold other widgets in the future */}
             </div>
           </div>
 
