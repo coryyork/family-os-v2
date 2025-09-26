@@ -1340,6 +1340,17 @@ export default function CalendarPage() {
 
   // Extract events array from the response
   const googleCalendarEvents = googleCalendarEventsData?.events || [];
+  
+  // Debug Google Calendar conditions
+  console.log('Google Calendar Debug:', {
+    user: !!user,
+    googleCalendarConnection: googleCalendarConnection,
+    connected: googleCalendarConnection?.connected,
+    showGoogleCalendar,
+    queryEnabled: !!user && !!googleCalendarConnection?.connected && showGoogleCalendar,
+    eventsCount: googleCalendarEvents?.length || 0,
+    eventsData: googleCalendarEventsData
+  });
 
   // Calculate overall loading state (includes all data sources)
   const dataLoading = todosLoading || goalsLoading || issuesLoading || milestonesLoading || teamMembersLoading || googleConnectionLoading || googleEventsLoading;
@@ -1512,9 +1523,18 @@ export default function CalendarPage() {
     });
 
     // Add Google Calendar events if enabled and connected
+    console.log('Processing Google Calendar events:', { 
+      showGoogleCalendar, 
+      eventCount: googleCalendarEvents?.length,
+      events: googleCalendarEvents 
+    });
+    
     if (showGoogleCalendar && googleCalendarEvents) {
       try {
-        googleCalendarEvents.forEach(googleEvent => {
+        console.log('Adding Google Calendar events to calendar');
+        googleCalendarEvents.forEach((googleEvent, index) => {
+          console.log(`Processing event ${index}:`, googleEvent);
+          
           // Safely access nested properties with null checks
           if (!googleEvent || !googleEvent.start) {
             console.warn('Invalid Google Calendar event structure:', googleEvent);
@@ -1536,10 +1556,10 @@ export default function CalendarPage() {
           if (startTime && !isNaN(startTime.getTime())) {
             const isAllDay = !googleEvent.start?.dateTime; // All day if only date provided
             
-            events.push({
+            const calendarEvent = {
               id: `google-${googleEvent.id}`,
               title: googleEvent.summary || 'Untitled Event',
-              type: "google-calendar",
+              type: "google-calendar" as const,
               date: startTime,
               startTime: startTime,
               endTime: endTime && !isNaN(endTime.getTime()) ? endTime : startTime,
@@ -1548,13 +1568,28 @@ export default function CalendarPage() {
               location: googleEvent.location,
               description: googleEvent.description,
               htmlLink: googleEvent.htmlLink
-            });
+            };
+            
+            console.log('Adding calendar event:', calendarEvent);
+            events.push(calendarEvent);
+          } else {
+            console.warn('Invalid start time for event:', googleEvent);
           }
         });
+        
+        console.log('Total events after adding Google Calendar:', events.length);
+        const googleEvents = events.filter(e => e.type === 'google-calendar');
+        console.log('Google Calendar events in array:', googleEvents);
       } catch (error) {
         console.error('Error processing Google Calendar events:', error);
         // Continue without Google Calendar events if there's an error
       }
+    } else {
+      console.log('Not adding Google Calendar events:', {
+        showGoogleCalendar,
+        hasEvents: !!googleCalendarEvents,
+        eventCount: googleCalendarEvents?.length
+      });
     }
 
     
