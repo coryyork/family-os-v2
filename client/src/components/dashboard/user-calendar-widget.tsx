@@ -186,7 +186,9 @@ export default function UserCalendarWidget() {
           }
           
           if (startTime && !isNaN(startTime.getTime())) {
-            const isAllDay = !googleEvent.start?.dateTime; // All day if only date provided
+            // Determine if it's all-day: check if start is date-only format (YYYY-MM-DD) 
+            const isAllDay = (typeof googleEvent.start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(googleEvent.start)) ||
+                            (googleEvent.start?.date && !googleEvent.start?.dateTime);
             
             const calendarEvent: CalendarEvent = {
               id: `google-${googleEvent.id}`,
