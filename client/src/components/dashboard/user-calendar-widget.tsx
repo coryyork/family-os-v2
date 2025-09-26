@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -30,14 +32,41 @@ interface UserCalendarData {
 
 export default function UserCalendarWidget() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [currentDate, setCurrentDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<'month' | 'day'>('day');
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [draggedEvent, setDraggedEvent] = useState<CalendarEvent | null>(null);
+  const [dropTargetTime, setDropTargetTime] = useState<number | null>(null);
 
   // Fetch user's full calendar data across all teams
   const { data: calendarData, isLoading, error } = useQuery<UserCalendarData>({
     queryKey: ["/api/users/calendar-data"],
     enabled: !!user?.id,
+  });
+
+  // Update todo mutation for drag and drop
+  const updateTodoMutation = useMutation({
+    mutationFn: async ({ todoId, dueDate }: { todoId: string; dueDate: string }) => {
+      const response = await apiRequest("PATCH", `/api/todos/${todoId}`, { dueDate });
+      return response.json();
+    },
+    onSuccess: () => {
+      // Invalidate calendar data to refresh
+      queryClient.invalidateQueries({ queryKey: ["/api/users/calendar-data"] });
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/todos`] });
+      toast({
+        title: "Success",
+        description: "Todo time updated successfully",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to update todo time",
+        variant: "destructive",
+      });
+    },
   });
 
   // Auto-scroll to current time when day view loads
@@ -274,6 +303,75 @@ export default function UserCalendarWidget() {
     
     // If we have either dueDate or startDate as date-only, it's all-day
     return dueDateIsDateOnly || startDateIsDateOnly;
+  };
+
+  // Drag and drop handlers
+  const handleDragStart = (e: React.DragEvent, event: CalendarEvent) => {
+    // Only allow dragging todos
+    if (event.type !== 'todo') {
+      e.preventDefault();
+      return;
+    }
+
+    setDraggedEvent(event);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', event.id);
+    
+    // Add visual feedback
+    e.currentTarget.style.opacity = '0.5';
+  };
+
+  const handleDragEnd = (e: React.DragEvent) => {
+    setDraggedEvent(null);
+    setDropTargetTime(null);
+    e.currentTarget.style.opacity = '1';
+  };
+
+  const handleDragOver = (e: React.DragEvent, targetHour: number, targetMinute: number = 0) => {
+    if (!draggedEvent) return;
+    
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setDropTargetTime(targetHour * 60 + targetMinute);
+  };
+
+  const handleDragLeave = () => {
+    setDropTargetTime(null);
+  };
+
+  const handleDrop = (e: React.DragEvent, targetHour: number, targetMinute: number = 0) => {
+    e.preventDefault();
+    
+    if (!draggedEvent || draggedEvent.type !== 'todo') return;
+
+    // Calculate new date/time
+    const newDateTime = new Date(currentDate);
+    newDateTime.setHours(targetHour, targetMinute, 0, 0);
+
+    // Only allow dropping on today or future dates
+    const now = new Date();
+    if (newDateTime < now && !isSameDay(newDateTime, now)) {
+      toast({
+        title: "Invalid Time",
+        description: "Cannot schedule todos in the past",
+        variant: "destructive",
+      });
+      setDraggedEvent(null);
+      setDropTargetTime(null);
+      return;
+    }
+
+    // Extract todo ID from the event ID (format: "todo-{id}")
+    const todoId = draggedEvent.id.replace('todo-', '');
+    
+    // Update the todo
+    updateTodoMutation.mutate({
+      todoId,
+      dueDate: newDateTime.toISOString(),
+    });
+
+    setDraggedEvent(null);
+    setDropTargetTime(null);
   };
 
   const dayEvents = getDayEvents();
