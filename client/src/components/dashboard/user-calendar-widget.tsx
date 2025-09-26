@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,12 +32,34 @@ export default function UserCalendarWidget() {
   const { user } = useAuth();
   const [currentDate, setCurrentDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<'month' | 'day'>('day');
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // Fetch user's full calendar data across all teams
   const { data: calendarData, isLoading, error } = useQuery<UserCalendarData>({
     queryKey: ["/api/users/calendar-data"],
     enabled: !!user?.id,
   });
+
+  // Auto-scroll to current time when day view loads
+  useEffect(() => {
+    if (viewMode === 'day' && isSameDay(currentDate, new Date()) && scrollContainerRef.current) {
+      const now = new Date();
+      const nowHour = getHours(now);
+      const nowMinute = getMinutes(now);
+      
+      // Only scroll if current time is within our display range (6 AM - 10 PM)
+      if (nowHour >= 6 && nowHour <= 22) {
+        const currentTimeTop = ((nowHour - 6) * 60 + nowMinute);
+        // Scroll to current time minus some offset to center it better
+        const scrollTo = Math.max(0, currentTimeTop - 120);
+        
+        scrollContainerRef.current.scrollTo({
+          top: scrollTo,
+          behavior: 'smooth'
+        });
+      }
+    }
+  }, [viewMode, currentDate]);
 
   // Helper function to parse date strings properly (handling date-only as local dates)
   const parseEventDate = (dateString: string): Date => {
@@ -188,62 +210,34 @@ export default function UserCalendarWidget() {
     const today = startOfDay(new Date());
     const isToday = isSameDay(currentDate, new Date());
     
-    // Debug: Show all available data
-    console.log('=== CALENDAR DEBUG ===');
-    console.log('Raw calendar data:', calendarData);
-    console.log('Total events created:', events.length);
-    console.log('Current date:', format(currentDate, 'yyyy-MM-dd'));
-    console.log('Is today?', isToday);
-    
     const filtered = events.filter(event => {
-      const eventDateStr = format(event.date, 'yyyy-MM-dd');
-      const currentDateStr = format(currentDate, 'yyyy-MM-dd');
-      const todayStr = format(new Date(), 'yyyy-MM-dd');
-      
-      console.log(`Event ${event.id} (${event.title}):`, {
-        type: event.type,
-        eventDate: eventDateStr,
-        currentDate: currentDateStr,
-        dueDate: event.dueDate,
-        startDate: event.startDate,
-        status: event.status,
-        isOnCurrentDay: eventDateStr === currentDateStr,
-        isOverdue: event.dueDate && event.dueDate < todayStr
-      });
-      
       // Show events specifically due on this day
       if (event.date >= dayStart && event.date <= dayEnd) {
-        console.log(`✅ Showing ${event.title} - matches current day`);
         return true;
       }
       
       // For today's view, show additional todos
       if (isToday && event.type === 'todo') {
+        const todayStr = format(new Date(), 'yyyy-MM-dd');
+        
         // Show todos due today (even if time is different)
         if (event.dueDate && event.dueDate.startsWith(todayStr)) {
-          console.log(`✅ Showing ${event.title} - due today`);
           return true;
         }
         
         // Show overdue todos
         if (event.dueDate && event.dueDate < todayStr) {
-          console.log(`✅ Showing ${event.title} - overdue`);
           return true;
         }
         
         // Show todos without due dates (active todos)
         if (!event.dueDate && event.status !== 'completed') {
-          console.log(`✅ Showing ${event.title} - no due date, not completed`);
           return true;
         }
       }
       
-      console.log(`❌ Filtering out ${event.title}`);
       return false;
     });
-    
-    console.log('Final filtered events:', filtered.length);
-    console.log('=== END DEBUG ===');
     
     return filtered;
   };
@@ -491,7 +485,11 @@ export default function UserCalendarWidget() {
               )}
               
               {/* Scrollable time-based events */}
-              <div className="flex-1 overflow-auto" style={{ maxHeight: '300px' }}>
+              <div 
+                ref={scrollContainerRef}
+                className="flex-1 overflow-auto" 
+                style={{ maxHeight: '300px' }}
+              >
                 <div className="flex" style={{ height: `${17 * 60}px` }}>
                   {/* Time slots */}
                   <div className="flex-shrink-0 w-16 pr-2">
@@ -543,21 +541,31 @@ export default function UserCalendarWidget() {
                       );
                     })}
                     
-                    {/* Current time indicator (if viewing today) */}
+                    {/* Current time indicator (if viewing today) - Google Calendar style */}
                     {isSameDay(currentDate, new Date()) && (() => {
                       const now = new Date();
                       const nowHour = getHours(now);
                       const nowMinute = getMinutes(now);
                       const currentTimeTop = ((nowHour - 6) * 60 + nowMinute);
+                      const currentTimeString = format(now, 'h:mm a');
                       
                       // Only show if within 6 AM - 10 PM range
                       if (nowHour >= 6 && nowHour <= 22) {
                         return (
                           <div
-                            className="absolute w-full border-t-2 border-red-500 z-10"
+                            className="absolute left-0 right-0 z-20"
                             style={{ top: `${currentTimeTop}px` }}
                           >
-                            <div className="w-2 h-2 bg-red-500 rounded-full -mt-1 -ml-1" />
+                            {/* Red dot on the left */}
+                            <div className="absolute -left-1 w-3 h-3 bg-red-500 rounded-full border-2 border-white shadow-sm -mt-1.5 z-30" />
+                            
+                            {/* Time label */}
+                            <div className="absolute -left-16 -mt-2 text-xs font-medium text-red-500 bg-white px-1 rounded shadow-sm whitespace-nowrap z-30">
+                              {currentTimeString}
+                            </div>
+                            
+                            {/* Red line across the timeline */}
+                            <div className="w-full border-t-2 border-red-500 shadow-sm" />
                           </div>
                         );
                       }
