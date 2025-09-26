@@ -1320,16 +1320,8 @@ export default function CalendarPage() {
 
   // Fetch Google Calendar events based on current date range
   const dateRange = getDateRange();
-  
-  // Temporary cache invalidation to ensure fresh data
-  useEffect(() => {
-    import('@/lib/queryClient').then(({ queryClient }) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/google-calendar/events"] });
-    });
-  }, []);
-  
   const { data: googleCalendarEventsData = { events: [] }, isLoading: googleEventsLoading } = useQuery<{events: any[]}>({
-    queryKey: ["/api/google-calendar/events", dateRange.start.toISOString(), dateRange.end.toISOString()],
+    queryKey: ["/api/google-calendar/events", dateRange.start.toISOString(), dateRange.end.toISOString(), "v2"],
     queryFn: async () => {
       const params = new URLSearchParams({
         startDate: dateRange.start.toISOString(),
