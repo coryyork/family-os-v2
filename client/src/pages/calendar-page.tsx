@@ -224,32 +224,61 @@ export default function CalendarPage() {
   const dayViewScrollRef = useRef<HTMLDivElement>(null);
   const weekViewScrollRef = useRef<HTMLDivElement>(null);
 
-  // Helper function to calculate current time position and scroll to it
-  const scrollToCurrentTime = (scrollContainer: HTMLDivElement | null) => {
+  // Helper function to scroll to business hours or current time
+  const scrollToRelevantTime = (scrollContainer: HTMLDivElement | null) => {
     if (!scrollContainer) return;
     
     const now = new Date();
     const currentHour = now.getHours();
     const currentMinute = now.getMinutes();
     
-    // Define the same hour range as the calendar views (1 AM to 11 PM)
-    const startHour = 1;
+    // Check if we're viewing today or the current week contains today
+    const isToday = isSameDay(currentDate, now);
+    const currentWeekStart = startOfWeek(currentDate);
+    const currentWeekEnd = endOfWeek(currentDate);
+    const isCurrentWeek = now >= currentWeekStart && now <= currentWeekEnd;
+    const shouldShowCurrentTime = (currentView === 'day' && isToday) || (currentView === 'week' && isCurrentWeek);
+    
+    // Define business hours (8 AM to 6 PM)
+    const businessStartHour = 8;
+    const businessEndHour = 18;
+    const isBusinessHours = currentHour >= businessStartHour && currentHour <= businessEndHour;
+    
+    // Use the actual rendered hour range from TIME_SLOTS (8 AM to 11 PM)
+    const startHour = 8;
     const endHour = 23;
     const totalHours = endHour - startHour + 1;
     
-    // Calculate current time as decimal (e.g., 8.5 for 8:30 AM)
-    const currentTimeDecimal = currentHour + currentMinute / 60;
+    // Determine which time to scroll to:
+    // 1. If viewing current day/week AND current time is in business hours, scroll to current time
+    // 2. Otherwise, scroll to start of business hours (8 AM)
+    let targetTimeDecimal;
+    if (shouldShowCurrentTime && isBusinessHours) {
+      // Show current time during business hours when viewing current day/week
+      targetTimeDecimal = currentHour + currentMinute / 60;
+    } else {
+      // Default to 8 AM for all other cases (other dates, early morning, late evening)
+      targetTimeDecimal = businessStartHour;
+    }
     
-    // Calculate position relative to start hour
-    const positionPercent = Math.max(0, (currentTimeDecimal - startHour) / totalHours);
+    // Calculate position relative to rendered hour range (8 AM to 11 PM)
+    const positionPercent = Math.max(0, (targetTimeDecimal - startHour) / totalHours);
     
-    // Get the total scrollable height
+    // Get the scroll dimensions
     const scrollHeight = scrollContainer.scrollHeight;
     const containerHeight = scrollContainer.clientHeight;
     const maxScrollTop = scrollHeight - containerHeight;
     
-    // Calculate scroll position (center the current time in the view)
-    const targetScrollTop = (positionPercent * scrollHeight) - (containerHeight / 2);
+    // Calculate scroll position
+    let targetScrollTop;
+    if (shouldShowCurrentTime && isBusinessHours) {
+      // Center current time in view when showing it
+      targetScrollTop = (positionPercent * scrollHeight) - (containerHeight / 2);
+    } else {
+      // Position business start (8 AM) near the top for better "start of day" feel
+      targetScrollTop = positionPercent * maxScrollTop * 0.1; // Show 8 AM in top 10% of view
+    }
+    
     const clampedScrollTop = Math.max(0, Math.min(targetScrollTop, maxScrollTop));
     
     // Smooth scroll to the position
@@ -259,13 +288,13 @@ export default function CalendarPage() {
     });
   };
 
-  // Auto-scroll to current time when view changes or page loads
+  // Auto-scroll to business hours or current time when view changes or page loads
   useEffect(() => {
     const timer = setTimeout(() => {
       if (currentView === 'day') {
-        scrollToCurrentTime(dayViewScrollRef.current);
+        scrollToRelevantTime(dayViewScrollRef.current);
       } else if (currentView === 'week') {
-        scrollToCurrentTime(weekViewScrollRef.current);
+        scrollToRelevantTime(weekViewScrollRef.current);
       }
     }, 100); // Small delay to ensure DOM is rendered
     
