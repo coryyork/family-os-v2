@@ -1320,7 +1320,7 @@ export default function CalendarPage() {
 
   // Fetch Google Calendar events based on current date range
   const dateRange = getDateRange();
-  const { data: googleCalendarEvents = [], isLoading: googleEventsLoading } = useQuery<any[]>({
+  const { data: googleCalendarEventsData = { events: [] }, isLoading: googleEventsLoading } = useQuery<{events: any[]}>({
     queryKey: ["/api/google-calendar/events", dateRange.start.toISOString(), dateRange.end.toISOString()],
     queryFn: async () => {
       const params = new URLSearchParams({
@@ -1331,10 +1331,15 @@ export default function CalendarPage() {
       if (!response.ok) {
         throw new Error(`Failed to fetch Google Calendar events: ${response.status}`);
       }
-      return response.json();
+      const result = await response.json();
+      console.log('Google Calendar events response:', result);
+      return result;
     },
     enabled: !!user && !!googleCalendarConnection?.connected && showGoogleCalendar
   });
+
+  // Extract events array from the response
+  const googleCalendarEvents = googleCalendarEventsData?.events || [];
 
   // Calculate overall loading state (includes all data sources)
   const dataLoading = todosLoading || goalsLoading || issuesLoading || milestonesLoading || teamMembersLoading || googleConnectionLoading || googleEventsLoading;
