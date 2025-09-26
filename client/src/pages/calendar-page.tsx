@@ -1544,24 +1544,30 @@ export default function CalendarPage() {
             return;
           }
 
-          const startTime = googleEvent.start?.dateTime 
-            ? new Date(googleEvent.start.dateTime)
-            : googleEvent.start?.date 
-              ? new Date(`${googleEvent.start.date}T00:00:00`) // Start of day for all-day events
-              : null;
+          // Parse start time - handle both nested and flat structures
+          let startTime = null;
+          if (googleEvent.start?.dateTime) {
+            startTime = new Date(googleEvent.start.dateTime);
+          } else if (googleEvent.start?.date) {
+            startTime = new Date(`${googleEvent.start.date}T00:00:00`);
+          } else if (typeof googleEvent.start === 'string') {
+            // Handle flat structure where start is directly a date string
+            startTime = new Date(googleEvent.start);
+          }
 
-          const endTime = googleEvent.end?.dateTime
-            ? new Date(googleEvent.end.dateTime)
-            : googleEvent.end?.date
-              ? (() => {
-                  // For all-day events, Google's end.date is exclusive (next day)
-                  // Subtract 1 day to get the actual end date and set to end of day
-                  const exclusiveEndDate = new Date(`${googleEvent.end.date}T12:00:00`);
-                  const actualEndDate = new Date(exclusiveEndDate.getTime() - 24 * 60 * 60 * 1000);
-                  actualEndDate.setHours(23, 59, 59, 999);
-                  return actualEndDate;
-                })()
-              : null;
+          // Parse end time - handle both nested and flat structures  
+          let endTime = null;
+          if (googleEvent.end?.dateTime) {
+            endTime = new Date(googleEvent.end.dateTime);
+          } else if (googleEvent.end?.date) {
+            // For all-day events, Google's end.date is exclusive (next day)
+            const exclusiveEndDate = new Date(`${googleEvent.end.date}T12:00:00`);
+            endTime = new Date(exclusiveEndDate.getTime() - 24 * 60 * 60 * 1000);
+            endTime.setHours(23, 59, 59, 999);
+          } else if (typeof googleEvent.end === 'string') {
+            // Handle flat structure where end is directly a date string
+            endTime = new Date(googleEvent.end);
+          }
 
           if (startTime && !isNaN(startTime.getTime())) {
             const isAllDay = !googleEvent.start?.dateTime; // All day if only date provided

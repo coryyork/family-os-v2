@@ -160,25 +160,29 @@ export default function UserCalendarWidget() {
     if (googleCalendarEvents && Array.isArray(googleCalendarEvents)) {
       googleCalendarEvents.forEach(googleEvent => {
         try {
-          // Parse start time
+          // Parse start time - handle both nested and flat structures
           let startTime: Date | null = null;
           if (googleEvent.start?.dateTime) {
             startTime = new Date(googleEvent.start.dateTime);
           } else if (googleEvent.start?.date) {
-            // For all-day events, set to start of day
             startTime = new Date(`${googleEvent.start.date}T00:00:00`);
+          } else if (typeof googleEvent.start === 'string') {
+            // Handle flat structure where start is directly a date string
+            startTime = new Date(googleEvent.start);
           }
           
-          // Parse end time
+          // Parse end time - handle both nested and flat structures
           let endTime: Date | null = null;
           if (googleEvent.end?.dateTime) {
             endTime = new Date(googleEvent.end.dateTime);
           } else if (googleEvent.end?.date) {
             // For all-day events, Google's end.date is exclusive (next day)
-            // Subtract 1 day to get the actual end date and set to end of day
             const exclusiveEndDate = new Date(`${googleEvent.end.date}T12:00:00`);
             endTime = new Date(exclusiveEndDate.getTime() - 24 * 60 * 60 * 1000);
             endTime.setHours(23, 59, 59, 999); // End of day
+          } else if (typeof googleEvent.end === 'string') {
+            // Handle flat structure where end is directly a date string
+            endTime = new Date(googleEvent.end);
           }
           
           if (startTime && !isNaN(startTime.getTime())) {
