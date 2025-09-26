@@ -392,9 +392,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
           const isWebSocketError = description.includes('WebSocket') || description.includes('connection') || description.includes('timeout');
           
           let userFriendlyMessage = description;
-          if (isPublishedApp && isWebSocketError) {
-            userFriendlyMessage = "Voice features are temporarily unavailable in the published version. Voice works perfectly in development mode. This is a known limitation.";
-          } else if (isWebSocketError) {
+          if (isWebSocketError) {
             userFriendlyMessage = "Voice connection failed. Please check your internet connection and try again.";
           }
           
@@ -432,9 +430,6 @@ export function AIProvider({ children }: { children: ReactNode }) {
       const isPublishedApp = window.location.hostname.includes('.replit.app') || window.location.hostname.includes('.repl.co');
       
       let userFriendlyMessage = "Failed to connect to voice service. Please try again.";
-      if (isPublishedApp) {
-        userFriendlyMessage = "Voice features are temporarily unavailable in the published version. Voice works perfectly in development mode. This is a known limitation.";
-      }
       
       setVoiceError(userFriendlyMessage);
       
