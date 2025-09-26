@@ -5,8 +5,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock } from "lucide-react";
-import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, isSameDay, isSameMonth, addMonths, subMonths } from "date-fns";
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, Calendar, CalendarDays } from "lucide-react";
+import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, isSameDay, isSameMonth, addMonths, subMonths, startOfDay, endOfDay, getHours, getMinutes, subDays } from "date-fns";
 import { cn } from "@/lib/utils";
 import { Link } from "wouter";
 
@@ -31,12 +31,22 @@ interface UserCalendarData {
 export default function UserCalendarWidget() {
   const { user } = useAuth();
   const [currentDate, setCurrentDate] = useState(new Date());
+  const [viewMode, setViewMode] = useState<'month' | 'day'>('month');
 
   // Fetch user's full calendar data across all teams
   const { data: calendarData, isLoading, error } = useQuery<UserCalendarData>({
     queryKey: ["/api/users/calendar-data"],
     enabled: !!user?.id,
   });
+
+  // Helper function to parse date strings properly (handling date-only as local dates)
+  const parseEventDate = (dateString: string): Date => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
+      // Date-only string: parse as local date at noon to avoid timezone issues
+      return new Date(`${dateString}T12:00:00`);
+    }
+    return new Date(dateString);
+  };
 
   // Convert API data to calendar events
   const getCalendarEvents = (): CalendarEvent[] => {
@@ -51,7 +61,7 @@ export default function UserCalendarWidget() {
           id: `todo-${todo.id}`,
           title: todo.title,
           type: 'todo',
-          date: new Date(todo.dueDate),
+          date: parseEventDate(todo.dueDate),
           dueDate: todo.dueDate,
           priority: todo.priority,
           status: todo.status
@@ -61,7 +71,7 @@ export default function UserCalendarWidget() {
           id: `todo-start-${todo.id}`,
           title: todo.title,
           type: 'todo', 
-          date: new Date(todo.startDate),
+          date: parseEventDate(todo.startDate),
           startDate: todo.startDate,
           priority: todo.priority,
           status: todo.status
@@ -76,7 +86,7 @@ export default function UserCalendarWidget() {
           id: `goal-${goal.id}`,
           title: goal.title,
           type: 'goal',
-          date: new Date(goal.dueDate),
+          date: parseEventDate(goal.dueDate),
           dueDate: goal.dueDate,
           status: goal.status
         });
@@ -85,7 +95,7 @@ export default function UserCalendarWidget() {
           id: `goal-start-${goal.id}`,
           title: goal.title,
           type: 'goal',
-          date: new Date(goal.startDate),
+          date: parseEventDate(goal.startDate),
           startDate: goal.startDate,
           status: goal.status
         });
@@ -99,14 +109,14 @@ export default function UserCalendarWidget() {
           id: `issue-${issue.id}`,
           title: issue.title,
           type: 'issue',
-          date: new Date(issue.dueDate),
+          date: parseEventDate(issue.dueDate),
           dueDate: issue.dueDate,
           priority: issue.priority,
           status: issue.status
         });
       } else if (issue.createdAt) {
         // Show recently created issues
-        const createdDate = new Date(issue.createdAt);
+        const createdDate = parseEventDate(issue.createdAt);
         const daysSinceCreated = (new Date().getTime() - createdDate.getTime()) / (1000 * 60 * 60 * 24);
         if (daysSinceCreated <= 7) { // Show issues from last week
           events.push({
@@ -128,7 +138,7 @@ export default function UserCalendarWidget() {
           id: `milestone-${milestone.id}`,
           title: milestone.title,
           type: 'milestone',
-          date: new Date(milestone.dueDate),
+          date: parseEventDate(milestone.dueDate),
           dueDate: milestone.dueDate,
           status: milestone.completed ? 'completed' : 'pending'
         });
@@ -170,6 +180,52 @@ export default function UserCalendarWidget() {
   };
 
   const calendarDays = generateCalendarDays();
+
+  // Day view helpers
+  const getDayEvents = () => {
+    const dayStart = startOfDay(currentDate);
+    const dayEnd = endOfDay(currentDate);
+    return events.filter(event => 
+      event.date >= dayStart && event.date <= dayEnd
+    );
+  };
+
+  const generateTimeSlots = () => {
+    const slots = [];
+    for (let hour = 6; hour <= 22; hour++) {
+      slots.push(hour);
+    }
+    return slots;
+  };
+
+  const getEventPosition = (event: CalendarEvent) => {
+    const eventDate = new Date(event.date);
+    const hours = getHours(eventDate);
+    const minutes = getMinutes(eventDate);
+    
+    // Calculate position from 6 AM (hour 6 = 0 position)
+    const topPosition = ((hours - 6) * 60 + minutes) / 60 * 60; // 60px per hour
+    
+    // Clamp to visible range (6 AM to 10 PM = 0 to 1020px)
+    const clampedTop = Math.max(0, Math.min(topPosition, 1020 - 60));
+    
+    return {
+      top: clampedTop,
+      height: 60 // 1 hour default height
+    };
+  };
+
+  const isAllDayEvent = (event: CalendarEvent) => {
+    // Check if the original date strings lack time information
+    const dueDateIsDateOnly = event.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(event.dueDate);
+    const startDateIsDateOnly = event.startDate && /^\d{4}-\d{2}-\d{2}$/.test(event.startDate);
+    
+    // If we have either dueDate or startDate as date-only, it's all-day
+    return dueDateIsDateOnly || startDateIsDateOnly;
+  };
+
+  const dayEvents = getDayEvents();
+  const timeSlots = generateTimeSlots();
 
   const getEventTypeColor = (type: string) => {
     switch (type) {
@@ -236,6 +292,28 @@ export default function UserCalendarWidget() {
                 {todayEvents.length} Today
               </Badge>
             )}
+            <div className="flex items-center bg-muted rounded-lg p-1">
+              <Button
+                variant={viewMode === 'month' ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setViewMode('month')}
+                className="h-7 px-2 text-xs"
+                data-testid="button-month-view"
+              >
+                <Calendar className="h-3 w-3 mr-1" />
+                Month
+              </Button>
+              <Button
+                variant={viewMode === 'day' ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setViewMode('day')}
+                className="h-7 px-2 text-xs"
+                data-testid="button-day-view"
+              >
+                <CalendarDays className="h-3 w-3 mr-1" />
+                Day
+              </Button>
+            </div>
             <Link href="/calendar">
               <Button variant="outline" size="sm" data-testid="button-view-full-calendar">
                 View Full
@@ -246,84 +324,192 @@ export default function UserCalendarWidget() {
       </CardHeader>
       
       <CardContent className="flex-1 p-3 overflow-hidden">
-        {/* Month Navigation */}
+        {/* Navigation */}
         <div className="flex items-center justify-between mb-4">
           <Button 
             variant="ghost" 
             size="sm"
-            onClick={() => setCurrentDate(subMonths(currentDate, 1))}
-            data-testid="button-prev-month"
+            onClick={() => setCurrentDate(viewMode === 'month' ? subMonths(currentDate, 1) : subDays(currentDate, 1))}
+            data-testid={viewMode === 'month' ? "button-prev-month" : "button-prev-day"}
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <h3 className="font-semibold text-sm">
-            {format(currentDate, "MMMM yyyy")}
+            {viewMode === 'month' 
+              ? format(currentDate, "MMMM yyyy")
+              : format(currentDate, "EEEE, MMMM d, yyyy")
+            }
           </h3>
           <Button 
             variant="ghost" 
             size="sm"
-            onClick={() => setCurrentDate(addMonths(currentDate, 1))}
-            data-testid="button-next-month"
+            onClick={() => setCurrentDate(viewMode === 'month' ? addMonths(currentDate, 1) : addDays(currentDate, 1))}
+            data-testid={viewMode === 'month' ? "button-next-month" : "button-next-day"}
           >
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
 
-        {/* Mini Calendar */}
+        {/* Calendar View */}
         <div className="flex-1 flex flex-col">
-          {/* Days header */}
-          <div className="grid grid-cols-7 gap-1 mb-2">
-            {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, index) => (
-              <div key={`day-header-${index}`} className="text-center text-xs font-medium text-muted-foreground p-1">
-                {day}
+          {viewMode === 'month' ? (
+            <>
+              {/* Days header */}
+              <div className="grid grid-cols-7 gap-1 mb-2">
+                {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, index) => (
+                  <div key={`day-header-${index}`} className="text-center text-xs font-medium text-muted-foreground p-1">
+                    {day}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          
-          {/* Calendar grid */}
-          <div className="grid grid-cols-7 gap-1 flex-1">
-            {calendarDays.map((day, index) => {
-              const dayEvents = events.filter(event => isSameDay(event.date, day));
-              const isCurrentMonth = isSameMonth(day, currentDate);
-              const isToday = isSameDay(day, new Date());
               
-              return (
-                <div
-                  key={index}
-                  className={cn(
-                    "relative flex flex-col items-center justify-center aspect-square text-xs border rounded cursor-pointer hover:bg-muted/50 transition-colors",
-                    !isCurrentMonth && "text-muted-foreground bg-muted/20",
-                    isToday && "bg-amber-100 dark:bg-amber-900 border-amber-500 font-bold",
-                    dayEvents.length > 0 && "border-blue-300"
-                  )}
-                  data-testid={`calendar-day-${format(day, 'yyyy-MM-dd')}`}
-                >
-                  <span className={cn(isToday && "text-amber-700 dark:text-amber-300")}>
-                    {format(day, 'd')}
-                  </span>
-                  {dayEvents.length > 0 && (
-                    <div className="absolute bottom-0.5 left-1/2 transform -translate-x-1/2">
-                      {dayEvents.length === 1 ? (
-                        <div className={cn("w-1.5 h-1.5 rounded-full", getEventTypeColor(dayEvents[0].type))} />
-                      ) : (
-                        <div className="flex gap-0.5">
-                          {dayEvents.slice(0, 3).map((event, i) => (
-                            <div 
-                              key={i}
-                              className={cn("w-1 h-1 rounded-full", getEventTypeColor(event.type))} 
-                            />
-                          ))}
-                          {dayEvents.length > 3 && (
-                            <div className="w-1 h-1 rounded-full bg-gray-400" />
+              {/* Calendar grid */}
+              <div className="grid grid-cols-7 gap-1 flex-1">
+                {calendarDays.map((day, index) => {
+                  const dayEvents = events.filter(event => isSameDay(event.date, day));
+                  const isCurrentMonth = isSameMonth(day, currentDate);
+                  const isToday = isSameDay(day, new Date());
+                  
+                  return (
+                    <div
+                      key={index}
+                      className={cn(
+                        "relative flex flex-col items-center justify-center aspect-square text-xs border rounded cursor-pointer hover:bg-muted/50 transition-colors",
+                        !isCurrentMonth && "text-muted-foreground bg-muted/20",
+                        isToday && "bg-amber-100 dark:bg-amber-900 border-amber-500 font-bold",
+                        dayEvents.length > 0 && "border-blue-300"
+                      )}
+                      data-testid={`calendar-day-${format(day, 'yyyy-MM-dd')}`}
+                    >
+                      <span className={cn(isToday && "text-amber-700 dark:text-amber-300")}>
+                        {format(day, 'd')}
+                      </span>
+                      {dayEvents.length > 0 && (
+                        <div className="absolute bottom-0.5 left-1/2 transform -translate-x-1/2">
+                          {dayEvents.length === 1 ? (
+                            <div className={cn("w-1.5 h-1.5 rounded-full", getEventTypeColor(dayEvents[0].type))} />
+                          ) : (
+                            <div className="flex gap-0.5">
+                              {dayEvents.slice(0, 3).map((event, i) => (
+                                <div 
+                                  key={i}
+                                  className={cn("w-1 h-1 rounded-full", getEventTypeColor(event.type))} 
+                                />
+                              ))}
+                              {dayEvents.length > 3 && (
+                                <div className="w-1 h-1 rounded-full bg-gray-400" />
+                              )}
+                            </div>
                           )}
                         </div>
                       )}
                     </div>
-                  )}
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            /* Day View */
+            <div className="flex-1 flex flex-col">
+              {/* All-day events section */}
+              {dayEvents.filter(isAllDayEvent).length > 0 && (
+                <div className="mb-3 pb-2 border-b border-border">
+                  <div className="text-xs font-medium text-muted-foreground mb-2">All Day</div>
+                  <div className="space-y-1">
+                    {dayEvents.filter(isAllDayEvent).map((event) => (
+                      <div
+                        key={event.id}
+                        className={cn(
+                          "rounded-md p-2 text-xs font-medium text-white border border-white/20",
+                          getEventTypeColor(event.type)
+                        )}
+                        data-testid={`all-day-event-${event.id}`}
+                      >
+                        <div className="truncate font-medium">{event.title}</div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              );
-            })}
-          </div>
+              )}
+              
+              {/* Scrollable time-based events */}
+              <div className="flex-1 overflow-auto" style={{ maxHeight: '300px' }}>
+                <div className="flex" style={{ height: `${17 * 60}px` }}>
+                  {/* Time slots */}
+                  <div className="flex-shrink-0 w-16 pr-2">
+                    {timeSlots.map((hour) => (
+                      <div
+                        key={hour}
+                        className="h-[60px] text-xs text-muted-foreground font-medium flex items-start pt-1"
+                      >
+                        {format(new Date(currentDate).setHours(hour, 0, 0, 0), 'h a')}
+                      </div>
+                    ))}
+                  </div>
+                  
+                  {/* Events area */}
+                  <div className="flex-1 relative border-l border-border">
+                    {/* Hour grid lines */}
+                    {timeSlots.map((hour) => (
+                      <div
+                        key={`grid-${hour}`}
+                        className="absolute w-full h-[1px] bg-border"
+                        style={{ top: `${(hour - 6) * 60}px` }}
+                      />
+                    ))}
+                    
+                    {/* Timed Events */}
+                    {dayEvents.filter(event => !isAllDayEvent(event)).map((event) => {
+                      const position = getEventPosition(event);
+                      return (
+                        <div
+                          key={event.id}
+                          className={cn(
+                            "absolute left-1 right-1 rounded-md p-2 text-xs font-medium text-white border border-white/20",
+                            getEventTypeColor(event.type)
+                          )}
+                          style={{
+                            top: `${position.top}px`,
+                            height: `${position.height}px`,
+                            minHeight: '30px'
+                          }}
+                          data-testid={`day-event-${event.id}`}
+                        >
+                          <div className="truncate font-medium">{event.title}</div>
+                          {event.dueDate && (
+                            <div className="text-xs opacity-90">
+                              {format(new Date(event.dueDate), 'h:mm a')}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                    
+                    {/* Current time indicator (if viewing today) */}
+                    {isSameDay(currentDate, new Date()) && (() => {
+                      const now = new Date();
+                      const nowHour = getHours(now);
+                      const nowMinute = getMinutes(now);
+                      const currentTimeTop = ((nowHour - 6) * 60 + nowMinute);
+                      
+                      // Only show if within 6 AM - 10 PM range
+                      if (nowHour >= 6 && nowHour <= 22) {
+                        return (
+                          <div
+                            className="absolute w-full border-t-2 border-red-500 z-10"
+                            style={{ top: `${currentTimeTop}px` }}
+                          >
+                            <div className="w-2 h-2 bg-red-500 rounded-full -mt-1 -ml-1" />
+                          </div>
+                        );
+                      }
+                      return null;
+                    })()}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Today's Events Summary */}
