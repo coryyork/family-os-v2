@@ -85,6 +85,14 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   }
 
   async connect(config: VoiceConfig): Promise<void> {
+    // CRITICAL FIX: Force complete disconnect before reconnecting
+    if (this.ws && this.ws.readyState !== WebSocket.CLOSED) {
+      console.log("🔄 [VOICE] Forcing disconnect before reconnect...");
+      await this.disconnect();
+      // Give time for cleanup to complete
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    
     // CRITICAL FIX: Reset state properly for retry attempts
     this.config = config;
     this.cleanup = false;
@@ -495,8 +503,12 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           throw new Error(`Voice connection failed: Invalid URL constructed. Expected path '/realtime-voice' but got: ${wsUrl}`);
         }
         
+        // CRITICAL: Add unique identifier to prevent confusion with presence connections
+        const connectionId = `voice-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+        console.log("🎤 [VOICE] Creating voice WebSocket with ID:", connectionId, "URL:", wsUrl);
+        
         this.ws = new WebSocket(wsUrl);
-        console.log("🚀 [DEBUG] WebSocket object created, readyState:", this.ws.readyState);
+        console.log("🚀 [DEBUG] Voice WebSocket object created, readyState:", this.ws.readyState);
 
         // Add detailed event listeners with debugging
         this.ws.onopen = (event) => {
@@ -1161,12 +1173,30 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       this.playbackScheduler = null;
     }
 
-    // Close WebSocket
+    // Close WebSocket with proper cleanup
     if (this.ws) {
-      console.log("🔌 [DEBUG] Closing WebSocket connection...");
-      this.ws.close();
-      this.ws = null;
-      console.log("🔌 [DEBUG] WebSocket closed and nullified");
+      console.log("🔌 [VOICE] Closing voice WebSocket connection...");
+      try {
+        // Remove event listeners FIRST to prevent callbacks during cleanup
+        this.ws.onopen = null;
+        this.ws.onmessage = null;
+        this.ws.onerror = null;
+        this.ws.onclose = null;
+        
+        // Only close if not already closed/closing
+        if (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING) {
+          this.ws.close(1000, 'Voice client disconnect');
+          console.log("🔌 [VOICE] WebSocket close() called with reason");
+        } else {
+          console.log("🔌 [VOICE] WebSocket already closed/closing, state:", this.ws.readyState);
+        }
+        
+        this.ws = null;
+        console.log("🔌 [VOICE] Voice WebSocket reference cleared");
+      } catch (err) {
+        console.error("❌ [VOICE] Error closing WebSocket:", err);
+        this.ws = null; // Clear reference anyway
+      }
     }
 
     // Clean up Web Audio API
