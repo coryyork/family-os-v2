@@ -19,6 +19,7 @@ export interface PWAInstallState {
   dismiss: () => void;
   snooze: (hours?: number) => void;
   showInstallInstructions: () => void;
+  showShareInstructions: () => void;
   openInSystemBrowser: () => void;
 }
 
@@ -206,6 +207,19 @@ export function usePWAInstall(): PWAInstallState {
     window.location.href = '/install';
   }, []);
 
+  // Show iOS share instructions with a simple alert
+  const showShareInstructions = useCallback((): void => {
+    if (platform === 'ios') {
+      alert("To add to home screen:\n1. Tap the Share button (□↗) at the bottom\n2. Scroll down and tap 'Add to Home Screen'\n3. Tap 'Add'");
+    } else {
+      // For other platforms, trigger normal install
+      install();
+    }
+    // Mark as shown so user knows action was taken
+    localStorage.setItem(STORAGE_KEYS.INSTALLED, 'true');
+    setShowPrompt(false);
+  }, [platform, install]);
+
   return {
     platform,
     isInAppBrowser,
@@ -220,6 +234,7 @@ export function usePWAInstall(): PWAInstallState {
     dismiss,
     snooze,
     showInstallInstructions,
+    showShareInstructions,
     openInSystemBrowser
   };
 }
