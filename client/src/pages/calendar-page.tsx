@@ -225,6 +225,52 @@ export default function CalendarPage() {
   const weekViewScrollRef = useRef<HTMLDivElement>(null);
 
   // Helper function to scroll to business hours or current time
+  const scrollToCurrentTime = (scrollContainer: HTMLDivElement | null) => {
+    if (!scrollContainer) return;
+    
+    const now = new Date();
+    const currentHour = now.getHours();
+    const currentMinute = now.getMinutes();
+    
+    // Use the actual rendered hour range from TIME_SLOTS (8 AM to 11 PM)
+    const startHour = 8;
+    const endHour = 23;
+    const totalHours = endHour - startHour + 1;
+    
+    // Always scroll to current time when explicitly requested
+    const targetTimeDecimal = currentHour + currentMinute / 60;
+    
+    // Calculate position relative to rendered hour range (8 AM to 11 PM)
+    const positionPercent = Math.max(0, (targetTimeDecimal - startHour) / totalHours);
+    
+    // Get the scroll dimensions
+    const scrollHeight = scrollContainer.scrollHeight;
+    const containerHeight = scrollContainer.clientHeight;
+    const maxScrollTop = scrollHeight - containerHeight;
+    
+    // Center current time in view
+    const targetScrollTop = (positionPercent * scrollHeight) - (containerHeight / 2);
+    const clampedScrollTop = Math.max(0, Math.min(targetScrollTop, maxScrollTop));
+    
+    // Smooth scroll to the position
+    scrollContainer.scrollTo({
+      top: clampedScrollTop,
+      behavior: 'smooth'
+    });
+  };
+
+  const goToToday = () => {
+    setCurrentDate(new Date());
+    // Add a small delay to ensure the date change is processed and DOM is updated
+    setTimeout(() => {
+      if (currentView === 'day') {
+        scrollToCurrentTime(dayViewScrollRef.current);
+      } else if (currentView === 'week') {
+        scrollToCurrentTime(weekViewScrollRef.current);
+      }
+    }, 150);
+  };
+
   const scrollToRelevantTime = (scrollContainer: HTMLDivElement | null) => {
     if (!scrollContainer) return;
     
@@ -1855,7 +1901,7 @@ export default function CalendarPage() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setCurrentDate(new Date())}
+            onClick={goToToday}
             data-testid="button-today"
           >
             Today
@@ -2135,7 +2181,7 @@ export default function CalendarPage() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setCurrentDate(new Date())}
+            onClick={goToToday}
             data-testid="button-today"
           >
             Today
@@ -3055,7 +3101,7 @@ export default function CalendarPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => setCurrentDate(new Date())}
+                    onClick={goToToday}
                     data-testid="button-today"
                     className="flex-1 sm:flex-none"
                   >
