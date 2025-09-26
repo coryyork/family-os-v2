@@ -580,10 +580,11 @@ export default function UserCalendarWidget() {
           <CardTitle className="flex items-center gap-2 text-lg font-semibold">
             <CalendarIcon className="h-5 w-5 text-amber-600" />
             My Calendar
-            {/* Debug indicator for Google Calendar */}
-            {googleCalendarConnection?.connected && (
-              <div className="text-xs bg-blue-100 dark:bg-blue-900 px-2 py-1 rounded">
-                GCal: {googleCalendarEvents?.length || 0} events
+            {/* Google Calendar status indicator */}
+            {googleCalendarConnection?.connected && googleCalendarEvents && googleCalendarEvents.length > 0 && (
+              <div className="flex items-center gap-1 text-xs bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 px-2 py-1 rounded">
+                <div className="w-1.5 h-1.5 bg-blue-500 rounded-full" />
+                <span>GCal</span>
               </div>
             )}
           </CardTitle>

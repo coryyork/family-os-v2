@@ -2018,12 +2018,16 @@ export default function CalendarPage() {
               <div className="flex items-center gap-2">
                 <span className="text-lg font-bold text-amber-600" data-testid="text-brand">DayZero</span>
                 <span className="text-sm font-medium text-muted-foreground">{monthName}</span>
-                {/* Debug indicator for Google Calendar */}
-                <div className="text-xs bg-blue-100 dark:bg-blue-900 px-2 py-1 rounded">
-                  GCal: {googleCalendarConnection?.connected ? 'Connected' : 'Disconnected'} | 
-                  Events: {googleCalendarEvents?.length || 0} | 
-                  Show: {showGoogleCalendar ? 'ON' : 'OFF'}
-                </div>
+                {/* Google Calendar status badge */}
+                {googleCalendarConnection?.connected && (
+                  <div className="flex items-center gap-1 text-xs bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 px-2 py-1 rounded">
+                    <div className="w-2 h-2 bg-blue-500 rounded-full" />
+                    <span>Google Calendar</span>
+                    {googleCalendarEvents && googleCalendarEvents.length > 0 && (
+                      <span className="text-blue-600 dark:text-blue-400">• {googleCalendarEvents.length} events</span>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
             <Button
