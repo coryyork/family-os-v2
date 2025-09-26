@@ -115,7 +115,7 @@ export class GoogleCalendarService {
       console.log('📋 OAuth2 Client Config:', {
         clientId: oauth2Client._clientId ? oauth2Client._clientId.substring(0, 20) + '...' : 'NOT SET',
         clientSecret: oauth2Client._clientSecret ? 'SET' : 'NOT SET',
-        redirectUri: oauth2Client.redirectUri
+        redirectUri: redirectUri
       });
       
       const authUrl = oauth2Client.generateAuthUrl({

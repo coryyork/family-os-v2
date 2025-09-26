@@ -184,9 +184,9 @@ export default function UserCalendarWidget() {
         try {
           // Parse start time - handle both nested and flat structures
           let startTime: Date | null = null;
-          if (googleEvent.start?.dateTime) {
+          if (typeof googleEvent.start === 'object' && googleEvent.start?.dateTime) {
             startTime = new Date(googleEvent.start.dateTime);
-          } else if (googleEvent.start?.date) {
+          } else if (typeof googleEvent.start === 'object' && googleEvent.start?.date) {
             startTime = new Date(`${googleEvent.start.date}T00:00:00`);
           } else if (typeof googleEvent.start === 'string') {
             // Handle flat structure where start is directly a date string
@@ -195,9 +195,9 @@ export default function UserCalendarWidget() {
           
           // Parse end time - handle both nested and flat structures
           let endTime: Date | null = null;
-          if (googleEvent.end?.dateTime) {
+          if (typeof googleEvent.end === 'object' && googleEvent.end?.dateTime) {
             endTime = new Date(googleEvent.end.dateTime);
-          } else if (googleEvent.end?.date) {
+          } else if (typeof googleEvent.end === 'object' && googleEvent.end?.date) {
             // For all-day events, Google's end.date is exclusive (next day)
             const exclusiveEndDate = new Date(`${googleEvent.end.date}T12:00:00`);
             endTime = new Date(exclusiveEndDate.getTime() - 24 * 60 * 60 * 1000);
@@ -210,7 +210,7 @@ export default function UserCalendarWidget() {
           if (startTime && !isNaN(startTime.getTime())) {
             // Determine if it's all-day: check if start is date-only format (YYYY-MM-DD) 
             const isAllDay = (typeof googleEvent.start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(googleEvent.start)) ||
-                            (googleEvent.start?.date && !googleEvent.start?.dateTime);
+                            (typeof googleEvent.start === 'object' && googleEvent.start?.date && !googleEvent.start?.dateTime);
             
             const calendarEvent: CalendarEvent = {
               id: `google-${googleEvent.id}`,
@@ -219,7 +219,7 @@ export default function UserCalendarWidget() {
               date: startTime,
               startTime: startTime,
               endTime: endTime && !isNaN(endTime.getTime()) ? endTime : startTime,
-              allDay: isAllDay,
+              allDay: !!isAllDay,
               isReadOnly: true,
               location: googleEvent.location,
               description: googleEvent.description,
