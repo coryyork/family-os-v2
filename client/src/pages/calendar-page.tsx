@@ -7,13 +7,16 @@ import { Button } from "@/components/ui/button";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
-import { format, startOfWeek, endOfWeek, addDays, isSameDay } from "date-fns";
+import { format, startOfWeek, endOfWeek, addDays, isSameDay, startOfMonth, endOfMonth, getDaysInMonth } from "date-fns";
 import { CheckSquare, Target, Bug, Clock } from "lucide-react";
+
+type CalendarView = "day" | "week" | "month" | "year";
 
 export default function CalendarPage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
   const [currentDate, setCurrentDate] = useState(new Date());
+  const [currentView, setCurrentView] = useState<CalendarView>("week");
 
   // Google Calendar connection status
   const { data: googleCalendarConnection } = useQuery({
@@ -37,16 +40,36 @@ export default function CalendarPage() {
     enabled: !!user
   });
 
-  // Get Google Calendar events
-  const weekStart = startOfWeek(currentDate);
-  const weekEnd = endOfWeek(currentDate);
+  // Get date range based on current view
+  const getDateRange = () => {
+    switch (currentView) {
+      case "day":
+        const dayStart = new Date(currentDate);
+        dayStart.setHours(0, 0, 0, 0);
+        const dayEnd = new Date(currentDate);
+        dayEnd.setHours(23, 59, 59, 999);
+        return { start: dayStart, end: dayEnd };
+      case "week":
+        return { start: startOfWeek(currentDate), end: endOfWeek(currentDate) };
+      case "month":
+        const monthStart = startOfMonth(currentDate);
+        const monthEnd = endOfMonth(currentDate);
+        return { start: monthStart, end: monthEnd };
+      case "year":
+        const yearStart = new Date(currentDate.getFullYear(), 0, 1);
+        const yearEnd = new Date(currentDate.getFullYear(), 11, 31);
+        return { start: yearStart, end: yearEnd };
+    }
+  };
+
+  const dateRange = getDateRange();
   
   const { data: googleCalendarEventsData = { events: [] } } = useQuery<{events: any[]}>({
-    queryKey: ["/api/google-calendar/events", weekStart.toISOString(), weekEnd.toISOString()],
+    queryKey: ["/api/google-calendar/events", dateRange.start.toISOString(), dateRange.end.toISOString()],
     queryFn: async () => {
       const params = new URLSearchParams({
-        startDate: weekStart.toISOString(),
-        endDate: weekEnd.toISOString()
+        startDate: dateRange.start.toISOString(),
+        endDate: dateRange.end.toISOString()
       });
       const response = await fetch(`/api/google-calendar/events?${params}`);
       if (!response.ok) {
@@ -139,6 +162,255 @@ export default function CalendarPage() {
     }))
   ];
 
+  // Helper functions for event styling
+  const getEventColor = (type: string) => {
+    switch (type) {
+      case "todo": return "bg-amber-100 dark:bg-amber-900 text-amber-800 dark:text-amber-200";
+      case "goal": return "bg-orange-100 dark:bg-orange-900 text-orange-800 dark:text-orange-200";
+      case "issue": return "bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200";
+      case "google-calendar": return "bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200";
+      default: return "bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-200";
+    }
+  };
+  
+  const getEventIcon = (type: string, subtype?: string) => {
+    if (subtype === "start") return <Clock className="h-3 w-3" />;
+    switch (type) {
+      case "todo": return <CheckSquare className="h-3 w-3" />;
+      case "goal": return <Target className="h-3 w-3" />;
+      case "issue": return <Bug className="h-3 w-3" />;
+      default: return null;
+    }
+  };
+
+  const renderCalendarView = () => {
+    switch (currentView) {
+      case "day":
+        return renderDayView();
+      case "week":
+        return renderWeekView();
+      case "month":
+        return renderMonthView();
+      case "year":
+        return renderYearView();
+      default:
+        return renderWeekView();
+    }
+  };
+
+  const renderDayView = () => {
+    const dayEvents = allEvents.filter(event => isSameDay(event.date, currentDate));
+    const isToday = isSameDay(currentDate, new Date());
+    
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Day View - {format(currentDate, "EEEE, MMMM d, yyyy")}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-2">
+            {dayEvents.length === 0 ? (
+              <div className="text-center text-muted-foreground py-8">
+                No events scheduled for this day
+              </div>
+            ) : (
+              dayEvents.map((event, index) => (
+                <div
+                  key={index}
+                  className={`p-3 rounded flex items-center gap-3 ${getEventColor(event.type)}`}
+                  onClick={() => {
+                    if (event.htmlLink) {
+                      window.open(event.htmlLink, '_blank');
+                    }
+                  }}
+                  style={{ cursor: event.htmlLink ? 'pointer' : 'default' }}
+                >
+                  {getEventIcon(event.type, event.subtype)}
+                  <div className="flex-1">
+                    <div className="font-medium">{event.title}</div>
+                    {event.startTime && event.endTime && (
+                      <div className="text-xs">
+                        {format(event.startTime, "h:mm a")} - {format(event.endTime, "h:mm a")}
+                      </div>
+                    )}
+                  </div>
+                  <div className="text-xs capitalize">{event.type}</div>
+                </div>
+              ))
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
+
+  const renderWeekView = () => {
+    const weekStart = startOfWeek(currentDate);
+    const weekDays = [];
+    for (let i = 0; i < 7; i++) {
+      weekDays.push(addDays(weekStart, i));
+    }
+
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Week View</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-7 gap-2">
+            {weekDays.map((day, index) => {
+              const dayEvents = allEvents.filter(event => isSameDay(event.date, day));
+              const isToday = isSameDay(day, new Date());
+              
+              return (
+                <div key={index} className="min-h-[200px] border rounded p-2">
+                  <div className={`text-center font-medium mb-2 ${isToday ? 'text-blue-600 dark:text-blue-400' : ''}`}>
+                    {format(day, "EEE")}
+                    <br />
+                    {format(day, "d")}
+                  </div>
+                  
+                  <div className="space-y-1">
+                    {dayEvents.map((event, eventIndex) => (
+                      <div 
+                        key={eventIndex}
+                        className={`p-1 rounded text-xs flex items-center gap-1 ${getEventColor(event.type)}`}
+                        title={`${event.title} (${event.type})`}
+                        onClick={() => {
+                          if (event.htmlLink) {
+                            window.open(event.htmlLink, '_blank');
+                          }
+                        }}
+                        style={{ cursor: event.htmlLink ? 'pointer' : 'default' }}
+                      >
+                        {getEventIcon(event.type, event.subtype)}
+                        <span className="truncate">{event.title}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
+
+  const renderMonthView = () => {
+    const monthStart = startOfMonth(currentDate);
+    const monthEnd = endOfMonth(currentDate);
+    const startDate = startOfWeek(monthStart);
+    const endDate = endOfWeek(monthEnd);
+    
+    const days = [];
+    let day = startDate;
+    while (day <= endDate) {
+      days.push(day);
+      day = addDays(day, 1);
+    }
+
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Month View - {format(currentDate, "MMMM yyyy")}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-7 gap-1">
+            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((dayName) => (
+              <div key={dayName} className="p-2 text-center font-medium text-muted-foreground">
+                {dayName}
+              </div>
+            ))}
+            {days.map((day, index) => {
+              const dayEvents = allEvents.filter(event => isSameDay(event.date, day));
+              const isToday = isSameDay(day, new Date());
+              const isCurrentMonth = day.getMonth() === currentDate.getMonth();
+              
+              return (
+                <div key={index} className={`min-h-[80px] border rounded p-1 ${!isCurrentMonth ? 'bg-muted/50' : ''}`}>
+                  <div className={`text-xs font-medium mb-1 ${isToday ? 'text-blue-600 dark:text-blue-400' : ''} ${!isCurrentMonth ? 'text-muted-foreground' : ''}`}>
+                    {format(day, "d")}
+                  </div>
+                  
+                  <div className="space-y-1">
+                    {dayEvents.slice(0, 3).map((event, eventIndex) => (
+                      <div 
+                        key={eventIndex}
+                        className={`px-1 py-0.5 rounded text-xs truncate ${getEventColor(event.type)}`}
+                        title={`${event.title} (${event.type})`}
+                      >
+                        {event.title}
+                      </div>
+                    ))}
+                    {dayEvents.length > 3 && (
+                      <div className="text-xs text-muted-foreground">
+                        +{dayEvents.length - 3} more
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
+
+  const renderYearView = () => {
+    const months = [];
+    for (let i = 0; i < 12; i++) {
+      const monthDate = new Date(currentDate.getFullYear(), i, 1);
+      months.push(monthDate);
+    }
+
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Year View - {format(currentDate, "yyyy")}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-3 gap-4">
+            {months.map((month, index) => {
+              const monthEvents = allEvents.filter(event => 
+                event.date.getFullYear() === month.getFullYear() && 
+                event.date.getMonth() === month.getMonth()
+              );
+              
+              return (
+                <div key={index} className="border rounded p-3">
+                  <div className="text-center font-medium mb-2">
+                    {format(month, "MMM")}
+                  </div>
+                  <div className="text-center text-sm text-muted-foreground">
+                    {monthEvents.length} events
+                  </div>
+                  <div className="mt-2 space-y-1">
+                    {monthEvents.slice(0, 3).map((event, eventIndex) => (
+                      <div 
+                        key={eventIndex}
+                        className={`px-2 py-1 rounded text-xs truncate ${getEventColor(event.type)}`}
+                        title={`${event.title} (${event.type})`}
+                      >
+                        {event.title}
+                      </div>
+                    ))}
+                    {monthEvents.length > 3 && (
+                      <div className="text-xs text-muted-foreground">
+                        +{monthEvents.length - 3} more
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
+
   // Loading state
   if (teamsLoading || !user) {
     return (
@@ -160,17 +432,41 @@ export default function CalendarPage() {
     );
   }
 
-  const navigateWeek = (direction: "prev" | "next") => {
+  const navigateDate = (direction: "prev" | "next") => {
     setCurrentDate(prev => {
-      const days = direction === "prev" ? -7 : 7;
-      return addDays(prev, days);
+      switch (currentView) {
+        case "day":
+          return addDays(prev, direction === "prev" ? -1 : 1);
+        case "week":
+          return addDays(prev, direction === "prev" ? -7 : 7);
+        case "month":
+          const newMonth = new Date(prev);
+          newMonth.setMonth(prev.getMonth() + (direction === "prev" ? -1 : 1));
+          return newMonth;
+        case "year":
+          const newYear = new Date(prev);
+          newYear.setFullYear(prev.getFullYear() + (direction === "prev" ? -1 : 1));
+          return newYear;
+        default:
+          return prev;
+      }
     });
   };
 
-  const weekDays = [];
-  for (let i = 0; i < 7; i++) {
-    weekDays.push(addDays(weekStart, i));
-  }
+  const getViewTitle = () => {
+    switch (currentView) {
+      case "day":
+        return format(currentDate, "EEEE, MMMM d, yyyy");
+      case "week":
+        const weekStart = startOfWeek(currentDate);
+        const weekEnd = endOfWeek(currentDate);
+        return `${format(weekStart, "MMM d")} - ${format(weekEnd, "MMM d, yyyy")}`;
+      case "month":
+        return format(currentDate, "MMMM yyyy");
+      case "year":
+        return format(currentDate, "yyyy");
+    }
+  };
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -205,98 +501,49 @@ export default function CalendarPage() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => navigateWeek("prev")}
+                    onClick={() => navigateDate("prev")}
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </Button>
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => navigateWeek("next")}
+                    onClick={() => navigateDate("next")}
                   >
                     <ChevronRight className="h-4 w-4" />
                   </Button>
                   <h2 className="text-lg font-semibold">
-                    {format(weekStart, "MMM d")} - {format(weekEnd, "MMM d, yyyy")}
+                    {getViewTitle()}
                   </h2>
                 </div>
                 
-                {/* Calendar Status */}
-                <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                  {googleCalendarConnection?.connected && (
-                    <span>Google Calendar: Connected</span>
-                  )}
-                  <span>{allEvents.length} events this week</span>
+                {/* View Switch */}
+                <div className="flex items-center gap-2">
+                  {["day", "week", "month", "year"].map((view) => (
+                    <Button
+                      key={view}
+                      variant={currentView === view ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setCurrentView(view as CalendarView)}
+                      className="capitalize"
+                    >
+                      {view}
+                    </Button>
+                  ))}
                 </div>
+              </div>
+              
+              {/* Calendar Status */}
+              <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                {googleCalendarConnection?.connected && (
+                  <span>Google Calendar: Connected</span>
+                )}
+                <span>{allEvents.length} events this week</span>
               </div>
             </div>
 
             {/* Calendar Grid */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Week View</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-7 gap-2">
-                  {weekDays.map((day, index) => {
-                    const dayEvents = allEvents.filter(event => {
-                      return isSameDay(event.date, day);
-                    });
-                    
-                    const isToday = isSameDay(day, new Date());
-                    
-                    const getEventColor = (type: string) => {
-                      switch (type) {
-                        case "todo": return "bg-amber-100 dark:bg-amber-900 text-amber-800 dark:text-amber-200";
-                        case "goal": return "bg-orange-100 dark:bg-orange-900 text-orange-800 dark:text-orange-200";
-                        case "issue": return "bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200";
-                        case "google-calendar": return "bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200";
-                        default: return "bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-200";
-                      }
-                    };
-                    
-                    const getEventIcon = (type: string, subtype?: string) => {
-                      if (subtype === "start") return <Clock className="h-3 w-3" />;
-                      switch (type) {
-                        case "todo": return <CheckSquare className="h-3 w-3" />;
-                        case "goal": return <Target className="h-3 w-3" />;
-                        case "issue": return <Bug className="h-3 w-3" />;
-                        default: return null;
-                      }
-                    };
-                    
-                    return (
-                      <div key={index} className="min-h-[200px] border rounded p-2">
-                        <div className={`text-center font-medium mb-2 ${isToday ? 'text-blue-600 dark:text-blue-400' : ''}`}>
-                          {format(day, "EEE")}
-                          <br />
-                          {format(day, "d")}
-                        </div>
-                        
-                        <div className="space-y-1">
-                          {dayEvents.map((event, eventIndex) => (
-                            <div 
-                              key={eventIndex}
-                              className={`p-1 rounded text-xs flex items-center gap-1 ${getEventColor(event.type)}`}
-                              title={`${event.title} (${event.type})`}
-                              onClick={() => {
-                                if (event.htmlLink) {
-                                  window.open(event.htmlLink, '_blank');
-                                }
-                              }}
-                              style={{ cursor: event.htmlLink ? 'pointer' : 'default' }}
-                            >
-                              {getEventIcon(event.type, event.subtype)}
-                              <span className="truncate">{event.title}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </CardContent>
-            </Card>
+            {renderCalendarView()}
           </div>
         </main>
       </div>
