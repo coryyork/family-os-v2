@@ -1576,7 +1576,7 @@ export default function CalendarPage() {
             
             const calendarEvent = {
               id: `google-${googleEvent.id}`,
-              title: googleEvent.summary || 'Untitled Event',
+              title: googleEvent.title || googleEvent.summary || 'Untitled Event',
               type: "google-calendar" as const,
               date: startTime,
               startTime: startTime,

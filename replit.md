@@ -8,6 +8,13 @@ Preferred communication style: Simple, everyday language.
 
 # Recent Changes
 
+## September 26, 2025 - Google Calendar Events Title Fix
+- **FIXED**: Google Calendar events displaying as "Untitled Event" instead of actual titles
+- **ROOT CAUSE**: API returns events with `title` field but frontend only checked for `summary` field
+- **SOLUTION**: Updated both calendar page and dashboard widget to check `googleEvent.title` first, then fallback to `googleEvent.summary`
+- **AFFECTED COMPONENTS**: Calendar page week/month views and "My DayZero" dashboard widget
+- **RESULT**: Events now display proper titles like "Cory and Grant Daily Alignment", "Board Meeting Prep", etc.
+
 ## September 17, 2025 - Critical Security and Data Fixes
 
 ### Goal Teams Display Issue Fixed (Production)

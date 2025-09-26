@@ -192,7 +192,7 @@ export default function UserCalendarWidget() {
             
             const calendarEvent: CalendarEvent = {
               id: `google-${googleEvent.id}`,
-              title: googleEvent.summary || 'Untitled Event',
+              title: googleEvent.title || googleEvent.summary || 'Untitled Event',
               type: "google-calendar" as const,
               date: startTime,
               startTime: startTime,
