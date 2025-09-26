@@ -81,7 +81,7 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
   const [showCreateAccountDialog, setShowCreateAccountDialog] = useState(false);
   const [newAccountName, setNewAccountName] = useState("");
   const [newAccountDescription, setNewAccountDescription] = useState("");
-  const selectedTeam = teams.find(team => team.id === selectedTeamId);
+  const selectedTeam = teams?.find(team => team.id === selectedTeamId);
   const { logoutMutation } = useAuth();
   const queryClient = useQueryClient();
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({});
@@ -375,7 +375,7 @@ function SidebarContent({
                   <span className="font-medium">🏢 All Teams</span>
                 </SelectItem>
               )}
-              {teams.map((team) => (
+              {teams?.map((team) => (
                 <SelectItem key={team.id} value={team.id} data-testid={`team-option-${team.id}`}>
                   {team.name}
                 </SelectItem>
