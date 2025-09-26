@@ -52,7 +52,11 @@ export class GoogleCalendarService {
    */
   private createOAuth2Client() {
     // Construct redirect URI based on environment
-    const redirectUri = process.env.GOOGLE_REDIRECT_URI || this.getDefaultRedirectUri();
+    // Ignore the placeholder value and use computed redirect URI if env var is not properly set
+    const envRedirectUri = process.env.GOOGLE_REDIRECT_URI;
+    const redirectUri = (envRedirectUri && envRedirectUri !== 'GOOGLE_REDIRECT_URI') 
+      ? envRedirectUri 
+      : this.getDefaultRedirectUri();
     
     const clientId = process.env.GOOGLE_CLIENT_ID;
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
@@ -100,7 +104,11 @@ export class GoogleCalendarService {
       const oauth2Client = this.createOAuth2Client();
       
       // Get the redirect URI for debugging
-      const redirectUri = process.env.GOOGLE_REDIRECT_URI || this.getDefaultRedirectUri();
+      // Use the same logic as createOAuth2Client to avoid placeholder values
+      const envRedirectUri = process.env.GOOGLE_REDIRECT_URI;
+      const redirectUri = (envRedirectUri && envRedirectUri !== 'GOOGLE_REDIRECT_URI') 
+        ? envRedirectUri 
+        : this.getDefaultRedirectUri();
       console.log('🔗 Using redirect URI for Google OAuth:', redirectUri);
       
       // Log the actual OAuth2 client configuration
