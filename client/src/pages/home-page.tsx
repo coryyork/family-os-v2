@@ -124,9 +124,13 @@ export default function HomePage() {
             </div>
             
             {/* Right column - narrower */}
-            <div className="md:col-span-1 xl:col-span-1 space-y-6">
-              <MyTodos teamId={selectedTeamId} />
-              <UserCalendarWidget />
+            <div className="md:col-span-1 xl:col-span-1 flex flex-col gap-6">
+              <div className="order-1">
+                <MyTodos teamId={selectedTeamId} />
+              </div>
+              <div className="order-2">
+                <UserCalendarWidget />
+              </div>
             </div>
           </div>
 

@@ -21,6 +21,7 @@ interface CalendarEvent {
   startDate?: string;
   priority?: string;
   status?: string;
+  isUndated?: boolean; // Flag for synthetic undated todo events
 }
 
 interface UserCalendarData {
@@ -239,28 +240,22 @@ export default function UserCalendarWidget() {
     const today = startOfDay(new Date());
     const isToday = isSameDay(currentDate, new Date());
     
+    // Start with regular events that fall on this day
     const filtered = events.filter(event => {
       // Show events specifically due on this day
       if (event.date >= dayStart && event.date <= dayEnd) {
         return true;
       }
       
-      // For today's view, show additional todos
+      // For today's view, show additional todos using proper date comparisons
       if (isToday && event.type === 'todo') {
-        const todayStr = format(new Date(), 'yyyy-MM-dd');
-        
-        // Show todos due today (even if time is different)
-        if (event.dueDate && event.dueDate.startsWith(todayStr)) {
+        // Show todos due today (using proper date comparison)
+        if (event.dueDate && isSameDay(parseEventDate(event.dueDate), today)) {
           return true;
         }
         
-        // Show overdue todos
-        if (event.dueDate && event.dueDate < todayStr) {
-          return true;
-        }
-        
-        // Show todos without due dates (active todos)
-        if (!event.dueDate && event.status !== 'completed') {
+        // Show overdue todos (using proper date comparison)
+        if (event.dueDate && parseEventDate(event.dueDate) < today) {
           return true;
         }
       }
@@ -268,7 +263,30 @@ export default function UserCalendarWidget() {
       return false;
     });
     
-    return filtered;
+    // For today's view, add undated active todos as synthetic events
+    if (isToday && calendarData?.todos) {
+      const undatedTodos = calendarData.todos.filter(todo => 
+        !todo.dueDate && !todo.startDate && todo.status !== 'completed'
+      );
+      
+      undatedTodos.forEach(todo => {
+        // Create synthetic calendar events for undated todos (positioned at noon)
+        const noonToday = new Date(today);
+        noonToday.setHours(12, 0, 0, 0);
+        
+        filtered.push({
+          id: `todo-undated-${todo.id}`,
+          title: `${todo.title} (no due date)`,
+          type: 'todo',
+          date: noonToday,
+          priority: todo.priority,
+          status: todo.status,
+          isUndated: true // Flag to identify synthetic events
+        });
+      });
+    }
+    
+    return filtered.sort((a, b) => a.date.getTime() - b.date.getTime());
   };
 
   const generateTimeSlots = () => {
@@ -307,8 +325,8 @@ export default function UserCalendarWidget() {
 
   // Drag and drop handlers
   const handleDragStart = (e: React.DragEvent, event: CalendarEvent) => {
-    // Only allow dragging todos
-    if (event.type !== 'todo') {
+    // Only allow dragging todos that have actual due dates (not synthetic/undated events)
+    if (event.type !== 'todo' || event.isUndated || !event.dueDate) {
       e.preventDefault();
       return;
     }
