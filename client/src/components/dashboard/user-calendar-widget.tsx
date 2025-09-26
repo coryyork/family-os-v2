@@ -335,14 +335,16 @@ export default function UserCalendarWidget() {
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', event.id);
     
-    // Add visual feedback
+    // Add visual feedback and prevent pointer events for reliable dropping
     e.currentTarget.style.opacity = '0.5';
+    e.currentTarget.style.pointerEvents = 'none';
   };
 
   const handleDragEnd = (e: React.DragEvent) => {
     setDraggedEvent(null);
     setDropTargetTime(null);
     e.currentTarget.style.opacity = '1';
+    e.currentTarget.style.pointerEvents = 'auto';
   };
 
   const handleDragOver = (e: React.DragEvent, targetHour: number, targetMinute: number = 0) => {
@@ -350,7 +352,7 @@ export default function UserCalendarWidget() {
     
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
-    setDropTargetTime(targetHour * 60 + targetMinute);
+    setDropTargetTime((targetHour - 6) * 60 + targetMinute);
   };
 
   const handleDragLeave = () => {
@@ -366,9 +368,9 @@ export default function UserCalendarWidget() {
     const newDateTime = new Date(currentDate);
     newDateTime.setHours(targetHour, targetMinute, 0, 0);
 
-    // Only allow dropping on today or future dates
+    // Only allow dropping on today or future times
     const now = new Date();
-    if (newDateTime < now && !isSameDay(newDateTime, now)) {
+    if (newDateTime < now) {
       toast({
         title: "Invalid Time",
         description: "Cannot schedule todos in the past",
