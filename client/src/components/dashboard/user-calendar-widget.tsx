@@ -15,13 +15,21 @@ import { Link } from "wouter";
 interface CalendarEvent {
   id: string;
   title: string;
-  type: 'todo' | 'goal' | 'issue' | 'milestone';
+  type: 'todo' | 'goal' | 'issue' | 'milestone' | 'google-calendar';
   date: Date;
   dueDate?: string;
   startDate?: string;
   priority?: string;
   status?: string;
   isUndated?: boolean; // Flag for synthetic undated todo events
+  // Google Calendar specific fields
+  startTime?: Date;
+  endTime?: Date;
+  allDay?: boolean;
+  isReadOnly?: boolean;
+  location?: string;
+  description?: string;
+  htmlLink?: string;
 }
 
 interface UserCalendarData {
@@ -29,6 +37,29 @@ interface UserCalendarData {
   goals: any[];
   issues: any[];
   milestones: any[];
+}
+
+interface GoogleCalendarConnection {
+  connected: boolean;
+  userEmail?: string;
+}
+
+interface GoogleCalendarEvent {
+  id: string;
+  summary?: string;
+  description?: string;
+  location?: string;
+  htmlLink?: string;
+  start?: {
+    dateTime?: string;
+    date?: string;
+    timeZone?: string;
+  };
+  end?: {
+    dateTime?: string;
+    date?: string;
+    timeZone?: string;
+  };
 }
 
 export default function UserCalendarWidget() {
@@ -44,6 +75,20 @@ export default function UserCalendarWidget() {
   const { data: calendarData, isLoading, error } = useQuery<UserCalendarData>({
     queryKey: ["/api/users/calendar-data"],
     enabled: !!user?.id,
+  });
+
+  // Fetch Google Calendar connection status
+  const { data: googleCalendarConnection } = useQuery<GoogleCalendarConnection>({
+    queryKey: ["/api/google-calendar/connection"],
+    enabled: !!user?.id,
+  });
+
+  // Fetch Google Calendar events for the month
+  const monthStart = startOfMonth(currentDate);
+  const monthEnd = endOfMonth(currentDate);
+  const { data: googleCalendarEvents } = useQuery<GoogleCalendarEvent[]>({
+    queryKey: ["/api/google-calendar/events", monthStart.toISOString(), monthEnd.toISOString()],
+    enabled: !!user?.id && !!googleCalendarConnection?.connected,
   });
 
   // Update todo mutation for drag and drop
@@ -110,6 +155,56 @@ export default function UserCalendarWidget() {
     if (!calendarData) return [];
     
     const events: CalendarEvent[] = [];
+    
+    // Add Google Calendar events
+    if (googleCalendarEvents && Array.isArray(googleCalendarEvents)) {
+      googleCalendarEvents.forEach(googleEvent => {
+        try {
+          // Parse start time
+          let startTime: Date | null = null;
+          if (googleEvent.start?.dateTime) {
+            startTime = new Date(googleEvent.start.dateTime);
+          } else if (googleEvent.start?.date) {
+            // For all-day events, set to start of day
+            startTime = new Date(`${googleEvent.start.date}T00:00:00`);
+          }
+          
+          // Parse end time
+          let endTime: Date | null = null;
+          if (googleEvent.end?.dateTime) {
+            endTime = new Date(googleEvent.end.dateTime);
+          } else if (googleEvent.end?.date) {
+            // For all-day events, Google's end.date is exclusive (next day)
+            // Subtract 1 day to get the actual end date and set to end of day
+            const exclusiveEndDate = new Date(`${googleEvent.end.date}T12:00:00`);
+            endTime = new Date(exclusiveEndDate.getTime() - 24 * 60 * 60 * 1000);
+            endTime.setHours(23, 59, 59, 999); // End of day
+          }
+          
+          if (startTime && !isNaN(startTime.getTime())) {
+            const isAllDay = !googleEvent.start?.dateTime; // All day if only date provided
+            
+            const calendarEvent: CalendarEvent = {
+              id: `google-${googleEvent.id}`,
+              title: googleEvent.summary || 'Untitled Event',
+              type: "google-calendar" as const,
+              date: startTime,
+              startTime: startTime,
+              endTime: endTime && !isNaN(endTime.getTime()) ? endTime : startTime,
+              allDay: isAllDay,
+              isReadOnly: true,
+              location: googleEvent.location,
+              description: googleEvent.description,
+              htmlLink: googleEvent.htmlLink
+            };
+            
+            events.push(calendarEvent);
+          }
+        } catch (error) {
+          console.warn('Failed to process Google Calendar event:', googleEvent, error);
+        }
+      });
+    }
     
     // Add todos (prioritize due dates)
     calendarData.todos?.forEach(todo => {
@@ -341,15 +436,15 @@ export default function UserCalendarWidget() {
     e.dataTransfer.setData('text/plain', event.id);
     
     // Add visual feedback and prevent pointer events for reliable dropping
-    e.currentTarget.style.opacity = '0.5';
-    e.currentTarget.style.pointerEvents = 'none';
+    (e.currentTarget as HTMLElement).style.opacity = '0.5';
+    (e.currentTarget as HTMLElement).style.pointerEvents = 'none';
   };
 
   const handleDragEnd = (e: React.DragEvent) => {
     setDraggedEvent(null);
     setDropTargetTime(null);
-    e.currentTarget.style.opacity = '1';
-    e.currentTarget.style.pointerEvents = 'auto';
+    (e.currentTarget as HTMLElement).style.opacity = '1';
+    (e.currentTarget as HTMLElement).style.pointerEvents = 'auto';
   };
 
   const handleDragOver = (e: React.DragEvent, targetHour: number, targetMinute: number = 0) => {
@@ -408,6 +503,7 @@ export default function UserCalendarWidget() {
       case 'goal': return 'bg-orange-500';
       case 'issue': return 'bg-red-500';
       case 'milestone': return 'bg-purple-500';
+      case 'google-calendar': return 'bg-blue-500';
       default: return 'bg-gray-500';
     }
   };
@@ -460,6 +556,12 @@ export default function UserCalendarWidget() {
           <CardTitle className="flex items-center gap-2 text-lg font-semibold">
             <CalendarIcon className="h-5 w-5 text-amber-600" />
             My Calendar
+            {/* Debug indicator for Google Calendar */}
+            {googleCalendarConnection?.connected && (
+              <div className="text-xs bg-blue-100 dark:bg-blue-900 px-2 py-1 rounded">
+                GCal: {googleCalendarEvents?.length || 0} events
+              </div>
+            )}
           </CardTitle>
           <div className="flex items-center gap-2">
             {todayEvents.length > 0 && (
@@ -659,7 +761,7 @@ export default function UserCalendarWidget() {
                     {/* Timed Events */}
                     {dayEvents.filter(event => !isAllDayEvent(event)).map((event) => {
                       const position = getEventPosition(event);
-                      const isDraggable = event.type === 'todo' && !event.isUndated && event.dueDate;
+                      const isDraggable = event.type === 'todo' && !event.isUndated && !!event.dueDate;
                       
                       return (
                         <div

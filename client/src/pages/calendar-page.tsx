@@ -1547,13 +1547,20 @@ export default function CalendarPage() {
           const startTime = googleEvent.start?.dateTime 
             ? new Date(googleEvent.start.dateTime)
             : googleEvent.start?.date 
-              ? new Date(googleEvent.start.date)
+              ? new Date(`${googleEvent.start.date}T00:00:00`) // Start of day for all-day events
               : null;
 
           const endTime = googleEvent.end?.dateTime
             ? new Date(googleEvent.end.dateTime)
             : googleEvent.end?.date
-              ? new Date(googleEvent.end.date)
+              ? (() => {
+                  // For all-day events, Google's end.date is exclusive (next day)
+                  // Subtract 1 day to get the actual end date and set to end of day
+                  const exclusiveEndDate = new Date(`${googleEvent.end.date}T12:00:00`);
+                  const actualEndDate = new Date(exclusiveEndDate.getTime() - 24 * 60 * 60 * 1000);
+                  actualEndDate.setHours(23, 59, 59, 999);
+                  return actualEndDate;
+                })()
               : null;
 
           if (startTime && !isNaN(startTime.getTime())) {
