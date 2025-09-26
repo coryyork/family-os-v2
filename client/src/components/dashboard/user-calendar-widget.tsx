@@ -274,7 +274,7 @@ export default function UserCalendarWidget() {
           {/* Days header */}
           <div className="grid grid-cols-7 gap-1 mb-2">
             {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, index) => (
-              <div key={`${day}-${index}`} className="text-center text-xs font-medium text-muted-foreground p-1">
+              <div key={`day-header-${index}`} className="text-center text-xs font-medium text-muted-foreground p-1">
                 {day}
               </div>
             ))}
