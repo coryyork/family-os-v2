@@ -1322,7 +1322,7 @@ export default function CalendarPage() {
   const dateRange = getDateRange();
   
   // Temporary cache invalidation to ensure fresh data
-  React.useEffect(() => {
+  useEffect(() => {
     import('@/lib/queryClient').then(({ queryClient }) => {
       queryClient.invalidateQueries({ queryKey: ["/api/google-calendar/events"] });
     });
