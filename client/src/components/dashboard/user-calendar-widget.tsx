@@ -188,33 +188,62 @@ export default function UserCalendarWidget() {
     const today = startOfDay(new Date());
     const isToday = isSameDay(currentDate, new Date());
     
+    // Debug: Show all available data
+    console.log('=== CALENDAR DEBUG ===');
+    console.log('Raw calendar data:', calendarData);
+    console.log('Total events created:', events.length);
+    console.log('Current date:', format(currentDate, 'yyyy-MM-dd'));
+    console.log('Is today?', isToday);
+    
     const filtered = events.filter(event => {
-      // Always show events specifically due on this day
+      const eventDateStr = format(event.date, 'yyyy-MM-dd');
+      const currentDateStr = format(currentDate, 'yyyy-MM-dd');
+      const todayStr = format(new Date(), 'yyyy-MM-dd');
+      
+      console.log(`Event ${event.id} (${event.title}):`, {
+        type: event.type,
+        eventDate: eventDateStr,
+        currentDate: currentDateStr,
+        dueDate: event.dueDate,
+        startDate: event.startDate,
+        status: event.status,
+        isOnCurrentDay: eventDateStr === currentDateStr,
+        isOverdue: event.dueDate && event.dueDate < todayStr
+      });
+      
+      // Show events specifically due on this day
       if (event.date >= dayStart && event.date <= dayEnd) {
+        console.log(`✅ Showing ${event.title} - matches current day`);
         return true;
       }
       
-      // For today's view, also show overdue todos and active todos
+      // For today's view, show additional todos
       if (isToday && event.type === 'todo') {
-        // Show overdue todos (due date in the past)
-        if (event.dueDate && new Date(event.dueDate) < today) {
+        // Show todos due today (even if time is different)
+        if (event.dueDate && event.dueDate.startsWith(todayStr)) {
+          console.log(`✅ Showing ${event.title} - due today`);
           return true;
         }
         
-        // Show todos without due dates but with start dates in the past (active todos)
-        if (!event.dueDate && event.startDate && new Date(event.startDate) <= today) {
+        // Show overdue todos
+        if (event.dueDate && event.dueDate < todayStr) {
+          console.log(`✅ Showing ${event.title} - overdue`);
           return true;
         }
         
-        // Show todos that are incomplete and don't have specific dates
-        if (!event.dueDate && !event.startDate && event.status !== 'completed') {
+        // Show todos without due dates (active todos)
+        if (!event.dueDate && event.status !== 'completed') {
+          console.log(`✅ Showing ${event.title} - no due date, not completed`);
           return true;
         }
       }
       
+      console.log(`❌ Filtering out ${event.title}`);
       return false;
     });
     
+    console.log('Final filtered events:', filtered.length);
+    console.log('=== END DEBUG ===');
     
     return filtered;
   };
