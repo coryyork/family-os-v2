@@ -1340,6 +1340,18 @@ export default function CalendarPage() {
 
   // Extract events array from the response
   const googleCalendarEvents = googleCalendarEventsData?.events || [];
+  
+  // Debug Google Calendar state
+  console.log('🔍 Google Calendar Debug:', {
+    user: !!user,
+    connection: googleCalendarConnection,
+    connected: googleCalendarConnection?.connected,
+    showGoogleCalendar,
+    queryEnabled: !!user && !!googleCalendarConnection?.connected && showGoogleCalendar,
+    eventsData: googleCalendarEventsData,
+    eventsCount: googleCalendarEvents?.length,
+    dateRange: getDateRange()
+  });
 
   // Calculate overall loading state (includes all data sources)
   const dataLoading = todosLoading || goalsLoading || issuesLoading || milestonesLoading || teamMembersLoading || googleConnectionLoading || googleEventsLoading;
@@ -1512,12 +1524,23 @@ export default function CalendarPage() {
     });
 
     // Add Google Calendar events if enabled and connected
-    if (showGoogleCalendar && googleCalendarEvents) {
+    console.log('📅 Processing Google Calendar events:', {
+      showGoogleCalendar,
+      hasEvents: !!googleCalendarEvents?.length,
+      eventCount: googleCalendarEvents?.length,
+      eventsArray: googleCalendarEvents
+    });
+    
+    if (showGoogleCalendar && googleCalendarEvents?.length > 0) {
+      console.log('✅ Adding Google Calendar events to calendar');
       try {
-        googleCalendarEvents.forEach(googleEvent => {
+        let addedCount = 0;
+        googleCalendarEvents.forEach((googleEvent, index) => {
+          console.log(`📝 Processing Google event ${index}:`, googleEvent);
+          
           // Safely access nested properties with null checks
           if (!googleEvent || !googleEvent.start) {
-            console.warn('Invalid Google Calendar event structure:', googleEvent);
+            console.warn('❌ Invalid Google Calendar event structure:', googleEvent);
             return;
           }
 
@@ -1536,10 +1559,10 @@ export default function CalendarPage() {
           if (startTime && !isNaN(startTime.getTime())) {
             const isAllDay = !googleEvent.start?.dateTime; // All day if only date provided
             
-            events.push({
+            const calendarEvent = {
               id: `google-${googleEvent.id}`,
               title: googleEvent.summary || 'Untitled Event',
-              type: "google-calendar",
+              type: "google-calendar" as const,
               date: startTime,
               startTime: startTime,
               endTime: endTime && !isNaN(endTime.getTime()) ? endTime : startTime,
@@ -1548,13 +1571,26 @@ export default function CalendarPage() {
               location: googleEvent.location,
               description: googleEvent.description,
               htmlLink: googleEvent.htmlLink
-            });
+            };
+            
+            console.log('🎯 Adding calendar event:', calendarEvent);
+            events.push(calendarEvent);
+            addedCount++;
+          } else {
+            console.warn('❌ Invalid start time for event:', googleEvent);
           }
         });
+        console.log(`✅ Added ${addedCount} Google Calendar events to calendar`);
       } catch (error) {
-        console.error('Error processing Google Calendar events:', error);
+        console.error('❌ Error processing Google Calendar events:', error);
         // Continue without Google Calendar events if there's an error
       }
+    } else {
+      console.log('❌ Not adding Google Calendar events:', {
+        showGoogleCalendar,
+        hasEvents: !!googleCalendarEvents?.length,
+        eventCount: googleCalendarEvents?.length
+      });
     }
 
     
@@ -1975,6 +2011,12 @@ export default function CalendarPage() {
               <div className="flex items-center gap-2">
                 <span className="text-lg font-bold text-amber-600" data-testid="text-brand">DayZero</span>
                 <span className="text-sm font-medium text-muted-foreground">{monthName}</span>
+                {/* Debug indicator for Google Calendar */}
+                <div className="text-xs bg-blue-100 dark:bg-blue-900 px-2 py-1 rounded">
+                  GCal: {googleCalendarConnection?.connected ? 'Connected' : 'Disconnected'} | 
+                  Events: {googleCalendarEvents?.length || 0} | 
+                  Show: {showGoogleCalendar ? 'ON' : 'OFF'}
+                </div>
               </div>
             </div>
             <Button
