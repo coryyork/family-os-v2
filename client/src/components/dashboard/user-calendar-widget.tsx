@@ -463,16 +463,16 @@ export default function UserCalendarWidget() {
           ) : (
             /* Day View */
             <div className="flex-1 flex flex-col">
-              {/* All-day events section */}
+              {/* All-day events section - Fixed/Sticky */}
               {dayEvents.filter(isAllDayEvent).length > 0 && (
-                <div className="mb-3 pb-2 border-b border-border">
+                <div className="mb-3 pb-2 border-b border-border bg-background sticky top-0 z-10">
                   <div className="text-xs font-medium text-muted-foreground mb-2">All Day</div>
-                  <div className="space-y-1">
+                  <div className="space-y-1 max-h-20 overflow-y-auto">
                     {dayEvents.filter(isAllDayEvent).map((event) => (
                       <div
                         key={event.id}
                         className={cn(
-                          "rounded-md p-2 text-xs font-medium text-white border border-white/20",
+                          "rounded-md p-2 text-xs font-medium text-white border border-white/20 shadow-sm",
                           getEventTypeColor(event.type)
                         )}
                         data-testid={`all-day-event-${event.id}`}
@@ -488,7 +488,9 @@ export default function UserCalendarWidget() {
               <div 
                 ref={scrollContainerRef}
                 className="flex-1 overflow-auto" 
-                style={{ maxHeight: '300px' }}
+                style={{ 
+                  maxHeight: dayEvents.filter(isAllDayEvent).length > 0 ? '220px' : '300px' 
+                }}
               >
                 <div className="flex" style={{ height: `${17 * 60}px` }}>
                   {/* Time slots */}
