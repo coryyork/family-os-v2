@@ -220,6 +220,58 @@ export default function CalendarPage() {
     title: ""
   });
 
+  // Refs for scroll containers
+  const dayViewScrollRef = useRef<HTMLDivElement>(null);
+  const weekViewScrollRef = useRef<HTMLDivElement>(null);
+
+  // Helper function to calculate current time position and scroll to it
+  const scrollToCurrentTime = (scrollContainer: HTMLDivElement | null) => {
+    if (!scrollContainer) return;
+    
+    const now = new Date();
+    const currentHour = now.getHours();
+    const currentMinute = now.getMinutes();
+    
+    // Define the same hour range as the calendar views (1 AM to 11 PM)
+    const startHour = 1;
+    const endHour = 23;
+    const totalHours = endHour - startHour + 1;
+    
+    // Calculate current time as decimal (e.g., 8.5 for 8:30 AM)
+    const currentTimeDecimal = currentHour + currentMinute / 60;
+    
+    // Calculate position relative to start hour
+    const positionPercent = Math.max(0, (currentTimeDecimal - startHour) / totalHours);
+    
+    // Get the total scrollable height
+    const scrollHeight = scrollContainer.scrollHeight;
+    const containerHeight = scrollContainer.clientHeight;
+    const maxScrollTop = scrollHeight - containerHeight;
+    
+    // Calculate scroll position (center the current time in the view)
+    const targetScrollTop = (positionPercent * scrollHeight) - (containerHeight / 2);
+    const clampedScrollTop = Math.max(0, Math.min(targetScrollTop, maxScrollTop));
+    
+    // Smooth scroll to the position
+    scrollContainer.scrollTo({
+      top: clampedScrollTop,
+      behavior: 'smooth'
+    });
+  };
+
+  // Auto-scroll to current time when view changes or page loads
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (currentView === 'day') {
+        scrollToCurrentTime(dayViewScrollRef.current);
+      } else if (currentView === 'week') {
+        scrollToCurrentTime(weekViewScrollRef.current);
+      }
+    }, 100); // Small delay to ensure DOM is rendered
+    
+    return () => clearTimeout(timer);
+  }, [currentView, currentDate]); // Re-run when view or date changes
+
   // Create todo mutation for quick creation
   const createTodoMutation = useMutation({
     mutationFn: async (todoData: { title: string; description?: string; assigneeId: string; teamId: string; dueDate?: string; startDate?: string }) => {
@@ -1813,7 +1865,7 @@ export default function CalendarPage() {
         )}
         
         {/* Timeline with absolute positioned events */}
-        <div className="flex-1 overflow-y-auto relative">
+        <div ref={dayViewScrollRef} className="flex-1 overflow-y-auto relative">
           {/* Hour grid lines */}
           <div className="relative" style={{ height: `${totalHours * 80}px` }}>
             {hours.map((hour, index) => {
@@ -2196,7 +2248,7 @@ export default function CalendarPage() {
         </div>
         
         {/* Timeline and events */}
-        <div className="flex-1 overflow-y-auto relative">
+        <div ref={weekViewScrollRef} className="flex-1 overflow-y-auto relative">
           <div className="relative" style={{ height: `${totalHours * 60}px` }}>
             {/* Hour grid lines and labels */}
             {hours.map((hour, index) => {
