@@ -4870,7 +4870,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       }
 
       // Get user's AI settings for voice preference
-      const aiSettings = await storage.getAISettings(req.session.user!.id);
+      const aiSettings = await storage.getAISettings((req as AuthRequest).session.user!.id);
 
       // Generate ephemeral session token using OpenAI API
       const response = await fetch("https://api.openai.com/v1/realtime/sessions", {
@@ -5514,8 +5514,14 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
         voiceWss.emit('connection', ws, request);
       });
     } else {
-      console.log('❌ Unknown WebSocket path, rejecting:', pathname, 'URL:', request.url);
-      socket.destroy();
+      // Silently reject HMR and other development connections to reduce log noise
+      if (pathname === '/' && request.url?.includes('token=')) {
+        // This is likely a Vite HMR connection, silently reject without logging
+        socket.destroy();
+      } else {
+        console.log('❌ Unknown WebSocket path, rejecting:', pathname, 'URL:', request.url);
+        socket.destroy();
+      }
     }
   });
   

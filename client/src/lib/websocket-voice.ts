@@ -85,12 +85,21 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   }
 
   async connect(config: VoiceConfig): Promise<void> {
+    console.log("🎤 [VOICE-DEBUG] ========== VOICE CONNECTION START ==========");
+    console.log("🎤 [VOICE-DEBUG] Config received:", {
+      hasUserId: !!config?.userId,
+      hasCompanyId: !!config?.companyId,
+      hasStatusChange: !!config?.onStatusChange,
+      timestamp: new Date().toISOString()
+    });
+    
     // CRITICAL FIX: Force complete disconnect before reconnecting
     if (this.ws && this.ws.readyState !== WebSocket.CLOSED) {
-      console.log("🔄 [VOICE] Forcing disconnect before reconnect...");
+      console.log("🔄 [VOICE-DEBUG] Forcing disconnect before reconnect...");
       await this.disconnect();
       // Give time for cleanup to complete
       await new Promise(resolve => setTimeout(resolve, 100));
+      console.log("🔄 [VOICE-DEBUG] Disconnect completed, proceeding...");
     }
     
     // CRITICAL FIX: Reset state properly for retry attempts
@@ -98,6 +107,8 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     this.cleanup = false;
     this.sessionReady = false;
     this.isListening = false;
+    
+    console.log("🎤 [VOICE-DEBUG] State reset completed, starting connection process...");
     
     // Clear any existing audio buffers and state
     this.audioBuffer = [];
@@ -133,14 +144,16 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       });
 
       // Set up Web Audio API for microphone processing
-      console.log("🎵 [DEBUG] Starting Web Audio API setup...");
+      console.log("🎵 [VOICE-DEBUG] Starting Web Audio API setup...");
       await this.setupWebAudio();
-      console.log("✅ [DEBUG] Web Audio API setup completed successfully");
+      console.log("✅ [VOICE-DEBUG] Web Audio API setup completed successfully");
 
       // Connect to our backend WebSocket proxy (not directly to OpenAI)
-      console.log("🚀 [DEBUG] Starting WebSocket connection...");
+      console.log("🚀 [VOICE-DEBUG] Starting WebSocket connection...");
       await this.connectToBackendProxy();
-      console.log("✅ [DEBUG] WebSocket connection completed successfully");
+      console.log("✅ [VOICE-DEBUG] WebSocket connection completed successfully");
+      
+      console.log("🎤 [VOICE-DEBUG] ========== VOICE CONNECTION COMPLETE ==========");
 
     } catch (error: any) {
       console.error("❌ [DEBUG] Failed to connect:", error);
