@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, MapPin } from "lucide-react";
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock } from "lucide-react";
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, isSameDay, isSameMonth, addMonths, subMonths } from "date-fns";
 import { cn } from "@/lib/utils";
 import { Link } from "wouter";
@@ -13,7 +13,7 @@ import { Link } from "wouter";
 interface CalendarEvent {
   id: string;
   title: string;
-  type: 'todo' | 'goal' | 'issue';
+  type: 'todo' | 'goal' | 'issue' | 'milestone';
   date: Date;
   dueDate?: string;
   startDate?: string;
@@ -21,12 +21,19 @@ interface CalendarEvent {
   status?: string;
 }
 
+interface UserCalendarData {
+  todos: any[];
+  goals: any[];
+  issues: any[];
+  milestones: any[];
+}
+
 export default function UserCalendarWidget() {
   const { user } = useAuth();
   const [currentDate, setCurrentDate] = useState(new Date());
 
   // Fetch user's full calendar data across all teams
-  const { data: calendarData, isLoading } = useQuery({
+  const { data: calendarData, isLoading, error } = useQuery<UserCalendarData>({
     queryKey: ["/api/users/calendar-data"],
     enabled: !!user?.id,
   });
@@ -114,6 +121,20 @@ export default function UserCalendarWidget() {
       }
     });
 
+    // Add milestones
+    calendarData.milestones?.forEach(milestone => {
+      if (milestone.dueDate) {
+        events.push({
+          id: `milestone-${milestone.id}`,
+          title: milestone.title,
+          type: 'milestone',
+          date: new Date(milestone.dueDate),
+          dueDate: milestone.dueDate,
+          status: milestone.completed ? 'completed' : 'pending'
+        });
+      }
+    });
+
     return events.sort((a, b) => a.date.getTime() - b.date.getTime());
   };
 
@@ -155,6 +176,7 @@ export default function UserCalendarWidget() {
       case 'todo': return 'bg-amber-500';
       case 'goal': return 'bg-orange-500';
       case 'issue': return 'bg-red-500';
+      case 'milestone': return 'bg-purple-500';
       default: return 'bg-gray-500';
     }
   };
@@ -176,6 +198,25 @@ export default function UserCalendarWidget() {
         </CardHeader>
         <CardContent>
           <Skeleton className="h-full w-full" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card className="h-[400px] flex flex-col">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <CalendarIcon className="h-5 w-5 text-amber-600" />
+            My Calendar
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex items-center justify-center">
+          <div className="text-center text-muted-foreground">
+            <p>Unable to load calendar data</p>
+            <p className="text-sm">Please try refreshing the page</p>
+          </div>
         </CardContent>
       </Card>
     );
@@ -232,8 +273,8 @@ export default function UserCalendarWidget() {
         <div className="flex-1 flex flex-col">
           {/* Days header */}
           <div className="grid grid-cols-7 gap-1 mb-2">
-            {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(day => (
-              <div key={day} className="text-center text-xs font-medium text-muted-foreground p-1">
+            {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, index) => (
+              <div key={`${day}-${index}`} className="text-center text-xs font-medium text-muted-foreground p-1">
                 {day}
               </div>
             ))}

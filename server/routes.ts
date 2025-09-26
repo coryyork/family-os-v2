@@ -984,16 +984,18 @@ export function registerRoutes(app: Express): Server {
       const companyId = req.user!.companyId;
       
       // Fetch all calendar-related data for the user across all teams
-      const [todos, goals, issues] = await Promise.all([
+      const [todos, goals, issues, milestones] = await Promise.all([
         storage.getUserTodos(userId),
         storage.getGoalsByUser(userId),
-        storage.getUserAssignedIssues(userId, companyId)
+        storage.getUserAssignedIssues(userId, companyId),
+        storage.getMilestonesByUser(userId, companyId)
       ]);
 
       res.json({
         todos,
         goals,
-        issues
+        issues,
+        milestones
       });
     } catch (error) {
       next(error);

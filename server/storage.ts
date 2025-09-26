@@ -139,6 +139,7 @@ export interface IStorage {
   updateGoalMilestone(milestoneId: string, updates: any): Promise<any>;
   deleteGoalMilestone(milestoneId: string): Promise<void>;
   getTeamMilestones(teamId: string): Promise<any[]>;
+  getMilestonesByUser(userId: string, companyId: string): Promise<any[]>;
   
   // Vision Map methods
   getVisionMaps(companyId: string, teamId?: string): Promise<VisionMap[]>;
@@ -1383,6 +1384,35 @@ export class DatabaseStorage implements IStorage {
       .leftJoin(goals, eq(goalMilestones.goalId, goals.id))
       .innerJoin(goalTeams, eq(goals.id, goalTeams.goalId))
       .where(eq(goalTeams.teamId, teamId))
+      .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
+
+    return milestonesData.map(m => ({
+      ...m.milestone,
+      assignee: m.assignee,
+      goal: m.goal
+    }));
+  }
+
+  async getMilestonesByUser(userId: string, companyId: string) {
+    // Get all milestones assigned to the user across all teams in their company
+    const milestonesData = await db
+      .select({
+        milestone: goalMilestones,
+        assignee: users,
+        goal: {
+          id: goals.id,
+          title: goals.title
+        }
+      })
+      .from(goalMilestones)
+      .leftJoin(users, eq(goalMilestones.assigneeId, users.id))
+      .leftJoin(goals, eq(goalMilestones.goalId, goals.id))
+      .innerJoin(goalTeams, eq(goals.id, goalTeams.goalId))
+      .innerJoin(teams, eq(goalTeams.teamId, teams.id))
+      .where(and(
+        eq(goalMilestones.assigneeId, userId),
+        eq(teams.companyId, companyId)
+      ))
       .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
 
     return milestonesData.map(m => ({

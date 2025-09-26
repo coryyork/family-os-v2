@@ -11,6 +11,7 @@ import TeamActivity from "@/components/dashboard/team-activity";
 import MyTodos from "@/components/dashboard/my-todos";
 import MyAssignedIssues from "@/components/dashboard/critical-issues";
 import TeamMemberTodos from "@/components/dashboard/team-member-todos";
+import UserCalendarWidget from "@/components/dashboard/user-calendar-widget";
 import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
@@ -121,6 +122,16 @@ export default function HomePage() {
             </div>
             <div className="md:col-span-1 xl:col-span-1">
               <MyTodos teamId={selectedTeamId} />
+            </div>
+          </div>
+
+          {/* Calendar widget - full width on mobile, takes one column on larger screens */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+            <div className="md:col-span-1 xl:col-span-1">
+              <UserCalendarWidget />
+            </div>
+            <div className="md:col-span-1 xl:col-span-2">
+              {/* This can hold other widgets in the future */}
             </div>
           </div>
 
