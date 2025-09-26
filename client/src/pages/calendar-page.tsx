@@ -92,8 +92,20 @@ export default function CalendarPage() {
   const allEvents = useMemo(() => {
     const events: CalendarEvent[] = [];
     
+    // Debug logging
+    console.log('🔍 Calendar Data Debug:', {
+      calendarData,
+      googleEvents,
+      showTodos,
+      showGoals,
+      showMilestones,
+      showIssues,
+      showGoogleCalendar
+    });
+    
     // Add todos
     if (showTodos && calendarData?.todos) {
+      console.log('📝 Processing todos:', calendarData.todos.length);
       calendarData.todos.forEach((todo: any) => {
         if (todo.dueDate) {
           const dueDate = new Date(todo.dueDate);
@@ -162,6 +174,7 @@ export default function CalendarPage() {
 
     // Add Google Calendar events
     if (showGoogleCalendar && googleEvents) {
+      console.log('📅 Processing Google Calendar events:', googleEvents.length);
       googleEvents.forEach((gEvent: any) => {
         let start: Date, end: Date, isAllDay = false;
         
@@ -176,6 +189,7 @@ export default function CalendarPage() {
           start = new Date(gEvent.start.dateTime);
           end = new Date(gEvent.end.dateTime);
         } else {
+          console.log('⚠️ Skipping event without proper dates:', gEvent);
           return; // Skip events without proper dates
         }
 
@@ -192,6 +206,7 @@ export default function CalendarPage() {
       });
     }
 
+    console.log('✅ Total events created:', events.length, events);
     return events;
   }, [calendarData, googleEvents, showTodos, showGoals, showMilestones, showIssues, showGoogleCalendar]);
 
@@ -622,6 +637,37 @@ export default function CalendarPage() {
                 </div>
               </div>
             )}
+
+            {/* Debug Info */}
+            <div className="bg-yellow-50 border border-yellow-200 p-3 rounded-lg text-sm">
+              <h4 className="font-medium mb-2">📊 Debug Info:</h4>
+              <div className="space-y-1">
+                <div>Total Events: <span className="font-mono">{allEvents.length}</span></div>
+                <div>Calendar Data: <span className="font-mono">{calendarData ? 'Loaded' : 'None'}</span></div>
+                <div>Google Events: <span className="font-mono">{googleEvents ? googleEvents.length : 'None'}</span></div>
+                <div>Current Date: <span className="font-mono">{format(currentDate, "yyyy-MM-dd")}</span></div>
+                <div>Current View: <span className="font-mono">{currentView}</span></div>
+                <div>Date Range: <span className="font-mono">{format(dateRange.start, "MM/dd")} - {format(dateRange.end, "MM/dd")}</span></div>
+                <div>Filters: 
+                  <span className="font-mono ml-2">
+                    T:{showTodos ? '✓' : '✗'} 
+                    G:{showGoals ? '✓' : '✗'} 
+                    M:{showMilestones ? '✓' : '✗'} 
+                    I:{showIssues ? '✓' : '✗'} 
+                    GC:{showGoogleCalendar ? '✓' : '✗'}
+                  </span>
+                </div>
+                {calendarData && (
+                  <div>Team Data: 
+                    <span className="font-mono ml-2">
+                      Todos: {calendarData.todos?.length || 0}, 
+                      Goals: {calendarData.goals?.length || 0}, 
+                      Issues: {calendarData.issues?.length || 0}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
 
             {/* Calendar View */}
             {renderCalendarView()}
