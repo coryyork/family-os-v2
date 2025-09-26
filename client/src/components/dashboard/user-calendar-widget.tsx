@@ -306,9 +306,16 @@ export default function UserCalendarWidget() {
   const getMonthEvents = () => {
     const monthStart = startOfMonth(currentDate);
     const monthEnd = endOfMonth(currentDate);
-    return events.filter(event => 
-      event.date >= monthStart && event.date <= monthEnd
-    );
+    return events.filter(event => {
+      // For Google Calendar events with start/end times, check if the event overlaps with this month
+      if (event.type === 'google-calendar' && event.startTime && event.endTime) {
+        // Use half-open interval logic: event.startTime < monthEnd && event.endTime > monthStart
+        return event.startTime < monthEnd && event.endTime > monthStart;
+      }
+      
+      // Fallback for events without start/end times
+      return event.date >= monthStart && event.date <= monthEnd;
+    });
   };
 
   const monthEvents = getMonthEvents();
@@ -342,7 +349,13 @@ export default function UserCalendarWidget() {
     
     // Start with regular events that fall on this day
     const filtered = events.filter(event => {
-      // Show events specifically due on this day
+      // For Google Calendar events with start/end times, check if the event overlaps with this day
+      if (event.type === 'google-calendar' && event.startTime && event.endTime) {
+        // Use half-open interval logic: event.startTime < dayEnd && event.endTime > dayStart
+        return event.startTime < dayEnd && event.endTime > dayStart;
+      }
+      
+      // Show events specifically due on this day (fallback for events without start/end times)
       if (event.date >= dayStart && event.date <= dayEnd) {
         return true;
       }
@@ -508,11 +521,22 @@ export default function UserCalendarWidget() {
     }
   };
 
-  const todayEvents = events.filter(event => 
-    isSameDay(event.date, new Date()) && 
-    event.status !== 'completed' && 
-    event.status !== 'closed'
-  );
+  const todayEvents = events.filter(event => {
+    const today = new Date();
+    const todayStart = startOfDay(today);
+    const todayEnd = endOfDay(today);
+    
+    // Check if event overlaps with today
+    let overlapsToday = false;
+    if (event.type === 'google-calendar' && event.startTime && event.endTime) {
+      // Use half-open interval logic: event.startTime < todayEnd && event.endTime > todayStart
+      overlapsToday = event.startTime < todayEnd && event.endTime > todayStart;
+    } else {
+      overlapsToday = isSameDay(event.date, today);
+    }
+    
+    return overlapsToday && event.status !== 'completed' && event.status !== 'closed';
+  });
 
   if (isLoading) {
     return (
@@ -643,7 +667,18 @@ export default function UserCalendarWidget() {
               {/* Calendar grid */}
               <div className="grid grid-cols-7 gap-1 flex-1">
                 {calendarDays.map((day, index) => {
-                  const dayEvents = events.filter(event => isSameDay(event.date, day));
+                  const dayEvents = events.filter(event => {
+                    // For Google Calendar events with start/end times, check if the event overlaps with this day
+                    if (event.type === 'google-calendar' && event.startTime && event.endTime) {
+                      const dayStart = startOfDay(day);
+                      const dayEnd = endOfDay(day);
+                      // Use half-open interval logic: event.startTime < dayEnd && event.endTime > dayStart
+                      return event.startTime < dayEnd && event.endTime > dayStart;
+                    }
+                    
+                    // Fallback for events without start/end times
+                    return isSameDay(event.date, day);
+                  });
                   const isCurrentMonth = isSameMonth(day, currentDate);
                   const isToday = isSameDay(day, new Date());
                   

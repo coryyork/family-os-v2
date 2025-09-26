@@ -2081,7 +2081,18 @@ export default function CalendarPage() {
             
             {/* Day columns for all-day events */}
             {weekDays.map((day) => {
-              const dayEvents = events.filter(event => isSameDay(event.date, day));
+              const dayEvents = events.filter(event => {
+                // For Google Calendar events with start/end times, check if the event overlaps with this day
+                if (event.type === 'google-calendar' && event.startTime && event.endTime) {
+                  const dayStart = startOfDay(day);
+                  const dayEnd = endOfDay(day);
+                  // Use half-open interval logic: event.startTime < dayEnd && event.endTime > dayStart
+                  return event.startTime < dayEnd && event.endTime > dayStart;
+                }
+                
+                // Fallback for events without start/end times
+                return isSameDay(event.date, day);
+              });
               const allDayEvents = dayEvents.filter(event => event.allDay);
               
               return (
@@ -2203,7 +2214,18 @@ export default function CalendarPage() {
             {/* Day columns with events */}
             <div className="absolute left-16 top-0 right-0 bottom-0 flex">
               {weekDays.map((day, dayIndex) => {
-                const dayEvents = events.filter(event => isSameDay(event.date, day));
+                const dayEvents = events.filter(event => {
+                  // For Google Calendar events with start/end times, check if the event overlaps with this day
+                  if (event.type === 'google-calendar' && event.startTime && event.endTime) {
+                    const dayStart = startOfDay(day);
+                    const dayEnd = endOfDay(day);
+                    // Use half-open interval logic: event.startTime < dayEnd && event.endTime > dayStart
+                    return event.startTime < dayEnd && event.endTime > dayStart;
+                  }
+                  
+                  // Fallback for events without start/end times
+                  return isSameDay(event.date, day);
+                });
                 const timedEvents = dayEvents.filter(event => !event.allDay && event.startTime && event.endTime);
                 const allDayEvents = dayEvents.filter(event => event.allDay);
                 
@@ -2621,7 +2643,18 @@ export default function CalendarPage() {
         {/* Calendar grid */}
         <div className="flex-1 grid grid-cols-7 auto-rows-fr">
           {calendarDays.map(day => {
-            const dayEvents = events.filter(event => isSameDay(event.date, day));
+            const dayEvents = events.filter(event => {
+              // For Google Calendar events with start/end times, check if the event overlaps with this day
+              if (event.type === 'google-calendar' && event.startTime && event.endTime) {
+                const dayStart = startOfDay(day);
+                const dayEnd = endOfDay(day);
+                // Use half-open interval logic: event.startTime < dayEnd && event.endTime > dayStart
+                return event.startTime < dayEnd && event.endTime > dayStart;
+              }
+              
+              // Fallback for events without start/end times
+              return isSameDay(event.date, day);
+            });
             const isCurrentMonth = isSameMonth(day, currentDate);
             const isToday = isSameDay(day, new Date());
             const weekNumber = getWeek(day);
@@ -2772,7 +2805,18 @@ export default function CalendarPage() {
                       {/* Actual days of the month */}
                       {Array.from({ length: daysInMonth }).map((_, i) => {
                         const day = new Date(month.getFullYear(), month.getMonth(), i + 1);
-                        const dayEvents = monthEvents.filter(event => isSameDay(event.date, day));
+                        const dayEvents = monthEvents.filter(event => {
+                          // For Google Calendar events with start/end times, check if the event overlaps with this day
+                          if (event.type === 'google-calendar' && event.startTime && event.endTime) {
+                            const dayStart = startOfDay(day);
+                            const dayEnd = endOfDay(day);
+                            // Use half-open interval logic: event.startTime < dayEnd && event.endTime > dayStart
+                            return event.startTime < dayEnd && event.endTime > dayStart;
+                          }
+                          
+                          // Fallback for events without start/end times
+                          return isSameDay(event.date, day);
+                        });
                         const isToday = isSameDay(day, new Date());
                         
                         // Group events by type for color prioritization
