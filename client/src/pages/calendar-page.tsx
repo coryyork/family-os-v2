@@ -492,7 +492,7 @@ export default function CalendarPage() {
             <div className="flex flex-col space-y-4">
               <div className="flex items-center gap-4">
                 <Calendar className="h-6 w-6" />
-                <h1 className="text-xl sm:text-2xl font-bold">Calendar</h1>
+                <h1 className="text-xl sm:text-2xl font-bold">Calendar - Updated</h1>
               </div>
               
               {/* Navigation */}
