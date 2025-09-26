@@ -159,8 +159,31 @@ export default function CalendarPage() {
       date: new Date(issue.createdAt),
       priority: issue.priority,
       assignee: issue.assignee
-    }))
+    })),
+    
+    // Milestones as events (from goals)
+    ...(userGoals || []).filter(goal => goal.milestones && goal.milestones.length > 0).flatMap(goal => 
+      goal.milestones.map(milestone => ({
+        id: `${goal.id}-milestone-${milestone.id}`,
+        title: `${milestone.title} (${goal.title})`,
+        type: "milestone" as const,
+        date: new Date(milestone.targetDate),
+        assignee: goal.assignee
+      }))
+    )
   ];
+
+  // Filter events based on checkboxes
+  const filteredEvents = allEvents.filter(event => {
+    switch (event.type) {
+      case "todo": return showTodos;
+      case "goal": return showGoals;
+      case "issue": return showIssues;
+      case "milestone": return showMilestones;
+      case "google-calendar": return showGoogleCalendar;
+      default: return true;
+    }
+  });
 
   // Helper functions for event styling
   const getEventColor = (type: string) => {
@@ -168,6 +191,7 @@ export default function CalendarPage() {
       case "todo": return "bg-amber-100 dark:bg-amber-900 text-amber-800 dark:text-amber-200";
       case "goal": return "bg-orange-100 dark:bg-orange-900 text-orange-800 dark:text-orange-200";
       case "issue": return "bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200";
+      case "milestone": return "bg-purple-100 dark:bg-purple-900 text-purple-800 dark:text-purple-200";
       case "google-calendar": return "bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200";
       default: return "bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-200";
     }
@@ -179,6 +203,7 @@ export default function CalendarPage() {
       case "todo": return <CheckSquare className="h-3 w-3" />;
       case "goal": return <Target className="h-3 w-3" />;
       case "issue": return <Bug className="h-3 w-3" />;
+      case "milestone": return <Clock className="h-3 w-3" />;
       default: return null;
     }
   };
@@ -199,7 +224,7 @@ export default function CalendarPage() {
   };
 
   const renderDayView = () => {
-    const dayEvents = allEvents.filter(event => isSameDay(event.date, currentDate));
+    const dayEvents = filteredEvents.filter(event => isSameDay(event.date, currentDate));
     const isToday = isSameDay(currentDate, new Date());
     
     // Separate all-day and timed events
@@ -352,7 +377,7 @@ export default function CalendarPage() {
         <CardContent>
           <div className="grid grid-cols-7 gap-2">
             {weekDays.map((day, index) => {
-              const dayEvents = allEvents.filter(event => isSameDay(event.date, day));
+              const dayEvents = filteredEvents.filter(event => isSameDay(event.date, day));
               const isToday = isSameDay(day, new Date());
               
               return (
@@ -416,7 +441,7 @@ export default function CalendarPage() {
               </div>
             ))}
             {days.map((day, index) => {
-              const dayEvents = allEvents.filter(event => isSameDay(event.date, day));
+              const dayEvents = filteredEvents.filter(event => isSameDay(event.date, day));
               const isToday = isSameDay(day, new Date());
               const isCurrentMonth = day.getMonth() === currentDate.getMonth();
               
@@ -466,7 +491,7 @@ export default function CalendarPage() {
         <CardContent>
           <div className="grid grid-cols-3 gap-4">
             {months.map((month, index) => {
-              const monthEvents = allEvents.filter(event => 
+              const monthEvents = filteredEvents.filter(event => 
                 event.date.getFullYear() === month.getFullYear() && 
                 event.date.getMonth() === month.getMonth()
               );
@@ -626,12 +651,59 @@ export default function CalendarPage() {
                 </div>
               </div>
               
+              {/* Filters */}
+              <div className="flex items-center gap-6">
+                <div className="text-sm font-medium text-muted-foreground">Filters:</div>
+                <div className="flex items-center gap-4">
+                  <label className="flex items-center gap-2 text-sm cursor-pointer">
+                    <Checkbox
+                      checked={showTodos}
+                      onCheckedChange={setShowTodos}
+                      className="h-4 w-4"
+                    />
+                    <span className="text-amber-600">Todos</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm cursor-pointer">
+                    <Checkbox
+                      checked={showGoals}
+                      onCheckedChange={setShowGoals}
+                      className="h-4 w-4"
+                    />
+                    <span className="text-orange-600">Goals</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm cursor-pointer">
+                    <Checkbox
+                      checked={showMilestones}
+                      onCheckedChange={setShowMilestones}
+                      className="h-4 w-4"
+                    />
+                    <span className="text-purple-600">Milestones</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm cursor-pointer">
+                    <Checkbox
+                      checked={showIssues}
+                      onCheckedChange={setShowIssues}
+                      className="h-4 w-4"
+                    />
+                    <span className="text-red-600">Issues</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm cursor-pointer">
+                    <Checkbox
+                      checked={showGoogleCalendar}
+                      onCheckedChange={setShowGoogleCalendar}
+                      className="h-4 w-4"
+                    />
+                    <span className="text-blue-600">Google Calendar</span>
+                  </label>
+                </div>
+              </div>
+              
               {/* Calendar Status */}
               <div className="flex items-center gap-4 text-sm text-muted-foreground">
                 {googleCalendarConnection?.connected && (
                   <span>Google Calendar: Connected</span>
                 )}
-                <span>{allEvents.length} events this week</span>
+                <span>{allEvents.length} events total</span>
               </div>
             </div>
 
