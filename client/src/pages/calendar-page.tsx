@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import { useQuery } from "@tanstack/react-query";
@@ -6,88 +6,406 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { ChevronLeft, ChevronRight, Calendar } from "lucide-react";
-import { format, startOfWeek, addDays, isSameDay, startOfMonth, endOfMonth, addMonths, subMonths } from "date-fns";
+import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
+import { format, startOfWeek, endOfWeek, addDays, isSameDay, startOfMonth, endOfMonth, getDaysInMonth } from "date-fns";
+import { CheckSquare, Target, Bug, Clock } from "lucide-react";
 
-type CalendarView = "day" | "week" | "month";
+type CalendarView = "day" | "week" | "month" | "year";
 
 export default function CalendarPage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [currentView, setCurrentView] = useState<CalendarView>("month");
+  const [currentView, setCurrentView] = useState<CalendarView>("week");
 
-  // Get team-based calendar data
+  // Google Calendar connection status
+  const { data: googleCalendarConnection } = useQuery({
+    queryKey: ["/api/google-calendar/connection"],
+    enabled: !!user
+  });
+
+  // Get team-based calendar data (todos, goals, issues)
   const { data: calendarData } = useQuery({
     queryKey: [`/api/teams/${selectedTeamId}/calendar-data`],
     enabled: !!user && !!selectedTeamId
   });
 
-  // Navigation
-  const handlePrevious = () => {
-    if (currentView === "month") {
-      setCurrentDate(subMonths(currentDate, 1));
-    } else if (currentView === "week") {
-      setCurrentDate(addDays(currentDate, -7));
-    } else {
-      setCurrentDate(addDays(currentDate, -1));
+  const { data: teamGoals = [] } = useQuery({
+    queryKey: [`/api/teams/${selectedTeamId}/goals`],
+    enabled: !!user && !!selectedTeamId
+  });
+
+  const { data: teamIssues = [] } = useQuery({
+    queryKey: [`/api/teams/${selectedTeamId}/issues`],
+    enabled: !!user && !!selectedTeamId
+  });
+
+  // Get date range based on current view
+  const getDateRange = () => {
+    switch (currentView) {
+      case "day":
+        const dayStart = new Date(currentDate);
+        dayStart.setHours(0, 0, 0, 0);
+        const dayEnd = new Date(currentDate);
+        dayEnd.setHours(23, 59, 59, 999);
+        return { start: dayStart, end: dayEnd };
+      case "week":
+        return { start: startOfWeek(currentDate), end: endOfWeek(currentDate) };
+      case "month":
+        const monthStart = startOfMonth(currentDate);
+        const monthEnd = endOfMonth(currentDate);
+        return { start: monthStart, end: monthEnd };
+      case "year":
+        const yearStart = new Date(currentDate.getFullYear(), 0, 1);
+        const yearEnd = new Date(currentDate.getFullYear(), 11, 31);
+        return { start: yearStart, end: yearEnd };
     }
   };
 
-  const handleNext = () => {
-    if (currentView === "month") {
-      setCurrentDate(addMonths(currentDate, 1));
-    } else if (currentView === "week") {
-      setCurrentDate(addDays(currentDate, 7));
-    } else {
-      setCurrentDate(addDays(currentDate, 1));
-    }
-  };
+  const dateRange = getDateRange();
+  
+  const { data: googleCalendarEventsData = { events: [] } } = useQuery<{events: any[]}>({
+    queryKey: ["/api/google-calendar/events", dateRange.start.toISOString(), dateRange.end.toISOString()],
+    queryFn: async () => {
+      const params = new URLSearchParams({
+        startDate: dateRange.start.toISOString(),
+        endDate: dateRange.end.toISOString()
+      });
+      const response = await fetch(`/api/google-calendar/events?${params}`);
+      if (!response.ok) {
+        throw new Error(`Failed to fetch Google Calendar events: ${response.status}`);
+      }
+      return response.json();
+    },
+    enabled: !!user && !!googleCalendarConnection?.connected
+  });
 
-  const renderMonthView = () => {
-    const monthStart = startOfMonth(currentDate);
-    const monthEnd = endOfMonth(currentDate);
-    const startDate = startOfWeek(monthStart);
-    const endDate = startOfWeek(monthEnd);
-    endDate.setDate(endDate.getDate() + 6);
+  const googleCalendarEvents = googleCalendarEventsData?.events || [];
+  
+  // Process calendar events
+  const allEvents = [
+    // Google Calendar events
+    ...googleCalendarEvents.map(event => ({
+      id: event.id,
+      title: event.title || event.summary || "Untitled Event",
+      type: "google-calendar" as const,
+      date: new Date(event.start?.dateTime || event.start?.date),
+      startTime: event.start?.dateTime ? new Date(event.start.dateTime) : undefined,
+      endTime: event.end?.dateTime ? new Date(event.end.dateTime) : undefined,
+      allDay: !event.start?.dateTime,
+      isReadOnly: true,
+      htmlLink: event.htmlLink
+    })),
     
-    const days = [];
-    let day = startDate;
-    while (day <= endDate) {
-      days.push(new Date(day));
-      day = addDays(day, 1);
+    // Todos as events
+    ...(calendarData?.todos || []).flatMap(todo => {
+      const events = [];
+      if (todo.startDate) {
+        events.push({
+          id: `${todo.id}-start`,
+          title: `${todo.title} (Start)`,
+          type: "todo" as const,
+          subtype: "start" as const,
+          date: new Date(todo.startDate),
+          priority: todo.priority,
+          assignee: todo.assignee
+        });
+      }
+      if (todo.dueDate) {
+        events.push({
+          id: `${todo.id}-due`,
+          title: `${todo.title} (Due)`,
+          type: "todo" as const,
+          subtype: "due" as const,
+          date: new Date(todo.dueDate),
+          priority: todo.priority,
+          assignee: todo.assignee
+        });
+      }
+      return events;
+    }),
+    
+    // Goals as events
+    ...(teamGoals || []).flatMap(goal => {
+      const events = [];
+      if (goal.startDate) {
+        events.push({
+          id: `${goal.id}-start`,
+          title: `${goal.title} (Start)`,
+          type: "goal" as const,
+          subtype: "start" as const,
+          date: new Date(goal.startDate),
+          assignee: goal.assignee
+        });
+      }
+      if (goal.targetDate) {
+        events.push({
+          id: `${goal.id}-target`,
+          title: `${goal.title} (Target)`,
+          type: "goal" as const,
+          subtype: "due" as const,
+          date: new Date(goal.targetDate),
+          assignee: goal.assignee
+        });
+      }
+      return events;
+    }),
+    
+    // Issues as events
+    ...(teamIssues || []).map(issue => ({
+      id: issue.id,
+      title: issue.title,
+      type: "issue" as const,
+      date: new Date(issue.createdAt),
+      priority: issue.priority,
+      assignee: issue.assignee
+    })),
+    
+    // Milestones as events (from goals)
+    ...(teamGoals || []).filter(goal => goal.milestones && goal.milestones.length > 0).flatMap(goal => 
+      goal.milestones.map(milestone => ({
+        id: `${goal.id}-milestone-${milestone.id}`,
+        title: `${milestone.title} (${goal.title})`,
+        type: "milestone" as const,
+        date: new Date(milestone.targetDate),
+        assignee: goal.assignee
+      }))
+    )
+  ];
+
+  // Filter events based on checkboxes
+  const filteredEvents = allEvents.filter(event => {
+    switch (event.type) {
+      case "todo": return showTodos;
+      case "goal": return showGoals;
+      case "issue": return showIssues;
+      case "milestone": return showMilestones;
+      case "google-calendar": return showGoogleCalendar;
+      default: return true;
+    }
+  });
+
+  // Helper functions for event styling
+  const getEventColor = (type: string) => {
+    switch (type) {
+      case "todo": return "bg-amber-100 dark:bg-amber-900 text-amber-800 dark:text-amber-200";
+      case "goal": return "bg-orange-100 dark:bg-orange-900 text-orange-800 dark:text-orange-200";
+      case "issue": return "bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200";
+      case "milestone": return "bg-purple-100 dark:bg-purple-900 text-purple-800 dark:text-purple-200";
+      case "google-calendar": return "bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200";
+      default: return "bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-200";
+    }
+  };
+  
+  const getEventIcon = (type: string, subtype?: string) => {
+    if (subtype === "start") return <Clock className="h-3 w-3" />;
+    switch (type) {
+      case "todo": return <CheckSquare className="h-3 w-3" />;
+      case "goal": return <Target className="h-3 w-3" />;
+      case "issue": return <Bug className="h-3 w-3" />;
+      case "milestone": return <Clock className="h-3 w-3" />;
+      default: return null;
+    }
+  };
+
+  const renderCalendarView = () => {
+    switch (currentView) {
+      case "day":
+        return renderDayView();
+      case "week":
+        return renderWeekView();
+      case "month":
+        return renderMonthView();
+      case "year":
+        return renderYearView();
+      default:
+        return renderWeekView();
+    }
+  };
+
+  const renderDayView = () => {
+    const dayEvents = filteredEvents.filter(event => isSameDay(event.date, currentDate));
+    const isToday = isSameDay(currentDate, new Date());
+    
+    // Separate all-day and timed events
+    const allDayEvents = dayEvents.filter(event => event.allDay || (!event.startTime && !event.endTime));
+    const timedEvents = dayEvents.filter(event => !event.allDay && event.startTime && event.endTime);
+    
+    // Generate hour slots from 6 AM to 11 PM
+    const hours = [];
+    for (let i = 6; i <= 23; i++) {
+      hours.push(i);
+    }
+    
+    // Position events on the timeline
+    const getEventPosition = (event) => {
+      if (!event.startTime || !event.endTime) return { top: 0, height: 60 };
+      
+      const startHour = event.startTime.getHours() + event.startTime.getMinutes() / 60;
+      const endHour = event.endTime.getHours() + event.endTime.getMinutes() / 60;
+      
+      // Each hour is 80px, starting from 6 AM
+      const top = (startHour - 6) * 80;
+      const height = (endHour - startHour) * 80;
+      
+      return { top: Math.max(0, top), height: Math.max(20, height) };
+    };
+    
+    return (
+      <Card className="flex-1">
+        <CardHeader className="pb-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className="flex flex-col items-center">
+                <div className="text-sm font-medium text-muted-foreground">
+                  {format(currentDate, "EEE").toUpperCase()}
+                </div>
+                <div className={`text-3xl font-bold ${isToday ? 'text-blue-600 bg-blue-100 rounded-full w-12 h-12 flex items-center justify-center' : ''}`}>
+                  {format(currentDate, "d")}
+                </div>
+              </div>
+              <div>
+                <div className="text-lg font-semibold">{format(currentDate, "MMMM d, yyyy")}</div>
+                <div className="text-sm text-muted-foreground">{dayEvents.length} events</div>
+              </div>
+            </div>
+          </div>
+          
+          {/* All-day events */}
+          {allDayEvents.length > 0 && (
+            <div className="mt-4 space-y-1">
+              {allDayEvents.map((event, index) => (
+                <div
+                  key={index}
+                  className={`p-2 rounded text-sm font-medium ${getEventColor(event.type)} cursor-pointer`}
+                  onClick={() => {
+                    if (event.htmlLink) {
+                      window.open(event.htmlLink, '_blank');
+                    }
+                  }}
+                  title={`${event.title} (All day)`}
+                >
+                  <div className="flex items-center gap-2">
+                    {getEventIcon(event.type, event.subtype)}
+                    <span>{event.title}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className="relative">
+            {/* Hour grid */}
+            <div className="grid grid-cols-[60px_1fr] gap-0">
+              {hours.map((hour, index) => (
+                <React.Fragment key={hour}>
+                  {/* Hour label */}
+                  <div className="text-xs text-muted-foreground text-right pr-3 py-4 h-20 flex items-start">
+                    {hour === 12 ? '12 PM' : hour > 12 ? `${hour - 12} PM` : `${hour} AM`}
+                  </div>
+                  
+                  {/* Hour slot */}
+                  <div className="border-t border-border h-20 relative">
+                    {/* Current time indicator */}
+                    {isToday && (() => {
+                      const now = new Date();
+                      const currentHour = now.getHours() + now.getMinutes() / 60;
+                      if (currentHour >= hour && currentHour < hour + 1) {
+                        const offsetPercent = ((currentHour - hour) * 100);
+                        return (
+                          <div 
+                            className="absolute left-0 right-0 h-0.5 bg-red-500 z-10"
+                            style={{ top: `${offsetPercent}%` }}
+                          >
+                            <div className="absolute -left-1 -top-1 w-2 h-2 bg-red-500 rounded-full"></div>
+                          </div>
+                        );
+                      }
+                      return null;
+                    })()}
+                  </div>
+                </React.Fragment>
+              ))}
+            </div>
+            
+            {/* Timed events overlay */}
+            <div className="absolute top-0 left-[60px] right-0 h-full pointer-events-none">
+              {timedEvents.map((event, index) => {
+                const { top, height } = getEventPosition(event);
+                return (
+                  <div
+                    key={index}
+                    className={`absolute left-1 right-1 rounded p-2 text-xs font-medium shadow-sm border-l-4 pointer-events-auto cursor-pointer ${getEventColor(event.type)}`}
+                    style={{ top: `${top}px`, height: `${height}px`, minHeight: '20px' }}
+                    onClick={() => {
+                      if (event.htmlLink) {
+                        window.open(event.htmlLink, '_blank');
+                      }
+                    }}
+                    title={`${event.title} - ${format(event.startTime, "h:mm a")} to ${format(event.endTime, "h:mm a")}`}
+                  >
+                    <div className="font-medium truncate">{event.title}</div>
+                    <div className="text-xs opacity-80">
+                      {format(event.startTime, "h:mm a")} - {format(event.endTime, "h:mm a")}
+                    </div>
+                    {event.location && (
+                      <div className="text-xs opacity-80 truncate">{event.location}</div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
+
+  const renderWeekView = () => {
+    const weekStart = startOfWeek(currentDate);
+    const weekDays = [];
+    for (let i = 0; i < 7; i++) {
+      weekDays.push(addDays(weekStart, i));
     }
 
     return (
       <Card>
         <CardHeader>
-          <CardTitle>{format(currentDate, "MMMM yyyy")}</CardTitle>
+          <CardTitle>Week View</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-7 gap-1">
-            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((dayName) => (
-              <div key={dayName} className="p-2 text-center font-medium text-sm">
-                {dayName}
-              </div>
-            ))}
-            {days.map((day, index) => {
+          <div className="grid grid-cols-7 gap-2">
+            {weekDays.map((day, index) => {
+              const dayEvents = filteredEvents.filter(event => isSameDay(event.date, day));
               const isToday = isSameDay(day, new Date());
-              const isCurrentMonth = day.getMonth() === currentDate.getMonth();
               
               return (
-                <div 
-                  key={index} 
-                  className={`min-h-[60px] border rounded p-2 ${!isCurrentMonth ? 'opacity-50' : ''} ${isToday ? 'bg-blue-50' : ''}`}
-                >
-                  <div className={`text-sm ${isToday ? 'font-bold' : ''}`}>
+                <div key={index} className="min-h-[200px] border rounded p-2">
+                  <div className={`text-center font-medium mb-2 ${isToday ? 'text-blue-600 dark:text-blue-400' : ''}`}>
+                    {format(day, "EEE")}
+                    <br />
                     {format(day, "d")}
                   </div>
-                  {/* Test event on today */}
-                  {isToday && (
-                    <div className="bg-blue-500 text-white text-xs p-1 rounded mt-1">
-                      Test Event
-                    </div>
-                  )}
+                  
+                  <div className="space-y-1">
+                    {dayEvents.map((event, eventIndex) => (
+                      <div 
+                        key={eventIndex}
+                        className={`p-1 rounded text-xs flex items-center gap-1 ${getEventColor(event.type)}`}
+                        title={`${event.title} (${event.type})`}
+                        onClick={() => {
+                          if (event.htmlLink) {
+                            window.open(event.htmlLink, '_blank');
+                          }
+                        }}
+                        style={{ cursor: event.htmlLink ? 'pointer' : 'default' }}
+                      >
+                        {getEventIcon(event.type, event.subtype)}
+                        <span className="truncate">{event.title}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               );
             })}
@@ -97,73 +415,300 @@ export default function CalendarPage() {
     );
   };
 
-  if (teamsLoading) {
+  const renderMonthView = () => {
+    const monthStart = startOfMonth(currentDate);
+    const monthEnd = endOfMonth(currentDate);
+    const startDate = startOfWeek(monthStart);
+    const endDate = endOfWeek(monthEnd);
+    
+    const days = [];
+    let day = startDate;
+    while (day <= endDate) {
+      days.push(day);
+      day = addDays(day, 1);
+    }
+
     return (
-      <div className="flex">
-        <Sidebar user={user} teams={teams || []} selectedTeamId={selectedTeamId || ""} onTeamChange={handleTeamChange} />
-        <div className="flex-1 flex flex-col">
-          <Header />
-          <main className="flex-1 p-6">
-            <div className="text-center">Loading teams...</div>
-          </main>
+      <Card>
+        <CardHeader>
+          <CardTitle>Month View - {format(currentDate, "MMMM yyyy")}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-7 gap-1">
+            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((dayName) => (
+              <div key={dayName} className="p-2 text-center font-medium text-muted-foreground">
+                {dayName}
+              </div>
+            ))}
+            {days.map((day, index) => {
+              const dayEvents = filteredEvents.filter(event => isSameDay(event.date, day));
+              const isToday = isSameDay(day, new Date());
+              const isCurrentMonth = day.getMonth() === currentDate.getMonth();
+              
+              return (
+                <div key={index} className={`min-h-[80px] border rounded p-1 ${!isCurrentMonth ? 'bg-muted/50' : ''}`}>
+                  <div className={`text-xs font-medium mb-1 ${isToday ? 'text-blue-600 dark:text-blue-400' : ''} ${!isCurrentMonth ? 'text-muted-foreground' : ''}`}>
+                    {format(day, "d")}
+                  </div>
+                  
+                  <div className="space-y-1">
+                    {dayEvents.slice(0, 3).map((event, eventIndex) => (
+                      <div 
+                        key={eventIndex}
+                        className={`px-1 py-0.5 rounded text-xs truncate ${getEventColor(event.type)}`}
+                        title={`${event.title} (${event.type})`}
+                      >
+                        {event.title}
+                      </div>
+                    ))}
+                    {dayEvents.length > 3 && (
+                      <div className="text-xs text-muted-foreground">
+                        +{dayEvents.length - 3} more
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
+
+  const renderYearView = () => {
+    const months = [];
+    for (let i = 0; i < 12; i++) {
+      const monthDate = new Date(currentDate.getFullYear(), i, 1);
+      months.push(monthDate);
+    }
+
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Year View - {format(currentDate, "yyyy")}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-3 gap-4">
+            {months.map((month, index) => {
+              const monthEvents = filteredEvents.filter(event => 
+                event.date.getFullYear() === month.getFullYear() && 
+                event.date.getMonth() === month.getMonth()
+              );
+              
+              return (
+                <div key={index} className="border rounded p-3">
+                  <div className="text-center font-medium mb-2">
+                    {format(month, "MMM")}
+                  </div>
+                  <div className="text-center text-sm text-muted-foreground">
+                    {monthEvents.length} events
+                  </div>
+                  <div className="mt-2 space-y-1">
+                    {monthEvents.slice(0, 3).map((event, eventIndex) => (
+                      <div 
+                        key={eventIndex}
+                        className={`px-2 py-1 rounded text-xs truncate ${getEventColor(event.type)}`}
+                        title={`${event.title} (${event.type})`}
+                      >
+                        {event.title}
+                      </div>
+                    ))}
+                    {monthEvents.length > 3 && (
+                      <div className="text-xs text-muted-foreground">
+                        +{monthEvents.length - 3} more
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
+
+  // Loading state
+  if (teamsLoading || !user) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
+
+  // No teams state
+  if (!teams || teams.length === 0) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-center">
+          <h2 className="text-xl font-semibold text-foreground mb-2">No Teams Found</h2>
+          <p className="text-muted-foreground">You need to be assigned to a team to access the calendar.</p>
         </div>
       </div>
     );
   }
 
+  const navigateDate = (direction: "prev" | "next") => {
+    setCurrentDate(prev => {
+      switch (currentView) {
+        case "day":
+          return addDays(prev, direction === "prev" ? -1 : 1);
+        case "week":
+          return addDays(prev, direction === "prev" ? -7 : 7);
+        case "month":
+          const newMonth = new Date(prev);
+          newMonth.setMonth(prev.getMonth() + (direction === "prev" ? -1 : 1));
+          return newMonth;
+        case "year":
+          const newYear = new Date(prev);
+          newYear.setFullYear(prev.getFullYear() + (direction === "prev" ? -1 : 1));
+          return newYear;
+        default:
+          return prev;
+      }
+    });
+  };
+
+  const getViewTitle = () => {
+    switch (currentView) {
+      case "day":
+        return format(currentDate, "EEEE, MMMM d, yyyy");
+      case "week":
+        const weekStart = startOfWeek(currentDate);
+        const weekEnd = endOfWeek(currentDate);
+        return `${format(weekStart, "MMM d")} - ${format(weekEnd, "MMM d, yyyy")}`;
+      case "month":
+        return format(currentDate, "MMMM yyyy");
+      case "year":
+        return format(currentDate, "yyyy");
+    }
+  };
+
   return (
-    <div className="flex">
-      <Sidebar user={user} teams={teams || []} selectedTeamId={selectedTeamId || ""} onTeamChange={handleTeamChange} />
+    <div className="flex min-h-screen bg-background">
+      <Sidebar 
+        user={user} 
+        teams={teams} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={handleTeamChange}
+      />
+      
       <div className="flex-1 flex flex-col">
-        <Header />
-        <main className="flex-1 p-6">
-          <div className="space-y-6">
-            {/* Header */}
-            <div className="flex items-center justify-between">
+        <Header 
+          onNewItem={() => console.log("New item clicked")} 
+          teams={teams}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={handleTeamChange}
+          user={user}
+        />
+        
+        <main className="flex-1 p-4 sm:p-6">
+          <div className="flex flex-col space-y-6">
+            {/* Calendar Header */}
+            <div className="flex flex-col space-y-4">
               <div className="flex items-center gap-4">
                 <Calendar className="h-6 w-6" />
-                <h1 className="text-2xl font-bold">Calendar</h1>
+                <h1 className="text-xl sm:text-2xl font-bold">Calendar - Updated</h1>
               </div>
-              <div className="flex items-center gap-2">
-                {(["day", "week", "month"] as CalendarView[]).map((view) => (
+              
+              {/* Navigation */}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
                   <Button
-                    key={view}
-                    variant={currentView === view ? "default" : "outline"}
+                    variant="ghost"
                     size="sm"
-                    onClick={() => setCurrentView(view)}
+                    onClick={() => navigateDate("prev")}
                   >
-                    {view.charAt(0).toUpperCase() + view.slice(1)}
+                    <ChevronLeft className="h-4 w-4" />
                   </Button>
-                ))}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => navigateDate("next")}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                  <h2 className="text-lg font-semibold">
+                    {getViewTitle()}
+                  </h2>
+                </div>
+                
+                {/* View Switch */}
+                <div className="flex items-center gap-2">
+                  {["day", "week", "month", "year"].map((view) => (
+                    <Button
+                      key={view}
+                      variant={currentView === view ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setCurrentView(view as CalendarView)}
+                      className="capitalize"
+                    >
+                      {view}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+              
+              {/* Filters */}
+              <div className="flex items-center gap-6">
+                <div className="text-sm font-medium text-muted-foreground">Filters:</div>
+                <div className="flex items-center gap-4">
+                  <label className="flex items-center gap-2 text-sm cursor-pointer">
+                    <Checkbox
+                      checked={showTodos}
+                      onCheckedChange={setShowTodos}
+                      className="h-4 w-4"
+                    />
+                    <span className="text-amber-600">Todos</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm cursor-pointer">
+                    <Checkbox
+                      checked={showGoals}
+                      onCheckedChange={setShowGoals}
+                      className="h-4 w-4"
+                    />
+                    <span className="text-orange-600">Goals</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm cursor-pointer">
+                    <Checkbox
+                      checked={showMilestones}
+                      onCheckedChange={setShowMilestones}
+                      className="h-4 w-4"
+                    />
+                    <span className="text-purple-600">Milestones</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm cursor-pointer">
+                    <Checkbox
+                      checked={showIssues}
+                      onCheckedChange={setShowIssues}
+                      className="h-4 w-4"
+                    />
+                    <span className="text-red-600">Issues</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm cursor-pointer">
+                    <Checkbox
+                      checked={showGoogleCalendar}
+                      onCheckedChange={setShowGoogleCalendar}
+                      className="h-4 w-4"
+                    />
+                    <span className="text-blue-600">Google Calendar</span>
+                  </label>
+                </div>
+              </div>
+              
+              {/* Calendar Status */}
+              <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                {googleCalendarConnection?.connected && (
+                  <span>Google Calendar: Connected</span>
+                )}
+                <span>{allEvents.length} events total</span>
               </div>
             </div>
 
-            {/* Navigation */}
-            <div className="flex items-center gap-4">
-              <Button variant="outline" size="sm" onClick={handlePrevious}>
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setCurrentDate(new Date())}>
-                Today
-              </Button>
-              <Button variant="outline" size="sm" onClick={handleNext}>
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-              <span className="text-muted-foreground">
-                {format(currentDate, "MMMM d, yyyy")}
-              </span>
-            </div>
-
-            {/* Simple Status */}
-            <div className="bg-green-50 border border-green-200 p-3 rounded-lg">
-              <h4 className="font-medium text-green-800">Calendar Status</h4>
-              <p className="text-green-700 text-sm">
-                ✅ Calendar page is now working! You should see a "Test Event" on today's date.
-              </p>
-            </div>
-
-            {/* Calendar View */}
-            {renderMonthView()}
+            {/* Calendar Grid */}
+            {renderCalendarView()}
           </div>
         </main>
       </div>
