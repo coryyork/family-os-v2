@@ -24,20 +24,20 @@ export default function CalendarPage() {
     enabled: !!user
   });
 
-  // Get calendar data (todos, goals, issues)
+  // Get team-based calendar data (todos, goals, issues)
   const { data: calendarData } = useQuery({
-    queryKey: ["/api/users/calendar-data"],
-    enabled: !!user
+    queryKey: [`/api/teams/${selectedTeamId}/calendar-data`],
+    enabled: !!user && !!selectedTeamId
   });
 
-  const { data: userGoals = [] } = useQuery({
-    queryKey: [`/api/users/${user?.id}/goals`],
-    enabled: !!user
+  const { data: teamGoals = [] } = useQuery({
+    queryKey: [`/api/teams/${selectedTeamId}/goals`],
+    enabled: !!user && !!selectedTeamId
   });
 
-  const { data: assignedIssues = [] } = useQuery({
-    queryKey: ["/api/users/assigned-issues"],
-    enabled: !!user
+  const { data: teamIssues = [] } = useQuery({
+    queryKey: [`/api/teams/${selectedTeamId}/issues`],
+    enabled: !!user && !!selectedTeamId
   });
 
   // Get date range based on current view
@@ -126,7 +126,7 @@ export default function CalendarPage() {
     }),
     
     // Goals as events
-    ...(userGoals || []).flatMap(goal => {
+    ...(teamGoals || []).flatMap(goal => {
       const events = [];
       if (goal.startDate) {
         events.push({
@@ -152,7 +152,7 @@ export default function CalendarPage() {
     }),
     
     // Issues as events
-    ...(assignedIssues || []).map(issue => ({
+    ...(teamIssues || []).map(issue => ({
       id: issue.id,
       title: issue.title,
       type: "issue" as const,
@@ -162,7 +162,7 @@ export default function CalendarPage() {
     })),
     
     // Milestones as events (from goals)
-    ...(userGoals || []).filter(goal => goal.milestones && goal.milestones.length > 0).flatMap(goal => 
+    ...(teamGoals || []).filter(goal => goal.milestones && goal.milestones.length > 0).flatMap(goal => 
       goal.milestones.map(milestone => ({
         id: `${goal.id}-milestone-${milestone.id}`,
         title: `${milestone.title} (${goal.title})`,
