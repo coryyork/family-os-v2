@@ -111,6 +111,7 @@ export function AIChatWidget() {
   };
   
   const toggleVoiceMode = () => {
+    console.log("🚨 [BUTTON-DEBUG] VOICE BUTTON CLICKED!");
     console.log("🎤 VOICE MODE TOGGLE CLICKED! Settings:", settings?.enableVoice, "Current voice mode:", isVoiceMode);
     console.log("🔍 TOGGLE DEBUG:", { isOpen, isMinimized, isSending });
     // Only block if settings are loaded and explicitly disable voice
