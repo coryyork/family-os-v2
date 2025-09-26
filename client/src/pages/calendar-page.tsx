@@ -1508,37 +1508,48 @@ export default function CalendarPage() {
 
     // Add Google Calendar events if enabled and connected
     if (showGoogleCalendar && googleCalendarEvents) {
-      googleCalendarEvents.forEach(googleEvent => {
-        const startTime = googleEvent.start.dateTime 
-          ? new Date(googleEvent.start.dateTime)
-          : googleEvent.start.date 
-            ? new Date(googleEvent.start.date)
-            : null;
+      try {
+        googleCalendarEvents.forEach(googleEvent => {
+          // Safely access nested properties with null checks
+          if (!googleEvent || !googleEvent.start) {
+            console.warn('Invalid Google Calendar event structure:', googleEvent);
+            return;
+          }
 
-        const endTime = googleEvent.end.dateTime
-          ? new Date(googleEvent.end.dateTime)
-          : googleEvent.end.date
-            ? new Date(googleEvent.end.date)
-            : null;
+          const startTime = googleEvent.start?.dateTime 
+            ? new Date(googleEvent.start.dateTime)
+            : googleEvent.start?.date 
+              ? new Date(googleEvent.start.date)
+              : null;
 
-        if (startTime) {
-          const isAllDay = !googleEvent.start.dateTime; // All day if only date provided
-          
-          events.push({
-            id: `google-${googleEvent.id}`,
-            title: googleEvent.summary || 'Untitled Event',
-            type: "google-calendar",
-            date: startTime,
-            startTime: startTime,
-            endTime: endTime || startTime,
-            allDay: isAllDay,
-            isReadOnly: true,
-            location: googleEvent.location,
-            description: googleEvent.description,
-            htmlLink: googleEvent.htmlLink
-          });
-        }
-      });
+          const endTime = googleEvent.end?.dateTime
+            ? new Date(googleEvent.end.dateTime)
+            : googleEvent.end?.date
+              ? new Date(googleEvent.end.date)
+              : null;
+
+          if (startTime && !isNaN(startTime.getTime())) {
+            const isAllDay = !googleEvent.start?.dateTime; // All day if only date provided
+            
+            events.push({
+              id: `google-${googleEvent.id}`,
+              title: googleEvent.summary || 'Untitled Event',
+              type: "google-calendar",
+              date: startTime,
+              startTime: startTime,
+              endTime: endTime && !isNaN(endTime.getTime()) ? endTime : startTime,
+              allDay: isAllDay,
+              isReadOnly: true,
+              location: googleEvent.location,
+              description: googleEvent.description,
+              htmlLink: googleEvent.htmlLink
+            });
+          }
+        });
+      } catch (error) {
+        console.error('Error processing Google Calendar events:', error);
+        // Continue without Google Calendar events if there's an error
+      }
     }
 
     
