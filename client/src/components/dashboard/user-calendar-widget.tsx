@@ -181,13 +181,42 @@ export default function UserCalendarWidget() {
 
   const calendarDays = generateCalendarDays();
 
-  // Day view helpers
+  // Day view helpers - show more relevant todos for the day
   const getDayEvents = () => {
     const dayStart = startOfDay(currentDate);
     const dayEnd = endOfDay(currentDate);
-    return events.filter(event => 
-      event.date >= dayStart && event.date <= dayEnd
-    );
+    const today = startOfDay(new Date());
+    const isToday = isSameDay(currentDate, new Date());
+    
+    const filtered = events.filter(event => {
+      // Always show events specifically due on this day
+      if (event.date >= dayStart && event.date <= dayEnd) {
+        return true;
+      }
+      
+      // For today's view, also show overdue todos and active todos
+      if (isToday && event.type === 'todo') {
+        // Show overdue todos (due date in the past)
+        if (event.dueDate && new Date(event.dueDate) < today) {
+          return true;
+        }
+        
+        // Show todos without due dates but with start dates in the past (active todos)
+        if (!event.dueDate && event.startDate && new Date(event.startDate) <= today) {
+          return true;
+        }
+        
+        // Show todos that are incomplete and don't have specific dates
+        if (!event.dueDate && !event.startDate && event.status !== 'completed') {
+          return true;
+        }
+      }
+      
+      return false;
+    });
+    
+    
+    return filtered;
   };
 
   const generateTimeSlots = () => {
