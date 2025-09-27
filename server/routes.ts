@@ -5022,9 +5022,10 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     const url = new URL(req.url!, `http://${req.headers.host}`);
     const providedUserId = url.searchParams.get('userId');
     const providedCompanyId = url.searchParams.get('companyId');
+    const token = url.searchParams.get('token');
     
     // iOS FIX: Allow connection without immediate params, wait for auth message
-    const isVoiceIndicator = url.searchParams.has('voice') || url.searchParams.has('client');
+    const isVoiceIndicator = url.searchParams.has('voice') || url.searchParams.has('client') || url.searchParams.has('token');
     
     // Declare variables in proper scope
     let userId: string | null = null;
@@ -5206,8 +5207,30 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       }
     };
     
-    // If we have params, authenticate immediately
-    if (providedUserId && providedCompanyId) {
+    // iOS TOKEN AUTH: Handle token-based authentication first
+    if (token) {
+      try {
+        const decoded = JSON.parse(Buffer.from(token, 'base64').toString());
+        console.log('🔐 [iOS-VOICE] Token authentication:', { userId: decoded.userId, companyId: decoded.companyId });
+        
+        // Verify token age (5 minutes max)
+        const tokenAge = Date.now() - decoded.timestamp;
+        if (tokenAge > 5 * 60 * 1000) {
+          console.error('❌ Token expired');
+          clientWs.close(4001, 'Token expired');
+          return;
+        }
+        
+        if (!await authenticateAndConnect(decoded.userId, decoded.companyId)) {
+          return;
+        }
+      } catch (error) {
+        console.error('❌ Invalid token:', error);
+        clientWs.close(4001, 'Invalid authentication token');
+        return;
+      }
+    } else if (providedUserId && providedCompanyId) {
+      // Standard authentication with params
       if (!await authenticateAndConnect(providedUserId, providedCompanyId)) {
         return;
       }
@@ -5285,7 +5308,12 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     const isVoiceRequest = url.searchParams.has('voice') || url.searchParams.has('client');
     const voiceClient = url.searchParams.get('client');
     
-    console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams, 'isVoiceRequest:', isVoiceRequest, 'client:', voiceClient);
+    // iOS CRITICAL FIX: Check headers for voice indicators when params are stripped
+    const userAgent = request.headers['user-agent'] || '';
+    const isIOSDevice = /iPhone|iPad|iPod/i.test(userAgent);
+    const hasCookie = !!request.headers.cookie;
+    
+    console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams, 'isVoiceRequest:', isVoiceRequest, 'client:', voiceClient, 'iOS:', isIOSDevice, 'hasCookie:', hasCookie);
     
     if (pathname === '/ws') {
       console.log('🚀 Upgrading presence WebSocket');
@@ -5305,6 +5333,14 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       voiceWss.handleUpgrade(request, socket, head, (ws) => {
         voiceWss.emit('connection', ws, request);
       });
+    } else if (pathname === '/' && isIOSDevice && hasCookie) {
+      // iOS SUPER FALLBACK: If it's an iOS device with a session cookie, assume it might be a voice request
+      // This is a last resort for when iOS strips ALL parameters
+      console.log('🍎 [iOS-FALLBACK] Detected potential iOS voice request without params, routing to voice handler');
+      request.url = '/realtime-voice';
+      voiceWss.handleUpgrade(request, socket, head, (ws) => {
+        voiceWss.emit('connection', ws, request);
+      });
     } else {
       // Silently reject HMR and other development connections to reduce log noise
       if (pathname === '/' && request.url?.includes('token=')) {
@@ -5317,6 +5353,28 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     }
   });
   
+  // Voice WebSocket authentication endpoint for iOS
+  app.get("/api/voice/auth", requireAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Generate a temporary token for voice authentication
+      const token = Buffer.from(JSON.stringify({ userId, companyId, timestamp: Date.now() })).toString('base64');
+      
+      res.json({
+        success: true,
+        userId,
+        companyId,
+        token,
+        wsUrl: `${req.protocol === 'https' ? 'wss' : 'ws'}://${req.get('host')}/realtime-voice?token=${token}`
+      });
+    } catch (error) {
+      console.error('Error generating voice auth:', error);
+      res.status(500).json({ error: 'Failed to generate voice auth' });
+    }
+  });
+
   // Google Calendar routes
   app.get("/api/google-calendar/connect", requireAuth, async (req, res, next) => {
     try {

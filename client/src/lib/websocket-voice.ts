@@ -500,25 +500,18 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           console.log("🍎 [VOICE-iOS] Detected iOS/Production environment, fetching WebSocket config from server...");
           
           try {
-            const response = await fetch('/api/ws-config', { credentials: 'include' });
+            const response = await fetch('/api/voice/auth', { credentials: 'include' });
             if (response.ok) {
-              const wsConfig = await response.json();
+              const authData = await response.json();
+              console.log("🔐 [VOICE-iOS] Got auth token from server");
               
-              // Normalize URL and enforce correct path
-              let baseUrl = wsConfig.voiceUrl;
-              const urlObj = new URL(baseUrl || `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/realtime-voice`);
+              // Use the authenticated WebSocket URL directly from server
+              wsUrl = authData.wsUrl;
+              console.log("🍎 [VOICE-iOS] Using authenticated WebSocket URL:", wsUrl);
               
-              // Force correct path if missing or incorrect
-              if (!urlObj.pathname || urlObj.pathname === '/') {
-                urlObj.pathname = '/realtime-voice';
-              }
-              
-              // Add query parameters
-              if (this.config?.userId) urlObj.searchParams.set('userId', this.config.userId);
-              if (this.config?.companyId) urlObj.searchParams.set('companyId', this.config.companyId);
-              
-              wsUrl = urlObj.toString();
-              console.log("🍎 [VOICE-iOS] Normalized URL:", wsUrl);
+              // Store auth info for fallback authentication after connection
+              this.config!.userId = authData.userId;
+              this.config!.companyId = authData.companyId;
             } else {
               throw new Error(`Failed to fetch WebSocket config: ${response.status}`);
             }
@@ -627,8 +620,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           isSecureContext: window.isSecureContext
         });
         
+        // Create standard WebSocket (headers not supported in browser WebSocket API)
         this.ws = new WebSocket(wsUrl);
-        console.log("🚀 [DEBUG] Voice WebSocket object created, readyState:", this.ws.readyState);
+        console.log("🚀 [DEBUG] Voice WebSocket object created, readyState:", this.ws.readyState, "URL:", wsUrl);
         
         // iOS FALLBACK: Send authentication message immediately after connection
         // This handles cases where iOS strips URL parameters
