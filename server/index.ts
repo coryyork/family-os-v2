@@ -134,7 +134,7 @@ app.use((req, res, next) => {
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
     res.setHeader('Surrogate-Control', 'no-store');
-    res.setHeader('Vary', 'Authorization');
+    res.setHeader('Vary', 'Authorization, Cookie');
     
     // WebSocket upgrade specific
     if (req.headers.upgrade === 'websocket') {
@@ -167,8 +167,11 @@ app.use((req, res, next) => {
     const duration = Date.now() - start;
     if (path.startsWith("/api")) {
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
-      if (capturedJsonResponse) {
-        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
+      // SECURITY: Do not log response bodies that may contain sensitive tokens
+      if (capturedJsonResponse && !path.includes('/ws-config') && !path.includes('/ai/')) {
+        // Only log non-sensitive endpoints, truncate to 100 chars
+        const truncated = JSON.stringify(capturedJsonResponse).substring(0, 100);
+        logLine += ` :: ${truncated}${truncated.length >= 100 ? '…' : ''}`;
       }
 
       if (logLine.length > 80) {

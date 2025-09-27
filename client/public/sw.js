@@ -98,7 +98,8 @@ self.addEventListener('fetch', (event) => {
   if (shouldNeverCache) {
     // CRITICAL: Direct fetch without any caching
     console.log(`[SW ${SW_VERSION}] BYPASS: ${pathname}`);
-    event.respondWith(fetch(request));
+    // SAFARI iOS FIX: Explicitly set no-store to prevent any browser caching
+    event.respondWith(fetch(request, { cache: 'no-store' }));
     return;
   }
   
