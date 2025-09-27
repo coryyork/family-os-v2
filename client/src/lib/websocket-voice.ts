@@ -90,6 +90,13 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   constructor() {
     super();
     
+    // SAFARI iOS LIVE SITE FIX: Clear stale cached state on construction
+    if (this.isIOSSafari()) {
+      console.log("🍎 [SAFARI-LIVE] Detected Safari iOS - clearing stale cached state");
+      // Force clear any cached audio state from previous sessions
+      this.clearSafariIOSCachedState();
+    }
+    
     // Initialize Safari iOS page lifecycle handlers
     if (this.isIOSSafari() || this.isIOSDevice()) {
       this.initializeSafariLifecycleHandlers();
@@ -243,18 +250,28 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         }
       }
 
-      // SAFARI iOS FIX: Always create fresh AudioContext for Safari iOS
+      // SAFARI iOS LIVE SITE FIX: Always create fresh AudioContext for Safari iOS
       const isIOSSafari = this.isIOSSafari();
       if (isIOSSafari) {
-        // Force fresh AudioContext creation for Safari iOS
+        // Force fresh AudioContext creation for Safari iOS (prevents cache issues)
         if (this.audioContext) {
-          console.log("🍎 [SAFARI iOS] Closing existing AudioContext for fresh creation...");
+          console.log("🍎 [SAFARI-LIVE] Closing existing AudioContext for fresh creation...");
           try {
             await this.audioContext.close();
           } catch (err) {
-            console.warn("🍎 [SAFARI iOS] AudioContext close warning:", err);
+            console.warn("🍎 [SAFARI-LIVE] AudioContext close warning:", err);
           }
           this.audioContext = null;
+        }
+        
+        // Clear any global reference that Safari might cache
+        if ((window as any).__safariAudioContext) {
+          try {
+            await (window as any).__safariAudioContext.close();
+          } catch (e) {
+            // Ignore errors
+          }
+          delete (window as any).__safariAudioContext;
         }
       } else if (this.audioContext && this.audioContext.state !== 'closed') {
         // Non-Safari: Reuse existing AudioContext if available
@@ -1532,7 +1549,19 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     // Check for standalone mode (iOS PWA)
     const isStandalone = (navigator as any).standalone || window.matchMedia('(display-mode: standalone)').matches;
     
-    return isIOS || isIOSWebView || (hasIOSFeatures && isStandalone);
+    // Check for Replit iOS app specifically
+    const isReplitIOS = /replit/i.test(userAgent) && (isIOS || isIOSWebView);
+    
+    return isIOS || isIOSWebView || (hasIOSFeatures && isStandalone) || isReplitIOS;
+  }
+  
+  private isReplitIOSApp(): boolean {
+    const userAgent = navigator.userAgent.toLowerCase();
+    // Detect Replit iOS app specifically
+    return /replit/i.test(userAgent) && (
+      /ipad|iphone|ipod/.test(userAgent) || 
+      /os \d+_\d+(_\d+)? like mac os x/.test(userAgent)
+    );
   }
   
   private isIOSSafari(): boolean {
@@ -1964,6 +1993,67 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     }
   }
 
+  // SAFARI iOS LIVE SITE CACHE FIX: Clear stale cached state
+  private clearSafariIOSCachedState(): void {
+    try {
+      console.log("🍎 [SAFARI-LIVE] Clearing Safari iOS cached state for live site...");
+      
+      // Generate a unique session ID to force new session
+      const sessionId = `voice-session-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+      sessionStorage.setItem('voice-session-id', sessionId);
+      
+      // Clear all voice-related localStorage entries
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && (
+          key.includes('voice') || 
+          key.includes('audio') || 
+          key.includes('websocket') ||
+          key.includes('openai') ||
+          key.includes('session')
+        )) {
+          keysToRemove.push(key);
+        }
+      }
+      
+      keysToRemove.forEach(key => {
+        localStorage.removeItem(key);
+        console.log(`🍎 [SAFARI-LIVE] Cleared localStorage key: ${key}`);
+      });
+      
+      // Clear all sessionStorage except the new session ID
+      const sessionKeysToKeep = ['voice-session-id'];
+      const sessionKeysToRemove: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const key = sessionStorage.key(i);
+        if (key && !sessionKeysToKeep.includes(key)) {
+          sessionKeysToRemove.push(key);
+        }
+      }
+      
+      sessionKeysToRemove.forEach(key => {
+        sessionStorage.removeItem(key);
+        console.log(`🍎 [SAFARI-LIVE] Cleared sessionStorage key: ${key}`);
+      });
+      
+      // Force clear any existing AudioContext reference
+      if ((window as any).__safariAudioContext) {
+        try {
+          (window as any).__safariAudioContext.close();
+        } catch (e) {
+          // Ignore errors
+        }
+        delete (window as any).__safariAudioContext;
+      }
+      
+      console.log(`✅ [SAFARI-LIVE] Safari iOS cache state cleared - session ${sessionId}`);
+      
+    } catch (error) {
+      console.error("❌ [SAFARI-LIVE] Failed to clear Safari iOS cached state:", error);
+    }
+  }
+  
   // COMPREHENSIVE PWA STORAGE CLEANUP: Clear all persistent state that survives cache clear
   private async clearComprehensivePWAStorage(): Promise<void> {
     try {
