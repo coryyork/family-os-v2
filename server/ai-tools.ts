@@ -931,6 +931,173 @@ export const aiToolFunctions: ToolFunction[] = [
       const { id, ...updates } = params;
       return await storage.updateKnowledgeItem(id, updates);
     }
+  },
+
+  // Goal Milestones - Read/Write
+  {
+    name: "list_goal_milestones",
+    description: "LIST MILESTONES FOR A GOAL - Use when user asks about milestones for a specific goal. Shows milestones with titles, due dates, and completion status. Always call this when user asks 'what are the milestones for [goal]', 'show me milestones', or wants to see goal progress.",
+    parameters: {
+      type: "object",
+      properties: {
+        goalId: { type: "string", description: "Goal ID to get milestones for - use list_goals first to find the goal ID" }
+      },
+      required: ["goalId"]
+    },
+    execute: async (params, context) => {
+      // Get milestones for this goal and return simple flat structure for voice AI
+      const goal = await storage.getGoalWithDetails(params.goalId);
+      if (!goal) {
+        throw new Error("Goal not found");
+      }
+      
+      // Return simple flat milestone objects (like getUserTodos pattern)
+      return goal.milestones?.map((milestone: any) => ({
+        id: milestone.id,
+        title: milestone.title,
+        description: milestone.description,
+        dueDate: milestone.dueDate,
+        completed: milestone.completed,
+        assigneeName: milestone.assignee?.username || 'Unassigned',
+        goalTitle: goal.title
+      })) || [];
+    }
+  },
+
+  {
+    name: "create_milestone", 
+    description: "CREATE A NEW MILESTONE - Add a milestone to track progress on a goal. Milestones are key checkpoints with due dates that help break down larger goals into manageable steps.",
+    parameters: {
+      type: "object",
+      properties: {
+        goalId: { type: "string", description: "Goal ID to add milestone to - use list_goals to find the goal ID" },
+        title: { type: "string", description: "Milestone title - be specific and actionable" },
+        description: { type: "string", description: "Optional detailed description of the milestone" },
+        dueDate: { type: "string", description: "Due date in ISO format (e.g., '2025-12-31') - highly recommended for tracking" },
+        assigneeId: { type: "string", description: "Optional user ID to assign this milestone to - defaults to current user" }
+      },
+      required: ["goalId", "title"]
+    },
+    execute: async (params, context) => {
+      // Validate goal exists and user has access
+      const goal = await storage.getGoalWithDetails(params.goalId);
+      if (!goal) {
+        throw new Error("Goal not found or access denied");
+      }
+
+      // Validate assignee if provided, default to current user
+      const assigneeId = await validateAssigneeId(params.assigneeId, context.userId, storage);
+
+      const milestone = {
+        goalId: params.goalId,
+        title: params.title,
+        description: params.description || null,
+        dueDate: params.dueDate ? new Date(params.dueDate) : null,
+        assigneeId,
+        completed: false
+      };
+
+      const newMilestone = await storage.createGoalMilestone(milestone);
+      
+      // Broadcast cache invalidation for real-time updates
+      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+        `/api/goals/${params.goalId}/details`,
+        `/api/users/${assigneeId}/milestones`,
+        `/api/dashboard/stats`
+      ]);
+
+      return {
+        ...newMilestone,
+        goalTitle: goal.title,
+        assigneeName: assigneeId === context.userId ? 'You' : 'Assigned user'
+      };
+    }
+  },
+
+  {
+    name: "update_milestone",
+    description: "UPDATE MILESTONE - Modify milestone properties like due date, title, description, or completion status. Use this to change milestone due dates, mark as complete, or update details.",
+    parameters: {
+      type: "object", 
+      properties: {
+        milestoneId: { type: "string", description: "Milestone ID to update - use list_goal_milestones to find milestone IDs" },
+        title: { type: "string", description: "Updated milestone title" },
+        description: { type: "string", description: "Updated milestone description" },
+        dueDate: { type: "string", description: "Updated due date in ISO format (e.g., '2025-12-31')" },
+        completed: { type: "boolean", description: "Mark milestone as completed (true) or incomplete (false)" },
+        assigneeId: { type: "string", description: "Updated assignee user ID" }
+      },
+      required: ["milestoneId"]
+    },
+    execute: async (params, context) => {
+      const { milestoneId, ...updates } = params;
+      
+      // Convert date string to Date object if provided
+      if (updates.dueDate) {
+        updates.dueDate = new Date(updates.dueDate);
+      }
+
+      // If marking as completed, set completion timestamp
+      if (updates.completed === true) {
+        updates.completedAt = new Date();
+      } else if (updates.completed === false) {
+        updates.completedAt = null;
+      }
+
+      // Validate assignee if provided
+      if (updates.assigneeId) {
+        updates.assigneeId = await validateAssigneeId(updates.assigneeId, context.userId, storage);
+      }
+
+      const updatedMilestone = await storage.updateGoalMilestone(milestoneId, updates);
+      
+      if (updatedMilestone) {
+        // Broadcast cache invalidation
+        await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+          `/api/goals/${updatedMilestone.goalId}/details`,
+          `/api/users/${updatedMilestone.assigneeId}/milestones`,
+          `/api/dashboard/stats`
+        ]);
+      }
+
+      return updatedMilestone;
+    }
+  },
+
+  {
+    name: "delete_milestone",
+    description: "DELETE MILESTONE - Remove a milestone from a goal. Use this when a milestone is no longer needed or was created by mistake.",
+    parameters: {
+      type: "object",
+      properties: {
+        milestoneId: { type: "string", description: "Milestone ID to delete - use list_goal_milestones to find milestone IDs" }
+      },
+      required: ["milestoneId"]
+    },
+    execute: async (params, context) => {
+      // Get milestone details before deletion for cache invalidation
+      const milestones = await storage.getMilestonesByUser(context.userId, context.companyId);
+      const milestone = milestones.find((m: any) => m.id === params.milestoneId);
+      
+      if (!milestone) {
+        throw new Error("Milestone not found or access denied");
+      }
+
+      await storage.deleteGoalMilestone(params.milestoneId);
+      
+      // Broadcast cache invalidation
+      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+        `/api/goals/${milestone.goalId}/details`,
+        `/api/users/${context.userId}/milestones`,
+        `/api/dashboard/stats`
+      ]);
+
+      return { 
+        success: true, 
+        message: `Milestone "${milestone.title}" deleted successfully`,
+        goalTitle: milestone.goal?.title || 'Unknown goal'
+      };
+    }
   }
 ];
 
