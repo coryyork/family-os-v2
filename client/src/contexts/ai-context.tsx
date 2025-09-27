@@ -137,28 +137,6 @@ export function AIProvider({ children }: { children: ReactNode }) {
           startListening();
         }
       },
-      onVoiceReset: () => {
-        console.log("🍎 [PWA Session] Voice reset requested - clearing stale voice service state");
-        
-        // Clear stale voice service state on fresh app launches
-        if (voiceService) {
-          console.log("🍎 [PWA Session] Disconnecting stale voice service...");
-          voiceService.disconnect();
-          setVoiceService(null);
-        }
-        
-        // Reset voice states to clean state
-        setIsListening(false);
-        setIsConnecting(false);
-        setVoiceError(null);
-        setIsMuted(false);
-        
-        // Clear any lingering authentication issues
-        queryClient.invalidateQueries({ queryKey: ["/api/ai/settings"] });
-        queryClient.invalidateQueries({ queryKey: ["/api/user"] });
-        
-        console.log("🍎 [PWA Session] Voice service state reset complete");
-      },
       onError: (error) => {
         console.error("🍎 [PWA Session] Session management error:", error);
         
@@ -172,7 +150,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
     
     // Track voice active state
     pwaSessionManager.setVoiceActive(isListening);
-  }, [isVoiceMode, isListening, voiceService, toast]);
+  }, [isVoiceMode, isListening, toast]);
   
   // Send message function
   const sendMessage = async (message: string) => {
@@ -329,15 +307,11 @@ export function AIProvider({ children }: { children: ReactNode }) {
     console.log("🎯 START LISTENING CALLED!");
     setIsConnecting(true);
     
-    // Check if this is a fresh app launch that might need special handling
-    const isFreshLaunch = pwaSessionManager.isFreshLaunch();
-    
     console.log("🔍 DEBUG: Current state:", {
       user: user ? { id: user.id, companyId: user.companyId } : null,
       settingsLoading,
       settingsError: settingsError ? (settingsError as any) : null,
-      settings: settings ? { enableVoice: (settings as any)?.enableVoice } : null,
-      isFreshLaunch
+      settings: settings ? { enableVoice: (settings as any)?.enableVoice } : null
     });
     
     const aiSettings = settings as AISettings | null;
@@ -401,35 +375,24 @@ export function AIProvider({ children }: { children: ReactNode }) {
         username: user?.username
       });
       
-      // SAFARI iOS FIX: Get fresh user data from server if context is stale OR if fresh launch
+      // SAFARI iOS FIX: Get fresh user data from server if context is stale
       let authenticatedUser = user;
-      if (!user?.id || !user?.companyId || isFreshLaunch) {
-        const reason = isFreshLaunch ? "Fresh app launch" : "User context missing";
-        console.log(`🍎 [Safari iOS] ${reason}, fetching fresh authentication...`);
+      if (!user?.id || !user?.companyId) {
+        console.log("🍎 [Safari iOS] User context missing, fetching fresh authentication...");
         try {
-          const userResponse = await fetch('/api/user', { 
-            credentials: 'include',
-            cache: 'no-cache' // Force fresh data on fresh launches
-          });
+          const userResponse = await fetch('/api/user', { credentials: 'include' });
           if (userResponse.ok) {
             authenticatedUser = await userResponse.json();
             console.log("🍎 [Safari iOS] Fresh user data fetched:", {
               id: authenticatedUser?.id,
-              companyId: authenticatedUser?.companyId,
-              reason
+              companyId: authenticatedUser?.companyId
             });
           } else {
             throw new Error(`Failed to fetch user data: ${userResponse.status}`);
           }
         } catch (authError) {
           console.error("🍎 [Safari iOS] Failed to get fresh auth:", authError);
-          
-          // Provide better error messages for fresh launch scenarios
-          if (isFreshLaunch) {
-            throw new Error("Voice service needs authentication refresh after app restart. Please try again or refresh the page.");
-          } else {
-            throw new Error("Authentication required. Please refresh the page and log in again.");
-          }
+          throw new Error("Authentication required. Please refresh the page and log in again.");
         }
       }
 
@@ -470,21 +433,16 @@ export function AIProvider({ children }: { children: ReactNode }) {
           setIsConnecting(false);
           setIsVoiceMode(false);
           
-          // Show specific error messages with enhanced fresh launch detection
+          // Show specific error messages
           let errorMessage = "Voice Connection Error";
           let description = error.message;
-          const isFreshLaunchError = isFreshLaunch || error.message.includes('restart') || error.message.includes('refresh');
           
           if (error.message.includes('Microphone access')) {
             errorMessage = "Microphone Access Required";
             description = "Please allow microphone access to use voice chat.";
-          } else if (error.message.includes('WebSocket connection') || error.message.includes('authentication')) {
-            errorMessage = isFreshLaunchError ? "Fresh Launch Connection Error" : "Connection Error";
-            if (isFreshLaunchError) {
-              description = "Voice connection needs refresh after app restart. Please try connecting again.";
-            } else {
-              description = "Could not connect to voice service. Please check your internet connection.";
-            }
+          } else if (error.message.includes('WebSocket connection')) {
+            errorMessage = "Connection Error";
+            description = "Could not connect to voice service. Please check your internet connection.";
           }
           
           toast({
@@ -495,14 +453,12 @@ export function AIProvider({ children }: { children: ReactNode }) {
           
           // Check if this is likely a production/published environment issue
           const isPublishedApp = window.location.hostname.includes('.replit.app') || window.location.hostname.includes('.repl.co');
-          const isWebSocketError = description.includes('WebSocket') || description.includes('connection') || description.includes('timeout') || description.includes('authentication');
+          const isWebSocketError = description.includes('WebSocket') || description.includes('connection') || description.includes('timeout');
           const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
           const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
           
           let userFriendlyMessage = description;
-          if (isFreshLaunchError && (isSafari || isIOS)) {
-            userFriendlyMessage = "Voice service needs reconnection after app restart. Please try again - no page refresh needed.";
-          } else if (isWebSocketError && (isSafari || isIOS)) {
+          if (isWebSocketError && (isSafari || isIOS)) {
             userFriendlyMessage = "Voice connection failed. Safari/iOS may need a page refresh to reconnect properly.";
           } else if (isWebSocketError) {
             userFriendlyMessage = "Voice connection failed. Please check your internet connection and try again.";
@@ -510,12 +466,11 @@ export function AIProvider({ children }: { children: ReactNode }) {
           
           setVoiceError(userFriendlyMessage);
           
-          // CRITICAL FIX: Clear error faster for fresh launch issues to allow quicker retry
-          const errorTimeout = isFreshLaunchError ? 3000 : (isPublishedApp ? 10000 : 5000);
+          // CRITICAL FIX: Clear error after shorter time to allow quicker retry
           setTimeout(() => {
             console.log("🔄 Clearing voice error to allow retry");
             setVoiceError(null);
-          }, errorTimeout);
+          }, isPublishedApp ? 10000 : 5000); // Longer timeout for production issues
         },
         onStatusChange: (status: string) => {
           console.log("📊 Voice status changed to:", status);

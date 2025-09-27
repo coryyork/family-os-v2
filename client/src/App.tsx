@@ -11,7 +11,6 @@ import { AIProvider } from "@/contexts/ai-context";
 import { UIInteractionProvider } from "@/contexts/ui-interaction-context";
 import { AIChatWidget } from "@/components/ai-chat-widget";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
-import { pwaSessionManager } from "@/lib/pwa-session-manager";
 import { useEffect } from "react";
 import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth-page";
@@ -98,18 +97,6 @@ function App() {
     return () => {
       window.removeEventListener('unhandledrejection', handleUnhandledRejection);
     };
-  }, []);
-
-  // Backup PWA session manager initialization to ensure it runs
-  useEffect(() => {
-    // Only initialize if not already done (防重复初始化)
-    if (!pwaSessionManager.getState().isPWA && /iPad|iPhone|iPod/.test(navigator.userAgent)) {
-      console.log('🍎 [PWA Session] Backup initialization for iOS Safari...');
-      pwaSessionManager.init({
-        sessionStaleThreshold: 10000,
-        enableDebugLogging: true,
-      });
-    }
   }, []);
 
   return (

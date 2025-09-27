@@ -8,18 +8,14 @@ export interface PWASessionState {
   isBackground: boolean;
   lastForegroundTime: number;
   sessionStale: boolean;
-  isFreshLaunch: boolean;
-  appStartTime: number;
 }
 
 export interface PWASessionConfig {
   onAuthRefresh?: (user: any) => void;
   onVoiceReconnect?: () => void;
-  onVoiceReset?: () => void;
   onError?: (error: Error) => void;
   sessionStaleThreshold?: number; // milliseconds
   enableDebugLogging?: boolean;
-  forceAuthOnFreshLaunch?: boolean;
 }
 
 export class PWASessionManager {
@@ -40,22 +36,13 @@ export class PWASessionManager {
   private onPageHide = this.handlePageHide.bind(this);
 
   private constructor() {
-    const now = Date.now();
-    const lastSessionTime = this.getLastSessionTime();
-    const isFreshLaunch = this.detectFreshLaunch(lastSessionTime, now);
-    
     this.state = {
       isPWA: pwaManager.isInstalled(),
       isVisible: !document.hidden,
       isBackground: document.hidden,
-      lastForegroundTime: now,
-      sessionStale: false,
-      isFreshLaunch,
-      appStartTime: now
+      lastForegroundTime: Date.now(),
+      sessionStale: false
     };
-    
-    // Store session start time for fresh launch detection
-    this.storeSessionTime(now);
   }
 
   static getInstance(): PWASessionManager {
@@ -76,7 +63,6 @@ export class PWASessionManager {
     this.config = {
       sessionStaleThreshold: 10000, // 10 seconds for iOS PWA (reduced from 30s)
       enableDebugLogging: true,
-      forceAuthOnFreshLaunch: true, // Always refresh auth on fresh launches
       ...config
     };
 
@@ -85,8 +71,6 @@ export class PWASessionManager {
         isPWA: this.state.isPWA,
         isVisible: this.state.isVisible,
         isBackground: this.state.isBackground,
-        isFreshLaunch: this.state.isFreshLaunch,
-        appStartTime: this.state.appStartTime,
         userAgent: navigator.userAgent
       });
     }
@@ -100,15 +84,6 @@ export class PWASessionManager {
 
     this.setupEventListeners();
     this.initialized = true;
-    
-    // Handle fresh app launches immediately
-    if (this.state.isFreshLaunch) {
-      console.log('🍎 [PWA Session] Fresh app launch detected, handling startup...');
-      // Use setTimeout to allow React to finish initialization
-      setTimeout(() => {
-        this.handleFreshLaunch();
-      }, 1000);
-    }
   }
 
   updateConfig(config: Partial<PWASessionConfig>): void {
@@ -356,72 +331,6 @@ export class PWASessionManager {
   async forceAuthRefresh(): Promise<any> {
     this.state.sessionStale = true;
     return this.refreshAuthentication();
-  }
-
-  // Fresh launch detection methods
-  private getLastSessionTime(): number | null {
-    try {
-      const stored = sessionStorage.getItem('pwa-session-time');
-      return stored ? parseInt(stored, 10) : null;
-    } catch {
-      return null;
-    }
-  }
-
-  private storeSessionTime(time: number): void {
-    try {
-      sessionStorage.setItem('pwa-session-time', time.toString());
-    } catch {
-      // Ignore storage errors
-    }
-  }
-
-  private detectFreshLaunch(lastSessionTime: number | null, currentTime: number): boolean {
-    if (!lastSessionTime) {
-      // No previous session stored, definitely a fresh launch
-      return true;
-    }
-    
-    // If more than 30 seconds since last session, consider it a fresh launch
-    // This helps distinguish force-close/reopen from quick background/foreground
-    const timeSinceLastSession = currentTime - lastSessionTime;
-    const freshLaunchThreshold = 30000; // 30 seconds
-    
-    return timeSinceLastSession > freshLaunchThreshold;
-  }
-
-  private async handleFreshLaunch(): Promise<void> {
-    if (this.config.enableDebugLogging) {
-      console.log('🍎 [PWA Session] Handling fresh app launch...');
-    }
-
-    // Always refresh authentication on fresh launches for iOS PWA
-    if (this.config.forceAuthOnFreshLaunch) {
-      console.log('🍎 [PWA Session] Fresh launch - forcing authentication refresh...');
-      try {
-        await this.refreshAuthentication();
-      } catch (error) {
-        console.error('🍎 [PWA Session] Fresh launch auth refresh failed:', error);
-      }
-    }
-
-    // Clear any stale voice service state
-    if (this.config.onVoiceReset) {
-      console.log('🍎 [PWA Session] Fresh launch - resetting voice service state...');
-      this.config.onVoiceReset();
-    }
-
-    // Reset fresh launch flag after handling
-    this.state.isFreshLaunch = false;
-  }
-
-  // Public API additions
-  isFreshLaunch(): boolean {
-    return this.state.isFreshLaunch;
-  }
-
-  async handleFreshLaunchManually(): Promise<void> {
-    await this.handleFreshLaunch();
   }
 
   destroy(): void {
