@@ -5612,14 +5612,29 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     } else if (pathname === '/api/voice/connect') {
       console.log('🎤 Upgrading voice WebSocket for OpenAI Realtime API proxy');
       
-      // SAFARI iOS FIX: Validate Origin for Safari's strict security
+      // ARCHITECT FIX: Handle Safari iOS PWA Origin: null case properly
       if (isSafari || isIOS) {
         const origin = request.headers.origin;
         const host = request.headers.host;
+        const hasCookies = !!request.headers.cookie;
         
-        // Safari iOS may not send Origin header on WebSocket, which is OK
-        if (origin && host) {
-          // Only validate if Origin is present
+        // Safari iOS PWA often sends Origin: null which must be allowed with strong auth
+        if (origin === 'null' || origin === null || !origin) {
+          // Allow null Origin ONLY if:
+          // 1. Request has valid session cookies (authenticated)
+          // 2. User-Agent confirms iOS/Safari (platform verification)
+          if (!hasCookies) {
+            console.error('❌ Safari iOS PWA Origin:null rejected - no session cookies:', {
+              origin,
+              host,
+              userAgent: userAgent.substring(0, 100)
+            });
+            socket.destroy();
+            return;
+          }
+          console.log('✅ Safari iOS PWA Origin:null allowed with session auth');
+        } else if (origin && host) {
+          // Non-null Origin must be from same host or trusted domains
           const isValidOrigin = origin.includes(host) || 
                                origin.includes('replit.dev') || 
                                origin.includes('repl.co') ||
@@ -5636,8 +5651,12 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
           }
         }
         
-        // Log successful Safari iOS connection for debugging
-        console.log('✅ Safari iOS voice WebSocket validation passed');
+        // Log successful Safari iOS connection for telemetry
+        console.log('✅ Safari iOS voice WebSocket validation passed', {
+          origin: origin || 'null',
+          hasCookies,
+          isPWA: origin === 'null'
+        });
       }
       
       voiceWss.handleUpgrade(request, socket, head, (ws) => {

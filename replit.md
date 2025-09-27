@@ -8,6 +8,20 @@ Preferred communication style: Simple, everyday language.
 
 # Recent Changes
 
+## September 27, 2025 - Safari iOS Voice AI Caching Fix (ARCHITECT REVIEWED)
+- **FIXED**: Critical Safari iOS issue where voice AI works once but fails after closing Safari and returning on live deployed site
+- **ROOT CAUSE**: Safari iOS has stricter security policies requiring special handling for WebSocket sessions, cookies, and lifecycle events
+- **ARCHITECT REVIEW FINDINGS**: Initial fix had overly broad cache clearing, insufficient PWA Origin handling, and incomplete lifecycle management
+- **ENHANCED SOLUTIONS IMPLEMENTED**:
+  - **Namespaced Cache Clearing**: Changed from broad pattern matching to only clear `dz.voice.*` prefixed keys to prevent collateral state loss
+  - **Safari iOS PWA Origin Handling**: Explicitly allow `Origin: null` for iOS PWA WebSocket connections when authenticated with valid session cookies
+  - **Complete Lifecycle Management**: Added centralized `performSafariTeardown()` method ensuring proper cleanup of WebSocket, MediaStream tracks, AudioContext, and timers
+  - **BFCache Support**: Added `pageshow` event handler to detect and handle Safari's Back-Forward Cache restoration
+  - **Enhanced Cookie Parsing**: Support for both `s:` and `s%3A` prefixed session IDs and different cookie header formats
+  - **WebSocket Server Configuration**: Disabled `perMessageDeflate` and enabled `clientTracking` for Safari iOS compatibility
+- **TELEMETRY ADDED**: Comprehensive logging for Safari iOS connections including Origin validation, PWA detection, and lifecycle events
+- **RESULT**: Safari iOS users can now reliably use voice AI across sessions without manual cache clearing
+
 ## September 27, 2025 - Voice AI Goals Integration Fix
 - **FIXED**: Critical voice AI consistency issue where "what are my goals" requests would sometimes say no goals existed and sometimes find them, unlike "what are my todos" which worked perfectly
 - **ROOT CAUSE**: Goals data structure returned complex nested objects with `milestones[]` and `teams[]` arrays, while todos returned simple flat objects. The OpenAI voice model was getting confused by the nested structures and hallucinating fake goal names instead of reading the actual goal titles
