@@ -68,6 +68,144 @@ export interface ToolFunction {
   execute: (params: any, context: { userId: string; companyId: string }) => Promise<any>;
 }
 
+// Reduced set of essential tools for Realtime API (voice)
+export const voiceToolFunctions: ToolFunction[] = [
+  // Goals - Essential for voice
+  {
+    name: "list_goals",
+    description: "LIST ALL GOALS - Use this to see existing goals before creating todos or when user asks about goals. Essential for linking todos to goals. Shows goal IDs needed for create_todo.",
+    parameters: {
+      type: "object",
+      properties: {
+        teamId: { type: "string", description: "Optional team ID to filter goals" }
+      }
+    },
+    execute: async (params, context) => {
+      if (params.teamId) {
+        return await storage.getGoalsByTeam(params.teamId);
+      }
+      return await storage.getGoalsByAllTeams(context.userId);
+    }
+  },
+  
+  {
+    name: "create_goal",
+    description: "CREATE A NEW GOAL - Use when user wants to create/add/make a goal. Goals help organize and track progress toward larger objectives. After creating, you can link todos to this goal.",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Goal title - be specific and actionable" },
+        description: { type: "string", description: "Detailed description of what the goal aims to achieve" },
+        teamId: { type: "string", description: "Team ID for the goal - use list_teams to find team IDs or use team names like 'leadership', 'development', etc." },
+        dueDate: { type: "string", description: "Due date in ISO format (e.g., '2025-12-31')" },
+        priority: { type: "string", enum: ["company", "team", "personal"], description: "Goal level - company for organization-wide, team for team-specific, personal for individual goals" }
+      },
+      required: ["title"]
+    },
+    execute: async (params, context) => {
+      const fullTool = aiToolFunctions.find(t => t.name === "create_goal");
+      return fullTool!.execute(params, context);
+    }
+  },
+
+  {
+    name: "list_teams",
+    description: "LIST ALL TEAMS - Use this to show user their available teams when they need to specify a team for goals or todos. Essential when user doesn't specify which team.",
+    parameters: {
+      type: "object",
+      properties: {}
+    },
+    execute: async (params, context) => {
+      const fullTool = aiToolFunctions.find(t => t.name === "list_teams");
+      return fullTool!.execute(params, context);
+    }
+  },
+
+  {
+    name: "list_todos",
+    description: "LIST ALL TODOS - MANDATORY before updating todos. Use this to find todo IDs by title or see all todos. Always call this first when user asks to update, complete, or change a todo.",
+    parameters: {
+      type: "object",
+      properties: {
+        teamId: { type: "string", description: "Optional team ID to filter todos" },
+        assigneeId: { type: "string", description: "Optional assignee ID to filter todos" }
+      }
+    },
+    execute: async (params, context) => {
+      const fullTool = aiToolFunctions.find(t => t.name === "list_todos");
+      return fullTool!.execute(params, context);
+    }
+  },
+
+  {
+    name: "create_todo",
+    description: "CREATE A TODO TASK - MANDATORY TOOL. Use this tool whenever user says 'create', 'add', 'make', or 'new' followed by 'todo', 'task', or similar. DO NOT respond with text - CALL THIS TOOL.",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Todo title" },
+        description: { type: "string", description: "Todo description" },
+        teamId: { type: "string", description: "Team ID or team name for the todo (optional - will use user's default team if not specified). You can use team names like 'leadership', 'development', etc." },
+        assigneeId: { type: "string", description: "User ID to assign the todo to" },
+        dueDate: { type: "string", description: "Due date in ISO format" },
+        priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority (1=highest, 5=lowest)" },
+        goalId: { type: "string", description: "Goal ID to link this todo to a specific goal - use list_goals to find goal IDs. This creates a relationship between the todo and goal for better organization." },
+        recurrenceType: { type: "string", enum: ["none", "daily", "weekly", "monthly", "yearly"] }
+      },
+      required: ["title"]
+    },
+    execute: async (params, context) => {
+      const fullTool = aiToolFunctions.find(t => t.name === "create_todo");
+      return fullTool!.execute(params, context);
+    }
+  },
+
+  {
+    name: "find_and_close_todo",
+    description: "FIND AND CLOSE TODO IN ONE OPERATION - Use this when user asks to close/complete/mark done a todo by name. This tool finds the todo by title and closes it automatically, solving the common issue where only list_todos is called but update_todo is not.",
+    parameters: {
+      type: "object",
+      properties: {
+        todoTitle: { type: "string", description: "The title or partial title of the todo to find and close" }
+      },
+      required: ["todoTitle"]
+    },
+    execute: async (params, context) => {
+      const fullTool = aiToolFunctions.find(t => t.name === "find_and_close_todo");
+      return fullTool!.execute(params, context);
+    }
+  },
+
+  {
+    name: "update_todo",
+    description: "UPDATE TODO - CRITICAL: Use the actual UUID from list_todos result as todoId, NEVER use todo titles. Use this tool to change todo status (not_started, in_progress, completed, on_hold, blocked), priority (1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest), due date, or other properties. ALWAYS use this tool when user wants to mark todo as done, complete, change priority, update status, or modify due dates.",
+    parameters: {
+      type: "object",
+      properties: {
+        todoId: { type: "string", description: "Todo ID to update" },
+        updates: {
+          type: "object",
+          properties: {
+            title: { type: "string", description: "New title for the todo" },
+            description: { type: "string", description: "New description for the todo" },
+            status: { type: "string", enum: ["not_started", "in_progress", "completed", "on_hold", "blocked"], description: "Todo status: not_started, in_progress, completed, on_hold, blocked" },
+            priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority level: 1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest" },
+            assigneeId: { type: "string", description: "User ID to assign the todo to" },
+            goalId: { type: "string", description: "Goal ID to link this todo to a goal - use list_goals to find goal IDs, or null to unlink from current goal" },
+            dueDate: { type: "string", description: "Due date in ISO format (e.g., '2025-12-31T10:00:00Z'). Set to null to remove due date." }
+          }
+        }
+      },
+      required: ["todoId", "updates"]
+    },
+    execute: async (params, context) => {
+      const fullTool = aiToolFunctions.find(t => t.name === "update_todo");
+      return fullTool!.execute(params, context);
+    }
+  }
+];
+
+// Full set of tools for regular chat/text interactions
 export const aiToolFunctions: ToolFunction[] = [
   // Goals - Read/Write
   {
@@ -943,8 +1081,11 @@ export function getToolDefinitions() {
 }
 
 // Helper function to get tool definitions for OpenAI Realtime API (flatter format)
+// Uses reduced set of tools to avoid OpenAI server errors
 export function getRealtimeToolDefinitions() {
-  return aiToolFunctions.map(tool => ({
+  // Use voiceToolFunctions (reduced set) instead of full aiToolFunctions
+  // OpenAI Realtime API has stricter limits on tool count
+  return voiceToolFunctions.map(tool => ({
     type: "function" as const,
     name: tool.name,
     description: tool.description,
@@ -958,7 +1099,11 @@ export async function executeTool(
   params: any,
   context: { userId: string; companyId: string }
 ) {
-  const tool = aiToolFunctions.find(t => t.name === toolName);
+  // First check voice tools (for Realtime API), then check full tool set
+  let tool = voiceToolFunctions.find(t => t.name === toolName);
+  if (!tool) {
+    tool = aiToolFunctions.find(t => t.name === toolName);
+  }
   if (!tool) {
     throw new Error(`Tool ${toolName} not found`);
   }
