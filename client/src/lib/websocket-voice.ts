@@ -506,9 +506,25 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       try {
         // Connect to our backend WebSocket proxy (not directly to OpenAI)
         // Include userId and companyId for authentication
+        console.log("🔍 [VOICE-DEBUG] Config check:", {
+          hasConfig: !!this.config,
+          userId: this.config?.userId,
+          companyId: this.config?.companyId
+        });
+        
         const params = new URLSearchParams();
-        if (this.config?.userId) params.append('userId', this.config.userId);
-        if (this.config?.companyId) params.append('companyId', this.config.companyId);
+        if (this.config?.userId) {
+          params.append('userId', this.config.userId);
+          console.log("✅ [VOICE-DEBUG] Added userId to params:", this.config.userId);
+        } else {
+          console.error("❌ [VOICE-DEBUG] Missing userId in config!");
+        }
+        if (this.config?.companyId) {
+          params.append('companyId', this.config.companyId);
+          console.log("✅ [VOICE-DEBUG] Added companyId to params:", this.config.companyId);
+        } else {
+          console.error("❌ [VOICE-DEBUG] Missing companyId in config!");
+        }
         
         // iOS PWA CRITICAL FIX: Detect standalone mode and force production URLs  
         const isStandalone = (navigator as any).standalone || 
@@ -537,11 +553,17 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
               }
               
               // Add query parameters
-              if (this.config?.userId) urlObj.searchParams.set('userId', this.config.userId);
-              if (this.config?.companyId) urlObj.searchParams.set('companyId', this.config.companyId);
+              if (this.config?.userId) {
+                urlObj.searchParams.set('userId', this.config.userId);
+                console.log("✅ [VOICE-iOS] Added userId to iOS URL:", this.config.userId);
+              }
+              if (this.config?.companyId) {
+                urlObj.searchParams.set('companyId', this.config.companyId);
+                console.log("✅ [VOICE-iOS] Added companyId to iOS URL:", this.config.companyId);
+              }
               
               wsUrl = urlObj.toString();
-              console.log("🍎 [VOICE-iOS] Normalized URL:", wsUrl);
+              console.log("🍎 [VOICE-iOS] Final iOS URL:", wsUrl);
             } else {
               throw new Error(`Failed to fetch WebSocket config: ${response.status}`);
             }
@@ -574,8 +596,14 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           const baseUrl = `${protocol}//${host}`;
           const urlObj = new URL(baseUrl);
           urlObj.pathname = '/realtime-voice';
-          params.forEach((value, key) => urlObj.searchParams.set(key, value));
+          
+          console.log("🔧 [VOICE-DEBUG] Adding params to standard URL:", Array.from(params.entries()));
+          params.forEach((value, key) => {
+            urlObj.searchParams.set(key, value);
+            console.log(`✅ [VOICE-DEBUG] Added param ${key}=${value} to standard URL`);
+          });
           wsUrl = urlObj.toString();
+          console.log("🔧 [VOICE-DEBUG] Final standard URL:", wsUrl);
         }
         
         // Final URL validation and path enforcement
