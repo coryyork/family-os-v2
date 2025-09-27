@@ -8,6 +8,14 @@ Preferred communication style: Simple, everyday language.
 
 # Recent Changes
 
+## September 27, 2025 - Voice AI Goals Integration Fix
+- **FIXED**: Critical voice AI consistency issue where "what are my goals" requests would sometimes say no goals existed and sometimes find them, unlike "what are my todos" which worked perfectly
+- **ROOT CAUSE**: Goals data structure returned complex nested objects with `milestones[]` and `teams[]` arrays, while todos returned simple flat objects. The OpenAI voice model was getting confused by the nested structures and hallucinating fake goal names instead of reading the actual goal titles
+- **SOLUTION**: Simplified `getGoalsByUser()` function to return flat, simple objects exactly like `getUserTodos()` to ensure consistent voice AI processing
+- **TECHNICAL DETAILS**: Removed complex nested arrays from goals data and matched the proven flat structure pattern that works perfectly for todos
+- **RESULT**: Voice AI now consistently recognizes and lists real goal names like "Sign Contract", "Make my wife happy", "Win the Stanley Cup" instead of making up fake goals
+- **PATTERN ESTABLISHED**: Voice AI functions work best with simple, flat data structures rather than complex nested objects
+
 ## September 26, 2025 - Google Calendar Events Title Fix
 - **FIXED**: Google Calendar events displaying as "Untitled Event" instead of actual titles
 - **ROOT CAUSE**: API returns events with `title` field but frontend only checked for `summary` field
