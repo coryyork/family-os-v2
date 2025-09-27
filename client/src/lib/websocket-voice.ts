@@ -490,16 +490,31 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         // Build production-safe WebSocket URL for voice connection
         let wsUrl: string;
         
-        // Simplified iOS detection - always use auth endpoint for iOS devices in production
-        if (isIOS && isProduction) {
-          // iOS in Production - MUST use auth endpoint
-          console.log("🍎 [VOICE-iOS] iOS device in production detected, using auth endpoint...");
+        // Simplified iOS detection - always use auth endpoint for iOS devices
+        if (isIOS) {
+          // iOS device - MUST use auth endpoint due to WebSocket limitations
+          console.log("🍎 [VOICE-iOS] iOS device detected, using auth endpoint...");
           
           try {
-            const response = await fetch('/api/voice/auth', { credentials: 'include' });
+            console.log("🍎 [VOICE-iOS] Fetching auth token from /api/voice/auth...");
+            const response = await fetch('/api/voice/auth', { 
+              credentials: 'include',
+              headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json'
+              }
+            });
+            
+            console.log("🍎 [VOICE-iOS] Auth response status:", response.status);
+            
             if (response.ok) {
               const authData = await response.json();
-              console.log("🔐 [VOICE-iOS] Got auth token from server");
+              console.log("🔐 [VOICE-iOS] Got auth token from server:", {
+                hasWsUrl: !!authData.wsUrl,
+                hasUserId: !!authData.userId,
+                hasCompanyId: !!authData.companyId,
+                hasToken: !!authData.token
+              });
               
               // Use the authenticated WebSocket URL directly from server
               wsUrl = authData.wsUrl;
@@ -509,7 +524,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
               this.config!.userId = authData.userId;
               this.config!.companyId = authData.companyId;
             } else {
-              throw new Error(`Failed to fetch WebSocket config: ${response.status}`);
+              const errorText = await response.text();
+              console.error("🍎 [VOICE-iOS] Auth endpoint failed:", response.status, errorText);
+              throw new Error(`Failed to fetch WebSocket config: ${response.status} - ${errorText}`);
             }
           } catch (error) {
             console.error("🍎 [VOICE-iOS] Failed to fetch WebSocket config:", error);

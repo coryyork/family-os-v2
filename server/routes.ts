@@ -4525,6 +4525,8 @@ export function registerRoutes(app: Express): Server {
   // iOS Voice Authentication endpoint
   app.get("/api/voice/auth", requireAuth, async (req, res) => {
     try {
+      console.log('📱 [iOS-VOICE] Auth endpoint called by user:', req.user?.id);
+      
       const userId = req.user!.id;
       const companyId = req.user!.companyId;
       
@@ -4535,21 +4537,30 @@ export function registerRoutes(app: Express): Server {
         timestamp: Date.now()
       })).toString('base64');
       
-      // Build authenticated WebSocket URL
-      const protocol = req.protocol === 'https' ? 'wss' : 'ws';
-      const host = req.get('host');
+      // Build authenticated WebSocket URL - ensure proper protocol detection
+      const isHttps = req.protocol === 'https' || 
+                     req.headers['x-forwarded-proto'] === 'https' ||
+                     req.secure ||
+                     req.hostname.includes('.replit.app');
+      const protocol = isHttps ? 'wss' : 'ws';
+      const host = req.get('host') || req.hostname;
       const wsUrl = `${protocol}://${host}/realtime-voice?token=${encodeURIComponent(token)}`;
       
       console.log('🔐 [iOS-VOICE] Generated auth token for user:', userId);
+      console.log('🔗 [iOS-VOICE] WebSocket URL:', wsUrl);
       
       res.json({
         wsUrl,
         userId,
-        companyId
+        companyId,
+        token // Also return raw token for debugging
       });
     } catch (error) {
       console.error('❌ Voice auth error:', error);
-      res.status(500).json({ error: 'Failed to generate voice authentication' });
+      res.status(500).json({ 
+        error: 'Failed to generate voice authentication',
+        details: error instanceof Error ? error.message : 'Unknown error'
+      });
     }
   });
 
