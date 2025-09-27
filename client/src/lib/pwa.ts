@@ -13,6 +13,19 @@ export class PWAManager {
     return PWAManager.instance;
   }
 
+  // Helper to detect Safari iOS
+  private isSafariIOS(): boolean {
+    const ua = navigator.userAgent.toLowerCase();
+    const isIOS = /iphone|ipad|ipod/.test(ua);
+    const isSafari = /safari/.test(ua) && !/chrome|crios|firefox|fxios/.test(ua);
+    
+    // Also check for WebKit on iOS (covers Safari and WKWebView)
+    const isWebKit = 'WebkitAppearance' in document.documentElement.style;
+    const hasTouch = 'ontouchstart' in window;
+    
+    return (isIOS && (isSafari || isWebKit)) || (hasTouch && isWebKit && !ua.includes('android'));
+  }
+
   async init(): Promise<void> {
     // Check if we're in a secure context (required for service workers)
     if (!window.isSecureContext && location.hostname !== 'localhost') {
@@ -24,6 +37,51 @@ export class PWAManager {
     if (!('serviceWorker' in navigator)) {
       console.log('❌ Service workers not supported in this browser');
       console.log('📱 PWA features may be limited but app will still function');
+      return;
+    }
+
+    // SAFARI iOS LIVE SITE FIX: Temporarily unregister Service Worker on Safari iOS
+    // This is a mitigation to isolate whether SW is causing the voice AI cache issue
+    if (this.isSafariIOS()) {
+      console.log('🍎 [SAFARI-FIX] Safari iOS detected - checking for existing service worker...');
+      
+      try {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        if (registrations.length > 0) {
+          console.log('🍎 [SAFARI-FIX] Found existing service workers, unregistering to fix voice AI cache issue...');
+          
+          for (const registration of registrations) {
+            const success = await registration.unregister();
+            console.log(`🍎 [SAFARI-FIX] Service worker unregistered: ${success}`);
+          }
+          
+          // Clear caches as well
+          if ('caches' in window) {
+            const cacheNames = await caches.keys();
+            for (const name of cacheNames) {
+              await caches.delete(name);
+              console.log(`🍎 [SAFARI-FIX] Deleted cache: ${name}`);
+            }
+          }
+          
+          console.log('✅ [SAFARI-FIX] Service worker and caches cleared for Safari iOS');
+          
+          // Store a flag to prevent re-registration
+          sessionStorage.setItem('safari-ios-sw-unregistered', 'true');
+          
+          // If we just unregistered, reload once to ensure clean state
+          if (!sessionStorage.getItem('safari-ios-reloaded')) {
+            sessionStorage.setItem('safari-ios-reloaded', 'true');
+            console.log('🔄 [SAFARI-FIX] Reloading page for clean state...');
+            window.location.reload();
+            return;
+          }
+        }
+      } catch (error) {
+        console.error('❌ [SAFARI-FIX] Error unregistering service workers:', error);
+      }
+      
+      console.log('🍎 [SAFARI-FIX] Skipping service worker registration on Safari iOS');
       return;
     }
 
