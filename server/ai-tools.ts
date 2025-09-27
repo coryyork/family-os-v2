@@ -1083,14 +1083,19 @@ export function getToolDefinitions() {
 // Helper function to get tool definitions for OpenAI Realtime API (flatter format)
 // Uses reduced set of tools to avoid OpenAI server errors
 export function getRealtimeToolDefinitions() {
+  // TEMPORARY: Test with NO tools to isolate the issue
+  // If this works, we know the tools are the problem
+  console.log("🔧 [DEBUG] Testing with ZERO tools to isolate issue");
+  return [];
+  
   // Use voiceToolFunctions (reduced set) instead of full aiToolFunctions
   // OpenAI Realtime API has stricter limits on tool count
-  return voiceToolFunctions.map(tool => ({
-    type: "function" as const,
-    name: tool.name,
-    description: tool.description,
-    parameters: tool.parameters
-  }));
+  // return voiceToolFunctions.map(tool => ({
+  //   type: "function" as const,
+  //   name: tool.name,
+  //   description: tool.description,
+  //   parameters: tool.parameters
+  // }));
 }
 
 // Helper function to execute a tool
