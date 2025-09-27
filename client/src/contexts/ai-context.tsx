@@ -3,6 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
+import { pwaSessionManager } from "@/lib/pwa-session-manager";
 import type { AISettings, AIConversation } from "@shared/schema";
 
 interface Message {
@@ -112,6 +113,43 @@ export function AIProvider({ children }: { children: ReactNode }) {
       stopListening();
     }
   }, [isVoiceMode, voiceService]);
+
+  // PWA session management integration for Safari iOS
+  useEffect(() => {
+    // Update PWA session manager config with voice callbacks (don't re-initialize)
+    pwaSessionManager.updateConfig({
+      onAuthRefresh: (refreshedUser) => {
+        console.log("🍎 [PWA Session] Auth refreshed in AI context:", {
+          id: refreshedUser?.id,
+          companyId: refreshedUser?.companyId
+        });
+        
+        // Invalidate AI settings to ensure fresh data
+        queryClient.invalidateQueries({ queryKey: ["/api/ai/settings"] });
+      },
+      onVoiceReconnect: () => {
+        console.log("🍎 [PWA Session] Voice reconnection requested");
+        
+        // Attempt to reconnect voice service
+        if (isVoiceMode) {
+          console.log("🍎 [PWA Session] Attempting to reconnect voice service...");
+          startListening();
+        }
+      },
+      onError: (error) => {
+        console.error("🍎 [PWA Session] Session management error:", error);
+        
+        toast({
+          title: "Session Error",
+          description: "App session needs refresh. Please try again.",
+          variant: "destructive",
+        });
+      }
+    });
+    
+    // Track voice active state
+    pwaSessionManager.setVoiceActive(isListening);
+  }, [isVoiceMode, isListening, toast]);
   
   // Send message function
   const sendMessage = async (message: string) => {

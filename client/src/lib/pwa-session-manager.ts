@@ -1,6 +1,6 @@
 // PWA Session Manager for Safari iOS Background/Foreground Auth Management
 import { pwaManager } from './pwa';
-import { queryClient } from './queryClient';
+import { queryClient } from '@/lib/queryClient';
 
 export interface PWASessionState {
   isPWA: boolean;
@@ -24,6 +24,15 @@ export class PWASessionManager {
   private state: PWASessionState;
   private visibilityTimer: number | null = null;
   private authRefreshPromise: Promise<any> | null = null;
+  private isVoiceActive = false;
+  private initialized = false;
+  
+  // Store bound event handlers to properly remove them
+  private onVisibilityChange = this.handleVisibilityChange.bind(this);
+  private onFocus = this.handleFocus.bind(this);
+  private onBlur = this.handleBlur.bind(this);
+  private onPageShow = this.handlePageShow.bind(this);
+  private onPageHide = this.handlePageHide.bind(this);
 
   private constructor() {
     this.state = {
@@ -43,8 +52,15 @@ export class PWASessionManager {
   }
 
   init(config: PWASessionConfig = {}): void {
+    // Prevent double initialization
+    if (this.initialized) {
+      console.log('🍎 [PWA Session] Already initialized, updating config only');
+      this.config = { ...this.config, ...config };
+      return;
+    }
+
     this.config = {
-      sessionStaleThreshold: 30000, // 30 seconds default
+      sessionStaleThreshold: 10000, // 10 seconds for iOS PWA (reduced from 30s)
       enableDebugLogging: true,
       ...config
     };
@@ -58,34 +74,46 @@ export class PWASessionManager {
       });
     }
 
-    // Only enable for PWA mode or Safari iOS
-    const isSafariIOS = this.isSafariIOS();
-    if (!this.state.isPWA && !isSafariIOS) {
-      console.log('🍎 [PWA Session] Not a PWA or Safari iOS, skipping session management');
+    // Only enable for PWA mode or iOS (tightened detection)
+    const isSafariIOSPWA = this.isSafariIOSPWA();
+    if (!isSafariIOSPWA) {
+      console.log('🍎 [PWA Session] Not iOS PWA or Safari iOS, skipping session management');
       return;
     }
 
     this.setupEventListeners();
+    this.initialized = true;
+  }
+
+  updateConfig(config: Partial<PWASessionConfig>): void {
+    this.config = { ...this.config, ...config };
+  }
+
+  setVoiceActive(active: boolean): void {
+    this.isVoiceActive = active;
+    if (this.config.enableDebugLogging) {
+      console.log('🍎 [PWA Session] Voice active state changed:', active);
+    }
   }
 
   private setupEventListeners(): void {
     // Listen for visibility changes (background/foreground)
-    document.addEventListener('visibilitychange', this.handleVisibilityChange.bind(this));
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
     
     // Listen for window focus/blur (additional Safari iOS detection)
-    window.addEventListener('focus', this.handleFocus.bind(this));
-    window.addEventListener('blur', this.handleBlur.bind(this));
+    window.addEventListener('focus', this.onFocus);
+    window.addEventListener('blur', this.onBlur);
     
     // Listen for page show/hide events (Safari iOS specific)
-    window.addEventListener('pageshow', this.handlePageShow.bind(this));
-    window.addEventListener('pagehide', this.handlePageHide.bind(this));
+    window.addEventListener('pageshow', this.onPageShow);
+    window.addEventListener('pagehide', this.onPageHide);
 
     if (this.config.enableDebugLogging) {
       console.log('🍎 [PWA Session] Event listeners registered');
     }
   }
 
-  private async handleVisibilityChange(): void {
+  private async handleVisibilityChange(): Promise<void> {
     const wasVisible = this.state.isVisible;
     this.state.isVisible = !document.hidden;
     this.state.isBackground = document.hidden;
@@ -108,7 +136,7 @@ export class PWASessionManager {
     }
   }
 
-  private async handleFocus(): void {
+  private async handleFocus(): Promise<void> {
     if (this.config.enableDebugLogging) {
       console.log('🍎 [PWA Session] Window focused');
     }
@@ -130,7 +158,7 @@ export class PWASessionManager {
     }
   }
 
-  private async handlePageShow(event: PageTransitionEvent): void {
+  private async handlePageShow(event: PageTransitionEvent): Promise<void> {
     if (this.config.enableDebugLogging) {
       console.log('🍎 [PWA Session] Page show event:', {
         persisted: event.persisted,
@@ -153,26 +181,42 @@ export class PWASessionManager {
     this.handleBackground();
   }
 
-  private async handleForeground(): void {
+  private async handleForeground(): Promise<void> {
     const timeInBackground = Date.now() - this.state.lastForegroundTime;
     this.state.lastForegroundTime = Date.now();
     
     // Check if session might be stale
-    const sessionStaleThreshold = this.config.sessionStaleThreshold || 30000;
+    const sessionStaleThreshold = this.config.sessionStaleThreshold || 10000;
     this.state.sessionStale = timeInBackground > sessionStaleThreshold;
 
     if (this.config.enableDebugLogging) {
       console.log('🍎 [PWA Session] App foregrounded:', {
         timeInBackground,
         sessionStale: this.state.sessionStale,
-        sessionStaleThreshold
+        sessionStaleThreshold,
+        isVoiceActive: this.isVoiceActive
       });
     }
 
-    // If session might be stale, refresh authentication
-    if (this.state.sessionStale && this.isSafariIOS()) {
+    // Always refresh auth on iOS PWA foreground if session might be stale
+    if (this.state.sessionStale) {
       console.log('🍎 [PWA Session] Session potentially stale, refreshing authentication...');
-      await this.refreshAuthentication();
+      try {
+        await this.refreshAuthentication();
+      } catch (error) {
+        console.error('🍎 [PWA Session] Auth refresh failed:', error);
+      }
+    }
+
+    // CRITICAL: Always attempt voice reconnection on iOS PWA if voice was active
+    if (this.isVoiceActive && this.config.onVoiceReconnect) {
+      console.log('🍎 [PWA Session] Voice was active, triggering reconnection...');
+      // Small delay to ensure auth refresh is complete if it occurred
+      setTimeout(() => {
+        if (this.config.onVoiceReconnect) {
+          this.config.onVoiceReconnect();
+        }
+      }, this.state.sessionStale ? 1000 : 200);
     }
 
     // Clear any existing timer
@@ -256,12 +300,16 @@ export class PWASessionManager {
     }
   }
 
-  // Safari iOS detection
-  private isSafariIOS(): boolean {
+  // Tightened Safari iOS PWA detection
+  private isSafariIOSPWA(): boolean {
     const userAgent = navigator.userAgent;
-    const isSafari = /^((?!chrome|android).)*safari/i.test(userAgent);
     const isIOS = /iPad|iPhone|iPod/.test(userAgent);
-    return isSafari || isIOS;
+    const isSafari = /^((?!chrome|android).)*safari/i.test(userAgent);
+    const isPWA = this.state.isPWA || (window.navigator as any).standalone === true || 
+                  window.matchMedia('(display-mode: standalone)').matches;
+    
+    // Only iOS devices in PWA mode OR iOS Safari browser
+    return isIOS && (isPWA || isSafari);
   }
 
   // Public API
@@ -283,11 +331,12 @@ export class PWASessionManager {
   }
 
   destroy(): void {
-    document.removeEventListener('visibilitychange', this.handleVisibilityChange.bind(this));
-    window.removeEventListener('focus', this.handleFocus.bind(this));
-    window.removeEventListener('blur', this.handleBlur.bind(this));
-    window.removeEventListener('pageshow', this.handlePageShow.bind(this));
-    window.removeEventListener('pagehide', this.handlePageHide.bind(this));
+    // Remove event listeners using the stored bound references
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    window.removeEventListener('focus', this.onFocus);
+    window.removeEventListener('blur', this.onBlur);
+    window.removeEventListener('pageshow', this.onPageShow);
+    window.removeEventListener('pagehide', this.onPageHide);
     
     if (this.visibilityTimer) {
       clearTimeout(this.visibilityTimer);
@@ -295,6 +344,8 @@ export class PWASessionManager {
     }
 
     this.authRefreshPromise = null;
+    this.initialized = false;
+    this.isVoiceActive = false;
   }
 }
 

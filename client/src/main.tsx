@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
 import { pwaManager } from "./lib/pwa";
+import { pwaSessionManager } from "./lib/pwa-session-manager";
 
 // Initialize PWA functionality
 pwaManager.init().then(() => {
@@ -9,6 +10,13 @@ pwaManager.init().then(() => {
   
   // Request persistent storage for better offline experience
   pwaManager.requestPersistentStorage();
+
+  // Initialize PWA session management for Safari iOS background/foreground handling
+  pwaSessionManager.init({
+    sessionStaleThreshold: 30000, // 30 seconds
+    enableDebugLogging: true,
+  });
+  console.log('✅ PWA Session Manager initialized');
 }).catch(error => {
   console.error('❌ PWA initialization failed:', error);
 });
