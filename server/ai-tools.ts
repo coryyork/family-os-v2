@@ -72,7 +72,7 @@ export const aiToolFunctions: ToolFunction[] = [
   // Goals - Read/Write
   {
     name: "list_goals",
-    description: "LIST ALL GOALS - MANDATORY before updating goals. Use this to find goal IDs by title or see all goals. Always call this first when user asks to update, complete, or change a goal.",
+    description: "LIST ALL GOALS - MANDATORY when user asks about goals. Use this to find goal IDs by title or see all goals. Always call this first when user asks 'what are my goals', 'show my goals', 'tell me my goals', 'list my goals', 'my goals', or wants to update, complete, or change a goal.",
     parameters: {
       type: "object",
       properties: {
