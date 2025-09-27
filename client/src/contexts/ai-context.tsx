@@ -339,9 +339,9 @@ export function AIProvider({ children }: { children: ReactNode }) {
       return;
     }
     
-    // Check if voice is disabled in user settings
-    if (!aiSettings?.enableVoice) {
-      console.log("❌ Voice disabled in settings");
+    // Check if voice is explicitly disabled in user settings (default is enabled)
+    if (aiSettings?.enableVoice === false) {
+      console.log("❌ Voice explicitly disabled in settings");
       toast({
         title: "Voice disabled", 
         description: "Enable voice in AI settings to use this feature.",
