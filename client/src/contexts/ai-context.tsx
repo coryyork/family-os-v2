@@ -339,15 +339,36 @@ export function AIProvider({ children }: { children: ReactNode }) {
         username: user?.username
       });
       
-      // Validate user authentication before connecting
+      // SAFARI iOS FIX: Get fresh user data from server if context is stale
+      let authenticatedUser = user;
       if (!user?.id || !user?.companyId) {
+        console.log("🍎 [Safari iOS] User context missing, fetching fresh authentication...");
+        try {
+          const userResponse = await fetch('/api/user', { credentials: 'include' });
+          if (userResponse.ok) {
+            authenticatedUser = await userResponse.json();
+            console.log("🍎 [Safari iOS] Fresh user data fetched:", {
+              id: authenticatedUser?.id,
+              companyId: authenticatedUser?.companyId
+            });
+          } else {
+            throw new Error(`Failed to fetch user data: ${userResponse.status}`);
+          }
+        } catch (authError) {
+          console.error("🍎 [Safari iOS] Failed to get fresh auth:", authError);
+          throw new Error("Authentication required. Please refresh the page and log in again.");
+        }
+      }
+
+      // Validate we have required auth data
+      if (!authenticatedUser?.id || !authenticatedUser?.companyId) {
         throw new Error("User authentication required for voice service");
       }
-      
+
       // Connect to OpenAI Realtime API through our backend WebSocket proxy
       await service.connect({
-        userId: user.id,
-        companyId: user.companyId,
+        userId: authenticatedUser.id,
+        companyId: authenticatedUser.companyId,
         onMessage: (message: string) => {
           // Handle voice transcription/response
           console.log('Voice message:', message);
@@ -390,9 +411,13 @@ export function AIProvider({ children }: { children: ReactNode }) {
           // Check if this is likely a production/published environment issue
           const isPublishedApp = window.location.hostname.includes('.replit.app') || window.location.hostname.includes('.repl.co');
           const isWebSocketError = description.includes('WebSocket') || description.includes('connection') || description.includes('timeout');
+          const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+          const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
           
           let userFriendlyMessage = description;
-          if (isWebSocketError) {
+          if (isWebSocketError && (isSafari || isIOS)) {
+            userFriendlyMessage = "Voice connection failed. Safari/iOS may need a page refresh to reconnect properly.";
+          } else if (isWebSocketError) {
             userFriendlyMessage = "Voice connection failed. Please check your internet connection and try again.";
           }
           
