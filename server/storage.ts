@@ -842,41 +842,27 @@ export class DatabaseStorage implements IStorage {
     return goalsWithMilestones;
   }
 
-  async getGoalsByUser(userId: string): Promise<Goal[]> {
-    // Get goals data
-    const goalsData = await db
-      .select()
+  async getGoalsByUser(userId: string): Promise<any[]> {
+    // Return simple, flat goal structure like getUserTodos for voice AI compatibility
+    const userGoals = await db
+      .select({
+        id: goals.id,
+        title: goals.title,
+        description: goals.description,
+        status: goals.status,
+        priority: goals.priority,
+        progress: goals.progress,
+        dueDate: goals.dueDate,
+        createdAt: goals.createdAt,
+        archived: goals.archived,
+        teamId: goals.teamId,
+        assigneeId: goals.assigneeId
+      })
       .from(goals)
       .where(and(eq(goals.assigneeId, userId), eq(goals.archived, false)))
       .orderBy(desc(goals.createdAt));
-
-    // For each goal, get its milestones and teams
-    const goalsWithMilestones = await Promise.all(
-      goalsData.map(async (goal) => {
-        const milestones = await db
-          .select()
-          .from(goalMilestones)
-          .where(eq(goalMilestones.goalId, goal.id))
-          .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
-
-        // Get associated teams for this goal
-        const associatedTeams = await db
-          .select({
-            team: teams
-          })
-          .from(goalTeams)
-          .innerJoin(teams, eq(goalTeams.teamId, teams.id))
-          .where(eq(goalTeams.goalId, goal.id));
-        
-        return {
-          ...goal,
-          milestones,
-          teams: associatedTeams.map(at => at.team)
-        };
-      })
-    );
-
-    return goalsWithMilestones;
+    
+    return userGoals;
   }
 
   async getGoalsByAllTeams(userId: string): Promise<Goal[]> {
