@@ -115,6 +115,43 @@ const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
+// SAFARI iOS LIVE SITE FIX: Cache control headers for voice/AI endpoints
+app.use((req, res, next) => {
+  const path = req.path;
+  
+  // Apply no-cache headers to voice, AI, and WebSocket-related endpoints
+  if (path.startsWith('/api/ai/') || 
+      path.startsWith('/api/voice') ||
+      path.startsWith('/ws/') ||
+      path.startsWith('/realtime') ||
+      path.startsWith('/api/chat') ||
+      path === '/service-worker.js' ||
+      path === '/sw.js' ||
+      req.headers.upgrade === 'websocket') {
+    
+    // Prevent ALL caching for these dynamic endpoints
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.setHeader('Surrogate-Control', 'no-store');
+    res.setHeader('Vary', 'Authorization');
+    
+    // WebSocket upgrade specific
+    if (req.headers.upgrade === 'websocket') {
+      res.setHeader('Connection', 'Upgrade');
+    }
+    
+    console.log(`🚫 [CACHE-FIX] No-cache headers set for: ${path}`);
+  }
+  
+  // Service worker and index.html should have controlled caching
+  if (path === '/' || path === '/index.html') {
+    res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+  }
+  
+  next();
+});
+
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
