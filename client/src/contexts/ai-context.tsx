@@ -60,6 +60,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
   const [isSending, setIsSending] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [voiceService, setVoiceService] = useState<any>(null);
+  const [isConnecting, setIsConnecting] = useState(false);
   
   // Chat state
   const [messages, setMessages] = useState<Message[]>([]);
@@ -297,7 +298,15 @@ export function AIProvider({ children }: { children: ReactNode }) {
   
   // Voice functions using OpenAI Realtime API with WebSocket + Web Audio API
   const startListening = async () => {
+    // Connection guard to prevent concurrent connection attempts
+    if (isConnecting || isListening) {
+      console.log("🔄 Voice service already connecting or listening, ignoring request");
+      return;
+    }
+
     console.log("🎯 START LISTENING CALLED!");
+    setIsConnecting(true);
+    
     console.log("🔍 DEBUG: Current state:", {
       user: user ? { id: user.id, companyId: user.companyId } : null,
       settingsLoading,
@@ -308,38 +317,39 @@ export function AIProvider({ children }: { children: ReactNode }) {
     const aiSettings = settings as AISettings | null;
     console.log("📋 AI Settings:", aiSettings);
     
-    // Check if settings failed to load due to authentication
-    const errorStatus = (settingsError as any)?.status || (settingsError as any)?.response?.status;
-    if (settingsError && (errorStatus === 401 || errorStatus === 403)) {
-      console.log("❌ Authentication expired - cannot access voice settings");
-      toast({
-        title: "Session expired", 
-        description: "Please refresh the page and log in again to use voice features.",
-        variant: "destructive",
-      });
-      return;
-    }
-    
-    // Check if settings are still loading
-    if (settingsLoading) {
-      console.log("⏳ Settings still loading...");
-      toast({
-        title: "Loading...", 
-        description: "Please wait while voice settings are loaded.",
-      });
-      return;
-    }
-    
-    // Check if voice is disabled in user settings
-    if (!aiSettings?.enableVoice) {
-      console.log("❌ Voice disabled in settings");
-      toast({
-        title: "Voice disabled", 
-        description: "Enable voice in AI settings to use this feature.",
-        variant: "destructive",
-      });
-      return;
-    }
+    try {
+      // Check if settings failed to load due to authentication
+      const errorStatus = (settingsError as any)?.status || (settingsError as any)?.response?.status;
+      if (settingsError && (errorStatus === 401 || errorStatus === 403)) {
+        console.log("❌ Authentication expired - cannot access voice settings");
+        toast({
+          title: "Session expired", 
+          description: "Please refresh the page and log in again to use voice features.",
+          variant: "destructive",
+        });
+        return;
+      }
+      
+      // Check if settings are still loading
+      if (settingsLoading) {
+        console.log("⏳ Settings still loading...");
+        toast({
+          title: "Loading...", 
+          description: "Please wait while voice settings are loaded.",
+        });
+        return;
+      }
+      
+      // Check if voice is disabled in user settings
+      if (!aiSettings?.enableVoice) {
+        console.log("❌ Voice disabled in settings");
+        toast({
+          title: "Voice disabled", 
+          description: "Enable voice in AI settings to use this feature.",
+          variant: "destructive",
+        });
+        return;
+      }
     
     try {
       console.log("📦 Importing WebSocketVoiceService...");
@@ -421,6 +431,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
         onError: (error: Error) => {
           console.error('Voice error:', error);
           setIsListening(false);
+          setIsConnecting(false);
           setIsVoiceMode(false);
           
           // Show specific error messages
@@ -464,7 +475,13 @@ export function AIProvider({ children }: { children: ReactNode }) {
         },
         onStatusChange: (status: string) => {
           console.log("📊 Voice status changed to:", status);
-          setIsListening(status === 'connected' || status === 'listening');
+          const isActive = status === 'connected' || status === 'listening';
+          setIsListening(isActive);
+          
+          // Clear connecting flag when connection is established
+          if (isActive || status === 'connected') {
+            setIsConnecting(false);
+          }
         }
       });
       
@@ -477,6 +494,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
       }
     } catch (error) {
       console.error('❌ Failed to start voice:', error);
+      setIsConnecting(false);
       
       toast({
         title: "Voice Connection Failed",
@@ -496,12 +514,18 @@ export function AIProvider({ children }: { children: ReactNode }) {
         console.log("🔄 Clearing voice connection error to allow retry");
         setVoiceError(null);
       }, isPublishedApp ? 10000 : 5000);
+    } finally {
+      // Always clear connecting flag in case of early returns
+      if (isConnecting) {
+        setIsConnecting(false);
+      }
     }
   };
   
   const stopListening = () => {
     console.log("⏹️ STOP LISTENING CALLED! Voice service:", !!voiceService);
     setIsListening(false);
+    setIsConnecting(false);
     
     // Clear mute state when stopping voice session for clean next session
     setIsMuted(false);

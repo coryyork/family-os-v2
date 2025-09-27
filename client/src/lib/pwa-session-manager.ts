@@ -26,6 +26,7 @@ export class PWASessionManager {
   private authRefreshPromise: Promise<any> | null = null;
   private isVoiceActive = false;
   private initialized = false;
+  private reconnectionInProgress = false;
   
   // Store bound event handlers to properly remove them
   private onVisibilityChange = this.handleVisibilityChange.bind(this);
@@ -75,8 +76,8 @@ export class PWASessionManager {
     }
 
     // Only enable for PWA mode or iOS (tightened detection)
-    const isSafariIOSPWA = this.isSafariIOSPWA();
-    if (!isSafariIOSPWA) {
+    const isIOSPWAOrSafari = this.isIOSPWAOrSafari();
+    if (!isIOSPWAOrSafari) {
       console.log('🍎 [PWA Session] Not iOS PWA or Safari iOS, skipping session management');
       return;
     }
@@ -209,13 +210,19 @@ export class PWASessionManager {
     }
 
     // CRITICAL: Always attempt voice reconnection on iOS PWA if voice was active
-    if (this.isVoiceActive && this.config.onVoiceReconnect) {
+    if (this.isVoiceActive && this.config.onVoiceReconnect && !this.reconnectionInProgress) {
       console.log('🍎 [PWA Session] Voice was active, triggering reconnection...');
+      this.reconnectionInProgress = true;
+      
       // Small delay to ensure auth refresh is complete if it occurred
       setTimeout(() => {
-        if (this.config.onVoiceReconnect) {
+        if (this.config.onVoiceReconnect && this.reconnectionInProgress) {
           this.config.onVoiceReconnect();
         }
+        // Reset reconnection flag after attempt
+        setTimeout(() => {
+          this.reconnectionInProgress = false;
+        }, 2000);
       }, this.state.sessionStale ? 1000 : 200);
     }
 
@@ -277,11 +284,7 @@ export class PWASessionManager {
           this.config.onAuthRefresh(user);
         }
 
-        // If voice service might need reconnection, trigger it
-        if (this.config.onVoiceReconnect) {
-          console.log('🍎 [PWA Session] Triggering voice service reconnection...');
-          this.config.onVoiceReconnect();
-        }
+        // Note: Voice reconnection is handled in handleForeground() to avoid duplicates
 
         return user;
       } else {
@@ -300,8 +303,8 @@ export class PWASessionManager {
     }
   }
 
-  // Tightened Safari iOS PWA detection
-  private isSafariIOSPWA(): boolean {
+  // iOS PWA or Safari detection - includes non-PWA iOS Safari for broader compatibility  
+  private isIOSPWAOrSafari(): boolean {
     const userAgent = navigator.userAgent;
     const isIOS = /iPad|iPhone|iPod/.test(userAgent);
     const isSafari = /^((?!chrome|android).)*safari/i.test(userAgent);

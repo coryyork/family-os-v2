@@ -13,7 +13,7 @@ pwaManager.init().then(() => {
 
   // Initialize PWA session management for Safari iOS background/foreground handling
   pwaSessionManager.init({
-    sessionStaleThreshold: 30000, // 30 seconds
+    sessionStaleThreshold: 10000, // 10 seconds for iOS PWA responsiveness
     enableDebugLogging: true,
   });
   console.log('✅ PWA Session Manager initialized');
