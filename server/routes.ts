@@ -4933,7 +4933,12 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   console.log('WebSocket server (presence) initialized with manual upgrade handling');
   
   // WebSocket server for OpenAI Realtime Voice API proxy
-  const voiceWss = new WebSocketServer({ noServer: true });
+  const voiceWss = new WebSocketServer({ 
+    noServer: true,
+    // Safari iOS compatibility settings
+    perMessageDeflate: false,
+    clientTracking: true
+  });
   console.log('WebSocket server (voice) initialized for OpenAI Realtime API proxy');
   
   // Track connected users (using centralized broadcaster)
@@ -5001,20 +5006,33 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   voiceWss.on('connection', async (clientWs, req) => {
     console.log('🎤 Voice WebSocket client connected');
     
-    // WORKING APP APPROACH: Extract and validate authentication from session cookies
-    const cookieHeader = req.headers.cookie;
+    // SAFARI iOS FIX: Enhanced cookie extraction for Safari's strict security model
+    const cookieHeader = req.headers.cookie || req.headers.Cookie;
+    
+    // Safari iOS sometimes sends cookies differently, check multiple sources
     if (!cookieHeader) {
-      console.error('❌ Voice WebSocket missing cookies for authentication');
+      console.error('❌ Voice WebSocket missing cookies for authentication', {
+        headers: Object.keys(req.headers),
+        userAgent: req.headers['user-agent'],
+        origin: req.headers.origin
+      });
       clientWs.close(4001, 'Authentication required - no session cookie');
       return;
     }
     
-    // Extract session ID from cookies (similar to working app pattern)
-    const sessionCookie = cookieHeader.split(';')
-      .find(cookie => cookie.trim().startsWith('connect.sid='));
+    // Extract session ID from cookies with Safari iOS compatibility
+    const cookies = cookieHeader.split(';').map(c => c.trim());
+    const sessionCookie = cookies.find(cookie => 
+      cookie.startsWith('connect.sid=') || 
+      cookie.startsWith('s:connect.sid=') // Safari iOS sometimes prefixes differently
+    );
     
     if (!sessionCookie) {
-      console.error('❌ Voice WebSocket missing session cookie');
+      console.error('❌ Voice WebSocket missing session cookie', {
+        cookies: cookies.length,
+        cookieHeader: cookieHeader.substring(0, 100),
+        isSafari: req.headers['user-agent']?.includes('Safari')
+      });
       clientWs.close(4001, 'Authentication required - no session');
       return;
     }
@@ -5024,10 +5042,32 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     let companyId: string;
     
     try {
-      // Extract session ID and decode it (similar to working app)
-      const sessionId = sessionCookie.split('=')[1]?.replace('s%3A', '')?.split('.')[0];
+      // SAFARI iOS FIX: Handle different session ID formats
+      let sessionId: string;
+      const cookieValue = sessionCookie.split('=')[1];
+      
+      if (!cookieValue) {
+        console.error('❌ Voice WebSocket invalid session cookie format');
+        clientWs.close(4003, 'Authentication failed - invalid session format');
+        return;
+      }
+      
+      // Handle both URL-encoded and signed session formats
+      if (cookieValue.startsWith('s%3A') || cookieValue.startsWith('s:')) {
+        // Signed session format (common in production)
+        sessionId = decodeURIComponent(cookieValue)
+          .replace('s:', '')
+          .split('.')[0];
+      } else {
+        // Direct session ID (common in development)
+        sessionId = cookieValue.split('.')[0];
+      }
+      
       if (!sessionId) {
-        console.error('❌ Voice WebSocket invalid session format');
+        console.error('❌ Voice WebSocket could not extract session ID', {
+          cookieValue: cookieValue.substring(0, 20),
+          isSafari: req.headers['user-agent']?.includes('Safari')
+        });
         clientWs.close(4003, 'Authentication failed - invalid session format');
         return;
       }
@@ -5548,7 +5588,21 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     const url = new URL(request.url || '', `http://${request.headers.host}`);
     const hasVoiceParams = url.searchParams.has('userId') && url.searchParams.has('companyId');
     
+    // SAFARI iOS FIX: Detect Safari/iOS for special handling
+    const userAgent = request.headers['user-agent'] || '';
+    const isSafari = userAgent.includes('Safari') && !userAgent.includes('Chrome');
+    const isIOS = userAgent.includes('iPhone') || userAgent.includes('iPad');
+    
     console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams);
+    
+    if ((isSafari || isIOS) && pathname === '/api/voice/connect') {
+      console.log('🍎 Safari iOS voice WebSocket detected:', {
+        userAgent: userAgent.substring(0, 100),
+        origin: request.headers.origin,
+        hasCookies: !!request.headers.cookie,
+        cookiePreview: request.headers.cookie?.substring(0, 50)
+      });
+    }
     
     if (pathname === '/ws') {
       console.log('🚀 Upgrading presence WebSocket');
@@ -5557,6 +5611,35 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       });
     } else if (pathname === '/api/voice/connect') {
       console.log('🎤 Upgrading voice WebSocket for OpenAI Realtime API proxy');
+      
+      // SAFARI iOS FIX: Validate Origin for Safari's strict security
+      if (isSafari || isIOS) {
+        const origin = request.headers.origin;
+        const host = request.headers.host;
+        
+        // Safari iOS may not send Origin header on WebSocket, which is OK
+        if (origin && host) {
+          // Only validate if Origin is present
+          const isValidOrigin = origin.includes(host) || 
+                               origin.includes('replit.dev') || 
+                               origin.includes('repl.co') ||
+                               origin.includes('localhost');
+          
+          if (!isValidOrigin) {
+            console.error('❌ Safari iOS Origin validation failed:', {
+              origin,
+              host,
+              expected: `https://${host}`
+            });
+            socket.destroy();
+            return;
+          }
+        }
+        
+        // Log successful Safari iOS connection for debugging
+        console.log('✅ Safari iOS voice WebSocket validation passed');
+      }
+      
       voiceWss.handleUpgrade(request, socket, head, (ws) => {
         voiceWss.emit('connection', ws, request);
       });
