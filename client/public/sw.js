@@ -1,50 +1,59 @@
 // DayZero.TEAM Service Worker
-// Provides offline functionality, caching, and background sync
+// SAFARI iOS LIVE SITE FIX: Updated to prevent caching of voice/AI endpoints
 
-const CACHE_NAME = 'dayzero-team-v1';
-const STATIC_CACHE = 'dayzero-static-v1';
-const DYNAMIC_CACHE = 'dayzero-dynamic-v1';
+// INCREMENT VERSION TO FORCE UPDATE
+const SW_VERSION = '2.0.0'; // Changed from v1 to force SW update
+const CACHE_NAME = 'dayzero-team-v2';
+const STATIC_CACHE = 'dayzero-static-v2';
+const DYNAMIC_CACHE = 'dayzero-dynamic-v2';
 
-// Resources to cache immediately
+// Resources to cache immediately (only truly static assets)
 const STATIC_ASSETS = [
-  '/',
-  '/src/main.tsx',
-  '/src/index.css',
   '/manifest.json',
-  // Add other critical assets here
+  '/icons/icon-192x192.png',
+  '/icons/icon-512x512.png'
 ];
 
-// API endpoints that should be cached
+// API endpoints that should be cached (reduced list - exclude voice/AI)
 const API_CACHE_PATTERNS = [
   '/api/user',
-  '/api/teams',
-  '/api/companies',
-  '/api/dashboard/stats',
-  '/api/notifications/unread-count'
+  '/api/teams', 
+  '/api/companies'
 ];
 
-// Install event - cache static assets
+// CRITICAL: Endpoints that should NEVER be cached
+const NEVER_CACHE_PATTERNS = [
+  '/api/ai/',
+  '/api/voice',
+  '/api/chat',
+  '/ws/',
+  '/realtime',
+  '/service-worker.js',
+  '/sw.js'
+];
+
+// Install event - cache minimal static assets
 self.addEventListener('install', (event) => {
-  console.log('[SW] Installing service worker...');
+  console.log(`[SW ${SW_VERSION}] Installing service worker...`);
   
   event.waitUntil(
     caches.open(STATIC_CACHE)
       .then(cache => {
-        console.log('[SW] Caching static assets');
+        console.log(`[SW ${SW_VERSION}] Caching minimal static assets`);
         return cache.addAll(STATIC_ASSETS);
       })
       .catch(err => {
-        console.error('[SW] Failed to cache static assets:', err);
+        console.error(`[SW ${SW_VERSION}] Failed to cache static assets:`, err);
       })
   );
   
-  // Activate immediately
+  // FORCE UPDATE: Activate immediately to replace old SW
   self.skipWaiting();
 });
 
-// Activate event - cleanup old caches
+// Activate event - cleanup ALL old caches
 self.addEventListener('activate', (event) => {
-  console.log('[SW] Activating service worker...');
+  console.log(`[SW ${SW_VERSION}] Activating service worker...`);
   
   event.waitUntil(
     caches.keys()
@@ -52,23 +61,24 @@ self.addEventListener('activate', (event) => {
         return Promise.all(
           cacheNames
             .filter(cacheName => {
+              // Delete ALL old caches
               return cacheName !== STATIC_CACHE && 
                      cacheName !== DYNAMIC_CACHE &&
                      cacheName !== CACHE_NAME;
             })
             .map(cacheName => {
-              console.log('[SW] Deleting old cache:', cacheName);
+              console.log(`[SW ${SW_VERSION}] Deleting old cache:`, cacheName);
               return caches.delete(cacheName);
             })
         );
       })
   );
   
-  // Take control of all clients
+  // Take control of all clients immediately
   self.clients.claim();
 });
 
-// Fetch event - serve from cache with network fallback
+// Fetch event - CRITICAL: Never cache voice/AI endpoints
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
@@ -78,24 +88,41 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   
-  // Handle different types of requests
+  // SAFARI iOS FIX: Pass through voice/AI endpoints without caching
+  const pathname = url.pathname;
+  const shouldNeverCache = NEVER_CACHE_PATTERNS.some(pattern => pathname.startsWith(pattern)) ||
+                           request.headers.get('Authorization') ||
+                           request.headers.get('Cache-Control') === 'no-store' ||
+                           request.headers.get('upgrade') === 'websocket';
+  
+  if (shouldNeverCache) {
+    // CRITICAL: Direct fetch without any caching
+    console.log(`[SW ${SW_VERSION}] BYPASS: ${pathname}`);
+    event.respondWith(fetch(request));
+    return;
+  }
+  
+  // Handle other requests
   if (request.method === 'GET') {
     if (isStaticAsset(url.pathname)) {
       // Static assets - cache first
       event.respondWith(cacheFirst(request));
-    } else if (isApiRequest(url.pathname)) {
-      // API requests - network first with cache fallback
+    } else if (isApiRequest(url.pathname) && isCacheableApi(url.pathname)) {
+      // Cacheable API requests only - network first
       event.respondWith(networkFirst(request));
     } else {
-      // Pages - stale while revalidate
-      event.respondWith(staleWhileRevalidate(request));
+      // Everything else - network only (no caching)
+      event.respondWith(fetch(request));
     }
+  } else {
+    // Non-GET requests - always network
+    event.respondWith(fetch(request));
   }
 });
 
 // Background sync for offline actions
 self.addEventListener('sync', (event) => {
-  console.log('[SW] Background sync event:', event.tag);
+  console.log(`[SW ${SW_VERSION}] Background sync event:`, event.tag);
   
   if (event.tag === 'sync-todos') {
     event.waitUntil(syncPendingTodos());
@@ -106,7 +133,7 @@ self.addEventListener('sync', (event) => {
 
 // Push notification handling
 self.addEventListener('push', (event) => {
-  console.log('[SW] Push notification received');
+  console.log(`[SW ${SW_VERSION}] Push notification received`);
   
   const options = {
     body: event.data ? event.data.text() : 'New notification from DayZero.TEAM',
@@ -135,7 +162,7 @@ self.addEventListener('push', (event) => {
 
 // Notification click handling
 self.addEventListener('notificationclick', (event) => {
-  console.log('[SW] Notification clicked');
+  console.log(`[SW ${SW_VERSION}] Notification clicked`);
   
   event.notification.close();
   
@@ -149,10 +176,7 @@ self.addEventListener('notificationclick', (event) => {
 // Helper Functions
 
 function isStaticAsset(pathname) {
-  return pathname.startsWith('/src/') || 
-         pathname.startsWith('/icons/') || 
-         pathname.endsWith('.js') || 
-         pathname.endsWith('.css') || 
+  return pathname.startsWith('/icons/') || 
          pathname.endsWith('.png') || 
          pathname.endsWith('.jpg') || 
          pathname.endsWith('.svg') ||
@@ -161,6 +185,11 @@ function isStaticAsset(pathname) {
 
 function isApiRequest(pathname) {
   return pathname.startsWith('/api/');
+}
+
+function isCacheableApi(pathname) {
+  // Only cache specific safe API endpoints
+  return API_CACHE_PATTERNS.some(pattern => pathname.startsWith(pattern));
 }
 
 // Cache strategies
@@ -180,7 +209,7 @@ async function cacheFirst(request) {
     
     return networkResponse;
   } catch (error) {
-    console.error('[SW] Cache first strategy failed:', error);
+    console.error(`[SW ${SW_VERSION}] Cache first strategy failed:`, error);
     return new Response('Offline', { status: 503 });
   }
 }
@@ -190,14 +219,14 @@ async function networkFirst(request) {
     const networkResponse = await fetch(request);
     
     if (networkResponse.ok) {
-      // Cache successful API responses
+      // Cache successful API responses (only for cacheable APIs)
       const cache = await caches.open(DYNAMIC_CACHE);
       cache.put(request, networkResponse.clone());
     }
     
     return networkResponse;
   } catch (error) {
-    console.log('[SW] Network failed, trying cache:', request.url);
+    console.log(`[SW ${SW_VERSION}] Network failed, trying cache:`, request.url);
     
     const cachedResponse = await caches.match(request);
     if (cachedResponse) {
@@ -215,24 +244,10 @@ async function networkFirst(request) {
   }
 }
 
-async function staleWhileRevalidate(request) {
-  const cache = await caches.open(DYNAMIC_CACHE);
-  const cachedResponse = await cache.match(request);
-  
-  const networkFetch = fetch(request).then(response => {
-    if (response.ok) {
-      cache.put(request, response.clone());
-    }
-    return response;
-  }).catch(() => cachedResponse);
-  
-  return cachedResponse || networkFetch;
-}
-
 // Offline sync functions
 
 async function syncPendingTodos() {
-  console.log('[SW] Syncing pending todos...');
+  console.log(`[SW ${SW_VERSION}] Syncing pending todos...`);
   
   try {
     // Get pending todos from IndexedDB or localStorage
@@ -248,19 +263,19 @@ async function syncPendingTodos() {
         
         if (response.ok) {
           await removePendingTodo(todo.tempId);
-          console.log('[SW] Successfully synced todo:', todo.title);
+          console.log(`[SW ${SW_VERSION}] Successfully synced todo:`, todo.title);
         }
       } catch (error) {
-        console.error('[SW] Failed to sync todo:', error);
+        console.error(`[SW ${SW_VERSION}] Failed to sync todo:`, error);
       }
     }
   } catch (error) {
-    console.error('[SW] Todo sync failed:', error);
+    console.error(`[SW ${SW_VERSION}] Todo sync failed:`, error);
   }
 }
 
 async function syncOfflineActions() {
-  console.log('[SW] Syncing offline actions...');
+  console.log(`[SW ${SW_VERSION}] Syncing offline actions...`);
   
   try {
     const pendingActions = await getPendingActions();
@@ -275,14 +290,14 @@ async function syncOfflineActions() {
         
         if (response.ok) {
           await removePendingAction(action.id);
-          console.log('[SW] Successfully synced action:', action.type);
+          console.log(`[SW ${SW_VERSION}] Successfully synced action:`, action.type);
         }
       } catch (error) {
-        console.error('[SW] Failed to sync action:', error);
+        console.error(`[SW ${SW_VERSION}] Failed to sync action:`, error);
       }
     }
   } catch (error) {
-    console.error('[SW] Action sync failed:', error);
+    console.error(`[SW ${SW_VERSION}] Action sync failed:`, error);
   }
 }
 
@@ -294,7 +309,7 @@ async function getPendingTodos() {
 
 async function removePendingTodo(tempId) {
   // Implementation would remove todo from IndexedDB
-  console.log('[SW] Removing pending todo:', tempId);
+  console.log(`[SW ${SW_VERSION}] Removing pending todo:`, tempId);
 }
 
 async function getPendingActions() {
@@ -304,7 +319,7 @@ async function getPendingActions() {
 
 async function removePendingAction(actionId) {
   // Implementation would remove action from IndexedDB
-  console.log('[SW] Removing pending action:', actionId);
+  console.log(`[SW ${SW_VERSION}] Removing pending action:`, actionId);
 }
 
-console.log('[SW] Service worker script loaded');
+console.log(`[SW ${SW_VERSION}] Service worker script loaded`);
