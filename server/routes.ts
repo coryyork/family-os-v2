@@ -5078,7 +5078,7 @@ CRITICAL TODO CLOSE RULE: When user asks to close, complete, or mark done a todo
 
 CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from list_todos response. NEVER make up or generate IDs. The exact UUID must be copied character-for-character from the list_todos result.
 
-CRITICAL VERIFICATION RULE: NEVER mention, describe, or reference any goals, todos, issues, or teams without FIRST calling the appropriate list_ or find_ tool to verify they exist. You must only reference actual data returned by these tools. If a tool returns empty results, tell the user you don't see any items in their system.`;
+CRITICAL VERIFICATION RULE: NEVER mention, describe, or reference any goals, todos, issues, or teams without FIRST calling the appropriate list_ or find_ tool to verify they exist. You MUST ONLY reference the EXACT data returned by these tools - do not add, invent, or embellish anything. If a tool returns 3 goals, mention exactly those 3. If a tool returns empty results, tell the user you don't see any items in their system. NEVER mix real data with made-up examples.`;
           
           // Get available AI tools for the session
           const availableTools = getRealtimeToolDefinitions();
