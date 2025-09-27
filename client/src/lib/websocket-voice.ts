@@ -93,6 +93,15 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       timestamp: new Date().toISOString()
     });
     
+    // CRITICAL DEBUGGING: Track if we reach the connect method at all
+    console.log("🚨 [VOICE-CRITICAL] WebSocketVoiceService.connect() called with:", {
+      configStringified: JSON.stringify(config, null, 2),
+      currentStatus: this.status,
+      hasExistingWs: !!this.ws,
+      existingWsState: this.ws?.readyState,
+      stackTrace: new Error().stack?.split('\n').slice(0, 5)
+    });
+    
     // CRITICAL FIX: Force complete disconnect before reconnecting
     if (this.ws && this.ws.readyState !== WebSocket.CLOSED) {
       console.log("🔄 [VOICE-DEBUG] Forcing disconnect before reconnect...");
