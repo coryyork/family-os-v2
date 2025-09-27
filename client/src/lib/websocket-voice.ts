@@ -541,7 +541,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             url: this.ws?.url,
             protocol: this.ws?.protocol,
             extensions: this.ws?.extensions,
-            actualUrl: this.ws?.url
+            actualUrl: this.ws?.url,
+            isSafari: /^((?!chrome|android).)*safari/i.test(navigator.userAgent),
+            isIOS: /iPad|iPhone|iPod/.test(navigator.userAgent)
           });
           this.setStatus("connected");
           this.lastPongTime = Date.now();

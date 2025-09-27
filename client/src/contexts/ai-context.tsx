@@ -282,17 +282,6 @@ export function AIProvider({ children }: { children: ReactNode }) {
       return;
     }
     
-    // Additional auth guard - check user authentication state
-    if (!user?.id || !user?.companyId) {
-      console.log("❌ User not authenticated");
-      toast({
-        title: "Authentication required", 
-        description: "Please refresh the page and log in to use voice features.",
-        variant: "destructive",
-      });
-      return;
-    }
-    
     // Check if settings are still loading
     if (settingsLoading) {
       console.log("⏳ Settings still loading...");
@@ -360,9 +349,15 @@ export function AIProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // Validate we have required auth data
+      // Final validation - if we still don't have auth data, bail out
       if (!authenticatedUser?.id || !authenticatedUser?.companyId) {
-        throw new Error("User authentication required for voice service");
+        console.log("❌ No valid authentication data available");
+        toast({
+          title: "Authentication required", 
+          description: "Please refresh the page and log in to use voice features.",
+          variant: "destructive",
+        });
+        return;
       }
 
       // Connect to OpenAI Realtime API through our backend WebSocket proxy
