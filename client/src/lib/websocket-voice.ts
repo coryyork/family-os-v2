@@ -102,12 +102,12 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       console.log("🔄 [VOICE-DEBUG] Disconnect completed, proceeding...");
     }
     
-    // Safari iOS specific retry backoff
-    const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    // Enhanced Safari iOS specific retry backoff
+    const isIOSSafari = this.isIOSSafari();
+    const isIOSDevice = this.isIOSDevice();
     
-    if (isSafari || isIOS) {
-      console.log("🍎 [Safari iOS] Adding Safari-specific connection delay for session stability...");
+    if (isIOSSafari || isIOSDevice) {
+      console.log("🍎 [Safari iOS] Adding iOS-specific connection delay for session stability...");
       // Add extra delay for Safari iOS to allow session state to stabilize
       await new Promise(resolve => setTimeout(resolve, 250));
     }
@@ -216,25 +216,81 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         }
       }
 
-      // Create AudioContext
-      console.log("🔊 [DEBUG] Creating AudioContext...");
-      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioContextClass) {
-        throw new Error("AudioContext not supported in this browser");
+      // SAFARI iOS FIX: Reuse existing AudioContext if available
+      if (this.audioContext && this.audioContext.state !== 'closed') {
+        console.log("🔊 [SAFARI FIX] Reusing existing AudioContext:", {
+          state: this.audioContext.state,
+          sampleRate: this.audioContext.sampleRate
+        });
+        
+        // Resume if suspended
+        if (this.audioContext.state === 'suspended') {
+          console.log("🔊 [SAFARI FIX] Resuming suspended AudioContext...");
+          try {
+            await this.audioContext.resume();
+            console.log("🔊 [SAFARI FIX] AudioContext resumed successfully, state:", this.audioContext.state);
+          } catch (resumeError) {
+            console.error("❌ [SAFARI FIX] Failed to resume AudioContext:", resumeError);
+            // Fall through to create new AudioContext
+            this.audioContext = null;
+          }
+        }
       }
       
-      this.audioContext = new AudioContextClass();
-      console.log("🔊 [DEBUG] AudioContext created:", {
-        state: this.audioContext.state,
-        sampleRate: this.audioContext.sampleRate,
-        destination: !!this.audioContext.destination
-      });
-      
-      // Check if context needs to be resumed (Chrome requirement)
-      if (this.audioContext.state === 'suspended') {
-        console.log("🔊 [DEBUG] AudioContext suspended, attempting to resume...");
-        await this.audioContext.resume();
-        console.log("🔊 [DEBUG] AudioContext resumed, new state:", this.audioContext.state);
+      // Create new AudioContext only if we don't have a working one
+      if (!this.audioContext || this.audioContext.state === 'closed') {
+        console.log("🔊 [DEBUG] Creating new AudioContext...");
+        const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+        if (!AudioContextClass) {
+          throw new Error("AudioContext not supported in this browser");
+        }
+        
+        try {
+          this.audioContext = new AudioContextClass();
+          console.log("🔊 [DEBUG] AudioContext created:", {
+            state: this.audioContext.state,
+            sampleRate: this.audioContext.sampleRate,
+            destination: !!this.audioContext.destination
+          });
+        } catch (contextError: any) {
+          console.error("❌ [SAFARI FIX] Failed to create AudioContext:", contextError);
+          
+          // Enhanced Safari iOS user interaction requirement handling
+          const isIOSSafari = this.isIOSSafari();
+          const isIOSDevice = this.isIOSDevice();
+          
+          // Provide user-friendly error messages with actionable guidance
+          if (isIOSSafari && (contextError.name === 'InvalidStateError' || contextError.name === 'NotAllowedError')) {
+            console.error("🍎 [SAFARI iOS] AudioContext creation blocked - user interaction required");
+            this.handleAudioContextInteractionError(contextError, "Safari on iOS");
+            return; // Exit early to allow retry
+          }
+          
+          // Handle other common iOS WebView errors (including Replit app)
+          if (isIOSDevice && contextError.name === 'InvalidStateError') {
+            console.error("🍎 [iOS] AudioContext creation failed - may need user gesture");
+            this.handleAudioContextInteractionError(contextError, "iOS device");
+            return; // Exit early to allow retry
+          }
+          
+          // Handle generic AudioContext errors
+          if (contextError.name === 'NotSupportedError') {
+            throw new Error("Audio is not supported in this browser. Please use a modern browser with audio support.");
+          }
+          
+          if (contextError.name === 'NotAllowedError') {
+            throw new Error("Audio access was denied. Please allow audio permissions and try again.");
+          }
+          
+          throw contextError;
+        }
+        
+        // Check if context needs to be resumed (Chrome requirement)
+        if (this.audioContext.state === 'suspended') {
+          console.log("🔊 [DEBUG] AudioContext suspended, attempting to resume...");
+          await this.audioContext.resume();
+          console.log("🔊 [DEBUG] AudioContext resumed, new state:", this.audioContext.state);
+        }
       }
       
       // Get microphone access
@@ -508,18 +564,20 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           console.log("🔧 [VOICE] Enforced correct path:", wsUrl);
         }
         
-        // Safari iOS debugging telemetry  
-        const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
-        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+        // Enhanced iOS debugging telemetry  
+        const isIOSSafari = this.isIOSSafari();
+        const isIOSDevice = this.isIOSDevice();
+        const isSafariBrowser = this.isSafariBrowser();
         const isMobile = /Mobi|Android/i.test(navigator.userAgent);
         
-        console.log("🍎 [VOICE] Safari iOS Diagnostics:", {
+        console.log("🍎 [VOICE] iOS Mobile Diagnostics:", {
           isStandalone,
           isSecureContext,
-          isSafari,
-          isIOS,
+          userAgent: !!navigator.userAgent,
+          isIOSSafari,
+          isIOSDevice,
+          isSafariBrowser,
           isMobile,
-          userAgent: navigator.userAgent,
           protocol: window.location.protocol,
           hostname: window.location.hostname,
           host: window.location.host,
@@ -527,9 +585,6 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           finalUrl: wsUrl,
           finalPath: finalUrlObj.pathname,
           hasAudioContext: !!(window.AudioContext || (window as any).webkitAudioContext),
-          hasWebkitAudioContext: !!(window as any).webkitAudioContext,
-          hasWebSocket: !!window.WebSocket,
-          cookieEnabled: navigator.cookieEnabled,
           timestamp: new Date().toISOString()
         });
         
@@ -631,13 +686,15 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             bufferedAmount: this.ws?.bufferedAmount
           });
           
-          // Safari iOS specific error diagnostics
-          const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
-          const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+          // Enhanced iOS specific error diagnostics
+          const isIOSSafari = this.isIOSSafari();
+          const isIOSDevice = this.isIOSDevice();
           
-          if (isSafari || isIOS) {
-            console.error("🍎 [Safari iOS] WebSocket Error Details:", {
+          if (isIOSDevice) {
+            console.error("🍎 [iOS] WebSocket Error Details:", {
               error,
+              isIOSSafari,
+              isIOSDevice,
               readyState: this.ws?.readyState,
               url: this.ws?.url,
               cookieEnabled: navigator.cookieEnabled,
@@ -651,10 +708,10 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           // CRITICAL FIX: Better error handling to prevent blocking
           this.setStatus("error");
           
-          // Provide Safari iOS specific error message
+          // Provide iOS specific error message
           let errorMessage = "WebSocket connection error - please check your internet connection and try again";
-          if (isSafari || isIOS) {
-            errorMessage = "Voice connection failed. Safari/iOS may require a page refresh to establish a stable connection.";
+          if (this.isIOSDevice()) {
+            errorMessage = "Voice connection failed. iOS devices may require a page refresh to establish a stable connection.";
           }
           
           const connectionError = new Error(errorMessage);
@@ -1274,14 +1331,24 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       }
     }
 
-    if (this.audioContext) {
-      console.log("🔊 [DEBUG] Closing AudioContext...");
+    // SAFARI iOS FIX: Suspend AudioContext instead of closing it
+    // This allows reuse in future connections without requiring user interaction
+    if (this.audioContext && this.audioContext.state !== 'closed') {
+      console.log("🔊 [SAFARI FIX] Suspending AudioContext instead of closing...");
       try {
-        await this.audioContext.close();
-        this.audioContext = null;
-        console.log("🔊 [DEBUG] AudioContext closed");
+        if (this.audioContext.state === 'running') {
+          await this.audioContext.suspend();
+          console.log("🔊 [SAFARI FIX] AudioContext suspended, state:", this.audioContext.state);
+        } else {
+          console.log("🔊 [SAFARI FIX] AudioContext already in state:", this.audioContext.state);
+        }
+        // Keep reference to AudioContext for reuse - don't set to null
       } catch (err) {
-        console.error("❌ [DEBUG] Error closing AudioContext:", err);
+        console.error("❌ [SAFARI FIX] Error suspending AudioContext:", err);
+        // CRITICAL FIX: Never close AudioContext on Safari iOS - keep it for reuse
+        // Even if suspend fails, preserve the AudioContext reference for future attempts
+        console.warn("🔊 [SAFARI FIX] Suspend failed but preserving AudioContext for reuse");
+        // Don't set audioContext to null - keep it for retry
       }
     }
 
@@ -1362,5 +1429,87 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
 
   isConnected(): boolean {
     return this.status === "connected" || this.status === "listening";
+  }
+
+  // SAFARI iOS DETECTION: Enhanced browser and device detection
+  private isSafariBrowser(): boolean {
+    const userAgent = navigator.userAgent.toLowerCase();
+    
+    // More comprehensive Safari detection
+    const isSafari = /safari/.test(userAgent) && !/chrome/.test(userAgent) && !/android/.test(userAgent);
+    const isWebKit = /webkit/.test(userAgent) && !/chrome/.test(userAgent);
+    const isAppleWebKit = /applewebkit/.test(userAgent) && !/chrome/.test(userAgent);
+    
+    // Check for Replit mobile app (which uses WebView on iOS)
+    const isReplitApp = /replit/i.test(userAgent);
+    
+    return isSafari || isWebKit || isAppleWebKit || isReplitApp;
+  }
+  
+  private isIOSDevice(): boolean {
+    const userAgent = navigator.userAgent.toLowerCase();
+    
+    // Comprehensive iOS device detection
+    const isIOS = /ipad|iphone|ipod/.test(userAgent);
+    const isIOSWebView = /os \d+_\d+(_\d+)? like mac os x/.test(userAgent);
+    const hasIOSFeatures = 'ontouchstart' in window && /mobile/.test(userAgent);
+    
+    // Check for standalone mode (iOS PWA)
+    const isStandalone = (navigator as any).standalone || window.matchMedia('(display-mode: standalone)').matches;
+    
+    return isIOS || isIOSWebView || (hasIOSFeatures && isStandalone);
+  }
+  
+  private isIOSSafari(): boolean {
+    return this.isSafariBrowser() && this.isIOSDevice();
+  }
+  
+  // USER INTERACTION ERROR HANDLER: Provides actionable guidance for AudioContext failures
+  private handleAudioContextInteractionError(error: Error, platform: string): void {
+    console.error(`🍎 [${platform}] AudioContext creation requires user interaction:`, {
+      errorName: error.name,
+      errorMessage: error.message,
+      platform,
+      timestamp: new Date().toISOString(),
+      userAgent: navigator.userAgent
+    });
+
+    // Set status to indicate user action needed
+    this.setStatus("error");
+    
+    // Provide specific guidance based on the platform
+    let userMessage = "";
+    let actionGuidance = "";
+    
+    if (platform.includes("Safari")) {
+      userMessage = "Safari requires you to tap to enable audio";
+      actionGuidance = "Please tap the voice button again to continue";
+    } else if (platform.includes("iOS")) {
+      userMessage = "iOS requires user interaction for audio";
+      actionGuidance = "Please tap the voice button again to enable voice chat";
+    } else {
+      userMessage = "Browser requires user interaction for audio";
+      actionGuidance = "Please click the voice button again to continue";
+    }
+    
+    // Provide comprehensive error with retry guidance
+    const fullMessage = `${userMessage}. ${actionGuidance}.`;
+    
+    // Call error callback with user-friendly message
+    if (this.config?.onError) {
+      this.config.onError(new Error(fullMessage));
+    }
+    
+    // Also emit error event for components that listen to events
+    this.emit("error", {
+      type: "user_interaction_required",
+      platform,
+      message: fullMessage,
+      originalError: error,
+      canRetry: true,
+      retryAction: "tap_voice_button"
+    });
+    
+    console.log(`✅ [${platform}] User interaction error handled - awaiting retry`);
   }
 }

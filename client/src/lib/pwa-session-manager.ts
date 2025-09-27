@@ -209,21 +209,27 @@ export class PWASessionManager {
       }
     }
 
-    // CRITICAL: Always attempt voice reconnection on iOS PWA if voice was active
+    // ENHANCED: Voice reconnection with AudioContext preservation support
     if (this.isVoiceActive && this.config.onVoiceReconnect && !this.reconnectionInProgress) {
-      console.log('🍎 [PWA Session] Voice was active, triggering reconnection...');
+      console.log('🍎 [PWA Session] Voice was active, initiating enhanced reconnection...');
       this.reconnectionInProgress = true;
       
-      // Small delay to ensure auth refresh is complete if it occurred
+      // Enhanced delay calculation based on session state and background time
+      const baseDelay = this.state.sessionStale ? 1500 : 300;
+      const backgroundDelay = Math.min(timeInBackground / 10, 1000); // Add up to 1s based on background time
+      const totalDelay = baseDelay + backgroundDelay;
+      
+      console.log('🍎 [PWA Session] Voice reconnection scheduled:', {
+        timeInBackground,
+        sessionStale: this.state.sessionStale,
+        baseDelay,
+        backgroundDelay,
+        totalDelay
+      });
+      
       setTimeout(() => {
-        if (this.config.onVoiceReconnect && this.reconnectionInProgress) {
-          this.config.onVoiceReconnect();
-        }
-        // Reset reconnection flag after attempt
-        setTimeout(() => {
-          this.reconnectionInProgress = false;
-        }, 2000);
-      }, this.state.sessionStale ? 1000 : 200);
+        this.attemptVoiceReconnection();
+      }, totalDelay);
     }
 
     // Clear any existing timer
@@ -303,16 +309,29 @@ export class PWASessionManager {
     }
   }
 
-  // iOS PWA or Safari detection - includes non-PWA iOS Safari for broader compatibility  
+  // ENHANCED iOS PWA or Safari detection - includes Replit mobile app and broader compatibility  
   private isIOSPWAOrSafari(): boolean {
-    const userAgent = navigator.userAgent;
-    const isIOS = /iPad|iPhone|iPod/.test(userAgent);
-    const isSafari = /^((?!chrome|android).)*safari/i.test(userAgent);
+    const userAgent = navigator.userAgent.toLowerCase();
+    
+    // Enhanced iOS device detection
+    const isIOS = /ipad|iphone|ipod/.test(userAgent);
+    const isIOSWebView = /os \d+_\d+(_\d+)? like mac os x/.test(userAgent);
+    const hasIOSFeatures = 'ontouchstart' in window && /mobile/.test(userAgent);
+    
+    // Enhanced Safari/WebKit detection including Replit app
+    const isSafari = /safari/.test(userAgent) && !/chrome/.test(userAgent) && !/android/.test(userAgent);
+    const isWebKit = /webkit/.test(userAgent) && !/chrome/.test(userAgent);
+    const isAppleWebKit = /applewebkit/.test(userAgent) && !/chrome/.test(userAgent);
+    const isReplitApp = /replit/i.test(userAgent);
+    
     const isPWA = this.state.isPWA || (window.navigator as any).standalone === true || 
                   window.matchMedia('(display-mode: standalone)').matches;
     
-    // Only iOS devices in PWA mode OR iOS Safari browser
-    return isIOS && (isPWA || isSafari);
+    const isIOSDevice = isIOS || isIOSWebView || (hasIOSFeatures && isPWA);
+    const isSafariOrCompatible = isSafari || isWebKit || isAppleWebKit || isReplitApp;
+    
+    // iOS devices in PWA mode OR iOS Safari/WebKit browsers (including Replit app)
+    return isIOSDevice && (isPWA || isSafariOrCompatible);
   }
 
   // Public API
@@ -331,6 +350,69 @@ export class PWASessionManager {
   async forceAuthRefresh(): Promise<any> {
     this.state.sessionStale = true;
     return this.refreshAuthentication();
+  }
+
+  // ENHANCED: Voice reconnection with retry logic and AudioContext awareness
+  private async attemptVoiceReconnection(): Promise<void> {
+    if (!this.config.onVoiceReconnect || !this.reconnectionInProgress) {
+      console.log('🍎 [PWA Session] Voice reconnection cancelled - no callback or not in progress');
+      return;
+    }
+
+    try {
+      console.log('🍎 [PWA Session] Attempting voice reconnection with AudioContext preservation...');
+      
+      // Call the voice reconnection callback
+      await this.config.onVoiceReconnect();
+      
+      console.log('✅ [PWA Session] Voice reconnection completed successfully');
+      
+    } catch (error: any) {
+      console.error('❌ [PWA Session] Voice reconnection failed:', {
+        errorName: error?.name,
+        errorMessage: error?.message,
+        isAudioContextError: error?.name?.includes('AudioContext') || error?.message?.includes('audio'),
+        canRetry: this.shouldRetryVoiceReconnection(error)
+      });
+      
+      // Handle specific AudioContext errors with retry logic
+      if (this.shouldRetryVoiceReconnection(error)) {
+        console.log('🍎 [PWA Session] Scheduling voice reconnection retry in 3 seconds...');
+        setTimeout(() => {
+          if (this.reconnectionInProgress && this.isVoiceActive) {
+            this.attemptVoiceReconnection();
+          }
+        }, 3000);
+        return; // Don't reset reconnection flag yet
+      }
+      
+      // For non-retryable errors, notify user if callback available
+      if (this.config.onError) {
+        this.config.onError(error);
+      }
+    } finally {
+      // Reset reconnection flag after delay (unless we're retrying)
+      setTimeout(() => {
+        this.reconnectionInProgress = false;
+        console.log('🍎 [PWA Session] Voice reconnection process completed');
+      }, 2000);
+    }
+  }
+  
+  private shouldRetryVoiceReconnection(error: any): boolean {
+    if (!error) return false;
+    
+    // Retry on AudioContext user interaction errors (Safari iOS)
+    const isUserInteractionError = error.message?.includes('user interaction') || 
+                                   error.message?.includes('tap') ||
+                                   error.name === 'InvalidStateError' ||
+                                   error.name === 'NotAllowedError';
+    
+    // Don't retry on certain non-recoverable errors
+    const isNonRecoverableError = error.message?.includes('not supported') ||
+                                  error.message?.includes('denied permanently');
+    
+    return isUserInteractionError && !isNonRecoverableError;
   }
 
   destroy(): void {
