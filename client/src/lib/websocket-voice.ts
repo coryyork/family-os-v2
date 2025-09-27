@@ -50,7 +50,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   private ws: WebSocket | null = null;
   private audioContext: AudioContext | null = null;
   private mediaStream: MediaStream | null = null;
-  private scriptProcessor: ScriptProcessorNode | null = null;
+  private audioWorkletNode: AudioWorkletNode | null = null;
   private remoteAudio: HTMLAudioElement | null = null;
   private status: VoiceStatus = "disconnected";
   private config: VoiceConfig | null = null;
@@ -264,15 +264,30 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         channelInterpretation: source.channelInterpretation
       });
       
-      // Create script processor for real-time audio processing
-      console.log("⚙️ [DEBUG] Creating ScriptProcessorNode...");
-      const bufferSize = 4096; // Power of 2, between 256-16384
-      this.scriptProcessor = this.audioContext.createScriptProcessor(bufferSize, 1, 1);
-      console.log("⚙️ [DEBUG] ScriptProcessorNode created with buffer size:", bufferSize);
+      // Load AudioWorklet processor for iOS Safari compatibility
+      console.log("⚙️ [DEBUG] Loading AudioWorklet processor...");
+      try {
+        await this.audioContext.audioWorklet.addModule('/audio-processor-worklet.js');
+        console.log("✅ [DEBUG] AudioWorklet module loaded successfully");
+      } catch (workletError) {
+        console.warn("⚠️ [DEBUG] AudioWorklet not supported, falling back to ScriptProcessorNode");
+        // Fallback to ScriptProcessorNode for older browsers
+        return this.setupLegacyAudioProcessing(source);
+      }
 
-      // Process audio in real-time
-      this.scriptProcessor.onaudioprocess = (event) => {
-        if (this.isListening && this.ws && this.ws.readyState === WebSocket.OPEN) {
+      // Create AudioWorklet node for modern audio processing
+      console.log("⚙️ [DEBUG] Creating AudioWorkletNode...");
+      this.audioWorkletNode = new AudioWorkletNode(this.audioContext, 'audio-processor-worklet', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        channelCount: 1,
+        processorOptions: {}
+      });
+      console.log("⚙️ [DEBUG] AudioWorkletNode created successfully");
+
+      // Handle audio data from worklet
+      this.audioWorkletNode.port.onmessage = (event) => {
+        if (event.data.type === 'audioData' && this.isListening && this.ws && this.ws.readyState === WebSocket.OPEN) {
           // Skip processing audio when muted
           if (this.isMuted) {
             // Log occasionally when muted to show it's working
@@ -282,7 +297,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             return;
           }
           
-          const inputData = event.inputBuffer.getChannelData(0);
+          const inputData = event.data.data; // Float32Array from worklet
           
           // Convert to PCM16 format as required by OpenAI
           const pcm16Data = this.convertToPCM16(inputData);
@@ -324,16 +339,16 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         }
       };
 
-      // Connect the audio graph: microphone -> script processor -> muted destination (keeps node alive)
-      console.log("🔗 [DEBUG] Connecting audio graph...");
-      source.connect(this.scriptProcessor);
+      // Connect the audio graph: microphone -> audio worklet -> muted destination (keeps node alive)
+      console.log("🔗 [DEBUG] Connecting audio graph with AudioWorklet...");
+      source.connect(this.audioWorkletNode);
       
-      // CRITICAL FIX: Connect to muted gain node to keep ScriptProcessorNode alive without local playback
+      // CRITICAL FIX: Connect to muted gain node to keep AudioWorkletNode alive without local playback
       const muteGain = this.audioContext.createGain();
       muteGain.gain.setValueAtTime(0, this.audioContext.currentTime); // Mute local playback
-      this.scriptProcessor.connect(muteGain);
+      this.audioWorkletNode.connect(muteGain);
       muteGain.connect(this.audioContext.destination);
-      console.log("🔗 [DEBUG] Audio graph connected with muted local monitoring");
+      console.log("🔗 [DEBUG] Audio graph connected with AudioWorklet and muted local monitoring");
 
       console.log("✅ [DEBUG] Web Audio API setup complete");
 
@@ -357,6 +372,83 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         throw new Error(`Microphone setup failed: ${errorObj.message}`);
       }
     }
+  }
+
+  private async setupLegacyAudioProcessing(source: MediaStreamAudioSourceNode): Promise<void> {
+    console.log("⚙️ [LEGACY] Setting up ScriptProcessorNode fallback...");
+    
+    // Create script processor for older browsers that don't support AudioWorklet
+    const bufferSize = 4096; // Power of 2, between 256-16384
+    const scriptProcessor = this.audioContext!.createScriptProcessor(bufferSize, 1, 1);
+    console.log("⚙️ [LEGACY] ScriptProcessorNode created with buffer size:", bufferSize);
+
+    // Store reference for cleanup (using same property as AudioWorkletNode)
+    this.audioWorkletNode = scriptProcessor as any;
+
+    // Process audio in real-time
+    scriptProcessor.onaudioprocess = (event) => {
+      if (this.isListening && this.ws && this.ws.readyState === WebSocket.OPEN) {
+        // Skip processing audio when muted
+        if (this.isMuted) {
+          // Log occasionally when muted to show it's working
+          if (Math.random() < 0.01) {
+            console.log("🔇 [MUTE] Skipping audio processing - microphone is muted");
+          }
+          return;
+        }
+        
+        const inputData = event.inputBuffer.getChannelData(0);
+        
+        // Convert to PCM16 format as required by OpenAI
+        const pcm16Data = this.convertToPCM16(inputData);
+        
+        // CRITICAL: Only send audio if session is ready
+        if (this.sessionReady) {
+          // CRITICAL FIX: Ensure FIFO ordering - add current frame to buffer if backlog exists
+          if (this.audioBuffer.length > 0) {
+            // Add current frame to end of buffer to maintain order
+            this.audioBuffer.push(pcm16Data.buffer);
+            console.log("📤 [DEBUG] Added to buffer queue (FIFO ordering), total:", this.audioBuffer.length);
+            this.throttleBufferedAudioSending();
+          } else {
+            // No backlog - send current audio immediately
+            try {
+              this.ws.send(pcm16Data.buffer);
+              
+              // Log occasionally to avoid spam
+              if (Math.random() < 0.01) {
+                console.log("🎤 [DEBUG] Sent binary audio to backend (size:", pcm16Data.byteLength, "bytes, session ready)");
+              }
+            } catch (sendError) {
+              console.error("❌ [DEBUG] Failed to send audio data:", sendError);
+              // On send error, buffer this frame for retry
+              this.audioBuffer.push(pcm16Data.buffer);
+            }
+          }
+        } else {
+          // Buffer audio until session is ready
+          if (this.audioBuffer.length < this.maxBufferSize) {
+            this.audioBuffer.push(pcm16Data.buffer);
+            
+            // Log occasionally
+            if (Math.random() < 0.05) {
+              console.log("⏳ [DEBUG] Buffering audio, waiting for session ready. Buffer size:", this.audioBuffer.length);
+            }
+          }
+        }
+      }
+    };
+
+    // Connect the audio graph: microphone -> script processor -> muted destination (keeps node alive)
+    console.log("🔗 [LEGACY] Connecting audio graph with ScriptProcessorNode...");
+    source.connect(scriptProcessor);
+    
+    // CRITICAL FIX: Connect to muted gain node to keep ScriptProcessorNode alive without local playback
+    const muteGain = this.audioContext!.createGain();
+    muteGain.gain.setValueAtTime(0, this.audioContext!.currentTime); // Mute local playback
+    scriptProcessor.connect(muteGain);
+    muteGain.connect(this.audioContext!.destination);
+    console.log("🔗 [LEGACY] Audio graph connected with ScriptProcessorNode and muted local monitoring");
   }
 
   private convertToPCM16(float32Array: Float32Array): Int16Array {
@@ -1157,7 +1249,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       audioContextState: this.audioContext?.state,
       hasMediaStream: !!this.mediaStream,
       mediaStreamActive: this.mediaStream?.active,
-      hasScriptProcessor: !!this.scriptProcessor,
+      hasAudioProcessor: !!this.audioWorkletNode,
       isListening: this.isListening,
       status: this.status
     });
@@ -1212,13 +1304,13 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       }
     }
 
-    // Clean up Web Audio API
-    if (this.scriptProcessor) {
-      console.log("⚙️ [DEBUG] Disconnecting ScriptProcessorNode...");
+    // Clean up Web Audio API (AudioWorklet or legacy ScriptProcessorNode)
+    if (this.audioWorkletNode) {
+      console.log("⚙️ [DEBUG] Disconnecting audio processor...");
       try {
-        this.scriptProcessor.disconnect();
-        this.scriptProcessor = null;
-        console.log("⚙️ [DEBUG] ScriptProcessorNode disconnected");
+        this.audioWorkletNode.disconnect();
+        this.audioWorkletNode = null;
+        console.log("⚙️ [DEBUG] Audio processor disconnected");
       } catch (err) {
         console.error("❌ [DEBUG] Error disconnecting ScriptProcessorNode:", err);
       }
