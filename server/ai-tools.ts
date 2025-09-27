@@ -20,20 +20,20 @@ function promptScopeSelection(): string {
 }
 
 // Helper function to validate assignee ID
-async function validateAssigneeId(assigneeId: string | undefined, defaultUserId: string, storage: any): Promise<string> {
+async function validateAssigneeId(assigneeId: string | undefined, defaultUserId: string, companyId: string, storage: any): Promise<string> {
   // If no assigneeId provided or if it's a placeholder, use the default user
   if (!assigneeId || assigneeId === "your_user_id" || assigneeId === "cory_york" || !assigneeId.includes("-")) {
     return defaultUserId;
   }
   
-  // Check if the provided assigneeId exists in the database
+  // Check if the provided assigneeId exists in the database and belongs to the same company
   try {
     const user = await storage.getUser(assigneeId);
-    if (user) {
+    if (user && user.companyId === companyId) {
       return assigneeId;
     }
   } catch (error) {
-    // User doesn't exist, fall back to default
+    // User doesn't exist or access denied, fall back to default
   }
   
   return defaultUserId;
@@ -945,10 +945,26 @@ export const aiToolFunctions: ToolFunction[] = [
       required: ["goalId"]
     },
     execute: async (params, context) => {
-      // Get milestones for this goal and return simple flat structure for voice AI
+      // Get goal details and verify access
       const goal = await storage.getGoalWithDetails(params.goalId);
       if (!goal) {
         throw new Error("Goal not found");
+      }
+      
+      // Verify access - goal must belong to user's company (check through teams)
+      const goalCompanyId = goal.teams?.[0]?.companyId;
+      if (!goalCompanyId || goalCompanyId !== context.companyId) {
+        throw new Error("Access denied - goal not found");
+      }
+      
+      // Verify user has access to this goal via team membership
+      const userTeams = await storage.getUserTeams(context.userId);
+      const hasAccess = goal.teams?.some((goalTeam: any) => 
+        userTeams.some((userTeam: any) => userTeam.id === goalTeam.id)
+      ) || false;
+      
+      if (!hasAccess) {
+        throw new Error("Access denied - you don't have permission to view this goal");
       }
       
       // Return simple flat milestone objects (like getUserTodos pattern)
@@ -979,32 +995,75 @@ export const aiToolFunctions: ToolFunction[] = [
       required: ["goalId", "title"]
     },
     execute: async (params, context) => {
-      // Validate goal exists and user has access
+      // Validate goal exists and verify access
       const goal = await storage.getGoalWithDetails(params.goalId);
       if (!goal) {
-        throw new Error("Goal not found or access denied");
+        throw new Error("Goal not found");
+      }
+      
+      // Verify access - goal must belong to user's company (check through teams)
+      const goalCompanyId = goal.teams?.[0]?.companyId;
+      if (!goalCompanyId || goalCompanyId !== context.companyId) {
+        throw new Error("Access denied - goal not found");
+      }
+      
+      // Verify user has access to this goal via team membership
+      const userTeams = await storage.getUserTeams(context.userId);
+      const hasAccess = goal.teams?.some((goalTeam: any) => 
+        userTeams.some((userTeam: any) => userTeam.id === goalTeam.id)
+      ) || false;
+      
+      if (!hasAccess) {
+        throw new Error("Access denied - you don't have permission to modify this goal");
       }
 
       // Validate assignee if provided, default to current user
-      const assigneeId = await validateAssigneeId(params.assigneeId, context.userId, storage);
+      const assigneeId = await validateAssigneeId(params.assigneeId, context.userId, context.companyId, storage);
+      
+      // Validate and parse due date if provided
+      let dueDate: Date | null = null;
+      if (params.dueDate) {
+        try {
+          dueDate = new Date(params.dueDate);
+          if (isNaN(dueDate.getTime())) {
+            throw new Error("Invalid due date format");
+          }
+        } catch (error) {
+          throw new Error("Invalid due date format - use ISO format like '2025-12-31'");
+        }
+      }
 
       const milestone = {
         goalId: params.goalId,
-        title: params.title,
-        description: params.description || null,
-        dueDate: params.dueDate ? new Date(params.dueDate) : null,
+        title: params.title.trim(),
+        description: params.description?.trim() || null,
+        dueDate,
         assigneeId,
         completed: false
       };
 
       const newMilestone = await storage.createGoalMilestone(milestone);
       
-      // Broadcast cache invalidation for real-time updates
-      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+      // Get team IDs for cache invalidation
+      const teamIds = goal.teams?.map((team: any) => team.id) || [];
+      
+      // Broadcast comprehensive cache invalidation for real-time updates
+      const cacheKeys = [
+        `/api/goals`,
+        `/api/goals/${params.goalId}`,
         `/api/goals/${params.goalId}/details`,
+        `/api/goals/${params.goalId}/milestones`,
         `/api/users/${assigneeId}/milestones`,
-        `/api/dashboard/stats`
-      ]);
+        `/api/dashboard/stats`,
+        ...teamIds.map(teamId => `/api/teams/${teamId}/goals`)
+      ];
+      
+      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, cacheKeys, {
+        action: 'create',
+        entityType: 'milestone',
+        entityId: newMilestone.id,
+        userId: context.userId
+      });
 
       return {
         ...newMilestone,
@@ -1032,9 +1091,41 @@ export const aiToolFunctions: ToolFunction[] = [
     execute: async (params, context) => {
       const { milestoneId, ...updates } = params;
       
-      // Convert date string to Date object if provided
+      // Get milestone details to verify access
+      const milestones = await storage.getMilestonesByUser(context.userId, context.companyId);
+      const milestone = milestones.find((m: any) => m.id === milestoneId);
+      
+      if (!milestone) {
+        throw new Error("Milestone not found or access denied");
+      }
+      
+      // Get goal details to verify access
+      const goal = await storage.getGoalWithDetails(milestone.goalId);
+      if (!goal || goal.companyId !== context.companyId) {
+        throw new Error("Access denied - goal not found");
+      }
+      
+      // Verify user has access to this goal via team membership
+      const userTeams = await storage.getUserTeams(context.userId);
+      const hasAccess = goal.teams?.some((goalTeam: any) => 
+        userTeams.some((userTeam: any) => userTeam.id === goalTeam.id)
+      ) || false;
+      
+      if (!hasAccess) {
+        throw new Error("Access denied - you don't have permission to modify this milestone");
+      }
+      
+      // Validate and parse due date if provided
       if (updates.dueDate) {
-        updates.dueDate = new Date(updates.dueDate);
+        try {
+          const dueDate = new Date(updates.dueDate);
+          if (isNaN(dueDate.getTime())) {
+            throw new Error("Invalid due date format");
+          }
+          updates.dueDate = dueDate;
+        } catch (error) {
+          throw new Error("Invalid due date format - use ISO format like '2025-12-31'");
+        }
       }
 
       // If marking as completed, set completion timestamp
@@ -1046,18 +1137,40 @@ export const aiToolFunctions: ToolFunction[] = [
 
       // Validate assignee if provided
       if (updates.assigneeId) {
-        updates.assigneeId = await validateAssigneeId(updates.assigneeId, context.userId, storage);
+        updates.assigneeId = await validateAssigneeId(updates.assigneeId, context.userId, context.companyId, storage);
+      }
+      
+      // Trim text fields
+      if (updates.title) {
+        updates.title = updates.title.trim();
+      }
+      if (updates.description) {
+        updates.description = updates.description.trim();
       }
 
       const updatedMilestone = await storage.updateGoalMilestone(milestoneId, updates);
       
       if (updatedMilestone) {
-        // Broadcast cache invalidation
-        await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
-          `/api/goals/${updatedMilestone.goalId}/details`,
+        // Get team IDs for cache invalidation
+        const teamIds = goal.teams?.map((team: any) => team.id) || [];
+        
+        // Broadcast comprehensive cache invalidation
+        const cacheKeys = [
+          `/api/goals`,
+          `/api/goals/${milestone.goalId}`,
+          `/api/goals/${milestone.goalId}/details`,
+          `/api/goals/${milestone.goalId}/milestones`,
           `/api/users/${updatedMilestone.assigneeId}/milestones`,
-          `/api/dashboard/stats`
-        ]);
+          `/api/dashboard/stats`,
+          ...teamIds.map(teamId => `/api/teams/${teamId}/goals`)
+        ];
+        
+        await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, cacheKeys, {
+          action: 'update',
+          entityType: 'milestone',
+          entityId: milestoneId,
+          userId: context.userId
+        });
       }
 
       return updatedMilestone;
@@ -1075,22 +1188,52 @@ export const aiToolFunctions: ToolFunction[] = [
       required: ["milestoneId"]
     },
     execute: async (params, context) => {
-      // Get milestone details before deletion for cache invalidation
+      // Get milestone details before deletion for access validation and cache invalidation
       const milestones = await storage.getMilestonesByUser(context.userId, context.companyId);
       const milestone = milestones.find((m: any) => m.id === params.milestoneId);
       
       if (!milestone) {
         throw new Error("Milestone not found or access denied");
       }
+      
+      // Get goal details to verify access
+      const goal = await storage.getGoalWithDetails(milestone.goalId);
+      if (!goal || goal.companyId !== context.companyId) {
+        throw new Error("Access denied - goal not found");
+      }
+      
+      // Verify user has access to this goal via team membership
+      const userTeams = await storage.getUserTeams(context.userId);
+      const hasAccess = goal.teams?.some((goalTeam: any) => 
+        userTeams.some((userTeam: any) => userTeam.id === goalTeam.id)
+      ) || false;
+      
+      if (!hasAccess) {
+        throw new Error("Access denied - you don't have permission to delete this milestone");
+      }
 
       await storage.deleteGoalMilestone(params.milestoneId);
       
-      // Broadcast cache invalidation
-      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+      // Get team IDs for cache invalidation
+      const teamIds = goal.teams?.map((team: any) => team.id) || [];
+      
+      // Broadcast comprehensive cache invalidation
+      const cacheKeys = [
+        `/api/goals`,
+        `/api/goals/${milestone.goalId}`,
         `/api/goals/${milestone.goalId}/details`,
+        `/api/goals/${milestone.goalId}/milestones`,
         `/api/users/${context.userId}/milestones`,
-        `/api/dashboard/stats`
-      ]);
+        `/api/dashboard/stats`,
+        ...teamIds.map(teamId => `/api/teams/${teamId}/goals`)
+      ];
+      
+      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, cacheKeys, {
+        action: 'delete',
+        entityType: 'milestone',
+        entityId: params.milestoneId,
+        userId: context.userId
+      });
 
       return { 
         success: true, 
