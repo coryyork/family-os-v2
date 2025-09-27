@@ -579,6 +579,18 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           console.log("🔧 [VOICE] Enforced correct path:", wsUrl);
         }
         
+        // iOS CRITICAL FIX: Ensure voice parameters are always present
+        if (!finalUrlObj.searchParams.has('userId') && this.config?.userId) {
+          finalUrlObj.searchParams.set('userId', this.config.userId);
+        }
+        if (!finalUrlObj.searchParams.has('companyId') && this.config?.companyId) {
+          finalUrlObj.searchParams.set('companyId', this.config.companyId);
+        }
+        // iOS CRITICAL FIX: Add voice indicator to help server detect voice connections
+        finalUrlObj.searchParams.set('voice', 'true');
+        finalUrlObj.searchParams.set('client', 'ios-voice');
+        wsUrl = finalUrlObj.toString();
+        
         // iOS mobile debugging telemetry
         console.log("🍎 [VOICE] iOS Mobile Diagnostics:", {
           isStandalone,

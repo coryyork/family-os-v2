@@ -5517,8 +5517,10 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     const pathname = request.url?.split('?')[0] || '';
     const url = new URL(request.url || '', `http://${request.headers.host}`);
     const hasVoiceParams = url.searchParams.has('userId') && url.searchParams.has('companyId');
+    const isVoiceRequest = url.searchParams.has('voice') || url.searchParams.has('client');
+    const voiceClient = url.searchParams.get('client');
     
-    console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams);
+    console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams, 'isVoiceRequest:', isVoiceRequest, 'client:', voiceClient);
     
     if (pathname === '/ws') {
       console.log('🚀 Upgrading presence WebSocket');
@@ -5530,9 +5532,9 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       voiceWss.handleUpgrade(request, socket, head, (ws) => {
         voiceWss.emit('connection', ws, request);
       });
-    } else if (pathname === '/' && hasVoiceParams) {
-      // DEFENSIVE: iOS PWA pathless URL fallback - route to voice WebSocket if it has voice params
-      console.log('🔧 DEFENSIVE: Routing pathless voice request to /realtime-voice');
+    } else if (pathname === '/' && (hasVoiceParams || isVoiceRequest)) {
+      // DEFENSIVE: iOS PWA pathless URL fallback - route to voice WebSocket if it has voice params or indicators
+      console.log('🔧 DEFENSIVE: Routing pathless voice request to /realtime-voice (voice indicators detected)');
       // Modify the request URL to include the correct path
       request.url = request.url?.replace('/?', '/realtime-voice?') || '/realtime-voice';
       voiceWss.handleUpgrade(request, socket, head, (ws) => {
