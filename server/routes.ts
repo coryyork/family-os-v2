@@ -5050,61 +5050,66 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
         openaiWs.on('open', async () => {
           console.log('✅ Connected to OpenAI Realtime API');
           
-          // Get user information and AI settings for personalization
-          const user = await storage.getUser(userId);
-          const userName = user?.name || "there";
-          const aiSettings = await storage.getAISettings(userId);
-          
-          // Build the instruction with custom intro if available
-          const aiName = aiSettings?.customName || "Zero";
-          let instructions = `You are ${aiName}, a helpful AI assistant for the DayZero productivity platform. You are currently assisting ${userName}.`;
-          
-          // Add custom intro if user has configured one
-          if (aiSettings?.customIntro) {
-            instructions += ` ${aiSettings.customIntro}`;
-          } else {
-            instructions += ` Be conversational and natural, address them by name when appropriate, and keep responses brief and engaging.`;
-          }
-          
-          instructions += ` You can help users create todos, set goals, manage projects, and other tasks. 
-
-CRITICAL: When users ask you to create, add, make, or want something new (like todos, tasks, goals, issues), you MUST call the appropriate function to actually do it. DO NOT just respond with text - always use the tools available to you to perform the requested actions.`;
-          
-          // Get available AI tools for the session
-          const availableTools = getRealtimeToolDefinitions();
-          console.log(`🔧 Registering ${availableTools.length} AI tools for voice session:`, availableTools.map(t => t.name));
-          
-          // Send initial session configuration to OpenAI
-          const sessionConfig = {
-            type: "session.update",
-            session: {
-              modalities: ["text", "audio"],
-              instructions,
-              tools: availableTools,
-              voice: aiSettings?.preferredVoice || "alloy",
-              input_audio_format: "pcm16",
-              output_audio_format: "pcm16",
-              // Specify sample rates explicitly
-              input_audio_transcription: {
-                model: "whisper-1"
-              },
-              turn_detection: {
-                type: "server_vad",
-                threshold: 0.8,
-                prefix_padding_ms: 300,
-                silence_duration_ms: 1200
-              },
-              // Add temperature for response consistency
-              temperature: 0.8,
-              // Limit response length for better performance
-              max_response_output_tokens: 4096
+          try {
+            // Get user information and AI settings for personalization
+            const user = await storage.getUser(userId);
+            const userName = user?.name || "there";
+            const aiSettings = await storage.getAISettings(userId);
+            
+            // Build the instruction with custom intro if available
+            const aiName = aiSettings?.customName || "Zero";
+            let instructions = `You are ${aiName}, a helpful AI assistant for the DayZero productivity platform. You are currently assisting ${userName}.`;
+            
+            // Add custom intro if user has configured one
+            if (aiSettings?.customIntro) {
+              instructions += ` ${aiSettings.customIntro}`;
+            } else {
+              instructions += ` Be conversational and natural, address them by name when appropriate, and keep responses brief and engaging.`;
             }
-          };
-          
-          console.log('📤 Sending session configuration to OpenAI:', JSON.stringify(sessionConfig, null, 2));
-          console.log('🔧 Tools being sent to OpenAI:', JSON.stringify(getRealtimeToolDefinitions(), null, 2));
-          openaiWs!.send(JSON.stringify(sessionConfig));
-          console.log('⚙️ Session configuration sent successfully');
+            
+            instructions += ` You can help users create todos, set goals, manage projects, and other tasks. 
+
+CRITICAL: When users ask about goals, todos, or other data, you MUST use the appropriate tools to fetch the real data from their account. DO NOT make up fake information. Always call list_goals, list_todos, etc. to get the actual data. When users ask you to create, add, make, or want something new, you MUST call the appropriate function to actually do it.`;
+            
+            // Get available AI tools for the session
+            const availableTools = getRealtimeToolDefinitions();
+            console.log(`🔧 Registering ${availableTools.length} AI tools for voice session:`, availableTools.map(t => t.name));
+            
+            // Send initial session configuration to OpenAI
+            const sessionConfig = {
+              type: "session.update",
+              session: {
+                modalities: ["text", "audio"],
+                instructions,
+                tools: availableTools,
+                voice: aiSettings?.preferredVoice || "alloy",
+                input_audio_format: "pcm16",
+                output_audio_format: "pcm16",
+                // Specify sample rates explicitly
+                input_audio_transcription: {
+                  model: "whisper-1"
+                },
+                turn_detection: {
+                  type: "server_vad",
+                  threshold: 0.8,
+                  prefix_padding_ms: 300,
+                  silence_duration_ms: 1200
+                },
+                // Add temperature for response consistency
+                temperature: 0.8,
+                // Limit response length for better performance
+                max_response_output_tokens: 4096
+              }
+            };
+            
+            console.log('📤 Sending session configuration to OpenAI:', JSON.stringify(sessionConfig, null, 2));
+            console.log('🔧 Tools being sent to OpenAI:', JSON.stringify(availableTools, null, 2));
+            openaiWs!.send(JSON.stringify(sessionConfig));
+            console.log('⚙️ Session configuration sent successfully');
+          } catch (error) {
+            console.error('❌ Error during OpenAI session setup:', error);
+            throw error;
+          }
         });
 
         // Forward messages from OpenAI to client
