@@ -5039,12 +5039,18 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     const connectToOpenAI = async () => {
       try {
         // Connect to OpenAI WebSocket using our API key
+        console.log('🔌 Initiating OpenAI WebSocket connection...');
         const openaiUrl = 'wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-12-17';
         openaiWs = new WebSocket(openaiUrl, {
           headers: {
             'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
             'OpenAI-Beta': 'realtime=v1'
           }
+        });
+
+        // Add error handler FIRST to catch connection issues
+        openaiWs.on('error', (error) => {
+          console.error('🚨 OpenAI WebSocket error:', error);
         });
 
         openaiWs.on('open', async () => {
