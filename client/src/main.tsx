@@ -4,19 +4,20 @@ import "./index.css";
 import { pwaManager } from "./lib/pwa";
 import { pwaSessionManager } from "./lib/pwa-session-manager";
 
-// Initialize PWA functionality
+// Initialize PWA session management SYNCHRONOUSLY to ensure fresh launch detection works
+console.log('🍎 [PWA Session] Initializing PWA session manager synchronously...');
+pwaSessionManager.init({
+  sessionStaleThreshold: 10000, // 10 seconds for iOS PWA responsiveness
+  enableDebugLogging: true,
+});
+console.log('✅ PWA Session Manager initialized');
+
+// Initialize PWA functionality (async)
 pwaManager.init().then(() => {
   console.log('✅ PWA Manager initialized');
   
   // Request persistent storage for better offline experience
   pwaManager.requestPersistentStorage();
-
-  // Initialize PWA session management for Safari iOS background/foreground handling
-  pwaSessionManager.init({
-    sessionStaleThreshold: 10000, // 10 seconds for iOS PWA responsiveness
-    enableDebugLogging: true,
-  });
-  console.log('✅ PWA Session Manager initialized');
 }).catch(error => {
   console.error('❌ PWA initialization failed:', error);
 });
