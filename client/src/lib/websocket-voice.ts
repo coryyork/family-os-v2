@@ -558,7 +558,14 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           console.log("🍎 [VOICE-iOS] Detected iOS PWA, fetching WebSocket config from server...");
           
           try {
-            const response = await fetch('/api/ws-config', { credentials: 'include' });
+            // SAFARI iOS LIVE SITE FIX: Prevent caching of WebSocket config
+            const response = await fetch(`/api/ws-config?nocache=${Date.now()}`, { 
+              credentials: 'include',
+              cache: 'no-store',
+              headers: {
+                'Cache-Control': 'no-store'
+              }
+            });
             if (response.ok) {
               const wsConfig = await response.json();
               

@@ -140,10 +140,15 @@ export class BrowserVoiceService {
       console.log("📤 Sending message to AI:", text);
       
       // Send to existing chat API (handles SSE streaming)
-      const response = await fetch('/api/ai/chat', {
+      // SAFARI iOS LIVE SITE FIX: Prevent caching of AI chat responses
+      const response = await fetch(`/api/ai/chat?nocache=${Date.now()}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text })
+        headers: { 
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store'
+        },
+        body: JSON.stringify({ message: text }),
+        cache: 'no-store'
       });
 
       if (!response.ok) {
