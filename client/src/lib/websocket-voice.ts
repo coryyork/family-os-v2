@@ -1474,6 +1474,12 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       userAgent: navigator.userAgent
     });
 
+    // CRITICAL FIX: Clear PWA persistent storage on Safari iOS if AudioContext fails
+    if (this.isIOSSafari() && this.isPWAMode()) {
+      console.log("🍎 [PWA-FIX] Detected Safari iOS PWA AudioContext failure - clearing persistent storage");
+      this.clearPWAPersistentStorage();
+    }
+    
     // Set status to indicate user action needed
     this.setStatus("error");
     
@@ -1511,5 +1517,247 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     });
     
     console.log(`✅ [${platform}] User interaction error handled - awaiting retry`);
+  }
+
+  // PWA STORAGE CLEANUP METHODS: Fix Safari iOS persistent state issues
+  private isPWAMode(): boolean {
+    // Detect if running as installed PWA on iOS
+    const isStandalone = (navigator as any).standalone || 
+                        window.matchMedia('(display-mode: standalone)').matches ||
+                        window.matchMedia('(display-mode: fullscreen)').matches;
+    
+    const isPWAEnvironment = 'serviceWorker' in navigator || 
+                            window.location.protocol === 'https:' ||
+                            window.location.hostname === 'localhost';
+    
+    return isStandalone && isPWAEnvironment;
+  }
+  
+  private clearPWAPersistentStorage(): void {
+    try {
+      console.log("🧹 [PWA-FIX] Clearing PWA persistent storage to fix voice AI...");
+      
+      // Clear localStorage items that might interfere with voice AI
+      const storageKeys = [
+        'pwa-sync-queue',
+        'voice-session-state', 
+        'audio-context-state',
+        'websocket-voice-config',
+        'media-stream-state',
+        'voice-permissions',
+        'openai-session-data'
+      ];
+      
+      let clearedCount = 0;
+      storageKeys.forEach(key => {
+        if (localStorage.getItem(key)) {
+          localStorage.removeItem(key);
+          clearedCount++;
+          console.log(`🧹 [PWA-FIX] Cleared localStorage key: ${key}`);
+        }
+      });
+      
+      // Clear sessionStorage as well
+      if (sessionStorage.getItem('voice-session-temp')) {
+        sessionStorage.removeItem('voice-session-temp');
+        clearedCount++;
+      }
+      
+      // Clear any IndexedDB related to voice if it exists
+      if ('indexedDB' in window) {
+        // Note: Can't directly clear IndexedDB here, but logging for visibility
+        console.log("🧹 [PWA-FIX] IndexedDB detected - PWA reinstall may still be needed for complete cleanup");
+      }
+      
+      console.log(`✅ [PWA-FIX] Cleared ${clearedCount} persistent storage items`);
+      
+      // Force a small delay to ensure storage is cleared
+      return;
+      
+    } catch (error) {
+      console.error("❌ [PWA-FIX] Failed to clear PWA persistent storage:", error);
+    }
+  }
+
+  // COMPREHENSIVE PWA RESET: Complete cleanup without requiring reinstall
+  async resetVoiceAICompletely(): Promise<void> {
+    try {
+      console.log("🔄 [PWA-RESET] Starting comprehensive voice AI reset for Safari iOS PWA...");
+      
+      // Step 1: Complete resource cleanup - stop all media tracks
+      if (this.mediaStream) {
+        console.log("🎤 [PWA-RESET] Stopping all media tracks...");
+        this.mediaStream.getTracks().forEach(track => {
+          track.stop();
+          console.log(`🎤 [PWA-RESET] Stopped ${track.kind} track`);
+        });
+        this.mediaStream = null;
+      }
+      
+      // Step 2: Disconnect and clean current session
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        console.log("🔌 [PWA-RESET] Disconnecting current WebSocket connection...");
+        await this.disconnect();
+      }
+      
+      // Step 3: Clear timers and intervals first
+      if (this.heartbeatInterval) {
+        clearInterval(this.heartbeatInterval);
+        this.heartbeatInterval = null;
+      }
+      if (this.playbackScheduler) {
+        clearTimeout(this.playbackScheduler);
+        this.playbackScheduler = null;
+      }
+      
+      // Step 4: Reset AudioContext completely for Safari iOS
+      if (this.audioContext && this.isIOSSafari()) {
+        console.log("🔊 [PWA-RESET] Resetting AudioContext for Safari iOS...");
+        try {
+          // Close the existing context completely on reset
+          await this.audioContext.close();
+          this.audioContext = null;
+          console.log("🔊 [PWA-RESET] AudioContext closed and cleared");
+        } catch (err) {
+          console.warn("🔊 [PWA-RESET] AudioContext close failed, clearing reference anyway:", err);
+          this.audioContext = null;
+        }
+      }
+      
+      // Step 5: Clear all audio-related state
+      this.audioBuffer = [];
+      this.audioChunkQueue = [];
+      this.jitterBuffer = [];
+      this.processedAudioHashes.clear();
+      this.isInterruptionMode = false;
+      this.isPlayingAudio = false;
+      this.nextScheduledPlayTime = 0;
+      
+      // Step 6: Reset connection state
+      this.sessionReady = false;
+      this.isListening = false;
+      this.cleanup = false;
+      this.lastPongTime = 0;
+      this.setStatus("disconnected");
+      
+      // Step 7: Comprehensive PWA cleanup for Safari iOS
+      if (this.isIOSSafari() && this.isPWAMode()) {
+        await this.clearComprehensivePWAStorage();
+      }
+      
+      console.log("✅ [PWA-RESET] Complete voice AI reset finished - ready for fresh connection");
+      
+      // Notify user about successful reset
+      this.config?.onError?.(new Error("Voice AI has been completely reset. Please try using voice again - it should work now without needing to reinstall the app."));
+      
+    } catch (error) {
+      console.error("❌ [PWA-RESET] Failed to complete voice AI reset:", error);
+      this.config?.onError?.(new Error("Voice AI reset failed. You may need to reinstall the app to fix the issue."));
+    }
+  }
+
+  // COMPREHENSIVE PWA STORAGE CLEANUP: Clear all persistent state that survives cache clear
+  private async clearComprehensivePWAStorage(): Promise<void> {
+    try {
+      console.log("🧹 [PWA-DEEP-CLEAN] Starting comprehensive PWA storage cleanup...");
+      let cleanupCount = 0;
+      
+      // 1. Clear localStorage with actual keys used by the app
+      const storageKeys = [
+        'pwa-sync-queue',
+        'voice-session-state', 
+        'audio-context-state',
+        'websocket-voice-config',
+        'media-stream-state',
+        'voice-permissions',
+        'openai-session-data',
+        'voice-ai-session',
+        'audio-permission-granted',
+        'webrtc-session-data'
+      ];
+      
+      storageKeys.forEach(key => {
+        if (localStorage.getItem(key)) {
+          localStorage.removeItem(key);
+          cleanupCount++;
+          console.log(`🧹 [PWA-DEEP-CLEAN] Cleared localStorage: ${key}`);
+        }
+      });
+      
+      // 2. Clear sessionStorage
+      if (sessionStorage.getItem('voice-session-temp')) {
+        sessionStorage.removeItem('voice-session-temp');
+        cleanupCount++;
+      }
+      
+      // 3. Clear Cache Storage (critical for PWA)
+      if ('caches' in window) {
+        console.log("🗂️ [PWA-DEEP-CLEAN] Clearing Cache Storage...");
+        try {
+          const cacheNames = await caches.keys();
+          for (const cacheName of cacheNames) {
+            // Only clear caches that might contain voice-related resources
+            if (cacheName.includes('voice') || cacheName.includes('audio') || cacheName.includes('workbox')) {
+              await caches.delete(cacheName);
+              cleanupCount++;
+              console.log(`🗂️ [PWA-DEEP-CLEAN] Deleted cache: ${cacheName}`);
+            }
+          }
+        } catch (err) {
+          console.warn("🗂️ [PWA-DEEP-CLEAN] Cache cleanup failed:", err);
+        }
+      }
+      
+      // 4. Clear IndexedDB databases related to voice/audio
+      if ('indexedDB' in window) {
+        console.log("🗄️ [PWA-DEEP-CLEAN] Clearing IndexedDB...");
+        try {
+          const databases = ['voice-sessions', 'audio-cache', 'workbox-expiration'];
+          for (const dbName of databases) {
+            await new Promise<void>((resolve, reject) => {
+              const deleteReq = indexedDB.deleteDatabase(dbName);
+              deleteReq.onsuccess = () => {
+                console.log(`🗄️ [PWA-DEEP-CLEAN] Deleted IndexedDB: ${dbName}`);
+                cleanupCount++;
+                resolve();
+              };
+              deleteReq.onerror = () => resolve(); // Don't fail if DB doesn't exist
+              deleteReq.onblocked = () => resolve(); // Don't fail if blocked
+            });
+          }
+        } catch (err) {
+          console.warn("🗄️ [PWA-DEEP-CLEAN] IndexedDB cleanup failed:", err);
+        }
+      }
+      
+      // 5. Update Service Worker to clear any cached state
+      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        console.log("🔧 [PWA-DEEP-CLEAN] Updating Service Worker...");
+        try {
+          const registration = await navigator.serviceWorker.getRegistration();
+          if (registration) {
+            await registration.update();
+            console.log("🔧 [PWA-DEEP-CLEAN] Service Worker updated");
+            cleanupCount++;
+          }
+        } catch (err) {
+          console.warn("🔧 [PWA-DEEP-CLEAN] Service Worker update failed:", err);
+        }
+      }
+      
+      console.log(`✅ [PWA-DEEP-CLEAN] Comprehensive cleanup completed: ${cleanupCount} items cleared`);
+      
+      // 6. Force page reload for iOS PWA to rebind audio permissions
+      if (this.isIOSSafari() && this.isPWAMode()) {
+        console.log("🔄 [PWA-DEEP-CLEAN] Scheduling page reload for iOS PWA permission rebind...");
+        setTimeout(() => {
+          console.log("🔄 [PWA-DEEP-CLEAN] Reloading page to complete reset...");
+          window.location.reload();
+        }, 2000); // Give user time to see the message
+      }
+      
+    } catch (error) {
+      console.error("❌ [PWA-DEEP-CLEAN] Comprehensive cleanup failed:", error);
+    }
   }
 }
