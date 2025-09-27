@@ -317,39 +317,38 @@ export function AIProvider({ children }: { children: ReactNode }) {
     const aiSettings = settings as AISettings | null;
     console.log("📋 AI Settings:", aiSettings);
     
-    try {
-      // Check if settings failed to load due to authentication
-      const errorStatus = (settingsError as any)?.status || (settingsError as any)?.response?.status;
-      if (settingsError && (errorStatus === 401 || errorStatus === 403)) {
-        console.log("❌ Authentication expired - cannot access voice settings");
-        toast({
-          title: "Session expired", 
-          description: "Please refresh the page and log in again to use voice features.",
-          variant: "destructive",
-        });
-        return;
-      }
-      
-      // Check if settings are still loading
-      if (settingsLoading) {
-        console.log("⏳ Settings still loading...");
-        toast({
-          title: "Loading...", 
-          description: "Please wait while voice settings are loaded.",
-        });
-        return;
-      }
-      
-      // Check if voice is disabled in user settings
-      if (!aiSettings?.enableVoice) {
-        console.log("❌ Voice disabled in settings");
-        toast({
-          title: "Voice disabled", 
-          description: "Enable voice in AI settings to use this feature.",
-          variant: "destructive",
-        });
-        return;
-      }
+    // Check if settings failed to load due to authentication
+    const errorStatus = (settingsError as any)?.status || (settingsError as any)?.response?.status;
+    if (settingsError && (errorStatus === 401 || errorStatus === 403)) {
+      console.log("❌ Authentication expired - cannot access voice settings");
+      toast({
+        title: "Session expired", 
+        description: "Please refresh the page and log in again to use voice features.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    // Check if settings are still loading
+    if (settingsLoading) {
+      console.log("⏳ Settings still loading...");
+      toast({
+        title: "Loading...", 
+        description: "Please wait while voice settings are loaded.",
+      });
+      return;
+    }
+    
+    // Check if voice is disabled in user settings
+    if (!aiSettings?.enableVoice) {
+      console.log("❌ Voice disabled in settings");
+      toast({
+        title: "Voice disabled", 
+        description: "Enable voice in AI settings to use this feature.",
+        variant: "destructive",
+      });
+      return;
+    }
     
     try {
       console.log("📦 Importing WebSocketVoiceService...");
