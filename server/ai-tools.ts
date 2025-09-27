@@ -80,10 +80,24 @@ export const aiToolFunctions: ToolFunction[] = [
       }
     },
     execute: async (params, context) => {
-      if (params.teamId) {
-        return await storage.getGoalsByTeam(params.teamId);
+      console.log("🎯 [AI-TOOL] list_goals called with:", { params, userId: context.userId, companyId: context.companyId });
+      
+      try {
+        let goals;
+        if (params.teamId) {
+          console.log("🎯 [AI-TOOL] Getting goals by team:", params.teamId);
+          goals = await storage.getGoalsByTeam(params.teamId);
+        } else {
+          console.log("🎯 [AI-TOOL] Getting goals for all teams for user:", context.userId);
+          goals = await storage.getGoalsByAllTeams(context.userId);
+        }
+        
+        console.log("🎯 [AI-TOOL] list_goals returned:", { goalCount: goals?.length || 0, goals: goals?.slice(0, 2) || [] });
+        return goals;
+      } catch (error) {
+        console.error("❌ [AI-TOOL] list_goals error:", error);
+        throw error;
       }
-      return await storage.getGoalsByAllTeams(context.userId);
     }
   },
   
