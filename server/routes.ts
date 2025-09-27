@@ -4269,17 +4269,23 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       let settings = await storage.getAISettings(userId);
       
+      console.log("🔍 [AI SETTINGS DEBUG] Retrieved settings for user:", userId, settings);
+      
       // Create default settings if none exist
       if (!settings) {
+        console.log("🔍 [AI SETTINGS DEBUG] No settings found, creating defaults...");
         settings = await storage.updateAISettings(userId, {
           enableVoice: true,
           preferredVoice: "alloy",
           allowZeroWrite: true,
         });
+        console.log("🔍 [AI SETTINGS DEBUG] Created default settings:", settings);
       }
       
+      console.log("🔍 [AI SETTINGS DEBUG] Returning settings to client:", settings);
       res.json(settings);
     } catch (error) {
+      console.error("🔍 [AI SETTINGS DEBUG] Error getting settings:", error);
       next(error);
     }
   });
