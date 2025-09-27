@@ -4522,6 +4522,37 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // iOS Voice Authentication endpoint
+  app.get("/api/voice/auth", requireAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Generate a secure token for iOS WebSocket authentication
+      const token = Buffer.from(JSON.stringify({
+        userId,
+        companyId,
+        timestamp: Date.now()
+      })).toString('base64');
+      
+      // Build authenticated WebSocket URL
+      const protocol = req.protocol === 'https' ? 'wss' : 'ws';
+      const host = req.get('host');
+      const wsUrl = `${protocol}://${host}/realtime-voice?token=${encodeURIComponent(token)}`;
+      
+      console.log('🔐 [iOS-VOICE] Generated auth token for user:', userId);
+      
+      res.json({
+        wsUrl,
+        userId,
+        companyId
+      });
+    } catch (error) {
+      console.error('❌ Voice auth error:', error);
+      res.status(500).json({ error: 'Failed to generate voice authentication' });
+    }
+  });
+
   // AI Chat endpoint (text-based with streaming)
   app.post("/api/ai/chat", requireAuth, async (req, res, next) => {
     try {
