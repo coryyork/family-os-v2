@@ -4894,8 +4894,8 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
         return res.status(500).json({ message: "OpenAI API key not configured" });
       }
 
-      // Get user's AI settings for voice preference
-      const aiSettings = await storage.getAISettings((req as AuthRequest).session.user!.id);
+      // Get user's AI settings for voice preference  
+      const aiSettings = await storage.getAISettings((req as any).session.user!.id);
 
       // Generate ephemeral session token using OpenAI API
       const response = await fetch("https://api.openai.com/v1/realtime/sessions", {
@@ -5066,9 +5066,19 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
             instructions += ` Be conversational and natural, address them by name when appropriate, and keep responses brief and engaging.`;
           }
           
-          instructions += ` You can help users create todos, set goals, manage projects, and other tasks. 
+          instructions += ` You can help users manage their goals, todos, issues, time tracking, and team collaboration. When users ask you to perform actions, use the available tools to interact with their data.
 
-CRITICAL: When users ask you to create, add, make, or want something new (like todos, tasks, goals, issues), you MUST call the appropriate function to actually do it. DO NOT just respond with text - always use the tools available to you to perform the requested actions.`;
+CRITICAL: When the user asks to create, add, make, or wants a new todo, task, or action item, you MUST call the create_todo tool. Never just respond with text - always use the appropriate tool for the requested action.
+
+CRITICAL TODO CLOSE RULE: When user asks to close, complete, or mark done a todo:
+1. ALWAYS use the find_and_close_todo tool with the todo title/name
+2. This tool automatically finds and closes the todo in one operation
+3. NEVER use list_todos + update_todo for closing - use find_and_close_todo instead
+4. Example: User says "close todo call joey" → You call find_and_close_todo with todoTitle="call joey"
+
+CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from list_todos response. NEVER make up or generate IDs. The exact UUID must be copied character-for-character from the list_todos result.
+
+CRITICAL VERIFICATION RULE: NEVER mention, describe, or reference any goals, todos, issues, or teams without FIRST calling the appropriate list_ or find_ tool to verify they exist. You must only reference actual data returned by these tools. If a tool returns empty results, tell the user you don't see any items in their system.`;
           
           // Get available AI tools for the session
           const availableTools = getRealtimeToolDefinitions();
