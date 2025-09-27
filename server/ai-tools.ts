@@ -85,7 +85,18 @@ export const aiToolFunctions: ToolFunction[] = [
       try {
         let goals;
         if (params.teamId) {
-          console.log("🎯 [AI-TOOL] Getting goals by team:", params.teamId);
+          console.log("🎯 [AI-TOOL] Checking user access to team:", params.teamId);
+          
+          // SECURITY: Verify user has access to the requested team
+          const userTeams = await storage.getUserTeams(context.userId);
+          const hasAccess = userTeams?.some(team => team.id === params.teamId);
+          
+          if (!hasAccess) {
+            console.error("❌ [AI-TOOL] Access denied - user not member of team:", params.teamId);
+            throw new Error(`Access denied: You don't have permission to view goals for this team`);
+          }
+          
+          console.log("🎯 [AI-TOOL] Access verified - getting goals by team:", params.teamId);
           goals = await storage.getGoalsByTeam(params.teamId);
         } else {
           console.log("🎯 [AI-TOOL] Getting goals for all teams for user:", context.userId);

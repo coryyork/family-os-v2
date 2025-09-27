@@ -5068,7 +5068,11 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           
           instructions += ` You can help users create todos, set goals, manage projects, and other tasks. 
 
-CRITICAL: When users ask you to create, add, make, or want something new (like todos, tasks, goals, issues), you MUST call the appropriate function to actually do it. DO NOT just respond with text - always use the tools available to you to perform the requested actions.`;
+CRITICAL TOOL USAGE REQUIREMENTS:
+- When users ask about their goals ("what are my goals", "show my goals", "tell me my goals", "list my goals"), you MUST call the list_goals function FIRST - never respond with made-up goals
+- When users ask you to create, add, make, or want something new (like todos, tasks, goals, issues), you MUST call the appropriate function to actually do it
+- ALWAYS use the provided tools to access real data from the database - DO NOT make up or hallucinate any information
+- If you don't have the right tool for a request, ask the user to clarify or explain what tools are available`;
           
           // Get available AI tools for the session
           const availableTools = getRealtimeToolDefinitions();
@@ -5097,7 +5101,9 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
               // Add temperature for response consistency
               temperature: 0.8,
               // Limit response length for better performance
-              max_response_output_tokens: 4096
+              max_response_output_tokens: 4096,
+              // CRITICAL: Force tool usage for data queries to prevent hallucination
+              tool_choice: "auto" // Enable automatic tool selection based on user queries
             }
           };
           
