@@ -264,8 +264,17 @@ export function AIProvider({ children }: { children: ReactNode }) {
       user: user ? { id: user.id, companyId: user.companyId } : null,
       settingsLoading,
       settingsError: settingsError ? (settingsError as any) : null,
-      settings: settings ? { enableVoice: (settings as any)?.enableVoice } : null
+      settings: settings ? { enableVoice: (settings as any)?.enableVoice } : null,
+      hasExistingVoiceService: !!voiceService
     });
+    
+    // CRITICAL DEBUG: Force cleanup of any existing voice service
+    if (voiceService) {
+      console.log("🚨 [CRITICAL] Found existing voice service! This should not happen on fresh start");
+      console.log("🔧 [CRITICAL] Forcing cleanup of stale voice service...");
+      await voiceService.disconnect();
+      setVoiceService(null);
+    }
     
     const aiSettings = settings as AISettings | null;
     console.log("📋 AI Settings:", aiSettings);
@@ -306,6 +315,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
     // Check if voice is disabled in user settings
     if (!aiSettings?.enableVoice) {
       console.log("❌ Voice disabled in settings");
+      console.log("🔧 [CRITICAL] AI Settings details:", aiSettings);
       toast({
         title: "Voice disabled", 
         description: "Enable voice in AI settings to use this feature.",
@@ -313,6 +323,8 @@ export function AIProvider({ children }: { children: ReactNode }) {
       });
       return;
     }
+    
+    console.log("✅ [CRITICAL] All checks passed - proceeding to import WebSocketVoiceService");
     
     try {
       console.log("📦 Importing WebSocketVoiceService...");
