@@ -494,11 +494,18 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           console.log("🔧 [VOICE] Enforced correct path:", wsUrl);
         }
         
-        // iOS mobile debugging telemetry
-        console.log("🍎 [VOICE] iOS Mobile Diagnostics:", {
+        // Safari iOS debugging telemetry  
+        const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+        const isMobile = /Mobi|Android/i.test(navigator.userAgent);
+        
+        console.log("🍎 [VOICE] Safari iOS Diagnostics:", {
           isStandalone,
           isSecureContext,
-          userAgent: navigator.userAgent.includes('iPhone') || navigator.userAgent.includes('iPad'),
+          isSafari,
+          isIOS,
+          isMobile,
+          userAgent: navigator.userAgent,
           protocol: window.location.protocol,
           hostname: window.location.hostname,
           host: window.location.host,
@@ -506,6 +513,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           finalUrl: wsUrl,
           finalPath: finalUrlObj.pathname,
           hasAudioContext: !!(window.AudioContext || (window as any).webkitAudioContext),
+          hasWebkitAudioContext: !!(window as any).webkitAudioContext,
+          hasWebSocket: !!window.WebSocket,
+          cookieEnabled: navigator.cookieEnabled,
           timestamp: new Date().toISOString()
         });
         
@@ -605,9 +615,33 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             bufferedAmount: this.ws?.bufferedAmount
           });
           
+          // Safari iOS specific error diagnostics
+          const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+          const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+          
+          if (isSafari || isIOS) {
+            console.error("🍎 [Safari iOS] WebSocket Error Details:", {
+              error,
+              readyState: this.ws?.readyState,
+              url: this.ws?.url,
+              cookieEnabled: navigator.cookieEnabled,
+              isSecureContext: window.isSecureContext,
+              sessionStorage: !!window.sessionStorage,
+              localStorage: !!window.localStorage,
+              timestamp: new Date().toISOString()
+            });
+          }
+          
           // CRITICAL FIX: Better error handling to prevent blocking
           this.setStatus("error");
-          const connectionError = new Error("WebSocket connection error - please check your internet connection and try again");
+          
+          // Provide Safari iOS specific error message
+          let errorMessage = "WebSocket connection error - please check your internet connection and try again";
+          if (isSafari || isIOS) {
+            errorMessage = "Voice connection failed. Safari/iOS may require a page refresh to establish a stable connection.";
+          }
+          
+          const connectionError = new Error(errorMessage);
           this.config?.onError?.(connectionError);
           reject(connectionError);
         };
