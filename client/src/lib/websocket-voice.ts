@@ -1,4 +1,4 @@
-import { SafariCacheWorkaround } from './safari-cache-workaround';
+// WORKING APP APPROACH: Removed SafariCacheWorkaround - not needed with direct WebSocket connection
 
 interface VoiceConfig {
   onMessage?: (message: string) => void;
@@ -106,11 +106,8 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   }
 
   async connect(config: VoiceConfig): Promise<void> {
-    // SAFARI iOS FIX: Clear caches for Safari Mobile before connecting
-    if (SafariCacheWorkaround.isSafariMobile()) {
-      console.log("🍎 [Safari Mobile] Clearing caches before voice connection...");
-      await SafariCacheWorkaround.clearSafariCaches();
-    }
+    // WORKING APP APPROACH: Direct connection without cache clearing
+    console.log("🎤 [VOICE] Starting direct connection without cache management");
     
     console.log("🎤 [VOICE-DEBUG] ========== VOICE CONNECTION START ==========");
     console.log("🎤 [VOICE-DEBUG] Config received:", {
@@ -136,7 +133,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     if (isIOSSafari || isIOSDevice) {
       console.log("🍎 [Safari iOS] Adding iOS-specific connection delay for session stability...");
       
-      // SAFARI iOS CACHE FIX: Detect and cleanup stale cached state
+      // MOBILE OPTIMIZATION: Enhanced reconnection for iOS Safari
       await this.detectAndCleanupStaleCachedState();
       
       // SAFARI iOS CACHE FIX: Always clear AudioContext for Safari iOS
@@ -560,22 +557,16 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           console.log("🍎 [VOICE-iOS] Detected iOS PWA, fetching WebSocket config from server...");
           
           try {
-            // SAFARI iOS LIVE SITE FIX: Aggressive cache prevention for Safari Mobile
-            const safariParams = SafariCacheWorkaround.getCacheBustingParams();
-            const queryParams = new URLSearchParams({
-              nocache: Date.now().toString(),
-              ...safariParams
-            });
-            
-            const fetchOptions = SafariCacheWorkaround.getSafariFetchOptions({
-              credentials: 'include',
-              cache: 'no-store',
+            // WORKING APP APPROACH: Simple credentials include without cache-busting
+            const fetchOptions = {
+              credentials: 'include' as RequestCredentials,
+              cache: 'no-store' as RequestCache,
               headers: {
                 'Cache-Control': 'no-store'
               }
-            });
+            };
             
-            const response = await fetch(`/api/ws-config?${queryParams}`, fetchOptions);
+            const response = await fetch('/api/ws-config', fetchOptions);
             if (response.ok) {
               const wsConfig = await response.json();
               
@@ -793,14 +784,8 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           const connectionError = new Error(errorMessage);
           this.config?.onError?.(connectionError);
           
-          // SAFARI iOS FIX: On Safari Mobile, force hard refresh after voice errors
-          if (SafariCacheWorkaround.isSafariMobile()) {
-            console.error("🍎 [Safari Mobile] Voice connection failed - forcing refresh in 2 seconds...");
-            // Allow a moment for error to be displayed
-            setTimeout(() => {
-              SafariCacheWorkaround.forceHardRefresh();
-            }, 2000);
-          }
+          // WORKING APP APPROACH: Simple error logging without forced refreshes
+          console.error("🎤 [VOICE] Connection failed - user can retry manually");
           
           reject(connectionError);
         };
@@ -845,13 +830,8 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             const errorMsg = `WebSocket connection lost: ${event.code} ${event.reason || closeCodeMeanings[event.code as keyof typeof closeCodeMeanings] || 'Unknown reason'}`;
             this.config?.onError?.(new Error(errorMsg));
             
-            // SAFARI iOS FIX: Force refresh on unexpected disconnection for Safari Mobile
-            if (SafariCacheWorkaround.isSafariMobile() && event.code !== 1001 && event.code !== 1000) {
-              console.error("🍎 [Safari Mobile] Unexpected disconnect (code: " + event.code + ") - forcing refresh in 2 seconds...");
-              setTimeout(() => {
-                SafariCacheWorkaround.forceHardRefresh();
-              }, 2000);
-            }
+            // WORKING APP APPROACH: Simple error logging without forced refresh
+            console.error("🎤 [VOICE] Unexpected disconnect (code: " + event.code + ") - user can retry");
           } else {
             console.log("✅ [DEBUG] Expected closure due to cleanup");
           }
@@ -865,7 +845,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             this.ws?.close();
             reject(new Error("WebSocket connection timeout"));
           }
-        }, 10000); // 10 second timeout
+        }, this.isMobileDevice() ? 15000 : 10000); // MOBILE OPTIMIZATION: 15s timeout for mobile devices
         
         // Clear timeout once connection is established
         this.ws.addEventListener('open', () => {
@@ -1596,6 +1576,12 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   
   private isIOSSafari(): boolean {
     return this.isSafariBrowser() && this.isIOSDevice();
+  }
+  
+  // MOBILE OPTIMIZATION: Detect mobile devices for enhanced timeout and audio handling
+  private isMobileDevice(): boolean {
+    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+           (navigator.maxTouchPoints && navigator.maxTouchPoints > 1);
   }
   
   // USER INTERACTION ERROR HANDLER: Provides actionable guidance for AudioContext failures
