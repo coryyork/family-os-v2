@@ -4895,7 +4895,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       }
 
       // Get user's AI settings for voice preference
-      const aiSettings = await storage.getAISettings((req as AuthRequest).session.user!.id);
+      const aiSettings = await storage.getAISettings(req.user!.id);
 
       // Generate ephemeral session token using OpenAI API
       const response = await fetch("https://api.openai.com/v1/realtime/sessions", {
