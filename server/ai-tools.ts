@@ -72,32 +72,22 @@ export const aiToolFunctions: ToolFunction[] = [
   // Goals - Read/Write
   {
     name: "list_goals",
-    description: "REQUIRED when user asks about their goals. Call this function when user says 'what are my goals', 'show my goals', 'tell me my goals', 'list my goals', 'my goals', etc. Always call this first before creating todos to see available goals for linking.",
+    description: "LIST ALL GOALS - MANDATORY before updating goals. Use this to find goal IDs by title or see all goals. Always call this first when user asks to update, complete, or change a goal.",
     parameters: {
       type: "object",
       properties: {
-        teamId: { type: "string", description: "Optional team ID to filter goals" }
+        teamId: { type: "string", description: "Optional team ID to filter goals" },
+        assigneeId: { type: "string", description: "Optional assignee ID to filter goals" }
       }
     },
     execute: async (params, context) => {
-      console.log("🎯 [AI-TOOL] list_goals called with:", { params, userId: context.userId, companyId: context.companyId });
-      
-      try {
-        let goals;
-        if (params.teamId) {
-          console.log("🎯 [AI-TOOL] Getting goals by team:", params.teamId);
-          goals = await storage.getGoalsByTeam(params.teamId);
-        } else {
-          console.log("🎯 [AI-TOOL] Getting goals for all teams for user:", context.userId);
-          goals = await storage.getGoalsByAllTeams(context.userId);
-        }
-        
-        console.log("🎯 [AI-TOOL] list_goals returned:", { goalCount: goals?.length || 0, goals: goals?.slice(0, 2) || [] });
-        return goals;
-      } catch (error) {
-        console.error("❌ [AI-TOOL] list_goals error:", error);
-        throw error;
+      if (params.teamId) {
+        return await storage.getGoalsByTeam(params.teamId);
       }
+      if (params.assigneeId) {
+        return await storage.getGoalsByUser(params.assigneeId);
+      }
+      return await storage.getGoalsByUser(context.userId);
     }
   },
   
