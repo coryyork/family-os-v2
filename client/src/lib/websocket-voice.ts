@@ -171,7 +171,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         hasConfig: !!this.config,
         hasAudioContext: !!this.audioContext,
         hasMediaStream: !!this.mediaStream,
-        hasScriptProcessor: !!this.scriptProcessor,
+        hasAudioProcessor: !!this.audioWorkletNode,
         hasWebSocket: !!this.ws,
         wsReadyState: this.ws?.readyState,
         status: this.status
@@ -1242,7 +1242,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       audioContextState: this.audioContext?.state,
       hasMediaStream: !!this.mediaStream,
       mediaStreamActive: this.mediaStream?.active,
-      hasScriptProcessor: !!this.scriptProcessor,
+      hasAudioProcessor: !!this.audioWorkletNode,
       currentStatus: this.status,
       isListening: this.isListening
     });
