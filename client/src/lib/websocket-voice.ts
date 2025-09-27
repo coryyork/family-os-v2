@@ -102,6 +102,16 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       console.log("🔄 [VOICE-DEBUG] Disconnect completed, proceeding...");
     }
     
+    // Safari iOS specific retry backoff
+    const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    
+    if (isSafari || isIOS) {
+      console.log("🍎 [Safari iOS] Adding Safari-specific connection delay for session stability...");
+      // Add extra delay for Safari iOS to allow session state to stabilize
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    
     // CRITICAL FIX: Reset state properly for retry attempts
     this.config = config;
     this.cleanup = false;
@@ -413,10 +423,14 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     return new Promise(async (resolve, reject) => {
       try {
         // Connect to our backend WebSocket proxy (not directly to OpenAI)
-        // Include userId and companyId for authentication
+        // CRITICAL: Ensure userId and companyId are present for authentication
+        if (!this.config?.userId || !this.config?.companyId) {
+          throw new Error("Voice service requires authenticated user ID and company ID");
+        }
+        
         const params = new URLSearchParams();
-        if (this.config?.userId) params.append('userId', this.config.userId);
-        if (this.config?.companyId) params.append('companyId', this.config.companyId);
+        params.append('userId', this.config.userId);
+        params.append('companyId', this.config.companyId);
         
         // iOS PWA CRITICAL FIX: Detect standalone mode and force production URLs  
         const isStandalone = (navigator as any).standalone || 
@@ -444,9 +458,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
                 urlObj.pathname = '/realtime-voice';
               }
               
-              // Add query parameters
-              if (this.config?.userId) urlObj.searchParams.set('userId', this.config.userId);
-              if (this.config?.companyId) urlObj.searchParams.set('companyId', this.config.companyId);
+              // Add query parameters (required for authentication)
+              urlObj.searchParams.set('userId', this.config.userId);
+              urlObj.searchParams.set('companyId', this.config.companyId);
               
               wsUrl = urlObj.toString();
               console.log("🍎 [VOICE-iOS] Normalized URL:", wsUrl);
