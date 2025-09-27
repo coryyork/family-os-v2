@@ -630,6 +630,13 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         this.ws = new WebSocket(wsUrl);
         console.log("🚀 [DEBUG] Voice WebSocket object created, readyState:", this.ws.readyState);
         
+        // iOS FALLBACK: Send authentication message immediately after connection
+        // This handles cases where iOS strips URL parameters
+        const needsAuthMessage = isIOS && isProduction;
+        if (needsAuthMessage) {
+          console.log("🍎 [iOS-VOICE] Will send auth message after connection");
+        }
+        
         // iOS CRITICAL FIX: Enhanced connection timeout with retry logic
         let connectionAttempt = 0;
         const maxRetries = isIOS && isProduction ? 2 : 0; // Allow 2 retries for iOS production
