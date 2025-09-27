@@ -4894,8 +4894,8 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
         return res.status(500).json({ message: "OpenAI API key not configured" });
       }
 
-      // Get user's AI settings for voice preference  
-      const aiSettings = await storage.getAISettings((req as any).session.user!.id);
+      // Get user's AI settings for voice preference
+      const aiSettings = await storage.getAISettings((req as AuthRequest).session.user!.id);
 
       // Generate ephemeral session token using OpenAI API
       const response = await fetch("https://api.openai.com/v1/realtime/sessions", {
@@ -5034,122 +5034,6 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       return;
     }
     let openaiWs: WebSocket | null = null;
-    
-    // TOOL RESULT TRACKING: Store what data each function call actually returns
-    const toolResultTracker = new Map<string, {
-      functionName: string,
-      result: any,
-      timestamp: number
-    }>();
-    
-    // RESPONSE VALIDATION: Track AI's transcript to validate against tool results
-    let currentResponse = {
-      id: '',
-      transcript: '',
-      startTime: 0,
-      toolResults: new Map<string, any>()
-    };
-    
-    // GATED STREAMING: Buffer content before sending to client for validation
-    const streamBuffer: {
-      chunks: Array<{
-        data: string,
-        timestamp: number,
-        validated: boolean
-      }>,
-      pendingRelease: boolean
-    } = {
-      chunks: [],
-      pendingRelease: false
-    };
-    
-    // VALIDATION TIMEOUT: Release content after validation window
-    let validationTimer: NodeJS.Timeout | null = null;
-    
-    // GATED VALIDATION: Validate content against actual tool results before release
-    const validateAndRelease = () => {
-      if (streamBuffer.chunks.length === 0) return;
-      
-      // Extract actual data from current response's tool results
-      const actualGoals = new Set<string>();
-      const actualTodos = new Set<string>();
-      const actualTeams = new Set<string>();
-      
-      for (const tracked of currentResponse.toolResults.values()) {
-        if (tracked.functionName === 'list_goals' && Array.isArray(tracked.result)) {
-          tracked.result.forEach((goal: any) => {
-            if (goal.title) actualGoals.add(goal.title.toLowerCase());
-          });
-        } else if (tracked.functionName === 'list_todos' && Array.isArray(tracked.result)) {
-          tracked.result.forEach((todo: any) => {
-            if (todo.title) actualTodos.add(todo.title.toLowerCase());
-          });
-        } else if (tracked.functionName === 'get_team_members' && Array.isArray(tracked.result)) {
-          tracked.result.forEach((member: any) => {
-            if (member.name) actualTeams.add(member.name.toLowerCase());
-          });
-        }
-      }
-      
-      // Check accumulated transcript for suspicious phrases
-      const fullTranscript = streamBuffer.chunks.map(c => c.data).join('').toLowerCase();
-      const suspiciousPhrases = [
-        'launch new product line',
-        'expand marketing reach', 
-        'customer satisfaction',
-        'marketing campaign',
-        'product line',
-        'marketing initiative',
-        'grow the leadership team'
-      ];
-      
-      const foundSuspicious = suspiciousPhrases.find(phrase => 
-        fullTranscript.includes(phrase) && 
-        !actualGoals.has(phrase) && 
-        !actualTodos.has(phrase)
-      );
-      
-      if (foundSuspicious) {
-        console.error('🚨 [GATED-STREAM] BLOCKING HALLUCINATED CONTENT!');
-        console.error('🚨 [GATED-STREAM] Suspicious phrase:', foundSuspicious);
-        console.error('🚨 [GATED-STREAM] Blocked content:', fullTranscript);
-        
-        // Cancel response and regenerate
-        if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
-          openaiWs.send(JSON.stringify({ type: 'response.cancel' }));
-          
-          // Send corrective message
-          const groundingMessage = {
-            type: 'conversation.item.create',
-            item: {
-              type: 'message',
-              role: 'system',
-              content: [{
-                type: 'text',
-                text: `CRITICAL: You mentioned "${foundSuspicious}" which is NOT in the user's actual data. ONLY reference data explicitly returned by your tool calls. Never make up examples.`
-              }]
-            }
-          };
-          
-          openaiWs.send(JSON.stringify(groundingMessage));
-          openaiWs.send(JSON.stringify({ type: 'response.create' }));
-        }
-        
-        // Clear buffer - don't send to client
-        streamBuffer.chunks = [];
-        return;
-      }
-      
-      // Content is safe - release all chunks to client
-      console.log('✅ [GATED-STREAM] Content validated, releasing to client');
-      streamBuffer.chunks.forEach(chunk => {
-        if (clientWs.readyState === WebSocket.OPEN) {
-          clientWs.send(chunk.data);
-        }
-      });
-      
-      streamBuffer.chunks = [];
-    };
 
     // Create connection to OpenAI Realtime API
     const connectToOpenAI = async () => {
@@ -5182,19 +5066,9 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
             instructions += ` Be conversational and natural, address them by name when appropriate, and keep responses brief and engaging.`;
           }
           
-          instructions += ` You can help users manage their goals, todos, issues, time tracking, and team collaboration. When users ask you to perform actions, use the available tools to interact with their data.
+          instructions += ` You can help users create todos, set goals, manage projects, and other tasks. 
 
-CRITICAL: When the user asks to create, add, make, or wants a new todo, task, or action item, you MUST call the create_todo tool. Never just respond with text - always use the appropriate tool for the requested action.
-
-CRITICAL TODO CLOSE RULE: When user asks to close, complete, or mark done a todo:
-1. ALWAYS use the find_and_close_todo tool with the todo title/name
-2. This tool automatically finds and closes the todo in one operation
-3. NEVER use list_todos + update_todo for closing - use find_and_close_todo instead
-4. Example: User says "close todo call joey" → You call find_and_close_todo with todoTitle="call joey"
-
-CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from list_todos response. NEVER make up or generate IDs. The exact UUID must be copied character-for-character from the list_todos result.
-
-CRITICAL VERIFICATION RULE: NEVER mention, describe, or reference any goals, todos, issues, or teams without FIRST calling the appropriate list_ or find_ tool to verify they exist. You MUST ONLY reference the EXACT data returned by these tools - do not add, invent, or embellish anything. If a tool returns 3 goals, mention exactly those 3. If a tool returns empty results, tell the user you don't see any items in their system. NEVER mix real data with made-up examples.`;
+CRITICAL: When users ask you to create, add, make, or want something new (like todos, tasks, goals, issues), you MUST call the appropriate function to actually do it. DO NOT just respond with text - always use the tools available to you to perform the requested actions.`;
           
           // Get available AI tools for the session
           const availableTools = getRealtimeToolDefinitions();
@@ -5312,17 +5186,6 @@ CRITICAL VERIFICATION RULE: NEVER mention, describe, or reference any goals, tod
                 console.log('🤖 AI response started');
                 responseInProgress = true;
                 responseComplete = false;
-                
-                // RESET RESPONSE TRACKING: Start fresh for new response
-                currentResponse = {
-                  id: message.response?.id || Math.random().toString(36),
-                  transcript: '',
-                  startTime: Date.now(),
-                  toolResults: new Map()
-                };
-                transcriptBuffer.length = 0; // Clear buffer
-                console.log(`🔄 [VALIDATION] Started tracking new response: ${currentResponse.id}`);
-                
                 clientWs.send(textData);
               } else if (message.type === 'response.audio.delta' || message.type === 'response.output_audio.delta') {
                 // Extract base64 audio and convert to binary for client
@@ -5340,62 +5203,6 @@ CRITICAL VERIFICATION RULE: NEVER mention, describe, or reference any goals, tod
               } else if (message.type === 'response.audio_transcript.delta') {
                 // Forward transcript updates as JSON
                 console.log('📝 Audio transcript delta:', message.delta);
-                
-                // ACCUMULATE TRANSCRIPT: Build up the AI's response for validation
-                if (message.delta && typeof message.delta === 'string') {
-                  currentResponse.transcript += message.delta;
-                  transcriptBuffer.push(message.delta);
-                  
-                  // REAL-TIME VALIDATION: Check for hallucination as transcript builds
-                  const suspiciousPhrases = [
-                    'launch new product line',
-                    'expand marketing reach', 
-                    'customer satisfaction',
-                    'marketing campaign',
-                    'product line',
-                    'marketing initiative',
-                    'grow the leadership team'
-                  ];
-                  
-                  const transcriptLower = currentResponse.transcript.toLowerCase();
-                  const foundSuspicious = suspiciousPhrases.find(phrase => transcriptLower.includes(phrase));
-                  
-                  if (foundSuspicious && transcriptBuffer.length > 5) { // Avoid triggering on first few words
-                    console.error('🚨 [VALIDATION] HALLUCINATION DETECTED IN REAL-TIME!');
-                    console.error('🚨 [VALIDATION] Suspicious phrase found:', foundSuspicious);
-                    console.error('🚨 [VALIDATION] Full transcript so far:', currentResponse.transcript);
-                    console.error('🚨 [VALIDATION] Cancelling response and requesting regeneration...');
-                    
-                    // Cancel the current response from OpenAI
-                    if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
-                      openaiWs.send(JSON.stringify({ type: 'response.cancel' }));
-                      
-                      // Send a grounding message to prevent hallucination
-                      const groundingMessage = {
-                        type: 'conversation.item.create',
-                        item: {
-                          type: 'message',
-                          role: 'system',
-                          content: [{
-                            type: 'text',
-                            text: `CRITICAL: You just mentioned "${foundSuspicious}" which is NOT in the user's actual data. ONLY reference data that was explicitly returned by your tool calls. If no goals exist, say "you have no goals". Never make up examples or add fake data.`
-                          }]
-                        }
-                      };
-                      
-                      openaiWs.send(JSON.stringify(groundingMessage));
-                      
-                      // Trigger a new response
-                      openaiWs.send(JSON.stringify({ type: 'response.create' }));
-                    }
-                    
-                    // Reset tracking for the regenerated response
-                    currentResponse.transcript = '';
-                    transcriptBuffer.length = 0;
-                    return; // Don't forward the problematic transcript to client
-                  }
-                }
-                
                 clientWs.send(textData);
               } else if (message.type === 'response.audio.done') {
                 // Audio response complete - CRITICAL FIX: Stop all audio buffer commits
@@ -5479,15 +5286,6 @@ CRITICAL VERIFICATION RULE: NEVER mention, describe, or reference any goals, tod
                   const result = await executeTool(functionName, parsedArgs, context);
                   console.log(`✅ [VOICE-TOOLS] Tool execution successful:`, result);
                   
-                  // TRACK TOOL RESULT: Store the actual data returned by this function call
-                  currentResponse.toolResults.set(message.call_id, {
-                    functionName,
-                    result,
-                    timestamp: Date.now()
-                  });
-                  console.log(`📊 [VOICE-TOOLS] Tracked result for ${functionName} (call_id: ${message.call_id})`);
-                  console.log(`📊 [VOICE-TOOLS] Response ${currentResponse.id} now has ${currentResponse.toolResults.size} tracked results`);
-                  
                   // Send function result back to OpenAI
                   const functionResponse = {
                     type: 'conversation.item.create',
@@ -5544,43 +5342,6 @@ CRITICAL VERIFICATION RULE: NEVER mention, describe, or reference any goals, tod
                 // Response finished - clear responseInProgress flag
                 console.log('🏁 Response completed');
                 responseInProgress = false;
-                
-                // VALIDATE AI RESPONSE: Final validation check (real-time validation is primary)
-                if (currentResponse.transcript.trim()) {
-                  console.log('🔍 [VALIDATION] Final validation of completed response...');
-                  console.log('🔍 [VALIDATION] Response ID:', currentResponse.id);
-                  console.log('🔍 [VALIDATION] Full transcript:', currentResponse.transcript);
-                  console.log('🔍 [VALIDATION] Tool results used:', Array.from(currentResponse.toolResults.values()));
-                  
-                  // Extract actual data from this response's tool results
-                  const actualGoals = new Set<string>();
-                  const actualTodos = new Set<string>();
-                  const actualTeams = new Set<string>();
-                  
-                  for (const tracked of currentResponse.toolResults.values()) {
-                    if (tracked.functionName === 'list_goals' && Array.isArray(tracked.result)) {
-                      tracked.result.forEach((goal: any) => {
-                        if (goal.title) actualGoals.add(goal.title.toLowerCase());
-                      });
-                    } else if (tracked.functionName === 'list_todos' && Array.isArray(tracked.result)) {
-                      tracked.result.forEach((todo: any) => {
-                        if (todo.title) actualTodos.add(todo.title.toLowerCase());
-                      });
-                    } else if (tracked.functionName === 'get_team_members' && Array.isArray(tracked.result)) {
-                      tracked.result.forEach((member: any) => {
-                        if (member.name) actualTeams.add(member.name.toLowerCase());
-                      });
-                    }
-                  }
-                  
-                  console.log('✅ [VALIDATION] Final response validation completed');
-                  console.log('✅ [VALIDATION] Actual data extracted:', { 
-                    goals: Array.from(actualGoals), 
-                    todos: Array.from(actualTodos),
-                    teams: Array.from(actualTeams)
-                  });
-                }
-                
                 clientWs.send(textData);
               } else if (message.type === 'response.cancelled') {
                 // Response was cancelled - clear responseInProgress flag
