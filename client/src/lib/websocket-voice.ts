@@ -195,6 +195,34 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       // Set up Web Audio API for microphone processing
       console.log("🎵 [VOICE-DEBUG] Starting Web Audio API setup...");
       await this.setupWebAudio();
+      
+      // PWA RACE CONDITION FIX: Ensure audio setup is ready before WebSocket connection
+      if (this.isPWAMode() && (!this.audioContext || !this.mediaStream)) {
+        console.log("🍎 [PWA-FIX] Audio setup incomplete - checking for recovery in progress...");
+        
+        // If we're in PWA mode and audio setup failed, wait for potential recovery
+        const maxWaitTime = 3000; // 3 seconds max wait
+        const checkInterval = 100; // Check every 100ms
+        let waited = 0;
+        
+        while (waited < maxWaitTime && this.status === "connecting") {
+          // Check if recovery completed successfully
+          if (this.audioContext && this.audioContext.state !== 'closed') {
+            console.log("🍎 [PWA-FIX] Audio recovery detected - proceeding with connection");
+            break;
+          }
+          
+          await new Promise(resolve => setTimeout(resolve, checkInterval));
+          waited += checkInterval;
+        }
+        
+        // If still no audio context after waiting, proceed anyway for graceful degradation
+        if (!this.audioContext && this.isPWAMode()) {
+          console.log("🍎 [PWA-FIX] Proceeding without audio setup - user can retry manually");
+          // Don't throw error in PWA - allow graceful degradation
+        }
+      }
+      
       console.log("✅ [VOICE-DEBUG] Web Audio API setup completed successfully");
 
       // Connect to our backend WebSocket proxy (not directly to OpenAI)
@@ -312,35 +340,47 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           console.log("🔊 [DEBUG] AudioContext created:", {
             state: this.audioContext.state,
             sampleRate: this.audioContext.sampleRate,
-            destination: !!this.audioContext.destination
+            destination: !!this.audioContext.destination,
+            isPWA: this.isPWAMode()
           });
         } catch (contextError: any) {
           console.error("❌ [SAFARI FIX] Failed to create AudioContext:", contextError);
           
-          // Enhanced Safari iOS user interaction requirement handling
+          // FIXED: PWA-aware error handling - less aggressive for PWAs
           const isIOSSafari = this.isIOSSafari();
           const isIOSDevice = this.isIOSDevice();
+          const isPWA = this.isPWAMode();
           
           // Provide user-friendly error messages with actionable guidance
           if (isIOSSafari && (contextError.name === 'InvalidStateError' || contextError.name === 'NotAllowedError')) {
-            console.error("🍎 [SAFARI iOS] AudioContext creation blocked - user interaction required");
+            console.error("🍎 [SAFARI iOS] AudioContext creation blocked");
             this.handleAudioContextInteractionError(contextError, "Safari on iOS");
-            return; // Exit early to allow retry
+            return; // Exit early - handleAudioContextInteractionError will handle PWA vs non-PWA
           }
           
           // Handle other common iOS WebView errors (including Replit app)
           if (isIOSDevice && contextError.name === 'InvalidStateError') {
-            console.error("🍎 [iOS] AudioContext creation failed - may need user gesture");
+            console.error("🍎 [iOS] AudioContext creation failed");
             this.handleAudioContextInteractionError(contextError, "iOS device");
-            return; // Exit early to allow retry
+            return; // Exit early - handleAudioContextInteractionError will handle PWA vs non-PWA
           }
           
-          // Handle generic AudioContext errors
+          // Handle generic AudioContext errors - graceful for PWAs, strict for non-PWAs
           if (contextError.name === 'NotSupportedError') {
+            if (isPWA) {
+              console.error("🍎 [PWA] AudioContext not supported - attempting graceful recovery");
+              this.handleAudioContextInteractionError(contextError, "PWA");
+              return;
+            }
             throw new Error("Audio is not supported in this browser. Please use a modern browser with audio support.");
           }
           
           if (contextError.name === 'NotAllowedError') {
+            if (isPWA) {
+              console.error("🍎 [PWA] AudioContext denied - attempting graceful recovery");
+              this.handleAudioContextInteractionError(contextError, "PWA");
+              return;
+            }
             throw new Error("Audio access was denied. Please allow audio permissions and try again.");
           }
           
@@ -1584,23 +1624,28 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
            (navigator.maxTouchPoints && navigator.maxTouchPoints > 1);
   }
   
-  // USER INTERACTION ERROR HANDLER: Provides actionable guidance for AudioContext failures
+  // FIXED: Non-blocking AudioContext error handler for PWA contexts
   private handleAudioContextInteractionError(error: Error, platform: string): void {
-    console.error(`🍎 [${platform}] AudioContext creation requires user interaction:`, {
+    console.error(`🍎 [${platform}] AudioContext creation issue detected:`, {
       errorName: error.name,
       errorMessage: error.message,
       platform,
+      isPWA: this.isPWAMode(),
       timestamp: new Date().toISOString(),
       userAgent: navigator.userAgent
     });
 
-    // CRITICAL FIX: Clear PWA persistent storage on Safari iOS if AudioContext fails
-    if (this.isIOSSafari() && this.isPWAMode()) {
-      console.log("🍎 [PWA-FIX] Detected Safari iOS PWA AudioContext failure - clearing persistent storage");
-      this.clearPWAPersistentStorage();
+    // PWA CONTEXT: Handle gracefully without blocking user
+    if (this.isPWAMode()) {
+      console.log("🍎 [PWA-FIX] Detected PWA context - handling AudioContext lifecycle gracefully");
+      
+      // For PWAs, this is often a lifecycle issue, not a permission issue
+      // Don't block the user - attempt auto-recovery
+      this.handlePWAAudioContextRecovery(error, platform);
+      return; // Exit early - no blocking error notification
     }
-    
-    // Set status to indicate user action needed
+
+    // NON-PWA CONTEXT: Show user guidance for true permission issues
     this.setStatus("error");
     
     // Provide specific guidance based on the platform
@@ -1637,6 +1682,77 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     });
     
     console.log(`✅ [${platform}] User interaction error handled - awaiting retry`);
+  }
+
+  // PWA-specific AudioContext recovery without blocking UI
+  private handlePWAAudioContextRecovery(error: Error, platform: string): void {
+    console.log(`🔄 [PWA-RECOVERY] Starting non-blocking AudioContext recovery for ${platform}...`);
+    
+    // Set to connecting status (not error) to allow automatic retry
+    this.setStatus("connecting");
+    
+    // ARCHITECT FIX: Bounded retry logic with backoff
+    const retryAttempt = (this as any).recoveryAttempts || 0;
+    const maxRetries = 3;
+    const backoffDelay = Math.min(1000 * Math.pow(2, retryAttempt), 5000); // 1s, 2s, 4s, max 5s
+    
+    if (retryAttempt >= maxRetries) {
+      console.log("ℹ️ [PWA-RECOVERY] Max recovery attempts reached - user can retry manually");
+      this.setStatus("disconnected");
+      return;
+    }
+    
+    // Track retry attempts
+    (this as any).recoveryAttempts = retryAttempt + 1;
+    
+    // Schedule automatic retry without user intervention
+    setTimeout(async () => {
+      try {
+        console.log(`🔄 [PWA-RECOVERY] Attempting AudioContext auto-recovery (attempt ${retryAttempt + 1}/${maxRetries})...`);
+        
+        // Clear any existing AudioContext
+        if (this.audioContext) {
+          try {
+            await this.audioContext.close();
+          } catch (closeError) {
+            console.log("🔄 [PWA-RECOVERY] AudioContext close during recovery:", closeError);
+          }
+          this.audioContext = null;
+        }
+        
+        // Try to create fresh AudioContext (this often works on PWA retry)
+        const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+        this.audioContext = new AudioContextClass();
+        
+        // Resume if needed
+        if (this.audioContext.state === 'suspended') {
+          await this.audioContext.resume();
+        }
+        
+        console.log("✅ [PWA-RECOVERY] AudioContext auto-recovery successful");
+        
+        // Reset recovery attempts on success
+        (this as any).recoveryAttempts = 0;
+        
+        // Don't automatically reconnect - let user retry when ready
+        this.setStatus("disconnected");
+        
+      } catch (recoveryError) {
+        console.error("❌ [PWA-RECOVERY] Auto-recovery failed:", recoveryError);
+        
+        // Retry if we haven't exceeded max attempts
+        if ((this as any).recoveryAttempts < maxRetries) {
+          console.log(`🔄 [PWA-RECOVERY] Retry ${(this as any).recoveryAttempts}/${maxRetries} failed, will retry in ${backoffDelay * 2}ms`);
+          this.handlePWAAudioContextRecovery(error, platform);
+        } else {
+          console.log("ℹ️ [PWA-RECOVERY] All recovery attempts failed - user can retry voice manually");
+          this.setStatus("disconnected");
+          (this as any).recoveryAttempts = 0; // Reset for next time
+        }
+      }
+    }, backoffDelay);
+    
+    console.log(`🔄 [PWA-RECOVERY] Recovery scheduled (attempt ${retryAttempt + 1}/${maxRetries}, delay: ${backoffDelay}ms)`);
   }
 
   // PWA STORAGE CLEANUP METHODS: Fix Safari iOS persistent state issues
