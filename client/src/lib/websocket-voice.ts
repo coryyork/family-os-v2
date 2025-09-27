@@ -818,7 +818,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           // Provide iOS specific error message
           let errorMessage = "WebSocket connection error - please check your internet connection and try again";
           if (this.isIOSDevice()) {
-            errorMessage = "Voice connection failed. iOS devices may require a page refresh to establish a stable connection.";
+            errorMessage = "Voice connection failed on Safari iOS. Please try these steps: 1) Refresh the page, 2) Check your internet connection, 3) Make sure Safari is updated to the latest version.";
           }
           
           const connectionError = new Error(errorMessage);
