@@ -72,7 +72,7 @@ export const aiToolFunctions: ToolFunction[] = [
   // Goals - Read/Write
   {
     name: "list_goals",
-    description: "LIST ALL GOALS - Use this to see existing goals before creating todos or when user asks about goals. Essential for linking todos to goals. Shows goal IDs needed for create_todo.",
+    description: "REQUIRED when user asks about their goals. Call this function when user says 'what are my goals', 'show my goals', 'tell me my goals', 'list my goals', 'my goals', etc. Always call this first before creating todos to see available goals for linking.",
     parameters: {
       type: "object",
       properties: {
