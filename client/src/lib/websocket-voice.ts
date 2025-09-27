@@ -464,27 +464,40 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         if (this.config?.userId) params.append('userId', this.config.userId);
         if (this.config?.companyId) params.append('companyId', this.config.companyId);
         
-        // iOS PWA CRITICAL FIX: Detect standalone mode and force production URLs  
+        // iOS PWA CRITICAL FIX: Enhanced detection for production environments
         const isStandalone = (navigator as any).standalone || 
                             window.matchMedia('(display-mode: standalone)').matches;
         const isSecureContext = window.isSecureContext;
         const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+        const isProduction = window.location.hostname.includes('.replit.app') || 
+                           window.location.hostname.includes('.repl.co') ||
+                           (window.location.protocol === 'https:' && !window.location.hostname.includes('localhost'));
         
-        console.log("🍎 [iOS-VOICE] iOS Detection:", {
+        console.log("🍎 [iOS-VOICE] Enhanced iOS Detection:", {
           isIOS,
           isStandalone,
           isSecureContext,
-          userAgent: navigator.userAgent,
+          isProduction,
+          userAgent: navigator.userAgent.substring(0, 100) + '...',
           locationHost: window.location.host,
-          locationProtocol: window.location.protocol
+          locationHostname: window.location.hostname,
+          locationProtocol: window.location.protocol,
+          locationOrigin: window.location.origin,
+          windowInnerWidth: window.innerWidth,
+          standaloneFallback: (window.navigator as any)?.standalone
         });
         
         // Build production-safe WebSocket URL for voice connection
         let wsUrl: string;
         
-        if ((isStandalone || isIOS) && (window.location.host.includes('localhost') || window.location.host.includes('undefined'))) {
-          // iOS PWA/Browser reporting localhost - fetch correct URL from server
-          console.log("🍎 [VOICE-iOS] Detected iOS device or PWA with localhost, fetching WebSocket config from server...");
+        if ((isStandalone || isIOS || isProduction) && 
+            (window.location.host.includes('localhost') || 
+             window.location.host.includes('undefined') || 
+             window.location.hostname === 'localhost' ||
+             !window.location.host ||
+             isProduction)) {
+          // iOS PWA/Production environment - fetch correct URL from server
+          console.log("🍎 [VOICE-iOS] Detected iOS/Production environment, fetching WebSocket config from server...");
           
           try {
             const response = await fetch('/api/ws-config', { credentials: 'include' });
@@ -511,11 +524,27 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             }
           } catch (error) {
             console.error("🍎 [VOICE-iOS] Failed to fetch WebSocket config:", error);
-            throw new Error("Unable to determine production URL for iOS PWA. Please try refreshing the app.");
+            
+            // PRODUCTION FALLBACK: Generate production-safe URL manually
+            if (isProduction) {
+              console.log("🍎 [VOICE-iOS] Using production fallback URL generation...");
+              const protocol = 'wss:'; // Always use secure in production
+              const hostname = window.location.hostname;
+              const fallbackUrl = `${protocol}//${hostname}/realtime-voice`;
+              
+              const urlObj = new URL(fallbackUrl);
+              if (this.config?.userId) urlObj.searchParams.set('userId', this.config.userId);
+              if (this.config?.companyId) urlObj.searchParams.set('companyId', this.config.companyId);
+              
+              wsUrl = urlObj.toString();
+              console.log("🍎 [VOICE-iOS] Production fallback URL:", wsUrl);
+            } else {
+              throw new Error("Unable to determine production URL for iOS PWA. Please try refreshing the app.");
+            }
           }
         } else {
-          // Standard URL construction with production safety
-          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          // Standard URL construction with enhanced production safety
+          const protocol = (window.location.protocol === 'https:' || isProduction) ? 'wss:' : 'ws:';
           let host = window.location.host;
           
           // Handle edge cases in host detection
@@ -589,60 +618,81 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         this.ws = new WebSocket(wsUrl);
         console.log("🚀 [DEBUG] Voice WebSocket object created, readyState:", this.ws.readyState);
         
-        // iOS CRITICAL FIX: Set connection timeout for production
-        const isProduction = window.location.hostname.includes('.replit.app') || window.location.hostname.includes('.repl.co');
-        const connectionTimeout = setTimeout(() => {
-          if (this.ws?.readyState === WebSocket.CONNECTING || this.ws?.readyState !== WebSocket.OPEN) {
-            console.error("🍎 [iOS-VOICE] WebSocket connection timeout");
-            console.error("⏰ [DEBUG] Final readyState:", this.ws?.readyState);
-            this.ws?.close();
-            
-            // Production and iOS specific error messages
-            if (isProduction && /iPad|iPhone|iPod/.test(navigator.userAgent)) {
-              reject(new Error("Voice connection timeout on iOS in production. This may be due to SSL requirements or network restrictions. Please check your internet connection and try again."));
-            } else {
-              reject(new Error("Voice connection timeout. Please check your internet connection and try again."));
-            }
-          }
-        }, isProduction ? 20000 : 10000); // Longer timeout for production, handles all connection scenarios
-        
-        const clearConnectionTimeout = () => {
-          clearTimeout(connectionTimeout);
-        };
-
-        // Add detailed event listeners with debugging
-        this.ws.onopen = (event) => {
-          clearConnectionTimeout(); // Clear timeout on successful connection
-          console.log("✅ [VOICE-DEBUG] WebSocket opened successfully!");
-          console.log("✅ [VOICE-DEBUG] Open event details:", {
-            readyState: this.ws?.readyState,
-            url: this.ws?.url,
-            protocol: this.ws?.protocol,
-            extensions: this.ws?.extensions,
-            actualUrl: this.ws?.url,
-            isProduction: window.location.hostname.includes('.replit.app') || window.location.hostname.includes('.repl.co'),
-            secureContext: window.isSecureContext
-          });
-          this.setStatus("connected");
-          this.lastPongTime = Date.now();
+        // iOS CRITICAL FIX: Enhanced connection timeout with retry logic
+        let connectionAttempt = 0;
+        const maxRetries = isIOS && isProduction ? 2 : 0; // Allow 2 retries for iOS production
+        const attemptConnection = () => {
+          connectionAttempt++;
+          console.log(`🍎 [iOS-VOICE] Connection attempt ${connectionAttempt}/${maxRetries + 1}`);
           
-          // Start heartbeat for iOS mobile stability (every 25 seconds)
-          this.heartbeatInterval = window.setInterval(() => {
-            if (this.ws?.readyState === WebSocket.OPEN) {
-              this.ws.send(JSON.stringify({ type: 'ping', timestamp: Date.now() }));
+          const connectionTimeout = setTimeout(() => {
+            if (this.ws?.readyState === WebSocket.CONNECTING || this.ws?.readyState !== WebSocket.OPEN) {
+              console.error("🍎 [iOS-VOICE] WebSocket connection timeout");
+              console.error("⏰ [DEBUG] Final readyState:", this.ws?.readyState);
+              this.ws?.close();
               
-              // Check if we've missed a pong (timeout after 35 seconds)
-              if (Date.now() - this.lastPongTime > 35000) {
-                console.warn('🔔 [VOICE] Heartbeat timeout, reconnecting...');
-                this.ws?.close(1000, 'Heartbeat timeout');
+              // Retry logic for iOS production
+              if (isIOS && isProduction && connectionAttempt <= maxRetries) {
+                console.log(`🔄 [iOS-VOICE] Retrying connection (attempt ${connectionAttempt + 1}/${maxRetries + 1}) in 2 seconds...`);
+                setTimeout(() => {
+                  this.ws = new WebSocket(wsUrl);
+                  setupWebSocketHandlers();
+                  attemptConnection();
+                }, 2000);
+                return;
+              }
+              
+              // Final failure - provide specific error messages
+              if (isProduction && isIOS) {
+                reject(new Error("Voice connection failed on iOS in production after multiple attempts. This may be due to SSL requirements, network restrictions, or PWA limitations. Please check your internet connection and try again."));
+              } else if (isProduction) {
+                reject(new Error("Voice connection timeout in production environment. Please check your internet connection and try again."));
+              } else {
+                reject(new Error("Voice connection timeout. Please check your internet connection and try again."));
               }
             }
-          }, 25000);
+          }, isProduction ? 25000 : 10000); // Extended timeout for production iOS
           
-          resolve();
+          return connectionTimeout;
         };
+        
+        
+        const setupWebSocketHandlers = () => {
+          // Add detailed event listeners with debugging
+          this.ws!.onopen = (event) => {
+            clearTimeout(connectionTimeout); // Clear timeout on successful connection
+            console.log("✅ [VOICE-DEBUG] WebSocket opened successfully!");
+            console.log("✅ [VOICE-DEBUG] Open event details:", {
+              readyState: this.ws?.readyState,
+              url: this.ws?.url,
+              protocol: this.ws?.protocol,
+              extensions: this.ws?.extensions,
+              actualUrl: this.ws?.url,
+              isProduction,
+              secureContext: window.isSecureContext,
+              connectionAttempt,
+              isIOS
+            });
+            this.setStatus("connected");
+            this.lastPongTime = Date.now();
+          
+            // Start heartbeat for iOS mobile stability (every 25 seconds)
+            this.heartbeatInterval = window.setInterval(() => {
+              if (this.ws?.readyState === WebSocket.OPEN) {
+                this.ws.send(JSON.stringify({ type: 'ping', timestamp: Date.now() }));
+                
+                // Check if we've missed a pong (timeout after 35 seconds)
+                if (Date.now() - this.lastPongTime > 35000) {
+                  console.warn('🔔 [VOICE] Heartbeat timeout, reconnecting...');
+                  this.ws?.close(1000, 'Heartbeat timeout');
+                }
+              }
+            }, 25000);
+            
+            resolve();
+          };
 
-        this.ws.onmessage = (event) => {
+          this.ws!.onmessage = (event) => {
           // Handle both text (JSON) and binary (audio) messages
           if (typeof event.data === 'string') {
             // Check for heartbeat pong first
@@ -687,8 +737,8 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           }
         };
 
-        this.ws.onerror = (error) => {
-          clearConnectionTimeout(); // Clear timeout on error
+          this.ws!.onerror = (error) => {
+            clearTimeout(connectionTimeout); // Clear timeout on error
           console.error("❌ [DEBUG] WebSocket error event:", error);
           console.error("❌ [DEBUG] WebSocket state during error:", {
             readyState: this.ws?.readyState,
@@ -721,8 +771,8 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           reject(connectionError);
         };
 
-        this.ws.onclose = (event) => {
-          clearConnectionTimeout(); // Clear timeout on close
+          this.ws!.onclose = (event) => {
+            clearTimeout(connectionTimeout); // Clear timeout on close
           console.log("🔌 [DEBUG] WebSocket connection closed");
           console.log("🔌 [DEBUG] Close event details:", {
             code: event.code,
@@ -767,6 +817,12 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           }
         };
 
+        };
+        
+        // Execute the setup and start connection attempt
+        let connectionTimeout = attemptConnection();
+        setupWebSocketHandlers();
+        
         // Connection timeout is already handled above with clearConnectionTimeout helper
 
       } catch (error) {
