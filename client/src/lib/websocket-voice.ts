@@ -490,14 +490,10 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         // Build production-safe WebSocket URL for voice connection
         let wsUrl: string;
         
-        if ((isStandalone || isIOS || isProduction) && 
-            (window.location.host.includes('localhost') || 
-             window.location.host.includes('undefined') || 
-             window.location.hostname === 'localhost' ||
-             !window.location.host ||
-             isProduction)) {
-          // iOS PWA/Production environment - fetch correct URL from server
-          console.log("🍎 [VOICE-iOS] Detected iOS/Production environment, fetching WebSocket config from server...");
+        // Simplified iOS detection - always use auth endpoint for iOS devices in production
+        if (isIOS && isProduction) {
+          // iOS in Production - MUST use auth endpoint
+          console.log("🍎 [VOICE-iOS] iOS device in production detected, using auth endpoint...");
           
           try {
             const response = await fetch('/api/voice/auth', { credentials: 'include' });
