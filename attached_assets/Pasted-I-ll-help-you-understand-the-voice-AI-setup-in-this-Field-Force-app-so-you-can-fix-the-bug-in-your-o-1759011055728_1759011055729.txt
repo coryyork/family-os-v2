@@ -1,0 +1,144 @@
+I'll help you understand the voice AI setup in this Field Force app so you can fix the bug in your other app. Let me search through the codebase to find all the voice-related configurations and implementation details.
+
+
+Searched for "voice AI endpoints server-side configuration OpenAI realtime API WebSocket connections"
+
+Pondered voice AI endpoint configuration
+Let me search for more details about the frontend voice implementation and any service worker configurations.
+
+
+Decided on comprehensive answer
+Based on my analysis of the Field Force voice AI implementation, here are the answers to your questions to help debug your voice AI:
+
+🔧 Voice AI Endpoints Configuration
+Server-Side Setup:
+
+// WebSocket Server Configuration
+const wss = new WebSocketServer({ 
+  server: httpServer,
+  path: '/api/voice/connect' // Main voice endpoint
+});
+// OpenAI Connection
+const OPENAI_REALTIME_URL = 'wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview';
+const openaiWs = new WebSocket(OPENAI_REALTIME_URL, {
+  headers: {
+    'Authorization': `Bearer ${OPENAI_API_KEY}`,
+    'OpenAI-Beta': 'realtime=v1'
+  }
+});
+🏷️ Cache Headers for Voice Endpoints
+// Anti-caching headers for voice endpoints
+res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+res.set('Pragma', 'no-cache');
+res.set('Expires', '0');
+📱 Safari iOS Specific Handling
+Audio Context Configuration:
+
+// Mobile-optimized audio settings
+const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+audioContextRef.current = new AudioContextClass({ 
+  sampleRate: 24000,
+  latencyHint: isMobile() ? 'playback' : 'interactive' // Key for Safari
+});
+// Android-specific resume logic (also helps Safari)
+if (isAndroid() && audioContextRef.current.state === 'suspended') {
+  await new Promise(resolve => setTimeout(resolve, 100));
+  await audioContextRef.current.resume(); // Second attempt
+}
+Audio Constraints:
+
+const audioConstraints = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+  sampleRate: { ideal: 24000, min: 16000, max: 48000 }, // Permissive for Safari
+  ...(isAndroid() && {
+    channelCount: { exact: 1 },
+    latency: { ideal: 0.01, max: 0.1 }
+  })
+};
+🔧 Service Worker
+No service worker is used for voice endpoints - the app relies on real-time WebSocket connections that bypass caching entirely.
+
+🔌 Replit Integrations
+javascript_log_in_with_replit - Authentication
+javascript_database - PostgreSQL storage
+javascript_object_storage - File storage
+No specific voice AI integration - uses direct OpenAI API
+📡 Network Headers & Fetch Configuration
+WebSocket Connection:
+
+const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+const ws = new WebSocket(`${wsProtocol}//${window.location.host}/api/voice/connect`);
+// Mobile-specific timeout
+const connectionTimeout = setTimeout(() => {
+  if (ws.readyState === WebSocket.CONNECTING) {
+    ws.close();
+    throw new Error("WebSocket connection timeout");
+  }
+}, isMobile() ? 15000 : 10000); // Longer timeout for mobile
+🎯 Complete Voice Connection Flow
+1. Frontend Initialization:
+
+// Browser compatibility check
+const checkVoiceCompatibility = () => {
+  const issues = [];
+  if (!navigator.mediaDevices?.getUserMedia) issues.push('Microphone access');
+  if (!window.AudioContext && !window.webkitAudioContext) issues.push('Web Audio API');
+  if (!window.WebSocket) issues.push('WebSocket');
+  return issues;
+};
+// Mobile detection
+const isMobile = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+2. Authentication (Session-based):
+
+// Server extracts session from cookies
+const sessionId = cookieHeader.split(';')
+  .find(cookie => cookie.trim().startsWith('connect.sid='))
+  ?.split('=')[1]?.replace('s%3A', '')?.split('.')[0];
+3. Audio Processing:
+
+// PCM16 conversion for OpenAI
+const bufferSize = isAndroid() ? 2048 : 4096; // Smaller for Android
+processorRef.current = audioContextRef.current.createScriptProcessor(bufferSize, 1, 1);
+processorRef.current.onaudioprocess = (event) => {
+  const inputBuffer = event.inputBuffer.getChannelData(0);
+  const pcm16Buffer = new Int16Array(inputBuffer.length);
+  
+  for (let i = 0; i < inputBuffer.length; i++) {
+    pcm16Buffer[i] = Math.max(-32768, Math.min(32767, inputBuffer[i] * 32768));
+  }
+  
+  const base64Audio = btoa(String.fromCharCode(...new Uint8Array(pcm16Buffer.buffer)));
+  ws.send(JSON.stringify({
+    type: 'input_audio_buffer.append',
+    audio: base64Audio
+  }));
+};
+4. Function Calling:
+
+// Task creation via voice
+tools: [{
+  type: 'function',
+  name: 'create_task',
+  description: 'Create a new task in the system',
+  parameters: {
+    type: 'object',
+    properties: {
+      title: { type: 'string', description: 'Task title' },
+      dueDate: { 
+        type: 'string', 
+        description: 'Due date in ISO format. Convert user timezone to UTC.' 
+      },
+      // ... other properties
+    }
+  }
+}]
+🚨 Key Debug Points
+Audio Context Suspension: Safari requires user interaction before audio context works
+WebSocket Protocol: Must match page protocol (ws/wss)
+Microphone Permissions: Check navigator.mediaDevices.getUserMedia availability
+Mobile Timeouts: Use longer connection timeouts (15s vs 10s)
+Sample Rate: Use flexible constraints for cross-browser compatibility
+Session Authentication: Ensure cookies are properly passed to WebSocket
+The most common Safari iOS issues are audio context suspension (fixed by user interaction) and permission handling for microphone access
