@@ -13,7 +13,6 @@ import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { Team } from "@shared/schema";
 import EmailToTodoSettings from "@/components/email-to-todo-settings";
-import { VoiceDiagnostics } from "@/components/voice-diagnostics";
 
 interface User {
   id: string;
@@ -469,22 +468,6 @@ export default function SettingsPage() {
               Your Google Calendar events will appear in blue on the calendar page alongside your todos and goals. Read-only access.
             </p>
           </div>
-        </CardContent>
-      </Card>
-
-      {/* Voice Diagnostics */}
-      <Card className="bg-gradient-to-br from-purple-900/50 to-indigo-800/50 border-purple-700/50">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Bot className="h-5 w-5" />
-            Voice Connection Diagnostics
-          </CardTitle>
-          <CardDescription>
-            Test voice functionality and diagnose connection issues
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <VoiceDiagnostics />
         </CardContent>
       </Card>
 

@@ -18,23 +18,6 @@ import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { ObjectPermission } from "./objectAcl";
 import OpenAI from "openai";
 import { getToolDefinitions, getRealtimeToolDefinitions, executeTool } from "./ai-tools";
-
-// Helper function to handle realtime tool calls from voice AI
-async function handleRealtimeToolCall(
-  toolName: string,
-  params: any,
-  context: { userId: string; companyId: string }
-) {
-  console.log(`🔧 [VOICE] Executing tool: ${toolName} with params:`, params);
-  try {
-    const result = await executeTool(toolName, params, context);
-    console.log(`✅ [VOICE] Tool ${toolName} executed successfully:`, result);
-    return result;
-  } catch (error) {
-    console.error(`❌ [VOICE] Tool ${toolName} failed:`, error);
-    return { error: `Failed to execute ${toolName}: ${error}` };
-  }
-}
 import { googleCalendarService } from "./google-calendar-service";
 import { 
   parseSendGridInboundParse, 
@@ -4522,48 +4505,6 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // iOS Voice Authentication endpoint
-  app.get("/api/voice/auth", requireAuth, async (req, res) => {
-    try {
-      console.log('📱 [iOS-VOICE] Auth endpoint called by user:', req.user?.id);
-      
-      const userId = req.user!.id;
-      const companyId = req.user!.companyId;
-      
-      // Generate a secure token for iOS WebSocket authentication
-      const token = Buffer.from(JSON.stringify({
-        userId,
-        companyId,
-        timestamp: Date.now()
-      })).toString('base64');
-      
-      // Build authenticated WebSocket URL - ensure proper protocol detection
-      const isHttps = req.protocol === 'https' || 
-                     req.headers['x-forwarded-proto'] === 'https' ||
-                     req.secure ||
-                     req.hostname.includes('.replit.app');
-      const protocol = isHttps ? 'wss' : 'ws';
-      const host = req.get('host') || req.hostname;
-      const wsUrl = `${protocol}://${host}/realtime-voice?token=${encodeURIComponent(token)}`;
-      
-      console.log('🔐 [iOS-VOICE] Generated auth token for user:', userId);
-      console.log('🔗 [iOS-VOICE] WebSocket URL:', wsUrl);
-      
-      res.json({
-        wsUrl,
-        userId,
-        companyId,
-        token // Also return raw token for debugging
-      });
-    } catch (error) {
-      console.error('❌ Voice auth error:', error);
-      res.status(500).json({ 
-        error: 'Failed to generate voice authentication',
-        details: error instanceof Error ? error.message : 'Unknown error'
-      });
-    }
-  });
-
   // AI Chat endpoint (text-based with streaming)
   app.post("/api/ai/chat", requireAuth, async (req, res, next) => {
     try {
@@ -4954,7 +4895,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       }
 
       // Get user's AI settings for voice preference
-      const aiSettings = await storage.getAISettings((req as any).session.user!.id);
+      const aiSettings = await storage.getAISettings((req as AuthRequest).session.user!.id);
 
       // Generate ephemeral session token using OpenAI API
       const response = await fetch("https://api.openai.com/v1/realtime/sessions", {
@@ -5064,31 +5005,36 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     const url = new URL(req.url!, `http://${req.headers.host}`);
     const providedUserId = url.searchParams.get('userId');
     const providedCompanyId = url.searchParams.get('companyId');
-    const token = url.searchParams.get('token');
     
-    // iOS FIX: Allow connection without immediate params, wait for auth message
-    const isVoiceIndicator = url.searchParams.has('voice') || url.searchParams.has('client') || url.searchParams.has('token');
+    if (!providedUserId || !providedCompanyId) {
+      console.error('❌ Voice WebSocket missing userId or companyId in query params');
+      clientWs.close(4001, 'Authentication required - missing credentials');
+      return;
+    }
     
     // Declare variables in proper scope
-    let userId: string | null = null;
-    let companyId: string | null = null;
+    let userId: string;
+    let companyId: string;
+    
+    try {
+      // SECURITY FIX: Validate user exists and belongs to provided company
+      const user = await storage.getUser(providedUserId);
+      if (!user || user.companyId !== providedCompanyId) {
+        console.error(`❌ Voice WebSocket authentication failed: user ${providedUserId} not found or company mismatch`);
+        clientWs.close(4003, 'Authentication failed - invalid user or company');
+        return;
+      }
+      
+      userId = user.id;
+      companyId = user.companyId;
+      console.log(`✅ Voice WebSocket authenticated user: ${userId} (${user.name}), company: ${companyId}`);
+    } catch (authError) {
+      console.error('❌ Voice WebSocket authentication error:', authError);
+      clientWs.close(4003, 'Authentication failed - database error');
+      return;
+    }
     let openaiWs: WebSocket | null = null;
-    let authenticated = false;
-    
-    // Audio processing state variables
-    let audioChunkCount = 0;
-    let audioBufferTimer: NodeJS.Timeout | null = null;
-    let hasAudioToCommit = false;
-    let speechDetected = false;
-    let speechStarted = false;
-    let responseComplete = false;
-    let responseInProgress = false;
-    
-    // Audio processing constants
-    const MIN_CHUNKS_BEFORE_COMMIT = 6; // Minimum 6 chunks (~510ms at 24kHz)
-    const MIN_DURATION_MS = 300; // Minimum 300ms of audio
-    const COMMIT_DELAY_MS = 850; // Delay before committing buffer
-    
+
     // Create connection to OpenAI Realtime API
     const connectToOpenAI = async () => {
       try {
@@ -5105,9 +5051,9 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           console.log('✅ Connected to OpenAI Realtime API');
           
           // Get user information and AI settings for personalization
-          const user = await storage.getUser(userId!);
+          const user = await storage.getUser(userId);
           const userName = user?.name || "there";
-          const aiSettings = await storage.getAISettings(userId!);
+          const aiSettings = await storage.getAISettings(userId);
           
           // Build the instruction with custom intro if available
           const aiName = aiSettings?.customName || "Zero";
@@ -5161,7 +5107,9 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
           console.log('⚙️ Session configuration sent successfully');
         });
 
-        openaiWs.on('message', async (data: Buffer) => {
+        // Forward messages from OpenAI to client
+        // CRITICAL: OpenAI only sends JSON messages - audio is base64 within JSON
+        openaiWs.on('message', async (data: Buffer, isBinary: boolean) => {
           if (clientWs.readyState === WebSocket.OPEN) {
             // OpenAI Realtime API only sends text (JSON) messages, never binary
             const textData = data.toString();
@@ -5170,176 +5118,398 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
               const message = JSON.parse(textData);
               console.log('📝 OpenAI Event:', message.type);
               
-              // Handle function calls from voice AI
-              if (message.type === 'response.function_call_arguments.done') {
-                console.log('🔧 Voice AI function call completed:', message);
-                const functionName = message.name;
-                const functionArgs = message.arguments ? JSON.parse(message.arguments) : {};
-                
-                // Call the appropriate function based on context
-                const context = { userId: userId!, companyId: companyId! };
-                const result = await handleRealtimeToolCall(functionName, functionArgs, context);
-                
-                // Send function result back to OpenAI
-                const functionResponse = {
-                  type: 'conversation.item.create',
-                  item: {
-                    type: 'function_call_output',
-                    call_id: message.call_id,
-                    output: JSON.stringify(result)
-                  }
-                };
-                
-                console.log('📤 Sending function result to OpenAI:', functionResponse);
-                openaiWs!.send(JSON.stringify(functionResponse));
-                
-                // Trigger response generation after function call
-                const responseRequest = { type: 'response.create' };
-                openaiWs!.send(JSON.stringify(responseRequest));
+              // Debug function call events specifically
+              if (message.type?.includes('function_call')) {
+                console.log('🔍 FUNCTION CALL DEBUG - Full message:', JSON.stringify(message, null, 2));
               }
               
-              // Forward all messages to client
+              // SPEECH DETECTION EVENTS - Track speech state for smart buffer commits
+              if (message.type === 'input_audio_buffer.speech_started') {
+                console.log('🎤 Speech detected - starting');
+                speechDetected = true;
+                speechStarted = true;
+                
+                // CRITICAL FIX: If user starts speaking during AI response, cancel the response immediately
+                if (responseInProgress) {
+                  console.log('🚫 User interrupted AI response - cancelling current response');
+                  if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
+                    try {
+                      openaiWs.send(JSON.stringify({ type: 'response.cancel' }));
+                    } catch (error) {
+                      console.log('⚠️ Failed to send cancel command:', error);
+                    }
+                  }
+                  responseInProgress = false;
+                }
+                
+                // Reset response state to allow new user input
+                responseComplete = false;
+                clientWs.send(textData);
+              } else if (message.type === 'input_audio_buffer.speech_stopped') {
+                console.log('🔇 Speech stopped - ready to commit');
+                speechDetected = true;
+                speechStarted = false;
+                
+                // Trigger immediate commit when speech stops (if we have audio)
+                // CRITICAL FIX: Don't commit if response is complete OR insufficient duration
+                const estimatedDurationMs = audioChunkCount * 85; // ~85ms per 4096-byte chunk at 24kHz PCM16
+                const hasMinDuration = estimatedDurationMs >= MIN_DURATION_MS;
+                const hasMinChunks = audioChunkCount >= MIN_CHUNKS_BEFORE_COMMIT;
+                
+                if (!responseComplete && hasAudioToCommit && audioChunkCount > 0 && hasMinDuration && hasMinChunks) {
+                  console.log(`🚀 Speech-triggered commit (chunks: ${audioChunkCount}, duration: ${estimatedDurationMs}ms, min chunks: ${hasMinChunks}, min duration: ${hasMinDuration})`);
+                  // Cancel the timer since we're committing now
+                  if (audioBufferTimer) {
+                    clearTimeout(audioBufferTimer);
+                    audioBufferTimer = null;
+                  }
+                  
+                  // Commit immediately when speech stops
+                  if (openaiWs) {
+                    openaiWs.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
+                  }
+                  
+                  // Reset tracking variables
+                  hasAudioToCommit = false;
+                  audioChunkCount = 0;
+                  speechDetected = false;
+                  speechStarted = false;
+                } else {
+                  console.log(`🛑 Skipping speech-triggered commit - insufficient audio (chunks: ${audioChunkCount}/${MIN_CHUNKS_BEFORE_COMMIT}, duration: ${estimatedDurationMs}ms/${MIN_DURATION_MS}ms, responseComplete: ${responseComplete})`);
+                }
+                clientWs.send(textData);
+              } else if (message.type === 'input_audio_buffer.committed') {
+                console.log('✅ Audio buffer committed successfully');
+                clientWs.send(textData);
+              } else if (message.type === 'response.created') {
+                // Response started - track that AI is now responding
+                console.log('🤖 AI response started');
+                responseInProgress = true;
+                responseComplete = false;
+                clientWs.send(textData);
+              } else if (message.type === 'response.audio.delta' || message.type === 'response.output_audio.delta') {
+                // Extract base64 audio and convert to binary for client
+                // FIXED: Handle both event names and field names!
+                const b64 = typeof message.audio === 'string' ? message.audio : (typeof message.delta === 'string' ? message.delta : null);
+                if (b64 !== null) {
+                  const audioBuffer = Buffer.from(b64, 'base64');
+                  console.log('🔊 Converting base64 audio to binary (base64:', b64.length, 'chars -> binary:', audioBuffer.length, 'bytes)');
+                  clientWs.send(audioBuffer, { binary: true });
+                  // IMPORTANT: Don't forward the JSON message, we already sent it as binary
+                  return;
+                } else {
+                  console.warn('⚠️ Audio delta missing audio/delta field:', message);
+                }
+              } else if (message.type === 'response.audio_transcript.delta') {
+                // Forward transcript updates as JSON
+                console.log('📝 Audio transcript delta:', message.delta);
+                clientWs.send(textData);
+              } else if (message.type === 'response.audio.done') {
+                // Audio response complete - CRITICAL FIX: Stop all audio buffer commits
+                console.log('✅ Audio response complete - stopping all buffer commits');
+                responseComplete = true;
+                responseInProgress = false;
+                
+                // Clear any pending commit timers to prevent "buffer too small" errors
+                if (audioBufferTimer) {
+                  console.log('🛑 Clearing pending audio buffer commit timer');
+                  clearTimeout(audioBufferTimer);
+                  audioBufferTimer = null;
+                }
+                
+                // Clear OpenAI's audio buffer to prevent empty commits
+                console.log('🧹 Clearing OpenAI audio buffer to prevent empty commits');
+                if (openaiWs) {
+                  openaiWs.send(JSON.stringify({ type: 'input_audio_buffer.clear' }));
+                }
+                
+                // Reset audio tracking variables
+                hasAudioToCommit = false;
+                audioChunkCount = 0;
+                speechDetected = false;
+                speechStarted = false;
+                
+                clientWs.send(textData);
+              } else if (message.type === 'error') {
+                // Handle OpenAI errors
+                console.error('🚨 OpenAI Error:', message.error);
+                
+                // CRITICAL FIX: Treat empty buffer commit errors as non-fatal
+                // This happens when OpenAI's VAD tries to commit an empty buffer after conversation ends
+                if (message.error?.code === 'input_audio_buffer_commit_empty' || 
+                    message.error?.message?.includes('buffer too small')) {
+                  console.log('⚠️ Non-fatal empty buffer error - ignoring to prevent disconnection');
+                  // Don't forward this benign error to client, just log it
+                  return;
+                }
+                
+                // CRITICAL FIX: Handle cancellation race condition errors gracefully
+                // This happens when user interrupts but response finishes naturally at the same time
+                if (message.error?.code === 'response_cancel_not_active') {
+                  console.log('⚠️ Cancellation race condition - response already finished naturally');
+                  // Don't forward this benign error to client, just log it
+                  return;
+                }
+                
+                // Forward other errors to client
+                clientWs.send(textData);
+              } else if (message.type === 'session.created') {
+                console.log('✅ Session created with ID:', message.session?.id);
+                clientWs.send(textData);
+              } else if (message.type === 'session.updated') {
+                console.log('✅ Session updated successfully');
+                clientWs.send(textData);
+              } else if (message.type === 'response.function_call_arguments.delta') {
+                // Handle function call from voice AI
+                console.log('🔧 Voice AI function call delta:', message);
+                clientWs.send(textData);
+              } else if (message.type === 'response.function_call_arguments.done') {
+                // Handle function call completion from voice AI
+                console.log('🔧 Voice AI function call done:', message);
+                
+                try {
+                  // Extract function call details - function name and args are directly on message object
+                  const { name: functionName, arguments: functionArgs } = message;
+                  console.log(`🛠️ [VOICE-TOOLS] Executing function: ${functionName}`);
+                  console.log(`🛠️ [VOICE-TOOLS] Raw args:`, functionArgs);
+                  console.log(`🛠️ [VOICE-TOOLS] Context:`, { userId, companyId });
+                  
+                  // Parse arguments (they come as a string)
+                  const parsedArgs = typeof functionArgs === 'string' ? JSON.parse(functionArgs) : functionArgs;
+                  console.log(`🛠️ [VOICE-TOOLS] Parsed args:`, parsedArgs);
+                  
+                  // Use authenticated user context from WebSocket connection
+                  const context = { userId, companyId };
+                  
+                  // Execute the function
+                  console.log(`🚀 [VOICE-TOOLS] Calling executeTool(${functionName}, ...)`);
+                  const result = await executeTool(functionName, parsedArgs, context);
+                  console.log(`✅ [VOICE-TOOLS] Tool execution successful:`, result);
+                  
+                  // Send function result back to OpenAI
+                  const functionResponse = {
+                    type: 'conversation.item.create',
+                    item: {
+                      type: 'function_call_output',
+                      call_id: message.call_id,
+                      output: JSON.stringify(result)
+                    }
+                  };
+                  
+                  console.log('📤 [VOICE-TOOLS] Sending function result to OpenAI:', JSON.stringify(result).substring(0, 200));
+                  if (openaiWs) {
+                    openaiWs.send(JSON.stringify(functionResponse));
+                  }
+                  
+                  // Trigger a new response so AI can acknowledge the completed action
+                  const responseCreate = {
+                    type: 'response.create'
+                  };
+                  console.log('🔄 Triggering new response for AI acknowledgment');
+                  if (openaiWs) {
+                    openaiWs.send(JSON.stringify(responseCreate));
+                  }
+                  
+                } catch (error) {
+                  console.error('❌ Error executing voice function:', error);
+                  
+                  // Send error back to OpenAI
+                  const errorResponse = {
+                    type: 'conversation.item.create',
+                    item: {
+                      type: 'function_call_output',
+                      call_id: message.call_id,
+                      output: JSON.stringify({ error: 'Function execution failed' })
+                    }
+                  };
+                  
+                  if (openaiWs) {
+                    openaiWs.send(JSON.stringify(errorResponse));
+                  }
+                  
+                  // Trigger a new response so AI can acknowledge the error
+                  const responseCreate = {
+                    type: 'response.create'
+                  };
+                  console.log('🔄 Triggering new response for error acknowledgment');
+                  if (openaiWs) {
+                    openaiWs.send(JSON.stringify(responseCreate));
+                  }
+                }
+                
+                clientWs.send(textData);
+              } else if (message.type === 'response.done') {
+                // Response finished - clear responseInProgress flag
+                console.log('🏁 Response completed');
+                responseInProgress = false;
+                clientWs.send(textData);
+              } else if (message.type === 'response.cancelled') {
+                // Response was cancelled - clear responseInProgress flag
+                console.log('🚫 Response cancelled successfully');
+                responseInProgress = false;
+                clientWs.send(textData);
+              } else if (message.type === 'conversation.item.created') {
+                // Forward other important events
+                console.log('📤 Forwarding event to client:', message.type);
+                clientWs.send(textData);
+              } else {
+                // Forward all other messages as-is
+                clientWs.send(textData);
+              }
+            } catch (e) {
+              // If not JSON (shouldn't happen with OpenAI), forward as-is
+              console.log('⚠️ Unexpected non-JSON from OpenAI:', textData.substring(0, 100));
               clientWs.send(textData);
-            } catch (error) {
-              console.error('Error processing OpenAI message:', error);
-              clientWs.send(textData); // Forward anyway
             }
           }
         });
 
         openaiWs.on('error', (error) => {
           console.error('❌ OpenAI WebSocket error:', error);
-          clientWs.send(JSON.stringify({ type: 'error', error: 'OpenAI connection error' }));
+          if (clientWs.readyState === WebSocket.OPEN) {
+            clientWs.send(JSON.stringify({
+              type: 'error',
+              error: { message: 'OpenAI connection error' }
+            }));
+          }
         });
 
         openaiWs.on('close', () => {
           console.log('🔌 OpenAI WebSocket closed');
-          clientWs.close(1000, 'OpenAI connection closed');
+          if (clientWs.readyState === WebSocket.OPEN) {
+            clientWs.close();
+          }
         });
 
       } catch (error) {
         console.error('❌ Failed to connect to OpenAI:', error);
-        clientWs.close(1011, 'Failed to connect to OpenAI');
+        if (clientWs.readyState === WebSocket.OPEN) {
+          clientWs.send(JSON.stringify({
+            type: 'error',
+            error: { message: 'Failed to connect to OpenAI' }
+          }));
+        }
       }
     };
-    
-    // Helper function to authenticate and initialize OpenAI connection
-    const authenticateAndConnect = async (authUserId: string, authCompanyId: string) => {
-      try {
-        // SECURITY FIX: Validate user exists and belongs to provided company
-        const user = await storage.getUser(authUserId);
-        if (!user || user.companyId !== authCompanyId) {
-          console.error(`❌ Voice WebSocket authentication failed: user ${authUserId} not found or company mismatch`);
-          clientWs.close(4003, 'Authentication failed - invalid user or company');
-          return false;
-        }
-        
-        userId = user.id;
-        companyId = user.companyId;
-        authenticated = true;
-        console.log(`✅ Voice WebSocket authenticated user: ${userId} (${user.name}), company: ${companyId}`);
-        
-        // Connect to OpenAI after successful authentication
-        await connectToOpenAI();
-        return true;
-      } catch (authError) {
-        console.error('❌ Voice WebSocket authentication error:', authError);
-        clientWs.close(4003, 'Authentication failed - database error');
-        return false;
-      }
-    };
-    
-    // iOS TOKEN AUTH: Handle token-based authentication first
-    if (token) {
-      try {
-        const decoded = JSON.parse(Buffer.from(token, 'base64').toString());
-        console.log('🔐 [iOS-VOICE] Token authentication:', { userId: decoded.userId, companyId: decoded.companyId });
-        
-        // Verify token age (5 minutes max)
-        const tokenAge = Date.now() - decoded.timestamp;
-        if (tokenAge > 5 * 60 * 1000) {
-          console.error('❌ Token expired');
-          clientWs.close(4001, 'Token expired');
-          return;
-        }
-        
-        if (!await authenticateAndConnect(decoded.userId, decoded.companyId)) {
-          return;
-        }
-      } catch (error) {
-        console.error('❌ Invalid token:', error);
-        clientWs.close(4001, 'Invalid authentication token');
-        return;
-      }
-    } else if (providedUserId && providedCompanyId) {
-      // Standard authentication with params
-      if (!await authenticateAndConnect(providedUserId, providedCompanyId)) {
-        return;
-      }
-    } else if (isVoiceIndicator) {
-      // iOS FALLBACK: Connection without params but with voice indicator
-      console.log('🍎 [iOS-VOICE] Voice connection without params, waiting for auth message...');
-      
-      // Set a timeout for authentication
-      const authTimeout = setTimeout(() => {
-        if (!authenticated) {
-          console.error('❌ Voice WebSocket authentication timeout');
-          clientWs.close(4001, 'Authentication timeout - credentials required');
-        }
-      }, 5000); // 5 second timeout for auth
-      
-      // Listen for authentication message
-      clientWs.once('message', async (data) => {
-        clearTimeout(authTimeout);
-        
-        try {
-          const message = JSON.parse(data.toString());
-          if (message.type === 'auth' && message.userId && message.companyId) {
-            console.log('🔐 Received authentication message:', { userId: message.userId, companyId: message.companyId });
-            if (!await authenticateAndConnect(message.userId, message.companyId)) {
-              return;
-            }
-          } else {
-            console.error('❌ Invalid authentication message format');
-            clientWs.close(4001, 'Invalid authentication message');
-            return;
-          }
-        } catch (error) {
-          console.error('❌ Failed to parse authentication message:', error);
-          clientWs.close(4001, 'Invalid authentication message format');
-          return;
-        }
-      });
-    } else {
-      // No auth params and no voice indicator - reject
-      console.error('❌ Voice WebSocket missing userId or companyId in query params');
-      clientWs.close(4001, 'Authentication required - missing credentials');
-      return;
-    }
 
-    // Handle client messages (forward to OpenAI if authenticated)
-    clientWs.on('message', (data) => {
-      if (!authenticated) {
-        // If not authenticated yet, don't forward to OpenAI
-        console.log('⚠️ Message received before authentication, ignoring');
-        return;
-      }
-      // Forward client messages to OpenAI
+    // Forward messages from client to OpenAI
+    // Handle both text (JSON) and binary (audio) frames
+    let audioBufferTimer: NodeJS.Timeout | null = null;
+    let hasAudioToCommit = false; // Track if we have audio to commit
+    let audioChunkCount = 0; // Track number of audio chunks received
+    let speechDetected = false; // Track if OpenAI has detected speech
+    let speechStarted = false; // Track if speech has started
+    let responseComplete = false; // Track if audio response is complete - CRITICAL FIX
+    let responseInProgress = false; // Track if AI is currently responding
+    
+    const MIN_CHUNKS_BEFORE_COMMIT = 8; // Minimum chunks before allowing commit (~320ms at 4096 byte chunks)
+    const MIN_DURATION_MS = 120; // Minimum audio duration required (to prevent OpenAI buffer-too-small errors)
+    const COMMIT_DELAY_MS = 1000; // Increased from 100ms to 1000ms for better audio accumulation
+    
+    clientWs.on('message', (data: Buffer, isBinary: boolean) => {
       if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
-        openaiWs.send(data);
+        if (!isBinary) {
+          // Handle JSON messages - filter out heartbeat ping/pong before forwarding to OpenAI
+          try {
+            const messageStr = data.toString('utf8');
+            const message = JSON.parse(messageStr);
+            
+            if (message.type === 'ping') {
+              // iOS mobile heartbeat - respond with pong and don't forward to OpenAI
+              clientWs.send(JSON.stringify({ type: 'pong', timestamp: Date.now() }));
+              console.log('💓 [VOICE] Heartbeat ping received, pong sent');
+              return; // Don't forward ping to OpenAI
+            }
+            
+            // Forward all other JSON messages to OpenAI
+            console.log('📨 Forwarding text message from client:', messageStr);
+            openaiWs.send(messageStr);
+          } catch (error) {
+            console.error('❌ Error parsing JSON message from voice client:', error);
+          }
+          return;
+        }
+        
+        if (isBinary) {
+          // CRITICAL FIX: Convert binary audio to base64 and wrap in JSON
+          // OpenAI expects JSON messages, not raw binary!
+          const base64Audio = data.toString('base64');
+          
+          // Send audio as JSON-wrapped base64
+          const audioMessage = {
+            type: 'input_audio_buffer.append',
+            audio: base64Audio
+          };
+          
+          console.log('🎤 Converting binary audio to base64 JSON (size:', data.length, 'bytes -> base64:', base64Audio.length, 'chars)');
+          openaiWs.send(JSON.stringify(audioMessage));
+          
+          // Track audio chunks for minimum duration requirement  
+          // CRITICAL FIX: Don't track or commit if response is complete
+          if (!responseComplete) {
+            audioChunkCount++;
+            hasAudioToCommit = true;
+          } else {
+            console.log('🛑 Skipping audio tracking - response already complete');
+            return; // Exit early, don't process audio
+          }
+          
+          // Clear existing timer if present
+          if (audioBufferTimer) {
+            clearTimeout(audioBufferTimer);
+          }
+          
+          // Set a timer to commit the audio buffer after a longer pause
+          // This ensures we accumulate enough audio before committing
+          // CRITICAL FIX: Only set timer if response is not complete
+          if (!responseComplete) {
+            audioBufferTimer = setTimeout(() => {
+              if (openaiWs && openaiWs.readyState === WebSocket.OPEN && hasAudioToCommit && !responseComplete) {
+                // CRITICAL FIX: Simplified commit logic for iOS/mobile compatibility
+                // Only require minimum duration - don't wait for OpenAI speech detection events
+                const estimatedDurationMs = audioChunkCount * 85; // ~85ms per 4096-byte chunk at 24kHz PCM16
+                const hasMinDuration = estimatedDurationMs >= MIN_DURATION_MS;
+                const hasReasonableAmount = audioChunkCount >= MIN_CHUNKS_BEFORE_COMMIT;
+                
+                // ENHANCED: More robust checks to prevent empty commits in production
+                if (hasMinDuration && hasReasonableAmount && audioChunkCount > 0 && hasAudioToCommit) {
+                  console.log(`📤 Committing audio buffer (chunks: ${audioChunkCount}, duration: ${estimatedDurationMs}ms, speechDetected: ${speechDetected}, speechStarted: ${speechStarted})`);
+                  openaiWs.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
+                  
+                  // Reset tracking variables
+                  hasAudioToCommit = false;
+                  audioChunkCount = 0;
+                  speechDetected = false;
+                  speechStarted = false;
+                } else {
+                  console.log(`⏳ Delaying commit - insufficient audio (chunks: ${audioChunkCount}/${MIN_CHUNKS_BEFORE_COMMIT}, duration: ${estimatedDurationMs}ms/${MIN_DURATION_MS}ms, hasAudio: ${hasAudioToCommit})`);
+                }
+              } else if (responseComplete) {
+                console.log('🛑 Skipping timer-triggered commit - response already complete');
+              }
+              audioBufferTimer = null;
+            }, COMMIT_DELAY_MS); // Increased delay for better audio accumulation
+          } else {
+            console.log('🛑 Skipping audio buffer timer - response already complete');
+          }
+          
+        }
       }
     });
 
     clientWs.on('close', () => {
-      console.log('🔌 Client WebSocket closed');
+      console.log('🔌 Voice WebSocket client disconnected');
       if (openaiWs) {
         openaiWs.close();
       }
     });
 
     clientWs.on('error', (error) => {
-      console.error('❌ Client WebSocket error:', error);
+      console.error('❌ Voice WebSocket client error:', error);
     });
+
+    // Initialize OpenAI connection
+    connectToOpenAI();
   });
 
   // Handle WebSocket upgrade requests
@@ -5347,15 +5517,8 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     const pathname = request.url?.split('?')[0] || '';
     const url = new URL(request.url || '', `http://${request.headers.host}`);
     const hasVoiceParams = url.searchParams.has('userId') && url.searchParams.has('companyId');
-    const isVoiceRequest = url.searchParams.has('voice') || url.searchParams.has('client');
-    const voiceClient = url.searchParams.get('client');
     
-    // iOS CRITICAL FIX: Check headers for voice indicators when params are stripped
-    const userAgent = request.headers['user-agent'] || '';
-    const isIOSDevice = /iPhone|iPad|iPod/i.test(userAgent);
-    const hasCookie = !!request.headers.cookie;
-    
-    console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams, 'isVoiceRequest:', isVoiceRequest, 'client:', voiceClient, 'iOS:', isIOSDevice, 'hasCookie:', hasCookie);
+    console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams);
     
     if (pathname === '/ws') {
       console.log('🚀 Upgrading presence WebSocket');
@@ -5367,19 +5530,11 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       voiceWss.handleUpgrade(request, socket, head, (ws) => {
         voiceWss.emit('connection', ws, request);
       });
-    } else if (pathname === '/' && (hasVoiceParams || isVoiceRequest)) {
-      // DEFENSIVE: iOS PWA pathless URL fallback - route to voice WebSocket if it has voice params or indicators
-      console.log('🔧 DEFENSIVE: Routing pathless voice request to /realtime-voice (voice indicators detected)');
+    } else if (pathname === '/' && hasVoiceParams) {
+      // DEFENSIVE: iOS PWA pathless URL fallback - route to voice WebSocket if it has voice params
+      console.log('🔧 DEFENSIVE: Routing pathless voice request to /realtime-voice');
       // Modify the request URL to include the correct path
       request.url = request.url?.replace('/?', '/realtime-voice?') || '/realtime-voice';
-      voiceWss.handleUpgrade(request, socket, head, (ws) => {
-        voiceWss.emit('connection', ws, request);
-      });
-    } else if (pathname === '/' && isIOSDevice && hasCookie) {
-      // iOS SUPER FALLBACK: If it's an iOS device with a session cookie, assume it might be a voice request
-      // This is a last resort for when iOS strips ALL parameters
-      console.log('🍎 [iOS-FALLBACK] Detected potential iOS voice request without params, routing to voice handler');
-      request.url = '/realtime-voice';
       voiceWss.handleUpgrade(request, socket, head, (ws) => {
         voiceWss.emit('connection', ws, request);
       });
@@ -5395,28 +5550,6 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     }
   });
   
-  // Voice WebSocket authentication endpoint for iOS
-  app.get("/api/voice/auth", requireAuth, async (req, res) => {
-    try {
-      const userId = req.user!.id;
-      const companyId = req.user!.companyId;
-      
-      // Generate a temporary token for voice authentication
-      const token = Buffer.from(JSON.stringify({ userId, companyId, timestamp: Date.now() })).toString('base64');
-      
-      res.json({
-        success: true,
-        userId,
-        companyId,
-        token,
-        wsUrl: `${req.protocol === 'https' ? 'wss' : 'ws'}://${req.get('host')}/realtime-voice?token=${token}`
-      });
-    } catch (error) {
-      console.error('Error generating voice auth:', error);
-      res.status(500).json({ error: 'Failed to generate voice auth' });
-    }
-  });
-
   // Google Calendar routes
   app.get("/api/google-calendar/connect", requireAuth, async (req, res, next) => {
     try {
