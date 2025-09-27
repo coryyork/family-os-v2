@@ -5050,8 +5050,106 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       toolResults: new Map<string, any>()
     };
     
-    // RESPONSE BUFFERING: Buffer transcript chunks for real-time validation
-    const transcriptBuffer: string[] = [];
+    // GATED STREAMING: Buffer content before sending to client for validation
+    const streamBuffer: {
+      chunks: Array<{
+        data: string,
+        timestamp: number,
+        validated: boolean
+      }>,
+      pendingRelease: boolean
+    } = {
+      chunks: [],
+      pendingRelease: false
+    };
+    
+    // VALIDATION TIMEOUT: Release content after validation window
+    let validationTimer: NodeJS.Timeout | null = null;
+    
+    // GATED VALIDATION: Validate content against actual tool results before release
+    const validateAndRelease = () => {
+      if (streamBuffer.chunks.length === 0) return;
+      
+      // Extract actual data from current response's tool results
+      const actualGoals = new Set<string>();
+      const actualTodos = new Set<string>();
+      const actualTeams = new Set<string>();
+      
+      for (const tracked of currentResponse.toolResults.values()) {
+        if (tracked.functionName === 'list_goals' && Array.isArray(tracked.result)) {
+          tracked.result.forEach((goal: any) => {
+            if (goal.title) actualGoals.add(goal.title.toLowerCase());
+          });
+        } else if (tracked.functionName === 'list_todos' && Array.isArray(tracked.result)) {
+          tracked.result.forEach((todo: any) => {
+            if (todo.title) actualTodos.add(todo.title.toLowerCase());
+          });
+        } else if (tracked.functionName === 'get_team_members' && Array.isArray(tracked.result)) {
+          tracked.result.forEach((member: any) => {
+            if (member.name) actualTeams.add(member.name.toLowerCase());
+          });
+        }
+      }
+      
+      // Check accumulated transcript for suspicious phrases
+      const fullTranscript = streamBuffer.chunks.map(c => c.data).join('').toLowerCase();
+      const suspiciousPhrases = [
+        'launch new product line',
+        'expand marketing reach', 
+        'customer satisfaction',
+        'marketing campaign',
+        'product line',
+        'marketing initiative',
+        'grow the leadership team'
+      ];
+      
+      const foundSuspicious = suspiciousPhrases.find(phrase => 
+        fullTranscript.includes(phrase) && 
+        !actualGoals.has(phrase) && 
+        !actualTodos.has(phrase)
+      );
+      
+      if (foundSuspicious) {
+        console.error('🚨 [GATED-STREAM] BLOCKING HALLUCINATED CONTENT!');
+        console.error('🚨 [GATED-STREAM] Suspicious phrase:', foundSuspicious);
+        console.error('🚨 [GATED-STREAM] Blocked content:', fullTranscript);
+        
+        // Cancel response and regenerate
+        if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
+          openaiWs.send(JSON.stringify({ type: 'response.cancel' }));
+          
+          // Send corrective message
+          const groundingMessage = {
+            type: 'conversation.item.create',
+            item: {
+              type: 'message',
+              role: 'system',
+              content: [{
+                type: 'text',
+                text: `CRITICAL: You mentioned "${foundSuspicious}" which is NOT in the user's actual data. ONLY reference data explicitly returned by your tool calls. Never make up examples.`
+              }]
+            }
+          };
+          
+          openaiWs.send(JSON.stringify(groundingMessage));
+          openaiWs.send(JSON.stringify({ type: 'response.create' }));
+        }
+        
+        // Clear buffer - don't send to client
+        streamBuffer.chunks = [];
+        return;
+      }
+      
+      // Content is safe - release all chunks to client
+      console.log('✅ [GATED-STREAM] Content validated, releasing to client');
+      streamBuffer.chunks.forEach(chunk => {
+        if (clientWs.readyState === WebSocket.OPEN) {
+          clientWs.send(chunk.data);
+        }
+      });
+      
+      streamBuffer.chunks = [];
+    };
 
     // Create connection to OpenAI Realtime API
     const connectToOpenAI = async () => {
