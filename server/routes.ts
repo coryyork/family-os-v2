@@ -4869,7 +4869,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     const host = Array.isArray(xfHost) ? xfHost[0] : xfHost;
     
     const config = {
-      voiceUrl: `${wsScheme}://${host}/realtime-voice`,
+      voiceUrl: `${wsScheme}://${host}/api/voice/connect`,
       presenceUrl: `${wsScheme}://${host}/ws`,
       host,
       protocol: wsScheme
@@ -5001,14 +5001,21 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   voiceWss.on('connection', async (clientWs, req) => {
     console.log('🎤 Voice WebSocket client connected');
     
-    // SECURITY FIX: Extract and validate authentication from session, not query params
-    const url = new URL(req.url!, `http://${req.headers.host}`);
-    const providedUserId = url.searchParams.get('userId');
-    const providedCompanyId = url.searchParams.get('companyId');
+    // WORKING APP APPROACH: Extract and validate authentication from session cookies
+    const cookieHeader = req.headers.cookie;
+    if (!cookieHeader) {
+      console.error('❌ Voice WebSocket missing cookies for authentication');
+      clientWs.close(4001, 'Authentication required - no session cookie');
+      return;
+    }
     
-    if (!providedUserId || !providedCompanyId) {
-      console.error('❌ Voice WebSocket missing userId or companyId in query params');
-      clientWs.close(4001, 'Authentication required - missing credentials');
+    // Extract session ID from cookies (similar to working app pattern)
+    const sessionCookie = cookieHeader.split(';')
+      .find(cookie => cookie.trim().startsWith('connect.sid='));
+    
+    if (!sessionCookie) {
+      console.error('❌ Voice WebSocket missing session cookie');
+      clientWs.close(4001, 'Authentication required - no session');
       return;
     }
     
@@ -5017,11 +5024,34 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     let companyId: string;
     
     try {
-      // SECURITY FIX: Validate user exists and belongs to provided company
-      const user = await storage.getUser(providedUserId);
-      if (!user || user.companyId !== providedCompanyId) {
-        console.error(`❌ Voice WebSocket authentication failed: user ${providedUserId} not found or company mismatch`);
-        clientWs.close(4003, 'Authentication failed - invalid user or company');
+      // Extract session ID and decode it (similar to working app)
+      const sessionId = sessionCookie.split('=')[1]?.replace('s%3A', '')?.split('.')[0];
+      if (!sessionId) {
+        console.error('❌ Voice WebSocket invalid session format');
+        clientWs.close(4003, 'Authentication failed - invalid session format');
+        return;
+      }
+      
+      // Look up session in database to get authenticated user
+      const sessionData = await new Promise<any>((resolve, reject) => {
+        storage.sessionStore.get(sessionId, (err: any, session: any) => {
+          if (err) reject(err);
+          else resolve(session);
+        });
+      });
+      
+      if (!sessionData || !sessionData.passport?.user) {
+        console.error('❌ Voice WebSocket invalid or expired session');
+        clientWs.close(4003, 'Authentication failed - session not found');
+        return;
+      }
+      
+      // Get user from session data
+      const authenticatedUserId = sessionData.passport.user;
+      const user = await storage.getUser(authenticatedUserId);
+      if (!user) {
+        console.error(`❌ Voice WebSocket user not found: ${authenticatedUserId}`);
+        clientWs.close(4003, 'Authentication failed - user not found');
         return;
       }
       
@@ -5030,7 +5060,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       console.log(`✅ Voice WebSocket authenticated user: ${userId} (${user.name}), company: ${companyId}`);
     } catch (authError) {
       console.error('❌ Voice WebSocket authentication error:', authError);
-      clientWs.close(4003, 'Authentication failed - database error');
+      clientWs.close(4003, 'Authentication failed - session validation error');
       return;
     }
     let openaiWs: WebSocket | null = null;
@@ -5525,16 +5555,16 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
       });
-    } else if (pathname === '/realtime-voice') {
+    } else if (pathname === '/api/voice/connect') {
       console.log('🎤 Upgrading voice WebSocket for OpenAI Realtime API proxy');
       voiceWss.handleUpgrade(request, socket, head, (ws) => {
         voiceWss.emit('connection', ws, request);
       });
     } else if (pathname === '/' && hasVoiceParams) {
       // DEFENSIVE: iOS PWA pathless URL fallback - route to voice WebSocket if it has voice params
-      console.log('🔧 DEFENSIVE: Routing pathless voice request to /realtime-voice');
+      console.log('🔧 DEFENSIVE: Routing pathless voice request to /api/voice/connect');
       // Modify the request URL to include the correct path
-      request.url = request.url?.replace('/?', '/realtime-voice?') || '/realtime-voice';
+      request.url = request.url?.replace('/?', '/api/voice/connect?') || '/api/voice/connect';
       voiceWss.handleUpgrade(request, socket, head, (ws) => {
         voiceWss.emit('connection', ws, request);
       });

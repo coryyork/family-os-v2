@@ -1,11 +1,10 @@
 // DayZero.TEAM Service Worker
-// SAFARI iOS LIVE SITE FIX: Updated to prevent caching of voice/AI endpoints
+// SIMPLIFIED APPROACH: No voice/AI endpoint handling - let them bypass entirely
 
 // INCREMENT VERSION TO FORCE UPDATE
-const SW_VERSION = '2.0.0'; // Changed from v1 to force SW update
-const CACHE_NAME = 'dayzero-team-v2';
-const STATIC_CACHE = 'dayzero-static-v2';
-const DYNAMIC_CACHE = 'dayzero-dynamic-v2';
+const SW_VERSION = '3.0.0'; // Simplified version
+const CACHE_NAME = 'dayzero-team-v3';
+const STATIC_CACHE = 'dayzero-static-v3';
 
 // Resources to cache immediately (only truly static assets)
 const STATIC_ASSETS = [
@@ -14,22 +13,11 @@ const STATIC_ASSETS = [
   '/icons/icon-512x512.png'
 ];
 
-// API endpoints that should be cached (reduced list - exclude voice/AI)
+// API endpoints that should be cached (minimal list)
 const API_CACHE_PATTERNS = [
   '/api/user',
   '/api/teams', 
   '/api/companies'
-];
-
-// CRITICAL: Endpoints that should NEVER be cached
-const NEVER_CACHE_PATTERNS = [
-  '/api/ai/',
-  '/api/voice',
-  '/api/chat',
-  '/ws/',
-  '/realtime',
-  '/service-worker.js',
-  '/sw.js'
 ];
 
 // Install event - cache minimal static assets
@@ -63,7 +51,6 @@ self.addEventListener('activate', (event) => {
             .filter(cacheName => {
               // Delete ALL old caches
               return cacheName !== STATIC_CACHE && 
-                     cacheName !== DYNAMIC_CACHE &&
                      cacheName !== CACHE_NAME;
             })
             .map(cacheName => {
@@ -78,7 +65,7 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Fetch event - CRITICAL: Never cache voice/AI endpoints
+// Fetch event - SIMPLIFIED: Only handle specific cacheable requests
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
@@ -88,36 +75,31 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   
-  // SAFARI iOS FIX: Pass through voice/AI endpoints without caching
+  // WORKING APP APPROACH: Only intercept specific cacheable requests
+  // Let voice/AI/WebSocket/realtime requests bypass Service Worker entirely
   const pathname = url.pathname;
-  const shouldNeverCache = NEVER_CACHE_PATTERNS.some(pattern => pathname.startsWith(pattern)) ||
-                           request.headers.get('Authorization') ||
-                           request.headers.get('Cache-Control') === 'no-store' ||
-                           request.headers.get('upgrade') === 'websocket';
   
-  if (shouldNeverCache) {
-    // CRITICAL: Direct fetch without any caching
-    console.log(`[SW ${SW_VERSION}] BYPASS: ${pathname}`);
-    // SAFARI iOS FIX: Explicitly set no-store to prevent any browser caching
-    event.respondWith(fetch(request, { cache: 'no-store' }));
+  // Don't intercept voice/AI/WebSocket/dynamic endpoints at all
+  if (pathname.includes('/voice') || 
+      pathname.includes('/ai/') || 
+      pathname.includes('/chat') ||
+      pathname.includes('/ws/') ||
+      pathname.includes('/realtime') ||
+      request.headers.get('upgrade') === 'websocket') {
+    // Don't handle these requests - let them go directly to network
     return;
   }
   
-  // Handle other requests
+  // Only handle GET requests for cacheable content
   if (request.method === 'GET') {
-    if (isStaticAsset(url.pathname)) {
+    if (isStaticAsset(pathname)) {
       // Static assets - cache first
       event.respondWith(cacheFirst(request));
-    } else if (isApiRequest(url.pathname) && isCacheableApi(url.pathname)) {
-      // Cacheable API requests only - network first
+    } else if (isApiRequest(pathname) && isCacheableApi(pathname)) {
+      // Specific cacheable API requests only
       event.respondWith(networkFirst(request));
-    } else {
-      // Everything else - network only (no caching)
-      event.respondWith(fetch(request));
     }
-  } else {
-    // Non-GET requests - always network
-    event.respondWith(fetch(request));
+    // All other requests bypass Service Worker
   }
 });
 
@@ -193,7 +175,7 @@ function isCacheableApi(pathname) {
   return API_CACHE_PATTERNS.some(pattern => pathname.startsWith(pattern));
 }
 
-// Cache strategies
+// Simplified cache strategies
 
 async function cacheFirst(request) {
   try {
@@ -217,14 +199,8 @@ async function cacheFirst(request) {
 
 async function networkFirst(request) {
   try {
+    // Always try network first for API requests
     const networkResponse = await fetch(request);
-    
-    if (networkResponse.ok) {
-      // Cache successful API responses (only for cacheable APIs)
-      const cache = await caches.open(DYNAMIC_CACHE);
-      cache.put(request, networkResponse.clone());
-    }
-    
     return networkResponse;
   } catch (error) {
     console.log(`[SW ${SW_VERSION}] Network failed, trying cache:`, request.url);

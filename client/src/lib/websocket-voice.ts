@@ -544,14 +544,8 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     return new Promise(async (resolve, reject) => {
       try {
         // Connect to our backend WebSocket proxy (not directly to OpenAI)
-        // CRITICAL: Ensure userId and companyId are present for authentication
-        if (!this.config?.userId || !this.config?.companyId) {
-          throw new Error("Voice service requires authenticated user ID and company ID");
-        }
-        
-        const params = new URLSearchParams();
-        params.append('userId', this.config.userId);
-        params.append('companyId', this.config.companyId);
+        // WORKING APP APPROACH: Use session-based authentication (no URL parameters needed)
+        console.log("🎤 [VOICE] Using session-based authentication (no URL parameters required)");
         
         // iOS PWA CRITICAL FIX: Detect standalone mode and force production URLs  
         const isStandalone = (navigator as any).standalone || 
@@ -587,16 +581,14 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
               
               // Normalize URL and enforce correct path
               let baseUrl = wsConfig.voiceUrl;
-              const urlObj = new URL(baseUrl || `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/realtime-voice`);
+              const urlObj = new URL(baseUrl || `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/api/voice/connect`);
               
               // Force correct path if missing or incorrect
               if (!urlObj.pathname || urlObj.pathname === '/') {
-                urlObj.pathname = '/realtime-voice';
+                urlObj.pathname = '/api/voice/connect';
               }
               
-              // Add query parameters (required for authentication)
-              urlObj.searchParams.set('userId', this.config.userId);
-              urlObj.searchParams.set('companyId', this.config.companyId);
+              // SESSION AUTH: No URL parameters needed with session-based authentication
               
               wsUrl = urlObj.toString();
               console.log("🍎 [VOICE-iOS] Normalized URL:", wsUrl);
@@ -631,21 +623,11 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           // Standard URL construction with path normalization
           const baseUrl = `${protocol}//${host}`;
           const urlObj = new URL(baseUrl);
-          urlObj.pathname = '/realtime-voice';
-          params.forEach((value, key) => urlObj.searchParams.set(key, value));
+          urlObj.pathname = '/api/voice/connect';
+          // SESSION AUTH: No URL parameters needed
           
-          // SAFARI iOS CACHE FIX: Aggressive cache-busting for Safari Mobile
-          if (SafariCacheWorkaround.isSafariMobile() || this.isIOSSafari() || this.isIOSDevice()) {
-            const safariParams = SafariCacheWorkaround.getCacheBustingParams();
-            Object.entries(safariParams).forEach(([key, value]) => {
-              urlObj.searchParams.set(key, value);
-            });
-            
-            // Add additional cache buster
-            const cacheBuster = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-            urlObj.searchParams.set('cb', cacheBuster);
-            console.log("🍎 [Safari iOS] Added aggressive cache-busting parameters");
-          }
+          // WORKING APP APPROACH: No cache-busting needed with direct WebSocket connection
+          console.log("🎤 [VOICE] Direct WebSocket connection - no cache-busting required");
           
           wsUrl = urlObj.toString();
         }
@@ -653,7 +635,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         // Final URL validation and path enforcement
         const finalUrlObj = new URL(wsUrl);
         if (!finalUrlObj.pathname || finalUrlObj.pathname === '/') {
-          finalUrlObj.pathname = '/realtime-voice';
+          finalUrlObj.pathname = '/api/voice/connect';
           wsUrl = finalUrlObj.toString();
           console.log("🔧 [VOICE] Enforced correct path:", wsUrl);
         }
@@ -683,10 +665,10 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         });
         
         // PRODUCTION FIX: Validate URL before creating WebSocket
-        if (!wsUrl.includes('/realtime-voice')) {
-          const errorMsg = `❌ [VOICE] Invalid WebSocket URL - missing /realtime-voice path: ${wsUrl}`;
+        if (!wsUrl.includes('/api/voice/connect')) {
+          const errorMsg = `❌ [VOICE] Invalid WebSocket URL - missing /api/voice/connect path: ${wsUrl}`;
           console.error(errorMsg);
-          throw new Error(`Voice connection failed: Invalid URL constructed. Expected path '/realtime-voice' but got: ${wsUrl}`);
+          throw new Error(`Voice connection failed: Invalid URL constructed. Expected path '/api/voice/connect' but got: ${wsUrl}`);
         }
         
         // CRITICAL: Add unique identifier to prevent confusion with presence connections
