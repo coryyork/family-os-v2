@@ -79,9 +79,21 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   
   // MUTE STATE: Allow user to stop audio input while keeping session active
   private isMuted = false;
+  
+  // SAFARI iOS CACHE FIX: Track session and cached state
+  private sessionId = Date.now().toString(36);
+  private lastSessionCleanup = 0;
+  private pageVisibilityHandler: ((event: Event) => void) | null = null;
+  private pageHideHandler: ((event: Event) => void) | null = null;
+  private beforeUnloadHandler: ((event: BeforeUnloadEvent) => void) | null = null;
 
   constructor() {
     super();
+    
+    // Initialize Safari iOS page lifecycle handlers
+    if (this.isIOSSafari() || this.isIOSDevice()) {
+      this.initializeSafariLifecycleHandlers();
+    }
   }
 
   async connect(config: VoiceConfig): Promise<void> {
@@ -108,6 +120,21 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     
     if (isIOSSafari || isIOSDevice) {
       console.log("🍎 [Safari iOS] Adding iOS-specific connection delay for session stability...");
+      
+      // SAFARI iOS CACHE FIX: Detect and cleanup stale cached state
+      await this.detectAndCleanupStaleCachedState();
+      
+      // SAFARI iOS CACHE FIX: Always clear AudioContext for Safari iOS
+      if (this.audioContext) {
+        console.log("🍎 [Safari iOS] Forcing AudioContext cleanup for fresh start...");
+        try {
+          await this.audioContext.close();
+        } catch (err) {
+          console.warn("🍎 [Safari iOS] AudioContext close error (expected):", err);
+        }
+        this.audioContext = null;
+      }
+      
       // Add extra delay for Safari iOS to allow session state to stabilize
       await new Promise(resolve => setTimeout(resolve, 250));
     }
@@ -216,8 +243,21 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         }
       }
 
-      // SAFARI iOS FIX: Reuse existing AudioContext if available
-      if (this.audioContext && this.audioContext.state !== 'closed') {
+      // SAFARI iOS FIX: Always create fresh AudioContext for Safari iOS
+      const isIOSSafari = this.isIOSSafari();
+      if (isIOSSafari) {
+        // Force fresh AudioContext creation for Safari iOS
+        if (this.audioContext) {
+          console.log("🍎 [SAFARI iOS] Closing existing AudioContext for fresh creation...");
+          try {
+            await this.audioContext.close();
+          } catch (err) {
+            console.warn("🍎 [SAFARI iOS] AudioContext close warning:", err);
+          }
+          this.audioContext = null;
+        }
+      } else if (this.audioContext && this.audioContext.state !== 'closed') {
+        // Non-Safari: Reuse existing AudioContext if available
         console.log("🔊 [SAFARI FIX] Reusing existing AudioContext:", {
           state: this.audioContext.state,
           sampleRate: this.audioContext.sampleRate
@@ -553,6 +593,14 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           const urlObj = new URL(baseUrl);
           urlObj.pathname = '/realtime-voice';
           params.forEach((value, key) => urlObj.searchParams.set(key, value));
+          
+          // SAFARI iOS CACHE FIX: Add cache-busting parameter for Safari iOS
+          if (this.isIOSSafari() || this.isIOSDevice()) {
+            const cacheBuster = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+            urlObj.searchParams.set('cb', cacheBuster);
+            console.log("🍎 [Safari iOS] Added cache-busting parameter:", cacheBuster);
+          }
+          
           wsUrl = urlObj.toString();
         }
         
@@ -1272,6 +1320,23 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     this.cleanup = true;
     this.isListening = false;
     
+    // SAFARI iOS FIX: Remove page lifecycle event listeners
+    if (this.isIOSSafari() || this.isIOSDevice()) {
+      if (this.pageVisibilityHandler) {
+        document.removeEventListener('visibilitychange', this.pageVisibilityHandler);
+        this.pageVisibilityHandler = null;
+      }
+      if (this.pageHideHandler) {
+        window.removeEventListener('pagehide', this.pageHideHandler);
+        this.pageHideHandler = null;
+      }
+      if (this.beforeUnloadHandler) {
+        window.removeEventListener('beforeunload', this.beforeUnloadHandler);
+        this.beforeUnloadHandler = null;
+      }
+      console.log("🍎 [Safari iOS] Removed page lifecycle event listeners");
+    }
+    
     // Clear heartbeat interval
     if (this.heartbeatInterval) {
       clearInterval(this.heartbeatInterval);
@@ -1331,24 +1396,34 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       }
     }
 
-    // SAFARI iOS FIX: Suspend AudioContext instead of closing it
-    // This allows reuse in future connections without requiring user interaction
+    // SAFARI iOS FIX: Close AudioContext for Safari iOS to prevent cache issues
     if (this.audioContext && this.audioContext.state !== 'closed') {
-      console.log("🔊 [SAFARI FIX] Suspending AudioContext instead of closing...");
-      try {
-        if (this.audioContext.state === 'running') {
-          await this.audioContext.suspend();
-          console.log("🔊 [SAFARI FIX] AudioContext suspended, state:", this.audioContext.state);
-        } else {
-          console.log("🔊 [SAFARI FIX] AudioContext already in state:", this.audioContext.state);
+      const isIOSSafari = this.isIOSSafari();
+      if (isIOSSafari) {
+        console.log("🍎 [Safari iOS] Closing AudioContext to prevent cache issues...");
+        try {
+          await this.audioContext.close();
+          console.log("🍎 [Safari iOS] AudioContext closed successfully");
+          this.audioContext = null; // Clear reference for Safari iOS
+        } catch (err) {
+          console.error("❌ [Safari iOS] Error closing AudioContext:", err);
+          this.audioContext = null; // Clear reference anyway
         }
-        // Keep reference to AudioContext for reuse - don't set to null
-      } catch (err) {
-        console.error("❌ [SAFARI FIX] Error suspending AudioContext:", err);
-        // CRITICAL FIX: Never close AudioContext on Safari iOS - keep it for reuse
-        // Even if suspend fails, preserve the AudioContext reference for future attempts
-        console.warn("🔊 [SAFARI FIX] Suspend failed but preserving AudioContext for reuse");
-        // Don't set audioContext to null - keep it for retry
+      } else {
+        // Non-Safari: Suspend AudioContext for reuse
+        console.log("🔊 [SAFARI FIX] Suspending AudioContext instead of closing...");
+        try {
+          if (this.audioContext.state === 'running') {
+            await this.audioContext.suspend();
+            console.log("🔊 [SAFARI FIX] AudioContext suspended, state:", this.audioContext.state);
+          } else {
+            console.log("🔊 [SAFARI FIX] AudioContext already in state:", this.audioContext.state);
+          }
+          // Keep reference to AudioContext for reuse - don't set to null
+        } catch (err) {
+          console.error("❌ [SAFARI FIX] Error suspending AudioContext:", err);
+          console.warn("🔊 [SAFARI FIX] Suspend failed but preserving AudioContext for reuse");
+        }
       }
     }
 
@@ -1579,6 +1654,239 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     }
   }
 
+  // SAFARI iOS LIFECYCLE HANDLERS: Proper cleanup on page hide/unload
+  private initializeSafariLifecycleHandlers(): void {
+    console.log("🍎 [Safari iOS] Initializing page lifecycle handlers...");
+    
+    // Page visibility handler - when user switches tabs or minimizes Safari
+    this.pageVisibilityHandler = async (event: Event) => {
+      if (document.visibilityState === 'hidden') {
+        console.log("🍎 [Safari iOS] Page becoming hidden - cleaning up voice resources...");
+        
+        // Clean up voice resources when page is hidden
+        if (this.isConnected()) {
+          await this.disconnect();
+          console.log("🍎 [Safari iOS] Disconnected voice on page hide");
+        }
+        
+        // Mark session for cleanup
+        sessionStorage.setItem('safari-voice-cleanup-needed', 'true');
+        sessionStorage.setItem('safari-voice-last-hide', Date.now().toString());
+      }
+    };
+    
+    // Page hide handler - Safari iOS specific event
+    this.pageHideHandler = async (event: Event) => {
+      console.log("🍎 [Safari iOS] pagehide event fired - performing cleanup...");
+      
+      // Force immediate cleanup
+      if (this.ws) {
+        this.ws.close(1000, 'Safari iOS page hide');
+      }
+      
+      // Clear AudioContext immediately
+      if (this.audioContext && this.audioContext.state !== 'closed') {
+        try {
+          await this.audioContext.close();
+        } catch (err) {
+          console.warn("🍎 [Safari iOS] AudioContext close error on pagehide:", err);
+        }
+        this.audioContext = null;
+      }
+      
+      // Stop all media tracks
+      if (this.mediaStream) {
+        this.mediaStream.getTracks().forEach(track => track.stop());
+        this.mediaStream = null;
+      }
+      
+      // Mark for full cleanup on next load
+      sessionStorage.setItem('safari-voice-full-cleanup', 'true');
+    };
+    
+    // Before unload handler - final cleanup chance
+    this.beforeUnloadHandler = (event: BeforeUnloadEvent) => {
+      console.log("🍎 [Safari iOS] beforeunload event - final cleanup...");
+      
+      // Synchronous cleanup only (can't use async in beforeunload)
+      if (this.ws) {
+        this.ws.close(1000, 'Safari iOS unload');
+        this.ws = null;
+      }
+      
+      // Mark session as ended
+      sessionStorage.setItem('safari-voice-session-ended', Date.now().toString());
+    };
+    
+    // Register the handlers
+    document.addEventListener('visibilitychange', this.pageVisibilityHandler);
+    window.addEventListener('pagehide', this.pageHideHandler);
+    window.addEventListener('beforeunload', this.beforeUnloadHandler);
+    
+    console.log("✅ [Safari iOS] Page lifecycle handlers registered");
+  }
+  
+  // SAFARI iOS CACHE DETECTION: Detect and cleanup stale cached state
+  private async detectAndCleanupStaleCachedState(): Promise<void> {
+    console.log("🍎 [Safari iOS] Detecting stale cached state...");
+    
+    const now = Date.now();
+    const sessionKey = 'safari-voice-session';
+    const lastSessionKey = 'safari-voice-last-session';
+    const cleanupNeededKey = 'safari-voice-cleanup-needed';
+    const fullCleanupKey = 'safari-voice-full-cleanup';
+    const lastHideKey = 'safari-voice-last-hide';
+    const sessionEndedKey = 'safari-voice-session-ended';
+    
+    // Check if we need full cleanup from previous session
+    if (sessionStorage.getItem(fullCleanupKey) === 'true') {
+      console.log("🍎 [Safari iOS] Full cleanup flag detected - clearing all cached state...");
+      await this.performFullSafariCleanup();
+      sessionStorage.removeItem(fullCleanupKey);
+    }
+    
+    // Check if cleanup is needed from page hide
+    if (sessionStorage.getItem(cleanupNeededKey) === 'true') {
+      console.log("🍎 [Safari iOS] Cleanup needed from previous page hide...");
+      await this.performFullSafariCleanup();
+      sessionStorage.removeItem(cleanupNeededKey);
+    }
+    
+    // Check for stale session
+    const lastSession = sessionStorage.getItem(lastSessionKey);
+    const sessionEnded = sessionStorage.getItem(sessionEndedKey);
+    const lastHide = sessionStorage.getItem(lastHideKey);
+    
+    if (sessionEnded) {
+      const endedTime = parseInt(sessionEnded, 10);
+      const timeSinceEnd = now - endedTime;
+      
+      // If session ended more than 5 seconds ago, cleanup
+      if (timeSinceEnd > 5000) {
+        console.log(`🍎 [Safari iOS] Stale session detected (ended ${timeSinceEnd}ms ago) - cleaning up...`);
+        await this.performFullSafariCleanup();
+      }
+      sessionStorage.removeItem(sessionEndedKey);
+    }
+    
+    if (lastHide) {
+      const hideTime = parseInt(lastHide, 10);
+      const timeSinceHide = now - hideTime;
+      
+      // If hidden more than 10 seconds ago, cleanup
+      if (timeSinceHide > 10000) {
+        console.log(`🍎 [Safari iOS] Page was hidden ${timeSinceHide}ms ago - cleaning up...`);
+        await this.performFullSafariCleanup();
+      }
+      sessionStorage.removeItem(lastHideKey);
+    }
+    
+    // Update current session
+    const currentSession = sessionStorage.getItem(sessionKey);
+    if (currentSession !== this.sessionId) {
+      console.log("🍎 [Safari iOS] New session detected - clearing previous session state...");
+      
+      // Store last session for reference
+      if (currentSession) {
+        sessionStorage.setItem(lastSessionKey, currentSession);
+      }
+      
+      // Set new session
+      sessionStorage.setItem(sessionKey, this.sessionId);
+      
+      // Perform cleanup for new session
+      await this.performFullSafariCleanup();
+    }
+    
+    console.log("✅ [Safari iOS] Cached state detection and cleanup complete");
+  }
+  
+  // SAFARI iOS CLEANUP: Perform full cleanup of cached resources
+  private async performFullSafariCleanup(): Promise<void> {
+    console.log("🧹 [Safari iOS] Performing full cleanup of cached resources...");
+    
+    // Clear any existing AudioContext
+    if (this.audioContext) {
+      console.log("🧹 [Safari iOS] Closing cached AudioContext...");
+      try {
+        if (this.audioContext.state !== 'closed') {
+          await this.audioContext.close();
+        }
+      } catch (err) {
+        console.warn("🧹 [Safari iOS] AudioContext close warning:", err);
+      }
+      this.audioContext = null;
+    }
+    
+    // Clear WebSocket if exists
+    if (this.ws) {
+      console.log("🧹 [Safari iOS] Closing cached WebSocket...");
+      if (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING) {
+        this.ws.close(1000, 'Safari iOS cache cleanup');
+      }
+      this.ws = null;
+    }
+    
+    // Clear media stream
+    if (this.mediaStream) {
+      console.log("🧹 [Safari iOS] Stopping cached media stream...");
+      this.mediaStream.getTracks().forEach(track => track.stop());
+      this.mediaStream = null;
+    }
+    
+    // Clear script processor
+    if (this.scriptProcessor) {
+      console.log("🧹 [Safari iOS] Disconnecting cached script processor...");
+      try {
+        this.scriptProcessor.disconnect();
+      } catch (err) {
+        console.warn("🧹 [Safari iOS] Script processor disconnect warning:", err);
+      }
+      this.scriptProcessor = null;
+    }
+    
+    // Reset all state variables
+    this.sessionReady = false;
+    this.isListening = false;
+    this.cleanup = false;
+    this.audioBuffer = [];
+    this.audioChunkQueue = [];
+    this.isPlayingAudio = false;
+    this.processedAudioHashes.clear();
+    this.jitterBuffer = [];
+    this.nextScheduledPlayTime = 0;
+    this.isInterruptionMode = false;
+    
+    // Clear any timers
+    if (this.heartbeatInterval) {
+      clearInterval(this.heartbeatInterval);
+      this.heartbeatInterval = null;
+    }
+    
+    if (this.playbackScheduler) {
+      clearTimeout(this.playbackScheduler);
+      this.playbackScheduler = null;
+    }
+    
+    // Clear localStorage voice-related items
+    const keysToRemove = [
+      'voice-session-state',
+      'audio-context-state',
+      'websocket-voice-config',
+      'media-stream-state',
+      'voice-permissions'
+    ];
+    
+    keysToRemove.forEach(key => {
+      if (localStorage.getItem(key)) {
+        localStorage.removeItem(key);
+        console.log(`🧹 [Safari iOS] Removed localStorage key: ${key}`);
+      }
+    });
+    
+    console.log("✅ [Safari iOS] Full cleanup complete - ready for fresh connection");
+  }
+  
   // COMPREHENSIVE PWA RESET: Complete cleanup without requiring reinstall
   async resetVoiceAICompletely(): Promise<void> {
     try {
