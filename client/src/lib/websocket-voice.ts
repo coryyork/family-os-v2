@@ -592,12 +592,19 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         // iOS CRITICAL FIX: Set connection timeout for production
         const isProduction = window.location.hostname.includes('.replit.app') || window.location.hostname.includes('.repl.co');
         const connectionTimeout = setTimeout(() => {
-          if (this.ws?.readyState === WebSocket.CONNECTING) {
-            console.error("🍎 [iOS-VOICE] WebSocket connection timeout in production");
+          if (this.ws?.readyState === WebSocket.CONNECTING || this.ws?.readyState !== WebSocket.OPEN) {
+            console.error("🍎 [iOS-VOICE] WebSocket connection timeout");
+            console.error("⏰ [DEBUG] Final readyState:", this.ws?.readyState);
             this.ws?.close();
-            reject(new Error("Voice connection timeout. This may be due to production SSL requirements on iOS. Please check your internet connection and try again."));
+            
+            // Production and iOS specific error messages
+            if (isProduction && /iPad|iPhone|iPod/.test(navigator.userAgent)) {
+              reject(new Error("Voice connection timeout on iOS in production. This may be due to SSL requirements or network restrictions. Please check your internet connection and try again."));
+            } else {
+              reject(new Error("Voice connection timeout. Please check your internet connection and try again."));
+            }
           }
-        }, isProduction ? 20000 : 10000); // Longer timeout for production
+        }, isProduction ? 20000 : 10000); // Longer timeout for production, handles all connection scenarios
         
         const clearConnectionTimeout = () => {
           clearTimeout(connectionTimeout);
@@ -760,20 +767,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           }
         };
 
-        // Set a timeout to detect connection issues
-        const connectionTimeout = setTimeout(() => {
-          if (this.ws?.readyState !== WebSocket.OPEN) {
-            console.error("⏰ [DEBUG] WebSocket connection timeout");
-            console.error("⏰ [DEBUG] Final readyState:", this.ws?.readyState);
-            this.ws?.close();
-            reject(new Error("WebSocket connection timeout"));
-          }
-        }, 10000); // 10 second timeout
-        
-        // Clear timeout once connection is established
-        this.ws.addEventListener('open', () => {
-          clearTimeout(connectionTimeout);
-        });
+        // Connection timeout is already handled above with clearConnectionTimeout helper
 
       } catch (error) {
         console.error("❌ [DEBUG] Failed to create WebSocket connection:", error);
