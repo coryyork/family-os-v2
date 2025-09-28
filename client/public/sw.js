@@ -1,9 +1,9 @@
 // DayZero.TEAM Service Worker
 // Provides offline functionality, caching, and background sync
 
-const CACHE_NAME = 'dayzero-team-v1';
-const STATIC_CACHE = 'dayzero-static-v1';
-const DYNAMIC_CACHE = 'dayzero-dynamic-v1';
+const CACHE_NAME = 'dayzero-team-v2';
+const STATIC_CACHE = 'dayzero-static-v2';
+const DYNAMIC_CACHE = 'dayzero-dynamic-v2';
 
 // Resources to cache immediately
 const STATIC_ASSETS = [
@@ -15,12 +15,13 @@ const STATIC_ASSETS = [
 ];
 
 // API endpoints that should be cached
+// NOTE: Excluding AI/voice endpoints to prevent caching issues
 const API_CACHE_PATTERNS = [
-  '/api/user',
   '/api/teams',
   '/api/companies',
   '/api/dashboard/stats',
   '/api/notifications/unread-count'
+  // Removed /api/user to prevent authentication caching issues
 ];
 
 // Install event - cache static assets
@@ -75,6 +76,26 @@ self.addEventListener('fetch', (event) => {
   
   // Skip non-http(s) requests
   if (!url.protocol.startsWith('http')) {
+    return;
+  }
+  
+  // CRITICAL: Skip WebSocket upgrade requests completely
+  // These should never be cached or intercepted by service worker
+  const upgradeHeader = request.headers.get('Upgrade');
+  if (upgradeHeader && upgradeHeader.toLowerCase() === 'websocket') {
+    console.log('[SW] Skipping WebSocket upgrade request:', url.pathname);
+    return;
+  }
+  
+  // Skip WebSocket endpoints completely
+  if (isWebSocketPath(url.pathname)) {
+    console.log('[SW] Skipping WebSocket path:', url.pathname);
+    return;
+  }
+  
+  // Skip voice and AI-related endpoints that should never be cached
+  if (isVoiceRelatedPath(url.pathname)) {
+    console.log('[SW] Skipping voice-related path:', url.pathname);
     return;
   }
   
@@ -161,6 +182,29 @@ function isStaticAsset(pathname) {
 
 function isApiRequest(pathname) {
   return pathname.startsWith('/api/');
+}
+
+function isWebSocketPath(pathname) {
+  // Skip all WebSocket connection paths
+  return pathname === '/ws' || 
+         pathname === '/realtime-voice' ||
+         pathname.startsWith('/ws/') ||
+         pathname.startsWith('/realtime-voice/') ||
+         pathname.includes('socket') ||
+         pathname.includes('websocket');
+}
+
+function isVoiceRelatedPath(pathname) {
+  // Skip voice, AI, and authentication-sensitive endpoints
+  // These should always get fresh data, never cached
+  return pathname === '/api/ai/settings' ||
+         pathname === '/api/ai/conversation/active' ||
+         pathname === '/api/ai/chat' ||
+         pathname === '/api/realtime/session' ||
+         pathname.startsWith('/api/ai/') ||
+         pathname.startsWith('/api/realtime/') ||
+         pathname.includes('voice') ||
+         pathname.includes('realtime');
 }
 
 // Cache strategies
