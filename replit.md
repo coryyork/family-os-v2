@@ -8,6 +8,16 @@ Preferred communication style: Simple, everyday language.
 
 # Recent Changes
 
+## September 28, 2025 - Production-Ready PWA Cache Implementation
+- **IMPLEMENTED**: Complete production-ready PWA cache solution that resolves the critical "stuck cache" issue preventing fresh code updates
+- **FIXED**: Critical service worker URL parsing bug using `new URL(self.location.href)` with error handling instead of `new URL(self.location)` which caused crashes
+- **SOLVED**: Over-aggressive build ID system that caused continuous service worker churn and page reloads by implementing stable 'dev-stable' identifier in development
+- **ENHANCED**: Cache-control header compliance with comprehensive checking for `no-store`, `private`, `max-age=0`, `no-cache`, `must-revalidate`, and `set-cookie` headers
+- **IMPLEMENTED**: Selective API caching strategy that only caches safe endpoints (user, teams, companies, preferences) while keeping dynamic endpoints (voice, AI, notifications, calendar) network-only
+- **ADDED**: Robust environment detection via URL parameters passed from PWA registration to service worker
+- **VERIFIED**: Application now properly serves fresh code updates while maintaining offline functionality where appropriate
+- **RESULT**: PWA is production-ready with reliable cache management that eliminates stale code issues while preserving offline capabilities
+
 ## September 27, 2025 - Voice AI Goals Integration Fix
 - **FIXED**: Critical voice AI consistency issue where "what are my goals" requests would sometimes say no goals existed and sometimes find them, unlike "what are my todos" which worked perfectly
 - **ROOT CAUSE**: Goals data structure returned complex nested objects with `milestones[]` and `teams[]` arrays, while todos returned simple flat objects. The OpenAI voice model was getting confused by the nested structures and hallucinating fake goal names instead of reading the actual goal titles
