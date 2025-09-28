@@ -193,55 +193,23 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     console.log(`🍎 [VOICE-SAFARI] Reconnection attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts}`);
     
     try {
-      // SESSION-FIRST: Try without token first (session cookies)
-      this.authToken = null;
+      // SIMPLIFIED: Session cookies only  
       console.log("🍪 [VOICE-SESSION] Attempting reconnection with session cookies");
       
-      // Try reconnect with session auth first
+      // Reconnect with session auth 
       await this.connect(this.config!);
       this.reconnectAttempts = 0; // Reset on success
     } catch (error) {
-      console.log("🔄 [VOICE-SESSION] Session reconnection failed, trying token fallback");
-      try {
-        await this.tryTokenFallback();
-        this.reconnectAttempts = 0; // Reset on success
-      } catch (tokenError) {
-        console.error("🔄 [VOICE-SESSION] Reconnection failed:", tokenError);
-        
-        // Exponential backoff for retry
-        const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), 30000);
-        setTimeout(() => {
-          this.reconnectWithFreshAuth();
-        }, delay);
-      }
+      console.error("🔄 [VOICE-SESSION] Reconnection failed:", error);
+      
+      // Exponential backoff for retry
+      const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), 30000);
+      setTimeout(() => {
+        this.reconnectWithFreshAuth();
+      }, delay);
     }
   }
   
-  // SAFARI MOBILE FIX: Start proactive token refresh
-  private startTokenRefresh(): void {
-    // Clear any existing interval
-    if (this.tokenRefreshInterval) {
-      clearInterval(this.tokenRefreshInterval);
-    }
-    
-    // Refresh token every 5 minutes for Safari mobile
-    this.tokenRefreshInterval = window.setInterval(async () => {
-      if (this.ws?.readyState === WebSocket.OPEN) {
-        console.log("🍎 [VOICE-SAFARI] Refreshing auth token proactively");
-        try {
-          const newToken = await this.getAuthToken();
-          if (newToken) {
-            this.authToken = newToken;
-            console.log("🍎 [VOICE-SAFARI] Auth token refreshed successfully");
-          }
-        } catch (error) {
-          console.error("🍎 [VOICE-SAFARI] Token refresh failed:", error);
-        }
-      }
-    }, 5 * 60 * 1000); // 5 minutes
-    
-    console.log("🍎 [VOICE-SAFARI] Token refresh interval started");
-  }
   
   // SAFARI MOBILE FIX: Handle authentication errors
   private async handleAuthenticationError(): Promise<void> {
@@ -263,24 +231,6 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     await this.reconnectWithFreshAuth();
   }
   
-  // SESSION-FIRST: Try token fallback when session auth fails
-  private async tryTokenFallback(): Promise<void> {
-    try {
-      console.log("🔐 [VOICE-SESSION] Attempting token fallback authentication");
-      this.authToken = await this.getAuthToken();
-      if (this.authToken) {
-        console.log("🔐 [VOICE-SESSION] Token obtained, retrying connection");
-        // Retry connection with token
-        await this.connect(this.config!);
-      } else {
-        console.error("🔐 [VOICE-SESSION] Token fallback failed");
-        this.setStatus("error");
-      }
-    } catch (error) {
-      console.error("🔐 [VOICE-SESSION] Token fallback error:", error);
-      this.setStatus("error");
-    }
-  }
 
   async connect(config: VoiceConfig): Promise<void> {
     console.log("🎤 [VOICE-DEBUG] ========== VOICE CONNECTION START ==========");
@@ -292,9 +242,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       timestamp: new Date().toISOString()
     });
     
-    // SESSION-FIRST: Try session cookies first, token only as fallback
-    console.log("🍪 [VOICE-SESSION] Starting session-first authentication (no token fetch initially)");
-    this.authToken = null; // Start without token to test session-first
+    // SIMPLIFIED: Session-only authentication (no tokens needed)
+    console.log("🍪 [VOICE-SESSION] Using session-only authentication");
+    this.authToken = null; // No tokens needed with session middleware
     
     // CRITICAL FIX: Force complete disconnect before reconnecting
     if (this.ws && this.ws.readyState !== WebSocket.CLOSED) {
@@ -621,13 +571,8 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         if (this.config?.userId) params.append('userId', this.config.userId);
         if (this.config?.companyId) params.append('companyId', this.config.companyId);
         
-        // SESSION-FIRST: Only add token if available (true fallback)
-        if (this.authToken) {
-          params.append('token', this.authToken);
-          console.log("🔐 [VOICE-TOKEN] Secure token added as fallback auth");
-        } else {
-          console.log("🍪 [VOICE-SESSION] Relying on session cookies for authentication");
-        }
+        // SIMPLIFIED: Session cookies only (no token parameters)
+        console.log("🍪 [VOICE-SESSION] Using session cookies for authentication");
         
         // Build WebSocket URL for voice connection
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';

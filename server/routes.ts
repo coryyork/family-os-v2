@@ -4976,9 +4976,33 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   const wss = new WebSocketServer({ noServer: true });
   console.log('WebSocket server (presence) initialized with manual upgrade handling');
   
-  // WebSocket server for OpenAI Realtime Voice API proxy
+  // WebSocket server for OpenAI Realtime Voice API proxy with session middleware
   const voiceWss = new WebSocketServer({ noServer: true });
   console.log('WebSocket server (voice) initialized for OpenAI Realtime API proxy');
+  
+  // SECURE: Create session middleware wrapper for WebSocket upgrades
+  // Uses the same configuration as main app from auth.ts
+  const sessionMiddleware = session({
+    secret: process.env.SESSION_SECRET!,
+    resave: false,
+    saveUninitialized: false,
+    store: storage.sessionStore,
+    cookie: {
+      secure: process.env.NODE_ENV === "production" || Boolean(process.env.REPLIT_DEV_DOMAIN),
+      httpOnly: true,
+      sameSite: "lax" as const
+    },
+    rolling: true
+  });
+
+  // Helper to run session middleware on WebSocket upgrade
+  function sessionParser(request: any, response: any): Promise<void> {
+    return new Promise((resolve) => {
+      sessionMiddleware(request, response, () => {
+        resolve();
+      });
+    });
+  }
   
   // Track connected users (using centralized broadcaster)
   const connectedUsers = new Map<string, { ws: WebSocket; userId: string; companyId: string }>();
@@ -5109,7 +5133,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           console.log(`✅ [WS-AUTH] Secure token authenticated user: ${userId} (${user.name})`);
           
         } catch (tokenError) {
-          console.error('❌ [WS-AUTH] Token validation failed:', tokenError.message);
+          console.error('❌ [WS-AUTH] Token validation failed:', (tokenError as Error).message);
           clientWs.close(1008, 'Authentication required');
           return;
         }
@@ -5615,69 +5639,42 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     
     console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams);
     
-    // SESSION-FIRST: Parse session cookie for WebSocket upgrade (critical fix)
+    // SECURE: Voice WebSocket with proper Express session middleware
     if (pathname === '/realtime-voice') {
-      console.log('🎤 Upgrading voice WebSocket with session-first authentication');
+      console.log('🎤 Upgrading voice WebSocket with Express session middleware');
       
       try {
-        // PROPER SESSION PARSING: Parse cookies and session manually
-        const cookieHeader = request.headers.cookie;
-        console.log('🍪 [WS-UPGRADE] Processing cookies for session authentication');
+        // Run session middleware during upgrade
+        const mockResponse = { getHeader: () => {}, setHeader: () => {}, end: () => {} };
+        await sessionParser(request, mockResponse);
         
-        if (cookieHeader) {
-          // Parse cookies
-          const cookies: { [key: string]: string } = {};
-          cookieHeader.split(';').forEach(cookie => {
-            const parts = cookie.trim().split('=');
-            if (parts.length === 2) {
-              cookies[parts[0]] = decodeURIComponent(parts[1]);
-            }
-          });
-          
-          // Find session cookie
-          const sessionCookieName = 'connect.sid'; // Default express-session cookie name
-          const sessionId = cookies[sessionCookieName];
-          
-          if (sessionId) {
-            // Remove signature from session ID (express-session format: s:sessionId.signature)
-            const cleanSessionId = sessionId.startsWith('s:') ? sessionId.slice(2).split('.')[0] : sessionId;
-            console.log(`🔍 [WS-UPGRADE] Found session ID: ${cleanSessionId.substring(0, 8)}...`);
-            
-            // Load session from store
-            const sessionData = await new Promise<any>((resolve, reject) => {
-              storage.sessionStore.get(cleanSessionId, (err, session) => {
-                if (err) reject(err);
-                else resolve(session);
-              });
-            });
-            
-            if (sessionData?.passport?.user) {
-              const userId = sessionData.passport.user;
-              const user = await storage.getUser(userId);
-              if (user) {
-                // Populate req with session data
-                (request as any).session = sessionData;
-                (request as any).user = user;
-                (request as any).isAuthenticated = () => true;
-                console.log(`✅ [WS-UPGRADE] Session authenticated user: ${user.id} (${user.name})`);
-              }
-            } else {
-              console.log('⚠️ [WS-UPGRADE] Session found but no authenticated user');
-            }
-          } else {
-            console.log('⚠️ [WS-UPGRADE] No session cookie found');
-          }
-        } else {
-          console.log('⚠️ [WS-UPGRADE] No cookies in request');
+        // Check authentication
+        if (!(request as any).session?.passport?.user) {
+          console.error('❌ [WS-UPGRADE] No authenticated session');
+          socket.destroy();
+          return;
         }
-      } catch (sessionError) {
-        console.error('❌ [WS-UPGRADE] Session parsing failed:', sessionError);
-        // Continue to fallback token auth
+        
+        // Load user for WebSocket connection
+        const userId = (request as any).session.passport.user;
+        const user = await storage.getUser(userId);
+        if (!user) {
+          console.error('❌ [WS-UPGRADE] User not found');
+          socket.destroy();
+          return;
+        }
+        
+        // Attach user to request for connection handler
+        (request as any).user = user;
+        console.log(`✅ [WS-UPGRADE] Session authenticated: ${user.name}`);
+        
+        voiceWss.handleUpgrade(request, socket, head, (ws) => {
+          voiceWss.emit('connection', ws, request);
+        });
+      } catch (error) {
+        console.error('❌ [WS-UPGRADE] Session middleware failed:', error);
+        socket.destroy();
       }
-      
-      voiceWss.handleUpgrade(request, socket, head, (ws) => {
-        voiceWss.emit('connection', ws, request);
-      });
     } else if (pathname === '/ws') {
       console.log('🚀 Upgrading presence WebSocket');
       wss.handleUpgrade(request, socket, head, (ws) => {
