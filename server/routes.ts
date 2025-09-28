@@ -7156,6 +7156,28 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       }
     });
   }
+
+  // ARCHITECT RECOMMENDATION: Debug endpoint to confirm session propagation
+  app.get('/api/debug/session', async (req, res) => {
+    const isAuthenticated = req.isAuthenticated && req.isAuthenticated();
+    const user = req.user;
+    
+    console.log('🔍 [DEBUG-SESSION]', {
+      isAuthenticated,
+      hasUser: !!user,
+      userId: user?.id,
+      sessionId: req.sessionID?.substring(0, 8) + '***',
+      cookies: !!req.headers.cookie,
+      userAgent: req.headers['user-agent']?.substring(0, 50)
+    });
+    
+    res.json({
+      authenticated: isAuthenticated,
+      userId: user?.id || null,
+      sessionExists: !!req.sessionID,
+      cookiesPresent: !!req.headers.cookie
+    });
+  });
   
   return httpServer;
 }
