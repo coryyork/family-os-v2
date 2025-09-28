@@ -41,8 +41,23 @@ export function setupAuth(app: Express) {
   // Don't use REPLIT_DEV_DOMAIN for cookie security decisions in development
   const isProduction = process.env.NODE_ENV === "production";
   
-  // Special handling for Replit preview environments to support Safari
+  // SAFARI FIX: Detect actual HTTPS availability, not just Replit preview
   const isReplitPreview = Boolean(process.env.REPLIT_DEV_DOMAIN);
+  const isHTTPS = process.env.NODE_ENV === "production" || 
+                 (process.env.REPLIT_DEV_DOMAIN && process.env.REPLIT_DEV_DOMAIN.includes('replit.dev'));
+  
+  // SAFARI AUTHENTICATION FIX: Only use secure cookies if HTTPS is actually available
+  const shouldUseSecureCookies = isHTTPS;
+  const cookieSameSite = shouldUseSecureCookies ? "none" : "lax";
+  
+  console.log('🔐 [AUTH-INIT] Session configuration:', {
+    isProduction,
+    isReplitPreview,
+    isHTTPS,
+    shouldUseSecureCookies,
+    cookieSameSite,
+    domain: process.env.REPLIT_DEV_DOMAIN || 'localhost'
+  });
   
   const sessionSettings: session.SessionOptions = {
     secret: process.env.SESSION_SECRET!,
@@ -50,12 +65,12 @@ export function setupAuth(app: Express) {
     saveUninitialized: false,
     store: storage.sessionStore,
     cookie: {
-      // For Safari in Replit iframe: must use secure cookies with sameSite: "none"
-      secure: isProduction || isReplitPreview, 
+      // SAFARI FIX: Only use secure cookies when HTTPS is available
+      secure: shouldUseSecureCookies, 
       httpOnly: true, // Prevent XSS attacks
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-      // Safari in iframe requires sameSite: "none" with secure: true
-      sameSite: (isProduction || isReplitPreview) ? "none" : "lax" as const
+      // SAFARI FIX: Use appropriate sameSite based on HTTPS availability
+      sameSite: cookieSameSite as const
     }
   };
 
@@ -63,6 +78,8 @@ export function setupAuth(app: Express) {
   app.use(session(sessionSettings));
   app.use(passport.initialize());
   app.use(passport.session());
+  
+  console.log('✅ [AUTH-INIT] Authentication middleware initialized successfully');
 
   passport.use(
     new LocalStrategy(async (username, password, done) => {

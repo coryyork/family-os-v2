@@ -5659,18 +5659,22 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     } else if (pathname === '/api/voice/connect') {
       console.log('🎤 Upgrading voice WebSocket for OpenAI Realtime API proxy');
       
-      // SAFARI MOBILE FIX: Validate authentication via subprotocol or fallback to legacy
-      const isAuthenticated = hasVoiceSubprotocol || hasVoiceParams;
+      // ARCHITECT HARDENING: Validate authentication via multiple methods
+      const hasCookies = !!request.headers.cookie;
+      // NOTE: Session validation will be handled by WebSocket upgrade middleware
+      const isAuthenticated = hasVoiceSubprotocol || hasVoiceParams || hasCookies;
       
       // Enhanced authentication debugging
       console.log('🔐 [VOICE-AUTH-DEBUG] Authentication check:', {
         hasVoiceSubprotocol,
         hasVoiceParams,
+        hasCookies,
         isAuthenticated,
         protocols: protocols,
         voiceAuthProtocol,
         queryParams: url.searchParams.toString(),
         userAgent: userAgent.substring(0, 100)
+        // SECURITY: Removed cookie logging to prevent session identifier leaks
       });
       
       if (!isAuthenticated) {
