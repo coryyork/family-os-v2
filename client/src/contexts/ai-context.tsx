@@ -66,7 +66,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
   // Fetch AI settings with authentication error handling
   const { data: settings, isLoading: settingsLoading, error: settingsError } = useQuery({
     queryKey: ["/api/ai/settings"],
-    enabled: !!user?.id, // Only fetch when user is authenticated
+    enabled: true,
     retry: (failureCount, error: any) => {
       // Don't retry on authentication errors (401)
       if (error?.status === 401) {
@@ -448,25 +448,11 @@ export function AIProvider({ children }: { children: ReactNode }) {
     // Clear mute state when stopping voice session for clean next session
     setIsMuted(false);
     
-    // Detect Safari mobile for special handling
-    const isSafariMobile = /^((?!chrome|android).)*safari/i.test(navigator.userAgent) && 
-                          (/iPhone|iPad|iPod/.test(navigator.userAgent) || 
-                           (navigator.userAgent.includes('Mac') && 'ontouchend' in document));
-    
     // Properly disconnect and cleanup the voice service
     if (voiceService) {
       console.log("🧹 Calling voice service disconnect...");
       voiceService.disconnect();
-      
-      // Safari iOS: Add a delay before clearing reference to ensure cleanup completes
-      if (isSafariMobile) {
-        console.log("🍎 [Safari iOS] Adding delay before clearing voice service reference");
-        setTimeout(() => {
-          setVoiceService(null);
-        }, 100);
-      } else {
-        setVoiceService(null);
-      }
+      setVoiceService(null);
     }
     
     // Force cleanup any lingering microphone access
