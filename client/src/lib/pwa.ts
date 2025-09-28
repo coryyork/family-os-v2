@@ -14,6 +14,17 @@ export class PWAManager {
   }
 
   async init(): Promise<void> {
+    // CRITICAL FIX: Disable service worker on production until deployment path is fixed
+    // Service worker file not accessible on production causing Safari Mobile issues
+    const isProduction = window.location.hostname === 'day0.team' || 
+                         window.location.hostname === 'www.day0.team';
+    
+    if (isProduction) {
+      console.log('⚠️ Service worker disabled on production to prevent Safari Mobile issues');
+      console.log('📱 App will function normally without offline capabilities');
+      return;
+    }
+
     // Check if we're in a secure context (required for service workers)
     if (!window.isSecureContext && location.hostname !== 'localhost') {
       console.log('⚠️ Not in secure context, service worker registration skipped');
