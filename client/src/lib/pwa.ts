@@ -160,67 +160,9 @@ export class PWAManager {
     
     // Exit early - no service worker registration
     return;
-    
-    // REMOVED: All service worker registration code below this line
-    // This code is now unreachable and left commented for reference
-    /* Service worker registration disabled to fix voice AI issues */
-
-      console.log('✅ Service worker registered successfully');
-
-      // Handle service worker updates
-      this.registration.addEventListener('updatefound', () => {
-        const newWorker = this.registration?.installing;
-        if (newWorker) {
-          newWorker.addEventListener('statechange', () => {
-            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-              console.log('🔄 New service worker available, refreshing...');
-              // Optionally show a notification to the user about the update
-              this.showUpdateNotification();
-            }
-          });
-        }
-      });
-
-      // Listen for service worker messages
-      navigator.serviceWorker.addEventListener('message', (event) => {
-        console.log('📱 Message from service worker:', event.data);
-        this.handleServiceWorkerMessage(event.data);
-      });
-
-      // Check for waiting service worker
-      if (this.registration.waiting) {
-        this.showUpdateNotification();
-      }
-
-    } catch (error) {
-      console.error('❌ Service worker registration failed:', error);
-    }
   }
 
-  private showUpdateNotification(): void {
-    // You can integrate this with your existing toast system
-    if (confirm('A new version of the app is available. Refresh to update?')) {
-      window.location.reload();
-    }
-  }
-
-  private handleServiceWorkerMessage(message: any): void {
-    switch (message.type) {
-      case 'CACHE_UPDATED':
-        console.log('📦 Cache updated for:', message.url);
-        break;
-      case 'OFFLINE':
-        console.log('🔌 App is now offline');
-        // You can show offline indicator here
-        break;
-      case 'ONLINE':
-        console.log('🌐 App is now online');
-        // You can hide offline indicator here
-        break;
-      default:
-        console.log('📱 Unknown service worker message:', message);
-    }
-  }
+  // Service worker methods removed - no longer needed with SW disabled
 
   async requestPersistentStorage(): Promise<boolean> {
     if ('storage' in navigator && 'persist' in navigator.storage) {
