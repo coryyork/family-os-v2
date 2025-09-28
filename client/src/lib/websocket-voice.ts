@@ -562,12 +562,31 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         if (this.config?.userId) params.append('userId', this.config.userId);
         if (this.config?.companyId) params.append('companyId', this.config.companyId);
         
+        console.log("🔍 [VOICE-DEBUG] URL Construction Debug:");
+        console.log("🔍 [VOICE-DEBUG] Config:", {
+          userId: this.config?.userId,
+          companyId: this.config?.companyId,
+          hasUserId: !!this.config?.userId,
+          hasCompanyId: !!this.config?.companyId
+        });
+        console.log("🔍 [VOICE-DEBUG] Params:", params.toString());
+        
         // SIMPLIFIED: Session cookies only (no token parameters)
         console.log("🍪 [VOICE-SESSION] Using session cookies for authentication");
         
         // Build WebSocket URL for voice connection
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         let host = window.location.host;
+        
+        console.log("🔍 [VOICE-DEBUG] Protocol and host detection:");
+        console.log("🔍 [VOICE-DEBUG] Protocol:", protocol);
+        console.log("🔍 [VOICE-DEBUG] Original host:", host);
+        console.log("🔍 [VOICE-DEBUG] window.location:", {
+          protocol: window.location.protocol,
+          hostname: window.location.hostname,
+          port: window.location.port,
+          host: window.location.host
+        });
         
         // Handle edge cases in host detection
         if (!host || host === 'undefined' || host.includes(':undefined') || host === '') {
@@ -585,27 +604,33 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           console.log("🔧 [VOICE] Reconstructed host:", host);
         }
         
-        // Standard URL construction with path normalization
-        const baseUrl = `${protocol}//${host}`;
-        const urlObj = new URL(baseUrl);
-        urlObj.pathname = '/realtime-voice';
-        params.forEach((value, key) => urlObj.searchParams.set(key, value));
-        let wsUrl = urlObj.toString();
-        
-        // Final URL validation and path enforcement
-        const finalUrlObj = new URL(wsUrl);
-        if (!finalUrlObj.pathname || finalUrlObj.pathname === '/') {
-          finalUrlObj.pathname = '/realtime-voice';
-          wsUrl = finalUrlObj.toString();
-          console.log("🔧 [VOICE] Enforced correct path:", wsUrl);
+        // CRITICAL FIX: Build WebSocket URL manually to ensure correct construction
+        let wsUrl;
+        if (params.toString()) {
+          wsUrl = `${protocol}//${host}/realtime-voice?${params.toString()}`;
+        } else {
+          wsUrl = `${protocol}//${host}/realtime-voice`;
         }
         
+        console.log("🔍 [VOICE-DEBUG] Final URL construction:");
+        console.log("🔍 [VOICE-DEBUG] Final wsUrl:", wsUrl);
+        console.log("🔍 [VOICE-DEBUG] URL includes /realtime-voice:", wsUrl.includes('/realtime-voice'));
+        console.log("🔍 [VOICE-DEBUG] URL includes userId:", wsUrl.includes('userId'));
+        console.log("🔍 [VOICE-DEBUG] URL includes companyId:", wsUrl.includes('companyId'));
         
         // PRODUCTION FIX: Validate URL before creating WebSocket
         if (!wsUrl.includes('/realtime-voice')) {
           const errorMsg = `❌ [VOICE] Invalid WebSocket URL - missing /realtime-voice path: ${wsUrl}`;
           console.error(errorMsg);
           throw new Error(`Voice connection failed: Invalid URL constructed. Expected path '/realtime-voice' but got: ${wsUrl}`);
+        }
+        
+        // CRITICAL: Validate that we have the required parameters
+        if (!wsUrl.includes('userId=') || !wsUrl.includes('companyId=')) {
+          const errorMsg = `❌ [VOICE] Missing required parameters in WebSocket URL: ${wsUrl}`;
+          console.error(errorMsg);
+          console.error("❌ [VOICE] Config state:", this.config);
+          throw new Error(`Voice connection failed: Missing userId or companyId parameters in URL`);
         }
         
         // CRITICAL: Add unique identifier to prevent confusion with presence connections
