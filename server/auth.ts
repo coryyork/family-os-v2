@@ -44,38 +44,19 @@ export function setupAuth(app: Express) {
   // Special handling for Replit preview environments to support Safari
   const isReplitPreview = Boolean(process.env.REPLIT_DEV_DOMAIN);
   
-  // PRODUCTION FIX: Better cookie configuration for mobile browsers
-  const cookieConfig: {
-    httpOnly: boolean;
-    maxAge: number;
-    secure: boolean;
-    sameSite: "lax" | "none";
-  } = {
-    httpOnly: true, // Prevent XSS attacks
-    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-    secure: false, // Start with false for production debugging
-    sameSite: "lax" // Use "lax" for better mobile compatibility
-  };
-  
-  // Only use strict security if explicitly needed
-  if (isProduction) {
-    // Use more compatible settings for production
-    cookieConfig.secure = true; // HTTPS required in production
-    cookieConfig.sameSite = "lax"; // Better mobile compatibility than "none"
-  }
-  
-  if (isReplitPreview) {
-    // Special case for Replit iframe - requires "none" with secure
-    cookieConfig.secure = true;
-    cookieConfig.sameSite = "none";
-  }
-  
   const sessionSettings: session.SessionOptions = {
     secret: process.env.SESSION_SECRET!,
     resave: false,
     saveUninitialized: false,
     store: storage.sessionStore,
-    cookie: cookieConfig
+    cookie: {
+      // For Safari in Replit iframe: must use secure cookies with sameSite: "none"
+      secure: isProduction || isReplitPreview, 
+      httpOnly: true, // Prevent XSS attacks
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+      // Safari in iframe requires sameSite: "none" with secure: true
+      sameSite: (isProduction || isReplitPreview) ? "none" : "lax" as const
+    }
   };
 
   app.set("trust proxy", 1);

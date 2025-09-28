@@ -59,7 +59,6 @@ export function AIProvider({ children }: { children: ReactNode }) {
   const [isSending, setIsSending] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [voiceService, setVoiceService] = useState<any>(null);
-  const [isConnecting, setIsConnecting] = useState(false);
   
   // Chat state
   const [messages, setMessages] = useState<Message[]>([]);
@@ -113,7 +112,6 @@ export function AIProvider({ children }: { children: ReactNode }) {
       stopListening();
     }
   }, [isVoiceMode, voiceService]);
-
   
   // Send message function
   const sendMessage = async (message: string) => {
@@ -261,15 +259,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
   
   // Voice functions using OpenAI Realtime API with WebSocket + Web Audio API
   const startListening = async () => {
-    // Connection guard to prevent concurrent connection attempts
-    if (isConnecting || isListening) {
-      console.log("🔄 Voice service already connecting or listening, ignoring request");
-      return;
-    }
-
     console.log("🎯 START LISTENING CALLED!");
-    setIsConnecting(true);
-    
     console.log("🔍 DEBUG: Current state:", {
       user: user ? { id: user.id, companyId: user.companyId } : null,
       settingsLoading,
@@ -287,6 +277,17 @@ export function AIProvider({ children }: { children: ReactNode }) {
       toast({
         title: "Session expired", 
         description: "Please refresh the page and log in again to use voice features.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    // Additional auth guard - check user authentication state
+    if (!user?.id || !user?.companyId) {
+      console.log("❌ User not authenticated");
+      toast({
+        title: "Authentication required", 
+        description: "Please refresh the page and log in to use voice features.",
         variant: "destructive",
       });
       return;
@@ -338,42 +339,15 @@ export function AIProvider({ children }: { children: ReactNode }) {
         username: user?.username
       });
       
-      // SAFARI iOS FIX: Get fresh user data from server if context is stale
-      let authenticatedUser = user;
+      // Validate user authentication before connecting
       if (!user?.id || !user?.companyId) {
-        console.log("🍎 [Safari iOS] User context missing, fetching fresh authentication...");
-        try {
-          const userResponse = await fetch('/api/user', { credentials: 'include' });
-          if (userResponse.ok) {
-            authenticatedUser = await userResponse.json();
-            console.log("🍎 [Safari iOS] Fresh user data fetched:", {
-              id: authenticatedUser?.id,
-              companyId: authenticatedUser?.companyId
-            });
-          } else {
-            throw new Error(`Failed to fetch user data: ${userResponse.status}`);
-          }
-        } catch (authError) {
-          console.error("🍎 [Safari iOS] Failed to get fresh auth:", authError);
-          throw new Error("Authentication required. Please refresh the page and log in again.");
-        }
+        throw new Error("User authentication required for voice service");
       }
-
-      // Final validation - if we still don't have auth data, bail out
-      if (!authenticatedUser?.id || !authenticatedUser?.companyId) {
-        console.log("❌ No valid authentication data available");
-        toast({
-          title: "Authentication required", 
-          description: "Please refresh the page and log in to use voice features.",
-          variant: "destructive",
-        });
-        return;
-      }
-
+      
       // Connect to OpenAI Realtime API through our backend WebSocket proxy
       await service.connect({
-        userId: authenticatedUser.id,
-        companyId: authenticatedUser.companyId,
+        userId: user.id,
+        companyId: user.companyId,
         onMessage: (message: string) => {
           // Handle voice transcription/response
           console.log('Voice message:', message);
@@ -393,7 +367,6 @@ export function AIProvider({ children }: { children: ReactNode }) {
         onError: (error: Error) => {
           console.error('Voice error:', error);
           setIsListening(false);
-          setIsConnecting(false);
           setIsVoiceMode(false);
           
           // Show specific error messages
@@ -417,13 +390,9 @@ export function AIProvider({ children }: { children: ReactNode }) {
           // Check if this is likely a production/published environment issue
           const isPublishedApp = window.location.hostname.includes('.replit.app') || window.location.hostname.includes('.repl.co');
           const isWebSocketError = description.includes('WebSocket') || description.includes('connection') || description.includes('timeout');
-          const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
-          const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
           
           let userFriendlyMessage = description;
-          if (isWebSocketError && (isSafari || isIOS)) {
-            userFriendlyMessage = "Voice connection failed. Safari/iOS may need a page refresh to reconnect properly.";
-          } else if (isWebSocketError) {
+          if (isWebSocketError) {
             userFriendlyMessage = "Voice connection failed. Please check your internet connection and try again.";
           }
           
@@ -437,13 +406,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
         },
         onStatusChange: (status: string) => {
           console.log("📊 Voice status changed to:", status);
-          const isActive = status === 'connected' || status === 'listening';
-          setIsListening(isActive);
-          
-          // Clear connecting flag when connection is established
-          if (isActive || status === 'connected') {
-            setIsConnecting(false);
-          }
+          setIsListening(status === 'connected' || status === 'listening');
         }
       });
       
@@ -456,7 +419,6 @@ export function AIProvider({ children }: { children: ReactNode }) {
       }
     } catch (error) {
       console.error('❌ Failed to start voice:', error);
-      setIsConnecting(false);
       
       toast({
         title: "Voice Connection Failed",
@@ -476,18 +438,12 @@ export function AIProvider({ children }: { children: ReactNode }) {
         console.log("🔄 Clearing voice connection error to allow retry");
         setVoiceError(null);
       }, isPublishedApp ? 10000 : 5000);
-    } finally {
-      // Always clear connecting flag in case of early returns
-      if (isConnecting) {
-        setIsConnecting(false);
-      }
     }
   };
   
   const stopListening = () => {
     console.log("⏹️ STOP LISTENING CALLED! Voice service:", !!voiceService);
     setIsListening(false);
-    setIsConnecting(false);
     
     // Clear mute state when stopping voice session for clean next session
     setIsMuted(false);
