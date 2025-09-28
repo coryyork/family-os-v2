@@ -65,7 +65,6 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   // SAFARI MOBILE FIX: Authentication and session management
   private isSafariMobile = false;
   private authToken: string | null = null;
-  private tokenRefreshInterval: number | null = null;
   private isInBackground = false;
   private reconnectAttempts = 0;
   private maxReconnectAttempts = 5;
@@ -166,11 +165,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       this.ws.close(1000, 'Background suspension');
     }
     
-    // Clear token refresh interval
-    if (this.tokenRefreshInterval) {
-      clearInterval(this.tokenRefreshInterval);
-      this.tokenRefreshInterval = null;
-    }
+    // Session-only authentication (no intervals to clear)
   }
   
   // SAFARI MOBILE FIX: Handle foreground resumption
@@ -215,11 +210,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   private async handleAuthenticationError(): Promise<void> {
     console.log("🍎 [VOICE-SAFARI] Handling authentication error");
     
-    // Clear token refresh interval
-    if (this.tokenRefreshInterval) {
-      clearInterval(this.tokenRefreshInterval);
-      this.tokenRefreshInterval = null;
-    }
+    // Session-only authentication (no intervals to clear)
     
     // Don't attempt reconnection if in background or already disconnected
     if (this.isInBackground || this.status === "disconnected") {
@@ -638,10 +629,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           this.lastPongTime = Date.now();
           this.reconnectAttempts = 0; // Reset on successful connection
           
-          // SAFARI MOBILE FIX: Start token refresh for Safari mobile
-          if (this.isSafariMobile) {
-            this.startTokenRefresh();
-          }
+          // Session-only authentication (no token refresh needed)
           
           // Start heartbeat for iOS mobile stability (every 25 seconds)
           this.heartbeatInterval = window.setInterval(() => {
