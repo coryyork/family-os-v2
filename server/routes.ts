@@ -5035,8 +5035,9 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     }
     
     // Extract session ID from cookies with Safari iOS compatibility
-    const cookies = cookieHeader.split(';').map(c => c.trim());
-    const sessionCookie = cookies.find(cookie => 
+    const cookieString = Array.isArray(cookieHeader) ? cookieHeader.join(';') : cookieHeader;
+    const cookies = cookieString.split(';').map((c: string) => c.trim());
+    const sessionCookie = cookies.find((cookie: string) => 
       cookie.startsWith('connect.sid=') || 
       cookie.startsWith('s:connect.sid=') // Safari iOS sometimes prefixes differently
     );
@@ -5044,7 +5045,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     if (!sessionCookie) {
       console.error('❌ Voice WebSocket missing session cookie', {
         cookies: cookies.length,
-        cookieHeader: cookieHeader.substring(0, 100),
+        cookieHeader: cookieString.substring(0, 100),
         isSafari: req.headers['user-agent']?.includes('Safari')
       });
       clientWs.close(4001, 'Authentication required - no session');
@@ -7176,6 +7177,59 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       userId: user?.id || null,
       sessionExists: !!req.sessionID,
       cookiesPresent: !!req.headers.cookie
+    });
+  });
+
+  // PRODUCTION DIAGNOSTIC: Complete voice AI troubleshooting endpoint
+  app.get('/api/debug/voice-config', async (req, res) => {
+    const isAuthenticated = req.isAuthenticated && req.isAuthenticated();
+    const user = req.user;
+    
+    // Environment diagnosis
+    const envDiagnostics = {
+      hasOpenAIKey: !!process.env.OPENAI_API_KEY,
+      nodeEnv: process.env.NODE_ENV || 'not-set',
+      isHTTPS: req.secure || req.headers['x-forwarded-proto'] === 'https',
+      host: req.headers.host,
+      origin: req.headers.origin,
+      userAgent: req.headers['user-agent'],
+      protocol: req.protocol
+    };
+    
+    // WebSocket configuration
+    const wsConfig = {
+      expectedVoiceURL: `${envDiagnostics.isHTTPS ? 'wss' : 'ws'}://${req.headers.host}/api/voice/connect`,
+      shouldUseSecure: envDiagnostics.isHTTPS,
+      currentTimestamp: new Date().toISOString()
+    };
+    
+    // Authentication diagnosis  
+    const authDiagnostics = {
+      isAuthenticated,
+      hasUser: !!user,
+      hasSessionCookie: !!req.headers.cookie,
+      sessionId: req.sessionID?.substring(0, 8) + '***' || 'none'
+    };
+    
+    console.log('🩺 [VOICE-DIAGNOSIS] Voice config requested:', {
+      ...envDiagnostics,
+      ...authDiagnostics,
+      requestPath: req.path,
+      requestIP: req.ip
+    });
+    
+    res.json({
+      status: 'ok',
+      timestamp: new Date().toISOString(),
+      environment: envDiagnostics,
+      websocket: wsConfig,
+      authentication: authDiagnostics,
+      recommendations: [
+        !envDiagnostics.hasOpenAIKey && 'Missing OPENAI_API_KEY environment variable',
+        !authDiagnostics.isAuthenticated && 'User not authenticated - login required for voice AI',
+        !envDiagnostics.isHTTPS && 'HTTPS required for production voice AI (microphone access)',
+        !authDiagnostics.hasSessionCookie && 'Missing session cookie - check authentication flow'
+      ].filter(Boolean)
     });
   });
   
