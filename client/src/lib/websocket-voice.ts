@@ -696,12 +696,14 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           throw new Error(`Voice connection failed: Invalid URL constructed. Expected path '/api/voice/connect' but got: ${wsUrl}`);
         }
         
-        // Production connectivity: Allow day0.team connections for live environment testing
-        console.log("🌍 [VOICE] Production voice endpoint connectivity enabled for live testing");
+        // SAFARI MOBILE CACHE FIX: Add cache-busting parameters to prevent stale connections
+        const sessionId = Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
+        const cacheBuster = `sid=${sessionId}&ts=${Date.now()}&v=20250928`;
+        const separator = wsUrl.includes('?') ? '&' : '?';
+        wsUrl = `${wsUrl}${separator}${cacheBuster}`;
         
-        // CRITICAL: Add unique identifier to prevent confusion with presence connections
-        const connectionId = `voice-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-        console.log("🎤 [VOICE] Creating voice WebSocket with ID:", connectionId, "URL:", wsUrl);
+        console.log("🍎 [SAFARI-FIX] Cache-busting parameters added for Safari Mobile reliability");
+        console.log("🎤 [VOICE] Creating fresh voice WebSocket with cache-busted URL:", wsUrl.replace(/sid=[^&]*/, 'sid=***'));
         console.log("🎤 [VOICE] FINAL URL VERIFICATION: Protocol:", wsUrl.split('://')[0], "Host:", wsUrl.split('://')[1]?.split('/')[0]);
         
         this.ws = new WebSocket(wsUrl);

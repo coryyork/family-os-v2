@@ -4266,6 +4266,14 @@ export function registerRoutes(app: Express): Server {
   // Get AI settings for the current user
   app.get("/api/ai/settings", requireAuth, async (req, res, next) => {
     try {
+      // SAFARI MOBILE CACHE FIX: Add comprehensive no-cache headers
+      res.set({
+        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+        'Pragma': 'no-cache',
+        'Expires': '0',
+        'Vary': 'Authorization, User-Agent'
+      });
+      
       const userId = req.user!.id;
       let settings = await storage.getAISettings(userId);
       
