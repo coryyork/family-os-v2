@@ -5744,13 +5744,12 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
         console.log('🔐 [HANDSHAKE] Using subprotocol authentication:', voiceAuthProtocol);
       }
       
-      // SAFARI MOBILE FIX: Custom upgrade handling with no-cache headers
+      // SAFARI MOBILE FIX: Custom upgrade handling with subprotocol selection
+      const selectedProtocol = hasVoiceSubprotocol && voiceAuthProtocol ? voiceAuthProtocol : undefined;
+      
       voiceWss.handleUpgrade(request, socket, head, (ws) => {
-        // Set the selected subprotocol on the WebSocket connection
-        if (hasVoiceSubprotocol && voiceAuthProtocol) {
-          (ws as any).protocol = voiceAuthProtocol;
-        }
-        
+        // Note: WebSocket protocol is automatically set by the WebSocket Server during handshake
+        // based on the client's supported protocols and server's selection
         voiceWss.emit('connection', ws, request);
       });
     } else if (pathname === '/' && hasVoiceParams) {
