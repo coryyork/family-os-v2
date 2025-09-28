@@ -79,10 +79,125 @@ export class PWAManager {
   }
 
   private showUpdateNotification(): void {
-    // You can integrate this with your existing toast system
-    if (confirm('A new version of the app is available. Refresh to update?')) {
-      window.location.reload();
+    // Create a custom modal that won't get stuck like native confirm()
+    this.createUpdateModal();
+  }
+
+  private createUpdateModal(): void {
+    // Remove any existing update modal
+    const existingModal = document.getElementById('pwa-update-modal');
+    if (existingModal) {
+      existingModal.remove();
     }
+
+    // Create modal elements
+    const modal = document.createElement('div');
+    modal.id = 'pwa-update-modal';
+    modal.style.cssText = `
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10000;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    `;
+
+    const dialog = document.createElement('div');
+    dialog.style.cssText = `
+      background: white;
+      border-radius: 8px;
+      padding: 20px;
+      margin: 20px;
+      max-width: 400px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    `;
+
+    const message = document.createElement('p');
+    message.textContent = 'A new version of the app is available. Refresh to update?';
+    message.style.cssText = `
+      margin: 0 0 20px 0;
+      font-size: 16px;
+      line-height: 1.5;
+      color: #333;
+    `;
+
+    const buttonContainer = document.createElement('div');
+    buttonContainer.style.cssText = `
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    `;
+
+    const cancelButton = document.createElement('button');
+    cancelButton.textContent = 'Cancel';
+    cancelButton.style.cssText = `
+      padding: 8px 16px;
+      border: 1px solid #ccc;
+      background: white;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+      min-width: 80px;
+      touch-action: manipulation;
+    `;
+
+    const okButton = document.createElement('button');
+    okButton.textContent = 'OK';
+    okButton.style.cssText = `
+      padding: 8px 16px;
+      border: none;
+      background: #007AFF;
+      color: white;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+      min-width: 80px;
+      touch-action: manipulation;
+    `;
+
+    // Event handlers
+    const closeModal = () => {
+      modal.remove();
+    };
+
+    const updateApp = () => {
+      closeModal();
+      window.location.reload();
+    };
+
+    cancelButton.addEventListener('click', closeModal);
+    okButton.addEventListener('click', updateApp);
+    
+    // Allow escape key and backdrop click
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) {
+        closeModal();
+      }
+    });
+    
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeModal();
+      }
+    });
+
+    // Build the modal
+    buttonContainer.appendChild(cancelButton);
+    buttonContainer.appendChild(okButton);
+    dialog.appendChild(message);
+    dialog.appendChild(buttonContainer);
+    modal.appendChild(dialog);
+
+    // Add to DOM
+    document.body.appendChild(modal);
+
+    // Focus the OK button for accessibility
+    setTimeout(() => okButton.focus(), 100);
   }
 
   private handleServiceWorkerMessage(message: any): void {
