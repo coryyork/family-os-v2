@@ -50,12 +50,12 @@ export function setupAuth(app: Express) {
     saveUninitialized: false,
     store: storage.sessionStore,
     cookie: {
-      // For Safari in Replit iframe: must use secure cookies with sameSite: "none"
+      // Use secure cookies in production and Replit preview
       secure: isProduction || isReplitPreview, 
       httpOnly: true, // Prevent XSS attacks
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-      // Safari in iframe requires sameSite: "none" with secure: true
-      sameSite: (isProduction || isReplitPreview) ? "none" : "lax" as const
+      // Use "lax" for better Safari compatibility - "none" gets blocked by Safari's tracking prevention
+      sameSite: "lax" as const
     }
   };
 
