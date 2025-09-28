@@ -53,10 +53,11 @@ export function setupAuth(app: Express) {
       // Use secure cookies in production and Replit preview
       secure: isProduction || isReplitPreview, 
       httpOnly: true, // Prevent XSS attacks
-      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+      // No maxAge - session persists until manual logout (like working app)
       // Use "lax" for better Safari compatibility - "none" gets blocked by Safari's tracking prevention
       sameSite: "lax" as const
-    }
+    },
+    rolling: true // Extend session on each request (like working app)
   };
 
   app.set("trust proxy", 1);
