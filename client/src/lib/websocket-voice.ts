@@ -592,7 +592,25 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         // Build production-safe WebSocket URL for voice connection
         let wsUrl: string;
         
-        if (isStandalone && window.location.host.includes('localhost')) {
+        // CRITICAL SAFARI MOBILE FIX: Always force current window location
+        // NEVER use external config to avoid day0.team domain issues
+        console.log("🚨 [VOICE-CRITICAL] FORCING current window location for ALL scenarios");
+        console.log("🔍 [VOICE-DEBUG] Current window:", {
+          protocol: window.location.protocol,
+          host: window.location.host,
+          hostname: window.location.hostname,
+          port: window.location.port,
+          href: window.location.href,
+          origin: window.location.origin
+        });
+        
+        const forcedProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const forcedHost = window.location.host;
+        wsUrl = `${forcedProtocol}//${forcedHost}/api/voice/connect`;
+        
+        console.log("🔧 [VOICE-FIX] FORCED URL construction:", wsUrl);
+        
+        if (false && isStandalone && window.location.host.includes('localhost')) {
           // iOS PWA reporting localhost - fetch correct URL from server
           console.log("🍎 [VOICE-iOS] Detected iOS PWA, fetching WebSocket config from server...");
           
@@ -630,65 +648,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             console.error("🍎 [VOICE-iOS] Failed to fetch WebSocket config:", error);
             throw new Error("Unable to determine production URL for iOS PWA. Please try refreshing the app.");
           }
-        } else {
-          // Standard URL construction with production safety
-          console.log("🔍 [VOICE-DEBUG] Window location details:", {
-            protocol: window.location.protocol,
-            host: window.location.host,
-            hostname: window.location.hostname,
-            port: window.location.port,
-            href: window.location.href,
-            origin: window.location.origin
-          });
-          
-          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-          let host = window.location.host;
-          
-          // CRITICAL FIX: Ensure we never use cached or incorrect domains
-          // Force use of current window location to avoid day0.team production domain issues
-          if (host === 'day0.team' || host.includes('day0.team')) {
-            console.warn("🚨 [VOICE-FIX] Detected incorrect production domain, forcing current window.location");
-            host = window.location.host; // Force refresh from current window
-            
-            // If still incorrect, manually reconstruct
-            if (host === 'day0.team' || host.includes('day0.team')) {
-              console.warn("🚨 [VOICE-FIX] Still incorrect, manually reconstructing from window properties");
-              const currentHostname = window.location.hostname;
-              const currentPort = window.location.port;
-              host = currentPort ? `${currentHostname}:${currentPort}` : currentHostname;
-              console.log("🔧 [VOICE-FIX] Reconstructed host:", host);
-            }
-          }
-          
-          console.log("🔍 [VOICE-DEBUG] Final URL construction:", { protocol, host });
-          
-          // Handle edge cases in host detection
-          if (!host || host === 'undefined' || host.includes(':undefined') || host === '') {
-            console.warn("⚠️ [VOICE] Invalid host detected, reconstructing");
-            const hostname = window.location.hostname || 'localhost';
-            const port = window.location.port;
-            
-            if (protocol === 'wss:' && !port) {
-              host = hostname; // Production HTTPS - no explicit port needed
-            } else if (protocol === 'ws:' && !port) {
-              host = `${hostname}:5000`; // Development HTTP - explicit port needed
-            } else {
-              host = `${hostname}:${port}`; // Custom port specified
-            }
-            console.log("🔧 [VOICE] Reconstructed host:", host);
-          }
-          
-          // Standard URL construction with path normalization
-          const baseUrl = `${protocol}//${host}`;
-          const urlObj = new URL(baseUrl);
-          urlObj.pathname = '/api/voice/connect';
-          // SESSION AUTH: No URL parameters needed
-          
-          // WORKING APP APPROACH: No cache-busting needed with direct WebSocket connection
-          console.log("🎤 [VOICE] Direct WebSocket connection - no cache-busting required");
-          
-          wsUrl = urlObj.toString();
         }
+        
+        // URL IS ALREADY SET ABOVE - No additional construction needed
         
         // Final URL validation and path enforcement
         const finalUrlObj = new URL(wsUrl);
