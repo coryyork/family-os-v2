@@ -1624,7 +1624,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   // MOBILE OPTIMIZATION: Detect mobile devices for enhanced timeout and audio handling
   private isMobileDevice(): boolean {
     return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
-           (navigator.maxTouchPoints && navigator.maxTouchPoints > 1);
+           Boolean(navigator.maxTouchPoints && navigator.maxTouchPoints > 1);
   }
   
   // FIXED: Non-blocking AudioContext error handler for PWA contexts
