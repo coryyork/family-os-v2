@@ -15,58 +15,85 @@ export class PWAManager {
 
   // Helper to detect ALL Safari browsers (iOS and desktop)
   private isSafariBrowser(): boolean {
-    const ua = navigator.userAgent.toLowerCase();
+    const ua = navigator.userAgent;
+    const uaLower = ua.toLowerCase();
     
     // Log the user agent for debugging
-    console.log('🔍 [Safari Detection] User Agent:', navigator.userAgent);
+    console.log('🔍 [Safari Detection] User Agent:', ua);
     console.log('🔍 [Safari Detection] Vendor:', navigator.vendor);
     console.log('🔍 [Safari Detection] Platform:', navigator.platform);
     
-    // Method 1: Check for Safari in user agent (works for desktop Safari)
-    const hasSafariInUA = ua.includes('safari') && !ua.includes('chrome') && !ua.includes('crios') && !ua.includes('firefox') && !ua.includes('fxios') && !ua.includes('edg');
+    // STEP 1: EXCLUDE known non-Safari browsers
+    // These browsers might have "Safari" in their UA but are NOT Safari
+    const isChrome = uaLower.includes('chrome') || uaLower.includes('crios');
+    const isFirefox = uaLower.includes('firefox') || uaLower.includes('fxios');
+    const isEdge = uaLower.includes('edg') || uaLower.includes('edge');
+    const isOpera = uaLower.includes('opr') || uaLower.includes('opera');
+    const isSamsungBrowser = uaLower.includes('samsungbrowser');
+    const isDuckDuckGo = uaLower.includes('ddg') || uaLower.includes('duckduckgo');
+    const isBrave = (navigator as any).brave?.isBrave?.() || false;
     
-    // Method 2: Check vendor (Apple Computer, Inc.)
+    // If it's any of these browsers, it's definitely NOT Safari
+    if (isChrome || isFirefox || isEdge || isOpera || isSamsungBrowser || isDuckDuckGo || isBrave) {
+      console.log('🔍 [Safari Detection] Excluded browser detected:', {
+        isChrome, isFirefox, isEdge, isOpera, isSamsungBrowser, isDuckDuckGo, isBrave
+      });
+      return false;
+    }
+    
+    // STEP 2: Check for positive Safari indicators
+    
+    // Check if "Safari" is in the UA (after excluding other browsers)
+    const hasSafariInUA = uaLower.includes('safari');
+    
+    // Check for "Version/" which is Safari-specific (Chrome uses "Chrome/", Firefox uses "Firefox/")
+    const hasVersionSlash = ua.includes('Version/');
+    
+    // Check if vendor is Apple
     const isAppleVendor = navigator.vendor && navigator.vendor.indexOf('Apple') > -1;
     
-    // Method 3: Check for iOS devices (iPhone, iPad, iPod)
-    const isIOS = /iphone|ipad|ipod/.test(ua) || 
-                  (navigator.platform && /iphone|ipad|ipod/i.test(navigator.platform));
+    // Check for iOS devices
+    const isIOS = /iPhone|iPad|iPod/i.test(ua) || 
+                  /iPhone|iPad|iPod/i.test(navigator.platform || '') ||
+                  // Additional iOS detection for newer iPads that report as Mac
+                  (navigator.maxTouchPoints > 1 && /MacIntel/i.test(navigator.platform || ''));
     
-    // Method 4: Check for Safari on macOS using vendor and UA
-    const isMacOSSafari = /macintosh|mac os x/i.test(ua) && hasSafariInUA;
+    // Check for macOS
+    const isMacOS = /Macintosh|MacIntel|MacPPC|Mac68K/i.test(ua) || 
+                    /Mac/i.test(navigator.platform || '');
     
-    // Method 5: Check for specific Safari-only features
-    const hasSafariFeatures = 'safari' in window || 'SafariRemoteNotification' in window;
+    // STEP 3: Determine if it's Safari
+    // More permissive logic: If it has Safari indicators and is on Apple platform
+    const isSafari = hasSafariInUA && (
+      // Desktop Safari: has Version/ and Apple vendor
+      (hasVersionSlash && isAppleVendor) ||
+      // iOS Safari: on iOS device with Safari in UA
+      (isIOS && hasSafariInUA) ||
+      // macOS Safari: on Mac with Safari and Version/
+      (isMacOS && hasSafariInUA && hasVersionSlash) ||
+      // Fallback: Apple vendor with Safari in UA (covers edge cases)
+      (isAppleVendor && hasSafariInUA)
+    );
     
-    // Method 6: WebKit check (but exclude Chrome/Edge which also use WebKit)
-    const isWebKit = 'WebkitAppearance' in document.documentElement.style;
-    const isNotChromium = !window.chrome && !ua.includes('edg');
+    // Additional check: Safari-specific properties
+    const hasSafariSpecificProps = 'safari' in window || 
+                                   'SafariRemoteNotification' in window ||
+                                   (window.navigator as any).standalone !== undefined;
     
-    // Method 7: Additional iOS Safari detection using standalone property
-    const isStandaloneiOS = (window.navigator as any).standalone !== undefined;
-    
-    // Comprehensive Safari detection
-    const isSafari = (hasSafariInUA && isAppleVendor) || // Desktop Safari
-                     (isIOS && (hasSafariInUA || isWebKit)) || // iOS Safari
-                     isMacOSSafari || // macOS Safari
-                     hasSafariFeatures || // Safari-specific features
-                     (isWebKit && isNotChromium && isAppleVendor) || // WebKit but not Chrome/Edge
-                     (isStandaloneiOS && isAppleVendor); // iOS standalone mode
+    // Final decision: Use either detection method
+    const finalResult = isSafari || (hasSafariSpecificProps && isAppleVendor && !isChrome && !isFirefox);
     
     // Log detection results
     console.log('🔍 [Safari Detection] Results:', {
-      hasSafariInUA,
-      isAppleVendor,
-      isIOS,
-      isMacOSSafari,
-      hasSafariFeatures,
-      isWebKit,
-      isNotChromium,
-      isStandaloneiOS,
-      finalResult: isSafari
+      excludedBrowser: { isChrome, isFirefox, isEdge, isOpera },
+      safariIndicators: { hasSafariInUA, hasVersionSlash },
+      platform: { isAppleVendor, isIOS, isMacOS },
+      safariSpecific: hasSafariSpecificProps,
+      isSafari,
+      finalResult
     });
     
-    return isSafari;
+    return finalResult;
   }
 
   async init(): Promise<void> {
