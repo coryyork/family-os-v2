@@ -592,44 +592,27 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         // Build production-safe WebSocket URL for voice connection
         let wsUrl: string;
         
-        // CRITICAL SAFARI MOBILE FIX: Complete cache clearing and forced URL construction
-        console.log("🚨🚨🚨 [VOICE-EMERGENCY] COMPLETE SAFARI MOBILE FIX APPLIED 🚨🚨🚨");
+        // PRODUCTION VOICE CONNECTION: Support connecting to live environment
+        console.log("🎤 [VOICE] Configuring voice WebSocket connection for production environment");
         
-        // Clear any cached WebSocket URLs or domain information
-        try {
-          localStorage.removeItem('voice-websocket-url');
-          localStorage.removeItem('websocket-config');
-          localStorage.removeItem('voice-config');
-          sessionStorage.removeItem('voice-websocket-url');
-          sessionStorage.removeItem('websocket-config');
-          console.log("🧹 [VOICE-FIX] Cleared all cached WebSocket configurations");
-        } catch (e) {
-          console.warn("⚠️ [VOICE-FIX] Could not clear storage:", e);
-        }
+        // Check if we should use production voice endpoint
+        const useProductionVoice = import.meta.env.VITE_VOICE_WS_URL || 
+                                  (isStandalone && !window.location.host.includes('localhost'));
         
-        // NEVER use external config to avoid day0.team domain issues
-        console.log("🚨 [VOICE-CRITICAL] FORCING current window location for ALL scenarios");
-        console.log("🔍 [VOICE-DEBUG] Current window:", {
-          protocol: window.location.protocol,
-          host: window.location.host,
-          hostname: window.location.hostname,
-          port: window.location.port,
-          href: window.location.href,
-          origin: window.location.origin
-        });
-        
-        // FORCE CONSTRUCTION - No exceptions, no external sources
-        const forcedProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const forcedHost = window.location.host;
-        wsUrl = `${forcedProtocol}//${forcedHost}/api/voice/connect`;
-        
-        console.log("🔧 [VOICE-FIX] FORCED URL construction:", wsUrl);
-        
-        // EMERGENCY VALIDATION: Reject any day0.team URLs completely
-        if (wsUrl.includes('day0.team')) {
-          console.error("🚨🚨🚨 [VOICE-EMERGENCY] DETECTED day0.team - REJECTING AND FORCING FIX");
-          wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/api/voice/connect`;
-          console.log("🔧 [VOICE-EMERGENCY] EMERGENCY URL FIX:", wsUrl);
+        if (useProductionVoice && import.meta.env.VITE_VOICE_WS_URL) {
+          // Use explicit production voice URL from environment
+          wsUrl = import.meta.env.VITE_VOICE_WS_URL;
+          console.log("🌍 [VOICE] Using production voice endpoint:", wsUrl);
+        } else if (useProductionVoice) {
+          // Default to production voice endpoint for PWA
+          wsUrl = 'wss://day0.team/api/voice/connect';
+          console.log("🌍 [VOICE] Using default production voice endpoint:", wsUrl);
+        } else {
+          // Use current development environment
+          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          const host = window.location.host;
+          wsUrl = `${protocol}//${host}/api/voice/connect`;
+          console.log("🔧 [VOICE] Using development voice endpoint:", wsUrl);
         }
         
         if (false && isStandalone && window.location.host.includes('localhost')) {
@@ -713,25 +696,8 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           throw new Error(`Voice connection failed: Invalid URL constructed. Expected path '/api/voice/connect' but got: ${wsUrl}`);
         }
         
-        // CRITICAL SAFARI FIX: Final domain validation before WebSocket creation
-        if (wsUrl.includes('day0.team')) {
-          console.error("🚨 [VOICE-CRITICAL] Detected production domain in development environment!");
-          console.error("🚨 [VOICE-CRITICAL] This would cause connection failures on Safari Mobile");
-          
-          // Force reconstruction with current window location
-          const currentProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-          const currentHost = window.location.host;
-          wsUrl = `${currentProtocol}//${currentHost}/api/voice/connect`;
-          
-          console.log("🔧 [VOICE-FIX] Corrected URL to current environment:", wsUrl);
-        }
-        
-        // FINAL EMERGENCY CHECK: Absolutely no day0.team allowed before WebSocket creation
-        if (wsUrl.includes('day0.team')) {
-          console.error("🚨🚨🚨 [VOICE-FINAL-CHECK] STILL CONTAINS day0.team! EMERGENCY OVERRIDE!");
-          wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/api/voice/connect`;
-          console.log("🔧 [VOICE-FINAL-CHECK] FINAL EMERGENCY URL:", wsUrl);
-        }
+        // Production connectivity: Allow day0.team connections for live environment testing
+        console.log("🌍 [VOICE] Production voice endpoint connectivity enabled for live testing");
         
         // CRITICAL: Add unique identifier to prevent confusion with presence connections
         const connectionId = `voice-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
