@@ -5614,7 +5614,12 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     const isSafari = userAgent.includes('Safari') && !userAgent.includes('Chrome');
     const isIOS = userAgent.includes('iPhone') || userAgent.includes('iPad');
     
-    console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceSubprotocol:', hasVoiceSubprotocol, 'hasVoiceParams:', hasVoiceParams);
+    // Only log detailed info for voice connections to reduce noise
+    if (pathname === '/api/voice/connect') {
+      console.log('🎤 [VOICE-HANDSHAKE] Processing voice upgrade for path:', pathname, 'hasVoiceSubprotocol:', hasVoiceSubprotocol, 'hasVoiceParams:', hasVoiceParams);
+    } else {
+      console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceSubprotocol:', hasVoiceSubprotocol, 'hasVoiceParams:', hasVoiceParams);
+    }
     
     // SAFARI MOBILE FIX: Add detailed handshake logging for debugging
     if (pathname === '/api/voice/connect') {
