@@ -5632,7 +5632,13 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
         userAgent: userAgent.substring(0, 100),
         origin: request.headers.origin,
         hasCookies: !!request.headers.cookie,
-        host: request.headers.host
+        host: request.headers.host,
+        wsHeaders: {
+          'sec-websocket-protocol': request.headers['sec-websocket-protocol'],
+          'sec-websocket-key': request.headers['sec-websocket-key'],
+          'sec-websocket-version': request.headers['sec-websocket-version']
+        },
+        fullURL: request.url
       });
     }
     
@@ -5655,8 +5661,28 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       
       // SAFARI MOBILE FIX: Validate authentication via subprotocol or fallback to legacy
       const isAuthenticated = hasVoiceSubprotocol || hasVoiceParams;
+      
+      // Enhanced authentication debugging
+      console.log('🔐 [VOICE-AUTH-DEBUG] Authentication check:', {
+        hasVoiceSubprotocol,
+        hasVoiceParams,
+        isAuthenticated,
+        protocols: protocols,
+        voiceAuthProtocol,
+        queryParams: url.searchParams.toString(),
+        userAgent: userAgent.substring(0, 100)
+      });
+      
       if (!isAuthenticated) {
         console.error('❌ Voice WebSocket authentication failed - no subprotocol or params');
+        console.error('❌ [AUTH-FAIL] Available protocols:', protocols);
+        console.error('❌ [AUTH-FAIL] Query params:', url.searchParams.toString());
+        
+        // Send proper HTTP error response instead of destroying socket
+        socket.write('HTTP/1.1 401 Unauthorized\r\n' +
+                    'Content-Type: text/plain\r\n' +
+                    'Content-Length: 13\r\n\r\n' +
+                    'Unauthorized');
         socket.destroy();
         return;
       }
