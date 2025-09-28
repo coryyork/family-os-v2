@@ -62,6 +62,14 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   private heartbeatInterval: number | null = null;
   private lastPongTime = Date.now();
   
+  // SAFARI MOBILE FIX: Authentication and session management
+  private isSafariMobile = false;
+  private authToken: string | null = null;
+  private tokenRefreshInterval: number | null = null;
+  private isInBackground = false;
+  private reconnectAttempts = 0;
+  private maxReconnectAttempts = 5;
+  
   // CRITICAL FIX: Audio deduplication and queuing to prevent double playback
   private audioChunkQueue: ArrayBuffer[] = [];
   private isPlayingAudio = false;
@@ -82,6 +90,182 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
 
   constructor() {
     super();
+    
+    // SAFARI MOBILE FIX: Detect Safari mobile for special handling
+    this.isSafariMobile = this.detectSafariMobile();
+    
+    if (this.isSafariMobile) {
+      console.log("🍎 [VOICE-SAFARI] Safari mobile detected, enabling enhanced session management");
+      this.setupSafariMobileHandlers();
+    }
+  }
+  
+  // SAFARI MOBILE FIX: Detect Safari mobile browser
+  private detectSafariMobile(): boolean {
+    const userAgent = navigator.userAgent;
+    return /iPad|iPhone|iPod/.test(userAgent) && /Safari/.test(userAgent) && !/Chrome|CriOS|FxiOS/.test(userAgent);
+  }
+  
+  // SAFARI MOBILE FIX: Setup background/foreground handlers
+  private setupSafariMobileHandlers(): void {
+    // Listen for page visibility changes (Safari suspension)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        console.log("🍎 [VOICE-SAFARI] App went to background, preparing for suspension");
+        this.isInBackground = true;
+        this.handleBackgroundSuspension();
+      } else {
+        console.log("🍎 [VOICE-SAFARI] App returned to foreground, checking connection");
+        this.isInBackground = false;
+        this.handleForegroundResumption();
+      }
+    });
+    
+    // Listen for iOS-specific page restoration
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) {
+        console.log("🍎 [VOICE-SAFARI] Page restored from cache, checking session");
+        this.handleForegroundResumption();
+      }
+    });
+  }
+  
+  // SECURITY FIX: Get secure server-issued WebSocket token
+  private async getAuthToken(): Promise<string | null> {
+    try {
+      console.log("🔐 [WS-TOKEN] Fetching secure WebSocket token from server");
+      
+      const response = await fetch('/api/voice/ws-token', {
+        credentials: 'include',
+        cache: 'no-store', // Bypass any caching for fresh tokens
+        headers: {
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache'
+        }
+      });
+      
+      if (!response.ok) {
+        if (response.status === 401) {
+          console.error("🔐 [WS-TOKEN] Authentication required - user session invalid");
+        } else {
+          console.error(`🔐 [WS-TOKEN] Failed to fetch WebSocket token: ${response.status}`);
+        }
+        return null;
+      }
+      
+      const tokenData = await response.json();
+      
+      if (!tokenData.wsToken) {
+        console.error("🔐 [WS-TOKEN] Invalid token response - missing wsToken");
+        return null;
+      }
+      
+      console.log(`🔐 [WS-TOKEN] Received secure WebSocket token (expires in ${Math.round(tokenData.expiresIn / 1000 / 60)} minutes)`);
+      return tokenData.wsToken;
+    } catch (error) {
+      console.error("🔐 [WS-TOKEN] Error fetching WebSocket token:", error);
+      return null;
+    }
+  }
+  
+  // SAFARI MOBILE FIX: Handle background suspension
+  private handleBackgroundSuspension(): void {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      console.log("🍎 [VOICE-SAFARI] Gracefully closing connection before suspension");
+      this.ws.close(1000, 'Background suspension');
+    }
+    
+    // Clear token refresh interval
+    if (this.tokenRefreshInterval) {
+      clearInterval(this.tokenRefreshInterval);
+      this.tokenRefreshInterval = null;
+    }
+  }
+  
+  // SAFARI MOBILE FIX: Handle foreground resumption
+  private async handleForegroundResumption(): Promise<void> {
+    if (this.status !== "disconnected" && this.config) {
+      console.log("🍎 [VOICE-SAFARI] Attempting to reconnect after foreground resumption");
+      await this.reconnectWithFreshAuth();
+    }
+  }
+  
+  // SAFARI MOBILE FIX: Reconnect with fresh authentication
+  private async reconnectWithFreshAuth(): Promise<void> {
+    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+      console.error("🍎 [VOICE-SAFARI] Max reconnection attempts reached");
+      this.setStatus("error");
+      return;
+    }
+    
+    this.reconnectAttempts++;
+    console.log(`🍎 [VOICE-SAFARI] Reconnection attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts}`);
+    
+    try {
+      // Get fresh auth token
+      this.authToken = await this.getAuthToken();
+      if (!this.authToken) {
+        throw new Error("Failed to obtain auth token");
+      }
+      
+      // Reconnect with fresh token
+      await this.connect(this.config!);
+      this.reconnectAttempts = 0; // Reset on success
+    } catch (error) {
+      console.error("🍎 [VOICE-SAFARI] Reconnection failed:", error);
+      
+      // Exponential backoff for retry
+      const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), 30000);
+      setTimeout(() => {
+        this.reconnectWithFreshAuth();
+      }, delay);
+    }
+  }
+  
+  // SAFARI MOBILE FIX: Start proactive token refresh
+  private startTokenRefresh(): void {
+    // Clear any existing interval
+    if (this.tokenRefreshInterval) {
+      clearInterval(this.tokenRefreshInterval);
+    }
+    
+    // Refresh token every 5 minutes for Safari mobile
+    this.tokenRefreshInterval = window.setInterval(async () => {
+      if (this.ws?.readyState === WebSocket.OPEN) {
+        console.log("🍎 [VOICE-SAFARI] Refreshing auth token proactively");
+        try {
+          const newToken = await this.getAuthToken();
+          if (newToken) {
+            this.authToken = newToken;
+            console.log("🍎 [VOICE-SAFARI] Auth token refreshed successfully");
+          }
+        } catch (error) {
+          console.error("🍎 [VOICE-SAFARI] Token refresh failed:", error);
+        }
+      }
+    }, 5 * 60 * 1000); // 5 minutes
+    
+    console.log("🍎 [VOICE-SAFARI] Token refresh interval started");
+  }
+  
+  // SAFARI MOBILE FIX: Handle authentication errors
+  private async handleAuthenticationError(): Promise<void> {
+    console.log("🍎 [VOICE-SAFARI] Handling authentication error");
+    
+    // Clear token refresh interval
+    if (this.tokenRefreshInterval) {
+      clearInterval(this.tokenRefreshInterval);
+      this.tokenRefreshInterval = null;
+    }
+    
+    // Don't attempt reconnection if in background or already disconnected
+    if (this.isInBackground || this.status === "disconnected") {
+      console.log("🍎 [VOICE-SAFARI] Skipping reconnection - app in background or disconnected");
+      return;
+    }
+    
+    // Attempt to reconnect with fresh auth
+    await this.reconnectWithFreshAuth();
   }
 
   async connect(config: VoiceConfig): Promise<void> {
@@ -90,8 +274,18 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       hasUserId: !!config?.userId,
       hasCompanyId: !!config?.companyId,
       hasStatusChange: !!config?.onStatusChange,
+      isSafariMobile: this.isSafariMobile,
       timestamp: new Date().toISOString()
     });
+    
+    // SECURITY FIX: Get secure WebSocket token before connecting
+    console.log("🔐 [WS-TOKEN] Getting secure WebSocket token for connection");
+    this.authToken = await this.getAuthToken();
+    if (!this.authToken) {
+      console.error("🔐 [WS-TOKEN] Failed to get WebSocket token, connection aborted");
+      this.setStatus("error");
+      throw new Error("Authentication failed - unable to obtain WebSocket token");
+    }
     
     // CRITICAL FIX: Force complete disconnect before reconnecting
     if (this.ws && this.ws.readyState !== WebSocket.CLOSED) {
@@ -418,6 +612,12 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         if (this.config?.userId) params.append('userId', this.config.userId);
         if (this.config?.companyId) params.append('companyId', this.config.companyId);
         
+        // SECURITY FIX: Add secure WebSocket token
+        if (this.authToken) {
+          params.append('wsToken', this.authToken);
+          console.log("🔐 [WS-TOKEN] Secure WebSocket token added to connection");
+        }
+        
         // Build WebSocket URL for voice connection
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         let host = window.location.host;
@@ -480,6 +680,12 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           });
           this.setStatus("connected");
           this.lastPongTime = Date.now();
+          this.reconnectAttempts = 0; // Reset on successful connection
+          
+          // SAFARI MOBILE FIX: Start token refresh for Safari mobile
+          if (this.isSafariMobile) {
+            this.startTokenRefresh();
+          }
           
           // Start heartbeat for iOS mobile stability (every 25 seconds)
           this.heartbeatInterval = window.setInterval(() => {
@@ -566,6 +772,13 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             timestamp: new Date().toISOString(),
             cleanupFlag: this.cleanup
           });
+          
+          // SAFARI MOBILE FIX: Handle authentication errors
+          if (this.isSafariMobile && (event.code === 1008 || event.code === 1011)) {
+            console.error("🍎 [VOICE-SAFARI] Authentication error detected, attempting reconnection");
+            this.handleAuthenticationError();
+            return;
+          }
           
           // Clear heartbeat interval on close
           if (this.heartbeatInterval) {
