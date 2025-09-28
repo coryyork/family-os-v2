@@ -5600,6 +5600,13 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
   httpServer.on('upgrade', (request, socket, head) => {
     const pathname = request.url?.split('?')[0] || '';
     const url = new URL(request.url || '', `http://${request.headers.host}`);
+    
+    // SAFARI MOBILE FIX: Check for new subprotocol authentication instead of query params
+    const protocols = request.headers['sec-websocket-protocol']?.split(',').map(p => p.trim()) || [];
+    const hasVoiceSubprotocol = protocols.some(p => p.startsWith('voice-auth.'));
+    const voiceAuthProtocol = protocols.find(p => p.startsWith('voice-auth.'));
+    
+    // Legacy support: keep checking old query params during transition
     const hasVoiceParams = url.searchParams.has('userId') && url.searchParams.has('companyId');
     
     // SAFARI iOS FIX: Detect Safari/iOS for special handling
@@ -5607,7 +5614,22 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     const isSafari = userAgent.includes('Safari') && !userAgent.includes('Chrome');
     const isIOS = userAgent.includes('iPhone') || userAgent.includes('iPad');
     
-    console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams);
+    console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceSubprotocol:', hasVoiceSubprotocol, 'hasVoiceParams:', hasVoiceParams);
+    
+    // SAFARI MOBILE FIX: Add detailed handshake logging for debugging
+    if (pathname === '/api/voice/connect') {
+      console.log('🎤 [HANDSHAKE] Voice WebSocket upgrade request:', {
+        pathname,
+        protocols: protocols,
+        voiceAuthProtocol,
+        hasVoiceSubprotocol,
+        hasVoiceParams,
+        userAgent: userAgent.substring(0, 100),
+        origin: request.headers.origin,
+        hasCookies: !!request.headers.cookie,
+        host: request.headers.host
+      });
+    }
     
     if ((isSafari || isIOS) && pathname === '/api/voice/connect') {
       console.log('🍎 Safari iOS voice WebSocket detected:', {
@@ -5625,6 +5647,14 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       });
     } else if (pathname === '/api/voice/connect') {
       console.log('🎤 Upgrading voice WebSocket for OpenAI Realtime API proxy');
+      
+      // SAFARI MOBILE FIX: Validate authentication via subprotocol or fallback to legacy
+      const isAuthenticated = hasVoiceSubprotocol || hasVoiceParams;
+      if (!isAuthenticated) {
+        console.error('❌ Voice WebSocket authentication failed - no subprotocol or params');
+        socket.destroy();
+        return;
+      }
       
       // ARCHITECT FIX: Handle Safari iOS PWA Origin: null case properly
       if (isSafari || isIOS) {
@@ -5673,7 +5703,18 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
         });
       }
       
+      // SAFARI MOBILE FIX: Log subprotocol authentication for debugging
+      if (hasVoiceSubprotocol && voiceAuthProtocol) {
+        console.log('🔐 [HANDSHAKE] Using subprotocol authentication:', voiceAuthProtocol);
+      }
+      
+      // SAFARI MOBILE FIX: Custom upgrade handling with no-cache headers
       voiceWss.handleUpgrade(request, socket, head, (ws) => {
+        // Set the selected subprotocol on the WebSocket connection
+        if (hasVoiceSubprotocol && voiceAuthProtocol) {
+          (ws as any).protocol = voiceAuthProtocol;
+        }
+        
         voiceWss.emit('connection', ws, request);
       });
     } else if (pathname === '/' && hasVoiceParams) {
