@@ -38,7 +38,8 @@ Preferred communication style: Simple, everyday language.
 - Read-only Google Calendar events displayed with blue styling.
 
 ## Technical Implementations
-- **Voice AI**: Enhanced error handling and lifecycle management for Safari iOS PWAs, including bounded retry logic and PWA-aware error handling. Simplified data structures for voice AI processing of goals.
+- **Voice AI**: Fixed critical Safari Mobile WebSocket caching issue by temporarily disabling service worker for all browsers. Previous issue: users could only use voice AI once on Safari Mobile; after closing and reopening browser, WebSocket connections failed until cache was manually cleared. Solution: Complete service worker removal with aggressive cleanup to ensure reliable WebSocket connections. Enhanced error handling and lifecycle management for Safari iOS PWAs, including bounded retry logic and PWA-aware error handling. Simplified data structures for voice AI processing of goals.
+- **Service Worker**: Temporarily disabled (September 2025) to fix Safari Mobile voice AI reliability issues. Self-destructing service worker deployed to clean up existing installations. Offline functionality temporarily disabled to prioritize voice AI stability.
 - **Google Calendar Integration**: Secure OAuth2 flow with token encryption, UI for connect/disconnect, and event display.
 - **Recurring Todo Scheduler**: Background scheduler (runs every 5 minutes) to create recurring todo instances, with unique constraints and improved advancement logic.
 - **Email Integration**: SendGrid integration for inbound email processing to create todos, including webhook endpoint, security features (IP allowlist, token auth), and idempotency.
