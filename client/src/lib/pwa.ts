@@ -30,10 +30,21 @@ export class PWAManager {
     try {
       console.log('🔄 Registering service worker...');
       
-      this.registration = await navigator.serviceWorker.register('/sw.js', {
-        scope: '/',
-        updateViaCache: 'imports'
-      });
+      // Generate stable build ID that only changes on actual deployment
+      const isDev = import.meta.env.DEV;
+      
+      // In development, use a more stable identifier to avoid constant churn
+      // In production, this should be set by the build process
+      const buildId = isDev ? 'dev-stable' : (import.meta.env.VITE_BUILD_ID || 'prod-stable');
+      
+      // Register service worker with build ID and mode parameters
+      this.registration = await navigator.serviceWorker.register(
+        `/sw.js?v=${buildId}&mode=${isDev ? 'dev' : 'prod'}`, 
+        {
+          scope: '/',
+          updateViaCache: 'none'  // Always check for SW updates
+        }
+      );
 
       console.log('✅ Service worker registered successfully');
 

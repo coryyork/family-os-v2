@@ -1,32 +1,46 @@
 // DayZero.TEAM Service Worker
 // Provides offline functionality, caching, and background sync
 
-// Generate version-based cache names to ensure updates
-const SW_VERSION = '2.0.0';
-const BUILD_TIMESTAMP = Date.now();
-const CACHE_NAME = `dayzero-team-v${SW_VERSION}-${BUILD_TIMESTAMP}`;
-const STATIC_CACHE = `dayzero-static-v${SW_VERSION}-${BUILD_TIMESTAMP}`;
-const DYNAMIC_CACHE = `dayzero-dynamic-v${SW_VERSION}-${BUILD_TIMESTAMP}`;
+// Get build version from URL params (injected by registration) with error handling
+let BUILD_ID = 'default';
+let IS_DEV = false;
 
-// Environment detection
-const isDevelopment = location.hostname === 'localhost' || location.hostname.includes('replit.dev');
+try {
+  const urlParams = new URL(self.location.href).searchParams;
+  BUILD_ID = urlParams.get('v') || 'default';
+  IS_DEV = urlParams.get('mode') === 'dev';
+} catch (error) {
+  console.log('[SW] Failed to parse URL params, using defaults:', error);
+}
 
-// Resources to cache immediately
+// Generate version-based cache names that change per deployment
+const SW_VERSION = '2.1.0';
+const CACHE_NAME = `dayzero-team-v${SW_VERSION}-${BUILD_ID}`;
+const STATIC_CACHE = `dayzero-static-v${SW_VERSION}-${BUILD_ID}`;
+const DYNAMIC_CACHE = `dayzero-dynamic-v${SW_VERSION}-${BUILD_ID}`;
+
+// Resources to cache immediately (remove non-existent /src/ paths)
 const STATIC_ASSETS = [
   '/',
-  '/src/main.tsx',
-  '/src/index.css',
-  '/manifest.json',
-  // Add other critical assets here
+  '/manifest.json'
 ];
 
-// API endpoints that should be cached
-const API_CACHE_PATTERNS = [
+// API endpoints that are safe to cache (exclude real-time/dynamic endpoints)
+const SAFE_API_CACHE_PATTERNS = [
   '/api/user',
   '/api/teams',
   '/api/companies',
-  '/api/dashboard/stats',
-  '/api/notifications/unread-count'
+  '/api/dashboard/preferences'
+];
+
+// Dynamic endpoints that should NEVER be cached
+const NO_CACHE_PATTERNS = [
+  '/api/voice',
+  '/api/realtime',
+  '/api/presence',
+  '/api/notifications/unread-count',
+  '/api/ai/',
+  '/api/google-calendar/events'
 ];
 
 // Install event - cache static assets
@@ -72,7 +86,7 @@ self.addEventListener('activate', (event) => {
       }),
       
       // In development, also clear current caches to force updates
-      ...(isDevelopment ? [
+      ...(IS_DEV ? [
         caches.delete(STATIC_CACHE),
         caches.delete(DYNAMIC_CACHE),
         caches.delete(CACHE_NAME)
@@ -83,8 +97,9 @@ self.addEventListener('activate', (event) => {
   // Take control of all clients immediately
   self.clients.claim();
   
-  // In development, reload all clients to get fresh content
-  if (isDevelopment) {
+  // Force refresh in development to ensure fresh content
+  if (IS_DEV) {
+    self.skipWaiting();
     self.clients.matchAll().then(clients => {
       clients.forEach(client => {
         client.postMessage({ type: 'FORCE_RELOAD' });
@@ -107,13 +122,17 @@ self.addEventListener('fetch', (event) => {
   if (request.method === 'GET') {
     if (isStaticAsset(url.pathname)) {
       // In development: network first to get updates, in production: cache first
-      event.respondWith(isDevelopment ? networkFirst(request) : cacheFirst(request));
+      event.respondWith(IS_DEV ? networkFirst(request) : cacheFirst(request));
     } else if (isApiRequest(url.pathname)) {
-      // API requests - always network first with cache fallback
-      event.respondWith(networkFirst(request));
+      // API requests - check if safe to cache
+      if (isSafeToCacheApi(url.pathname)) {
+        event.respondWith(networkFirstWithHeaders(request));
+      } else {
+        event.respondWith(networkOnlyResponse(request));
+      }
     } else {
       // Pages - network first in development, stale while revalidate in production
-      event.respondWith(isDevelopment ? networkFirst(request) : staleWhileRevalidate(request));
+      event.respondWith(IS_DEV ? networkFirst(request) : staleWhileRevalidate(request));
     }
   }
 });
@@ -188,6 +207,16 @@ function isApiRequest(pathname) {
   return pathname.startsWith('/api/');
 }
 
+function isSafeToCacheApi(pathname) {
+  // Check if it's in safe cache patterns
+  const isSafe = SAFE_API_CACHE_PATTERNS.some(pattern => pathname.startsWith(pattern));
+  
+  // Check if it's explicitly in no-cache patterns
+  const isNoCachePattern = NO_CACHE_PATTERNS.some(pattern => pathname.includes(pattern));
+  
+  return isSafe && !isNoCachePattern;
+}
+
 // Cache strategies
 
 async function cacheFirst(request) {
@@ -215,9 +244,44 @@ async function networkFirst(request) {
     const networkResponse = await fetch(request);
     
     if (networkResponse.ok) {
-      // Cache successful API responses
-      const cache = await caches.open(DYNAMIC_CACHE);
+      // Cache successful responses for static assets
+      const cache = await caches.open(STATIC_CACHE);
       cache.put(request, networkResponse.clone());
+    }
+    
+    return networkResponse;
+  } catch (error) {
+    console.log('[SW] Network failed, trying cache:', request.url);
+    
+    const cachedResponse = await caches.match(request);
+    if (cachedResponse) {
+      return cachedResponse;
+    }
+    
+    // Return offline response
+    return new Response('Offline', { status: 503 });
+  }
+}
+
+// Network-first with header respect for API responses
+async function networkFirstWithHeaders(request) {
+  try {
+    const networkResponse = await fetch(request);
+    
+    if (networkResponse.ok) {
+      // Check cache-control headers before caching
+      const cacheControl = networkResponse.headers.get('cache-control') || '';
+      const shouldCache = !cacheControl.includes('no-store') && 
+                         !cacheControl.includes('private') && 
+                         !cacheControl.includes('max-age=0') &&
+                         !cacheControl.includes('no-cache') &&
+                         !cacheControl.includes('must-revalidate') &&
+                         !networkResponse.headers.has('set-cookie');
+      
+      if (shouldCache) {
+        const cache = await caches.open(DYNAMIC_CACHE);
+        cache.put(request, networkResponse.clone());
+      }
     }
     
     return networkResponse;
@@ -233,6 +297,24 @@ async function networkFirst(request) {
     return new Response(JSON.stringify({
       error: 'offline',
       message: 'This request failed because you are offline.'
+    }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }
+}
+
+// Network-only response (no caching)
+async function networkOnlyResponse(request) {
+  try {
+    return await fetch(request);
+  } catch (error) {
+    console.log('[SW] Network-only request failed:', request.url);
+    
+    // Return error response for dynamic endpoints
+    return new Response(JSON.stringify({
+      error: 'offline',
+      message: 'This real-time request requires an internet connection.'
     }), {
       status: 503,
       headers: { 'Content-Type': 'application/json' }
