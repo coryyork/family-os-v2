@@ -97,81 +97,73 @@ export class PWAManager {
   }
 
   async init(): Promise<void> {
-    // SAFARI CHECK FIRST: Check Safari before anything else
-    console.log('🔍 [PWA] Initializing PWA Manager...');
-    const isSafari = this.isSafariBrowser();
+    // TEMPORARY FIX: Disable service worker for ALL browsers to fix voice AI issues
+    console.log('⚠️ [PWA] Service Worker DISABLED - Temporary fix for voice AI reliability');
+    console.log('🔧 [PWA] Cleaning up any existing service workers...');
     
-    if (isSafari) {
-      console.log('🍎 [SAFARI-DETECTED] Safari browser confirmed - service worker will be DISABLED');
-      console.log('🍎 [SAFARI-DETECTED] This prevents voice AI cache issues on Safari');
-      
-      // Try to unregister any existing service workers
-      try {
-        if ('serviceWorker' in navigator) {
-          const registrations = await navigator.serviceWorker.getRegistrations();
-          if (registrations.length > 0) {
-            console.log('🍎 [SAFARI-FIX] Found existing service workers on Safari, unregistering...');
-            for (const registration of registrations) {
+    // Aggressively unregister ALL existing service workers on every load
+    try {
+      if ('serviceWorker' in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        if (registrations.length > 0) {
+          console.log(`🧹 [PWA] Found ${registrations.length} service workers to clean up...`);
+          
+          for (const registration of registrations) {
+            try {
               const success = await registration.unregister();
-              console.log(`🍎 [SAFARI-FIX] Service worker unregistered: ${success}`);
+              console.log(`🗑️ [PWA] Service worker unregistered: ${success} - Scope: ${registration.scope}`);
+            } catch (err) {
+              console.error('❌ [PWA] Failed to unregister worker:', err);
             }
+          }
+          
+          // Also clear all caches to ensure clean state
+          if ('caches' in window) {
+            const cacheNames = await caches.keys();
+            console.log(`🧹 [PWA] Found ${cacheNames.length} caches to clear...`);
             
-            // Clear caches as well
-            if ('caches' in window) {
-              const cacheNames = await caches.keys();
-              for (const name of cacheNames) {
+            for (const name of cacheNames) {
+              try {
                 await caches.delete(name);
-                console.log(`🍎 [SAFARI-FIX] Deleted cache: ${name}`);
+                console.log(`🗑️ [PWA] Deleted cache: ${name}`);
+              } catch (err) {
+                console.error('❌ [PWA] Failed to delete cache:', err);
               }
             }
-            
-            console.log('✅ [SAFARI-FIX] All service workers and caches cleared for Safari');
-            
-            // Store a flag to prevent re-registration
-            sessionStorage.setItem('safari-sw-unregistered', 'true');
-            
-            // If we just unregistered, reload once to ensure clean state
-            if (!sessionStorage.getItem('safari-reloaded')) {
-              sessionStorage.setItem('safari-reloaded', 'true');
-              console.log('🔄 [SAFARI-FIX] Reloading page for clean state...');
-              window.location.reload();
-              return;
-            }
-          } else {
-            console.log('✅ [SAFARI-FIX] No service workers found on Safari - clean state');
           }
+          
+          console.log('✅ [PWA] All service workers and caches cleared');
+          
+          // Mark that we've done cleanup this session
+          sessionStorage.setItem('sw-cleanup-done', 'true');
+          
+          // Force reload once if we just cleaned up and haven't reloaded yet
+          if (!sessionStorage.getItem('sw-cleanup-reloaded')) {
+            sessionStorage.setItem('sw-cleanup-reloaded', 'true');
+            console.log('🔄 [PWA] Reloading page for completely clean state...');
+            window.location.reload();
+            return;
+          }
+        } else {
+          console.log('✅ [PWA] No service workers found - clean state');
         }
-      } catch (error) {
-        console.error('❌ [SAFARI-FIX] Error unregistering service workers:', error);
+      } else {
+        console.log('ℹ️ [PWA] Service workers not supported in this browser');
       }
-      
-      console.log('🍎 [SAFARI-FIX] Exiting PWA init - Safari detected, no service worker will be registered');
-      return; // Exit early for Safari
+    } catch (error) {
+      console.error('❌ [PWA] Error during service worker cleanup:', error);
     }
     
-    // NON-SAFARI BROWSERS: Continue with normal service worker registration
-    console.log('✅ [PWA] Not Safari - proceeding with service worker registration');
+    // DO NOT REGISTER ANY NEW SERVICE WORKERS
+    console.log('🚫 [PWA] Service worker registration SKIPPED - Voice AI will work reliably');
+    console.log('📢 [PWA] Note: Offline functionality temporarily disabled to ensure voice AI reliability');
     
-    // Check if we're in a secure context (required for service workers)
-    if (!window.isSecureContext && location.hostname !== 'localhost') {
-      console.log('⚠️ Not in secure context, service worker registration skipped');
-      console.log('📱 PWA features may be limited but app will still function');
-      return;
-    }
-
-    if (!('serviceWorker' in navigator)) {
-      console.log('❌ Service workers not supported in this browser');
-      console.log('📱 PWA features may be limited but app will still function');
-      return;
-    }
-
-    try {
-      console.log('🔄 Registering service worker...');
-      
-      this.registration = await navigator.serviceWorker.register('/sw.js', {
-        scope: '/',
-        updateViaCache: 'imports'
-      });
+    // Exit early - no service worker registration
+    return;
+    
+    // REMOVED: All service worker registration code below this line
+    // This code is now unreachable and left commented for reference
+    /* Service worker registration disabled to fix voice AI issues */
 
       console.log('✅ Service worker registered successfully');
 
