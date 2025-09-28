@@ -595,13 +595,19 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         // PRODUCTION VOICE CONNECTION: Support connecting to live environment
         console.log("🎤 [VOICE] Configuring voice WebSocket connection for production environment");
         
-        // CRITICAL FIX: Only use production endpoint when explicitly configured
+        // PRODUCTION FIX: Force secure protocol and correct URL for production
+        const isProduction = window.location.hostname !== 'localhost' && !window.location.hostname.includes('replit.dev');
+        
         if (import.meta.env.VITE_VOICE_WS_URL) {
           // Use explicit production voice URL from environment
           wsUrl = import.meta.env.VITE_VOICE_WS_URL;
           console.log("🌍 [VOICE] Using configured production voice endpoint:", wsUrl);
+        } else if (isProduction) {
+          // PRODUCTION: Always use HTTPS/WSS and current production domain
+          wsUrl = `wss://${window.location.host}/api/voice/connect`;
+          console.log("🔧 [VOICE] Production mode - using secure WebSocket:", wsUrl);
         } else {
-          // SAFARI MOBILE FIX: Use current host for development (Replit or localhost)
+          // DEVELOPMENT: Use current host for development (Replit or localhost)
           const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
           // Use hostname and port separately to avoid 'undefined' in URLs
           const hostname = window.location.hostname;
@@ -609,7 +615,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           // Only include port if it's explicitly defined and not default ports
           const hostPart = port && port !== '80' && port !== '443' ? `${hostname}:${port}` : hostname;
           wsUrl = `${protocol}//${hostPart}/api/voice/connect`;
-          console.log("🔧 [VOICE] Using current host for voice endpoint:", wsUrl);
+          console.log("🔧 [VOICE] Development mode - using current host:", wsUrl);
         }
         
         if (false && isStandalone && window.location.host.includes('localhost')) {
@@ -692,7 +698,18 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           timestamp: new Date().toISOString()
         });
         
-        // PRODUCTION FIX: Validate URL before creating WebSocket
+        // PRODUCTION FIX: Comprehensive URL validation and logging
+        console.log("🔍 [VOICE] Final WebSocket URL constructed:", wsUrl);
+        console.log("🔍 [VOICE] URL breakdown:", {
+          protocol: wsUrl.split('://')[0],
+          host: wsUrl.split('://')[1]?.split('/')[0],
+          path: '/' + wsUrl.split('/').slice(3).join('/'),
+          fullUrl: wsUrl,
+          windowHost: window.location.host,
+          windowProtocol: window.location.protocol,
+          isProduction: window.location.hostname !== 'localhost' && !window.location.hostname.includes('replit.dev')
+        });
+        
         if (!wsUrl.includes('/api/voice/connect')) {
           const errorMsg = `❌ [VOICE] Invalid WebSocket URL - missing /api/voice/connect path: ${wsUrl}`;
           console.error(errorMsg);
@@ -709,8 +726,15 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         console.log("🎤 [VOICE] FINAL URL VERIFICATION: Protocol:", wsUrl.split('://')[0], "Host:", wsUrl.split('://')[1]?.split('/')[0]);
         
         // Create WebSocket with subprotocol authentication (Safari-compatible)
+        console.log("🎤 [VOICE] Creating WebSocket with URL:", wsUrl);
+        console.log("🎤 [VOICE] Using auth subprotocol:", authSubprotocol);
         this.ws = new WebSocket(wsUrl, [authSubprotocol]);
-        console.log("🚀 [DEBUG] Voice WebSocket object created, readyState:", this.ws.readyState);
+        console.log("🚀 [DEBUG] Voice WebSocket object created:", {
+          readyState: this.ws.readyState,
+          url: this.ws.url,
+          protocol: this.ws.protocol,
+          actualURL: this.ws.url
+        });
 
         // Add detailed event listeners with debugging
         this.ws.onopen = (event) => {
