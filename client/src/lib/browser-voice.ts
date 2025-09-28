@@ -1,8 +1,6 @@
 // Browser-based voice service using Web Speech API
 // This provides immediate working voice functionality
 
-import { SafariCacheWorkaround } from './safari-cache-workaround';
-
 export type VoiceStatus = "disconnected" | "connecting" | "connected" | "listening" | "speaking" | "error";
 
 export interface BrowserVoiceConfig {
@@ -142,24 +140,11 @@ export class BrowserVoiceService {
       console.log("📤 Sending message to AI:", text);
       
       // Send to existing chat API (handles SSE streaming)
-      // SAFARI iOS LIVE SITE FIX: Aggressive cache prevention for Safari Mobile
-      const safariParams = SafariCacheWorkaround.getCacheBustingParams();
-      const queryParams = new URLSearchParams({
-        nocache: Date.now().toString(),
-        ...safariParams
-      });
-      
-      const fetchOptions = SafariCacheWorkaround.getSafariFetchOptions({
+      const response = await fetch('/api/ai/chat', {
         method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Cache-Control': 'no-store'
-        },
-        body: JSON.stringify({ message: text }),
-        cache: 'no-store'
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text })
       });
-      
-      const response = await fetch(`/api/ai/chat?${queryParams}`, fetchOptions);
 
       if (!response.ok) {
         throw new Error(`Chat API error: ${response.status}`);

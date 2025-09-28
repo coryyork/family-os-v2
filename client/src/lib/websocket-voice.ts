@@ -1,5 +1,3 @@
-// WORKING APP APPROACH: Removed SafariCacheWorkaround - not needed with direct WebSocket connection
-
 interface VoiceConfig {
   onMessage?: (message: string) => void;
   onError?: (error: Error) => void;
@@ -81,34 +79,12 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   
   // MUTE STATE: Allow user to stop audio input while keeping session active
   private isMuted = false;
-  
-  // SAFARI iOS CACHE FIX: Track session and cached state
-  private sessionId = Date.now().toString(36);
-  private lastSessionCleanup = 0;
-  private pageVisibilityHandler: ((event: Event) => void) | null = null;
-  private pageHideHandler: ((event: Event) => void) | null = null;
-  private beforeUnloadHandler: ((event: BeforeUnloadEvent) => void) | null = null;
 
   constructor() {
     super();
-    
-    // SAFARI iOS LIVE SITE FIX: Clear stale cached state on construction
-    if (this.isIOSSafari()) {
-      console.log("🍎 [SAFARI-LIVE] Detected Safari iOS - clearing stale cached state");
-      // Force clear any cached audio state from previous sessions
-      this.clearSafariIOSCachedState();
-    }
-    
-    // Initialize Safari iOS page lifecycle handlers
-    if (this.isIOSSafari() || this.isIOSDevice()) {
-      this.initializeSafariLifecycleHandlers();
-    }
   }
 
   async connect(config: VoiceConfig): Promise<void> {
-    // WORKING APP APPROACH: Direct connection without cache clearing
-    console.log("🎤 [VOICE] Starting direct connection without cache management");
-    
     console.log("🎤 [VOICE-DEBUG] ========== VOICE CONNECTION START ==========");
     console.log("🎤 [VOICE-DEBUG] Config received:", {
       hasUserId: !!config?.userId,
@@ -132,21 +108,6 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     
     if (isIOSSafari || isIOSDevice) {
       console.log("🍎 [Safari iOS] Adding iOS-specific connection delay for session stability...");
-      
-      // MOBILE OPTIMIZATION: Enhanced reconnection for iOS Safari
-      await this.detectAndCleanupStaleCachedState();
-      
-      // SAFARI iOS CACHE FIX: Always clear AudioContext for Safari iOS
-      if (this.audioContext) {
-        console.log("🍎 [Safari iOS] Forcing AudioContext cleanup for fresh start...");
-        try {
-          await this.audioContext.close();
-        } catch (err) {
-          console.warn("🍎 [Safari iOS] AudioContext close error (expected):", err);
-        }
-        this.audioContext = null;
-      }
-      
       // Add extra delay for Safari iOS to allow session state to stabilize
       await new Promise(resolve => setTimeout(resolve, 250));
     }
@@ -195,34 +156,6 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       // Set up Web Audio API for microphone processing
       console.log("🎵 [VOICE-DEBUG] Starting Web Audio API setup...");
       await this.setupWebAudio();
-      
-      // PWA RACE CONDITION FIX: Ensure audio setup is ready before WebSocket connection
-      if (this.isPWAMode() && (!this.audioContext || !this.mediaStream)) {
-        console.log("🍎 [PWA-FIX] Audio setup incomplete - checking for recovery in progress...");
-        
-        // If we're in PWA mode and audio setup failed, wait for potential recovery
-        const maxWaitTime = 3000; // 3 seconds max wait
-        const checkInterval = 100; // Check every 100ms
-        let waited = 0;
-        
-        while (waited < maxWaitTime && this.status === "connecting") {
-          // Check if recovery completed successfully
-          if (this.audioContext && this.audioContext.state !== 'closed') {
-            console.log("🍎 [PWA-FIX] Audio recovery detected - proceeding with connection");
-            break;
-          }
-          
-          await new Promise(resolve => setTimeout(resolve, checkInterval));
-          waited += checkInterval;
-        }
-        
-        // If still no audio context after waiting, proceed anyway for graceful degradation
-        if (!this.audioContext && this.isPWAMode()) {
-          console.log("🍎 [PWA-FIX] Proceeding without audio setup - user can retry manually");
-          // Don't throw error in PWA - allow graceful degradation
-        }
-      }
-      
       console.log("✅ [VOICE-DEBUG] Web Audio API setup completed successfully");
 
       // Connect to our backend WebSocket proxy (not directly to OpenAI)
@@ -283,31 +216,8 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         }
       }
 
-      // SAFARI iOS LIVE SITE FIX: Always create fresh AudioContext for Safari iOS
-      const isIOSSafari = this.isIOSSafari();
-      if (isIOSSafari) {
-        // Force fresh AudioContext creation for Safari iOS (prevents cache issues)
-        if (this.audioContext) {
-          console.log("🍎 [SAFARI-LIVE] Closing existing AudioContext for fresh creation...");
-          try {
-            await this.audioContext.close();
-          } catch (err) {
-            console.warn("🍎 [SAFARI-LIVE] AudioContext close warning:", err);
-          }
-          this.audioContext = null;
-        }
-        
-        // Clear any global reference that Safari might cache
-        if ((window as any).__safariAudioContext) {
-          try {
-            await (window as any).__safariAudioContext.close();
-          } catch (e) {
-            // Ignore errors
-          }
-          delete (window as any).__safariAudioContext;
-        }
-      } else if (this.audioContext && this.audioContext.state !== 'closed') {
-        // Non-Safari: Reuse existing AudioContext if available
+      // SAFARI iOS FIX: Reuse existing AudioContext if available
+      if (this.audioContext && this.audioContext.state !== 'closed') {
         console.log("🔊 [SAFARI FIX] Reusing existing AudioContext:", {
           state: this.audioContext.state,
           sampleRate: this.audioContext.sampleRate
@@ -340,47 +250,35 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           console.log("🔊 [DEBUG] AudioContext created:", {
             state: this.audioContext.state,
             sampleRate: this.audioContext.sampleRate,
-            destination: !!this.audioContext.destination,
-            isPWA: this.isPWAMode()
+            destination: !!this.audioContext.destination
           });
         } catch (contextError: any) {
           console.error("❌ [SAFARI FIX] Failed to create AudioContext:", contextError);
           
-          // FIXED: PWA-aware error handling - less aggressive for PWAs
+          // Enhanced Safari iOS user interaction requirement handling
           const isIOSSafari = this.isIOSSafari();
           const isIOSDevice = this.isIOSDevice();
-          const isPWA = this.isPWAMode();
           
           // Provide user-friendly error messages with actionable guidance
           if (isIOSSafari && (contextError.name === 'InvalidStateError' || contextError.name === 'NotAllowedError')) {
-            console.error("🍎 [SAFARI iOS] AudioContext creation blocked");
+            console.error("🍎 [SAFARI iOS] AudioContext creation blocked - user interaction required");
             this.handleAudioContextInteractionError(contextError, "Safari on iOS");
-            return; // Exit early - handleAudioContextInteractionError will handle PWA vs non-PWA
+            return; // Exit early to allow retry
           }
           
           // Handle other common iOS WebView errors (including Replit app)
           if (isIOSDevice && contextError.name === 'InvalidStateError') {
-            console.error("🍎 [iOS] AudioContext creation failed");
+            console.error("🍎 [iOS] AudioContext creation failed - may need user gesture");
             this.handleAudioContextInteractionError(contextError, "iOS device");
-            return; // Exit early - handleAudioContextInteractionError will handle PWA vs non-PWA
+            return; // Exit early to allow retry
           }
           
-          // Handle generic AudioContext errors - graceful for PWAs, strict for non-PWAs
+          // Handle generic AudioContext errors
           if (contextError.name === 'NotSupportedError') {
-            if (isPWA) {
-              console.error("🍎 [PWA] AudioContext not supported - attempting graceful recovery");
-              this.handleAudioContextInteractionError(contextError, "PWA");
-              return;
-            }
             throw new Error("Audio is not supported in this browser. Please use a modern browser with audio support.");
           }
           
           if (contextError.name === 'NotAllowedError') {
-            if (isPWA) {
-              console.error("🍎 [PWA] AudioContext denied - attempting graceful recovery");
-              this.handleAudioContextInteractionError(contextError, "PWA");
-              return;
-            }
             throw new Error("Audio access was denied. Please allow audio permissions and try again.");
           }
           
@@ -581,8 +479,14 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     return new Promise(async (resolve, reject) => {
       try {
         // Connect to our backend WebSocket proxy (not directly to OpenAI)
-        // WORKING APP APPROACH: Use session-based authentication (no URL parameters needed)
-        console.log("🎤 [VOICE] Using session-based authentication (no URL parameters required)");
+        // CRITICAL: Ensure userId and companyId are present for authentication
+        if (!this.config?.userId || !this.config?.companyId) {
+          throw new Error("Voice service requires authenticated user ID and company ID");
+        }
+        
+        const params = new URLSearchParams();
+        params.append('userId', this.config.userId);
+        params.append('companyId', this.config.companyId);
         
         // iOS PWA CRITICAL FIX: Detect standalone mode and force production URLs  
         const isStandalone = (navigator as any).standalone || 
@@ -592,66 +496,27 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         // Build production-safe WebSocket URL for voice connection
         let wsUrl: string;
         
-        // PRODUCTION VOICE CONNECTION: Support connecting to live environment
-        console.log("🎤 [VOICE] Configuring voice WebSocket connection for production environment");
-        
-        // PRODUCTION FIX: Force secure protocol and correct URL for production
-        const isProduction = window.location.hostname !== 'localhost' && !window.location.hostname.includes('replit.dev');
-        
-        if (import.meta.env.VITE_VOICE_WS_URL) {
-          // Use explicit production voice URL from environment
-          wsUrl = import.meta.env.VITE_VOICE_WS_URL;
-          console.log("🌍 [VOICE] Using configured production voice endpoint:", wsUrl);
-        } else if (isProduction) {
-          // PRODUCTION: Always use HTTPS/WSS and current production domain
-          wsUrl = `wss://${window.location.host}/api/voice/connect`;
-          console.log("🔧 [VOICE] Production mode - using secure WebSocket:", wsUrl);
-        } else {
-          // DEVELOPMENT: Use current host for development (Replit or localhost)
-          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-          // Use hostname and port separately to avoid 'undefined' in URLs
-          const hostname = window.location.hostname;
-          const port = window.location.port;
-          // Only include port if it's explicitly defined and not default ports
-          const hostPart = port && port !== '80' && port !== '443' ? `${hostname}:${port}` : hostname;
-          wsUrl = `${protocol}//${hostPart}/api/voice/connect`;
-          console.log("🔧 [VOICE] Development mode - using current host:", wsUrl);
-        }
-        
-        if (false && isStandalone && window.location.host.includes('localhost')) {
+        if (isStandalone && window.location.host.includes('localhost')) {
           // iOS PWA reporting localhost - fetch correct URL from server
           console.log("🍎 [VOICE-iOS] Detected iOS PWA, fetching WebSocket config from server...");
           
           try {
-            // WORKING APP APPROACH: Simple credentials include without cache-busting
-            const fetchOptions = {
-              credentials: 'include' as RequestCredentials,
-              cache: 'no-store' as RequestCache,
-              headers: {
-                'Cache-Control': 'no-store'
-              }
-            };
-            
-            const response = await fetch('/api/ws-config', fetchOptions);
+            const response = await fetch('/api/ws-config', { credentials: 'include' });
             if (response.ok) {
               const wsConfig = await response.json();
               
               // Normalize URL and enforce correct path
               let baseUrl = wsConfig.voiceUrl;
-              // SAFARI MOBILE FIX: Use robust URL construction as fallback
-              let fallbackUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}://`;
-              const hostname = window.location.hostname;
-              const port = window.location.port;
-              const hostPart = port && port !== '80' && port !== '443' ? `${hostname}:${port}` : hostname;
-              fallbackUrl += `${hostPart}/api/voice/connect`;
-              const urlObj = new URL(baseUrl || fallbackUrl);
+              const urlObj = new URL(baseUrl || `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/realtime-voice`);
               
               // Force correct path if missing or incorrect
               if (!urlObj.pathname || urlObj.pathname === '/') {
-                urlObj.pathname = '/api/voice/connect';
+                urlObj.pathname = '/realtime-voice';
               }
               
-              // SESSION AUTH: No URL parameters needed with session-based authentication
+              // Add query parameters (required for authentication)
+              urlObj.searchParams.set('userId', this.config.userId);
+              urlObj.searchParams.set('companyId', this.config.companyId);
               
               wsUrl = urlObj.toString();
               console.log("🍎 [VOICE-iOS] Normalized URL:", wsUrl);
@@ -662,14 +527,39 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             console.error("🍎 [VOICE-iOS] Failed to fetch WebSocket config:", error);
             throw new Error("Unable to determine production URL for iOS PWA. Please try refreshing the app.");
           }
+        } else {
+          // Standard URL construction with production safety
+          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          let host = window.location.host;
+          
+          // Handle edge cases in host detection
+          if (!host || host === 'undefined' || host.includes(':undefined') || host === '') {
+            console.warn("⚠️ [VOICE] Invalid host detected, reconstructing");
+            const hostname = window.location.hostname || 'localhost';
+            const port = window.location.port;
+            
+            if (protocol === 'wss:' && !port) {
+              host = hostname; // Production HTTPS - no explicit port needed
+            } else if (protocol === 'ws:' && !port) {
+              host = `${hostname}:5000`; // Development HTTP - explicit port needed
+            } else {
+              host = `${hostname}:${port}`; // Custom port specified
+            }
+            console.log("🔧 [VOICE] Reconstructed host:", host);
+          }
+          
+          // Standard URL construction with path normalization
+          const baseUrl = `${protocol}//${host}`;
+          const urlObj = new URL(baseUrl);
+          urlObj.pathname = '/realtime-voice';
+          params.forEach((value, key) => urlObj.searchParams.set(key, value));
+          wsUrl = urlObj.toString();
         }
-        
-        // URL IS ALREADY SET ABOVE - No additional construction needed
         
         // Final URL validation and path enforcement
         const finalUrlObj = new URL(wsUrl);
         if (!finalUrlObj.pathname || finalUrlObj.pathname === '/') {
-          finalUrlObj.pathname = '/api/voice/connect';
+          finalUrlObj.pathname = '/realtime-voice';
           wsUrl = finalUrlObj.toString();
           console.log("🔧 [VOICE] Enforced correct path:", wsUrl);
         }
@@ -698,43 +588,19 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           timestamp: new Date().toISOString()
         });
         
-        // PRODUCTION FIX: Comprehensive URL validation and logging
-        console.log("🔍 [VOICE] Final WebSocket URL constructed:", wsUrl);
-        console.log("🔍 [VOICE] URL breakdown:", {
-          protocol: wsUrl.split('://')[0],
-          host: wsUrl.split('://')[1]?.split('/')[0],
-          path: '/' + wsUrl.split('/').slice(3).join('/'),
-          fullUrl: wsUrl,
-          windowHost: window.location.host,
-          windowProtocol: window.location.protocol,
-          isProduction: window.location.hostname !== 'localhost' && !window.location.hostname.includes('replit.dev')
-        });
-        
-        if (!wsUrl.includes('/api/voice/connect')) {
-          const errorMsg = `❌ [VOICE] Invalid WebSocket URL - missing /api/voice/connect path: ${wsUrl}`;
+        // PRODUCTION FIX: Validate URL before creating WebSocket
+        if (!wsUrl.includes('/realtime-voice')) {
+          const errorMsg = `❌ [VOICE] Invalid WebSocket URL - missing /realtime-voice path: ${wsUrl}`;
           console.error(errorMsg);
-          throw new Error(`Voice connection failed: Invalid URL constructed. Expected path '/api/voice/connect' but got: ${wsUrl}`);
+          throw new Error(`Voice connection failed: Invalid URL constructed. Expected path '/realtime-voice' but got: ${wsUrl}`);
         }
         
-        // SAFARI MOBILE FIX: Use subprotocol-based authentication (Safari requirement)
-        // Create unique session nonce for cache-busting and authentication
-        const sessionNonce = Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
-        const authSubprotocol = `voice-auth.${sessionNonce}`;
+        // CRITICAL: Add unique identifier to prevent confusion with presence connections
+        const connectionId = `voice-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+        console.log("🎤 [VOICE] Creating voice WebSocket with ID:", connectionId, "URL:", wsUrl);
         
-        console.log("🍎 [SAFARI-FIX] Using WebSocket subprotocol authentication for Safari Mobile reliability");
-        console.log("🎤 [VOICE] Creating fresh voice WebSocket with subprotocol auth");
-        console.log("🎤 [VOICE] FINAL URL VERIFICATION: Protocol:", wsUrl.split('://')[0], "Host:", wsUrl.split('://')[1]?.split('/')[0]);
-        
-        // Create WebSocket with subprotocol authentication (Safari-compatible)
-        console.log("🎤 [VOICE] Creating WebSocket with URL:", wsUrl);
-        console.log("🎤 [VOICE] Using auth subprotocol:", authSubprotocol);
-        this.ws = new WebSocket(wsUrl, [authSubprotocol]);
-        console.log("🚀 [DEBUG] Voice WebSocket object created:", {
-          readyState: this.ws.readyState,
-          url: this.ws.url,
-          protocol: this.ws.protocol,
-          actualURL: this.ws.url
-        });
+        this.ws = new WebSocket(wsUrl);
+        console.log("🚀 [DEBUG] Voice WebSocket object created, readyState:", this.ws.readyState);
 
         // Add detailed event listeners with debugging
         this.ws.onopen = (event) => {
@@ -845,15 +711,11 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           // Provide iOS specific error message
           let errorMessage = "WebSocket connection error - please check your internet connection and try again";
           if (this.isIOSDevice()) {
-            errorMessage = "Voice connection failed on Safari iOS. Please try these steps: 1) Refresh the page, 2) Check your internet connection, 3) Make sure Safari is updated to the latest version.";
+            errorMessage = "Voice connection failed. iOS devices may require a page refresh to establish a stable connection.";
           }
           
           const connectionError = new Error(errorMessage);
           this.config?.onError?.(connectionError);
-          
-          // WORKING APP APPROACH: Simple error logging without forced refreshes
-          console.error("🎤 [VOICE] Connection failed - user can retry manually");
-          
           reject(connectionError);
         };
 
@@ -894,11 +756,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           if (!this.cleanup) {
             console.log("⚠️ [DEBUG] Unexpected closure, setting error status");
             this.setStatus("error");
-            const errorMsg = `WebSocket connection lost: ${event.code} ${event.reason || closeCodeMeanings[event.code as keyof typeof closeCodeMeanings] || 'Unknown reason'}`;
-            this.config?.onError?.(new Error(errorMsg));
-            
-            // WORKING APP APPROACH: Simple error logging without forced refresh
-            console.error("🎤 [VOICE] Unexpected disconnect (code: " + event.code + ") - user can retry");
+            this.config?.onError?.(new Error(`WebSocket connection lost: ${event.code} ${event.reason || closeCodeMeanings[event.code as keyof typeof closeCodeMeanings] || 'Unknown reason'}`));
           } else {
             console.log("✅ [DEBUG] Expected closure due to cleanup");
           }
@@ -912,7 +770,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             this.ws?.close();
             reject(new Error("WebSocket connection timeout"));
           }
-        }, this.isMobileDevice() ? 15000 : 10000); // MOBILE OPTIMIZATION: 15s timeout for mobile devices
+        }, 10000); // 10 second timeout
         
         // Clear timeout once connection is established
         this.ws.addEventListener('open', () => {
@@ -1414,23 +1272,6 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     this.cleanup = true;
     this.isListening = false;
     
-    // SAFARI iOS FIX: Remove page lifecycle event listeners
-    if (this.isIOSSafari() || this.isIOSDevice()) {
-      if (this.pageVisibilityHandler) {
-        document.removeEventListener('visibilitychange', this.pageVisibilityHandler);
-        this.pageVisibilityHandler = null;
-      }
-      if (this.pageHideHandler) {
-        window.removeEventListener('pagehide', this.pageHideHandler);
-        this.pageHideHandler = null;
-      }
-      if (this.beforeUnloadHandler) {
-        window.removeEventListener('beforeunload', this.beforeUnloadHandler);
-        this.beforeUnloadHandler = null;
-      }
-      console.log("🍎 [Safari iOS] Removed page lifecycle event listeners");
-    }
-    
     // Clear heartbeat interval
     if (this.heartbeatInterval) {
       clearInterval(this.heartbeatInterval);
@@ -1490,34 +1331,24 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       }
     }
 
-    // SAFARI iOS FIX: Close AudioContext for Safari iOS to prevent cache issues
+    // SAFARI iOS FIX: Suspend AudioContext instead of closing it
+    // This allows reuse in future connections without requiring user interaction
     if (this.audioContext && this.audioContext.state !== 'closed') {
-      const isIOSSafari = this.isIOSSafari();
-      if (isIOSSafari) {
-        console.log("🍎 [Safari iOS] Closing AudioContext to prevent cache issues...");
-        try {
-          await this.audioContext.close();
-          console.log("🍎 [Safari iOS] AudioContext closed successfully");
-          this.audioContext = null; // Clear reference for Safari iOS
-        } catch (err) {
-          console.error("❌ [Safari iOS] Error closing AudioContext:", err);
-          this.audioContext = null; // Clear reference anyway
+      console.log("🔊 [SAFARI FIX] Suspending AudioContext instead of closing...");
+      try {
+        if (this.audioContext.state === 'running') {
+          await this.audioContext.suspend();
+          console.log("🔊 [SAFARI FIX] AudioContext suspended, state:", this.audioContext.state);
+        } else {
+          console.log("🔊 [SAFARI FIX] AudioContext already in state:", this.audioContext.state);
         }
-      } else {
-        // Non-Safari: Suspend AudioContext for reuse
-        console.log("🔊 [SAFARI FIX] Suspending AudioContext instead of closing...");
-        try {
-          if (this.audioContext.state === 'running') {
-            await this.audioContext.suspend();
-            console.log("🔊 [SAFARI FIX] AudioContext suspended, state:", this.audioContext.state);
-          } else {
-            console.log("🔊 [SAFARI FIX] AudioContext already in state:", this.audioContext.state);
-          }
-          // Keep reference to AudioContext for reuse - don't set to null
-        } catch (err) {
-          console.error("❌ [SAFARI FIX] Error suspending AudioContext:", err);
-          console.warn("🔊 [SAFARI FIX] Suspend failed but preserving AudioContext for reuse");
-        }
+        // Keep reference to AudioContext for reuse - don't set to null
+      } catch (err) {
+        console.error("❌ [SAFARI FIX] Error suspending AudioContext:", err);
+        // CRITICAL FIX: Never close AudioContext on Safari iOS - keep it for reuse
+        // Even if suspend fails, preserve the AudioContext reference for future attempts
+        console.warn("🔊 [SAFARI FIX] Suspend failed but preserving AudioContext for reuse");
+        // Don't set audioContext to null - keep it for retry
       }
     }
 
@@ -1626,53 +1457,24 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     // Check for standalone mode (iOS PWA)
     const isStandalone = (navigator as any).standalone || window.matchMedia('(display-mode: standalone)').matches;
     
-    // Check for Replit iOS app specifically
-    const isReplitIOS = /replit/i.test(userAgent) && (isIOS || isIOSWebView);
-    
-    return isIOS || isIOSWebView || (hasIOSFeatures && isStandalone) || isReplitIOS;
-  }
-  
-  private isReplitIOSApp(): boolean {
-    const userAgent = navigator.userAgent.toLowerCase();
-    // Detect Replit iOS app specifically
-    return /replit/i.test(userAgent) && (
-      /ipad|iphone|ipod/.test(userAgent) || 
-      /os \d+_\d+(_\d+)? like mac os x/.test(userAgent)
-    );
+    return isIOS || isIOSWebView || (hasIOSFeatures && isStandalone);
   }
   
   private isIOSSafari(): boolean {
     return this.isSafariBrowser() && this.isIOSDevice();
   }
   
-  // MOBILE OPTIMIZATION: Detect mobile devices for enhanced timeout and audio handling
-  private isMobileDevice(): boolean {
-    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
-           Boolean(navigator.maxTouchPoints && navigator.maxTouchPoints > 1);
-  }
-  
-  // FIXED: Non-blocking AudioContext error handler for PWA contexts
+  // USER INTERACTION ERROR HANDLER: Provides actionable guidance for AudioContext failures
   private handleAudioContextInteractionError(error: Error, platform: string): void {
-    console.error(`🍎 [${platform}] AudioContext creation issue detected:`, {
+    console.error(`🍎 [${platform}] AudioContext creation requires user interaction:`, {
       errorName: error.name,
       errorMessage: error.message,
       platform,
-      isPWA: this.isPWAMode(),
       timestamp: new Date().toISOString(),
       userAgent: navigator.userAgent
     });
 
-    // PWA CONTEXT: Handle gracefully without blocking user
-    if (this.isPWAMode()) {
-      console.log("🍎 [PWA-FIX] Detected PWA context - handling AudioContext lifecycle gracefully");
-      
-      // For PWAs, this is often a lifecycle issue, not a permission issue
-      // Don't block the user - attempt auto-recovery
-      this.handlePWAAudioContextRecovery(error, platform);
-      return; // Exit early - no blocking error notification
-    }
-
-    // NON-PWA CONTEXT: Show user guidance for true permission issues
+    // Set status to indicate user action needed
     this.setStatus("error");
     
     // Provide specific guidance based on the platform
@@ -1709,701 +1511,5 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     });
     
     console.log(`✅ [${platform}] User interaction error handled - awaiting retry`);
-  }
-
-  // PWA-specific AudioContext recovery without blocking UI
-  private handlePWAAudioContextRecovery(error: Error, platform: string): void {
-    console.log(`🔄 [PWA-RECOVERY] Starting non-blocking AudioContext recovery for ${platform}...`);
-    
-    // Set to connecting status (not error) to allow automatic retry
-    this.setStatus("connecting");
-    
-    // ARCHITECT FIX: Bounded retry logic with backoff
-    const retryAttempt = (this as any).recoveryAttempts || 0;
-    const maxRetries = 3;
-    const backoffDelay = Math.min(1000 * Math.pow(2, retryAttempt), 5000); // 1s, 2s, 4s, max 5s
-    
-    if (retryAttempt >= maxRetries) {
-      console.log("ℹ️ [PWA-RECOVERY] Max recovery attempts reached - user can retry manually");
-      this.setStatus("disconnected");
-      return;
-    }
-    
-    // Track retry attempts
-    (this as any).recoveryAttempts = retryAttempt + 1;
-    
-    // Schedule automatic retry without user intervention
-    setTimeout(async () => {
-      try {
-        console.log(`🔄 [PWA-RECOVERY] Attempting AudioContext auto-recovery (attempt ${retryAttempt + 1}/${maxRetries})...`);
-        
-        // Clear any existing AudioContext
-        if (this.audioContext) {
-          try {
-            await this.audioContext.close();
-          } catch (closeError) {
-            console.log("🔄 [PWA-RECOVERY] AudioContext close during recovery:", closeError);
-          }
-          this.audioContext = null;
-        }
-        
-        // Try to create fresh AudioContext (this often works on PWA retry)
-        const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-        this.audioContext = new AudioContextClass();
-        
-        // Resume if needed
-        if (this.audioContext.state === 'suspended') {
-          await this.audioContext.resume();
-        }
-        
-        console.log("✅ [PWA-RECOVERY] AudioContext auto-recovery successful");
-        
-        // Reset recovery attempts on success
-        (this as any).recoveryAttempts = 0;
-        
-        // Don't automatically reconnect - let user retry when ready
-        this.setStatus("disconnected");
-        
-      } catch (recoveryError) {
-        console.error("❌ [PWA-RECOVERY] Auto-recovery failed:", recoveryError);
-        
-        // Retry if we haven't exceeded max attempts
-        if ((this as any).recoveryAttempts < maxRetries) {
-          console.log(`🔄 [PWA-RECOVERY] Retry ${(this as any).recoveryAttempts}/${maxRetries} failed, will retry in ${backoffDelay * 2}ms`);
-          this.handlePWAAudioContextRecovery(error, platform);
-        } else {
-          console.log("ℹ️ [PWA-RECOVERY] All recovery attempts failed - user can retry voice manually");
-          this.setStatus("disconnected");
-          (this as any).recoveryAttempts = 0; // Reset for next time
-        }
-      }
-    }, backoffDelay);
-    
-    console.log(`🔄 [PWA-RECOVERY] Recovery scheduled (attempt ${retryAttempt + 1}/${maxRetries}, delay: ${backoffDelay}ms)`);
-  }
-
-  // PWA STORAGE CLEANUP METHODS: Fix Safari iOS persistent state issues
-  private isPWAMode(): boolean {
-    // Detect if running as installed PWA on iOS
-    const isStandalone = (navigator as any).standalone || 
-                        window.matchMedia('(display-mode: standalone)').matches ||
-                        window.matchMedia('(display-mode: fullscreen)').matches;
-    
-    const isPWAEnvironment = 'serviceWorker' in navigator || 
-                            window.location.protocol === 'https:' ||
-                            window.location.hostname === 'localhost';
-    
-    return isStandalone && isPWAEnvironment;
-  }
-  
-  private clearPWAPersistentStorage(): void {
-    try {
-      console.log("🧹 [PWA-FIX] Clearing PWA persistent storage to fix voice AI...");
-      
-      // Clear localStorage items that might interfere with voice AI
-      const storageKeys = [
-        'pwa-sync-queue',
-        'voice-session-state', 
-        'audio-context-state',
-        'websocket-voice-config',
-        'media-stream-state',
-        'voice-permissions',
-        'openai-session-data'
-      ];
-      
-      let clearedCount = 0;
-      storageKeys.forEach(key => {
-        if (localStorage.getItem(key)) {
-          localStorage.removeItem(key);
-          clearedCount++;
-          console.log(`🧹 [PWA-FIX] Cleared localStorage key: ${key}`);
-        }
-      });
-      
-      // Clear sessionStorage as well
-      if (sessionStorage.getItem('voice-session-temp')) {
-        sessionStorage.removeItem('voice-session-temp');
-        clearedCount++;
-      }
-      
-      // Clear any IndexedDB related to voice if it exists
-      if ('indexedDB' in window) {
-        // Note: Can't directly clear IndexedDB here, but logging for visibility
-        console.log("🧹 [PWA-FIX] IndexedDB detected - PWA reinstall may still be needed for complete cleanup");
-      }
-      
-      console.log(`✅ [PWA-FIX] Cleared ${clearedCount} persistent storage items`);
-      
-      // Force a small delay to ensure storage is cleared
-      return;
-      
-    } catch (error) {
-      console.error("❌ [PWA-FIX] Failed to clear PWA persistent storage:", error);
-    }
-  }
-
-  // SAFARI iOS LIFECYCLE HANDLERS: Proper cleanup on page hide/unload
-  private initializeSafariLifecycleHandlers(): void {
-    console.log("🍎 [Safari iOS] Initializing page lifecycle handlers...");
-    
-    // ARCHITECT FIX: Enhanced page visibility handler with proper teardown
-    this.pageVisibilityHandler = async (event: Event) => {
-      if (document.visibilityState === 'hidden') {
-        console.log("🍎 [Safari iOS] Page becoming hidden - performing full teardown...");
-        
-        // Use centralized teardown
-        await this.performSafariTeardown('visibility-hidden');
-        
-        // Mark session for cleanup
-        sessionStorage.setItem('dz.voice.safari-cleanup-needed', 'true');
-        sessionStorage.setItem('dz.voice.safari-last-hide', Date.now().toString());
-      } else if (document.visibilityState === 'visible') {
-        // Check if we need to reinit after background
-        const cleanupNeeded = sessionStorage.getItem('dz.voice.safari-cleanup-needed');
-        if (cleanupNeeded === 'true') {
-          console.log("🍎 [Safari iOS] Page becoming visible - ready for reinit on next user action");
-          sessionStorage.removeItem('dz.voice.safari-cleanup-needed');
-        }
-      }
-    };
-    
-    // ARCHITECT FIX: Enhanced pagehide handler for BFCache compatibility
-    this.pageHideHandler = async (event: Event) => {
-      console.log("🍎 [Safari iOS] pagehide event fired - performing complete teardown...");
-      
-      // Use centralized teardown for BFCache
-      await this.performSafariTeardown('pagehide');
-      
-      // Mark for full cleanup on next load
-      sessionStorage.setItem('dz.voice.safari-full-cleanup', 'true');
-    };
-    
-    // ARCHITECT FIX: Enhanced beforeunload handler with synchronous teardown
-    this.beforeUnloadHandler = (event: BeforeUnloadEvent) => {
-      console.log("🍎 [Safari iOS] beforeunload event - final synchronous cleanup...");
-      
-      // Use synchronous teardown (can't use async in beforeunload)
-      this.performSafariTeardownSync('beforeunload');
-      
-      // Mark session as ended
-      sessionStorage.setItem('dz.voice.safari-session-ended', Date.now().toString());
-    };
-    
-    // Register the handlers
-    document.addEventListener('visibilitychange', this.pageVisibilityHandler);
-    window.addEventListener('pagehide', this.pageHideHandler);
-    window.addEventListener('beforeunload', this.beforeUnloadHandler);
-    
-    // ARCHITECT FIX: Add pageshow handler for BFCache restoration
-    window.addEventListener('pageshow', (event: PageTransitionEvent) => {
-      if (event.persisted) {
-        // Page restored from BFCache
-        console.log("🍎 [Safari iOS] Page restored from BFCache - marking for reinit");
-        sessionStorage.setItem('dz.voice.safari-bfcache-restore', 'true');
-        
-        // Clear any stale state
-        this.clearSafariIOSCachedState();
-      }
-    });
-    
-    console.log("✅ [Safari iOS] Enhanced page lifecycle handlers registered with BFCache support");
-  }
-  
-  // ARCHITECT FIX: Centralized teardown method for Safari iOS
-  private async performSafariTeardown(context: string): Promise<void> {
-    console.log(`🍎 [Safari iOS] Performing full teardown (${context})...`);
-    
-    // 1. Close WebSocket
-    if (this.ws) {
-      try {
-        this.ws.close(1000, `Safari iOS ${context}`);
-      } catch (err) {
-        console.warn(`🍎 [Safari iOS] WS close error:`, err);
-      }
-      this.ws = null;
-    }
-    
-    // 2. Stop all MediaStream tracks
-    if (this.mediaStream) {
-      this.mediaStream.getTracks().forEach(track => {
-        track.stop();
-        console.log(`🍎 [Safari iOS] Stopped track: ${track.kind}`);
-      });
-      this.mediaStream = null;
-    }
-    
-    // 3. Close AudioContext
-    if (this.audioContext && this.audioContext.state !== 'closed') {
-      try {
-        await this.audioContext.close();
-        console.log(`🍎 [Safari iOS] AudioContext closed`);
-      } catch (err) {
-        console.warn(`🍎 [Safari iOS] AudioContext close error:`, err);
-      }
-      this.audioContext = null;
-    }
-    
-    // 4. Clear timers
-    if (this.heartbeatInterval) {
-      clearInterval(this.heartbeatInterval);
-      this.heartbeatInterval = null;
-    }
-    if (this.playbackScheduler) {
-      clearTimeout(this.playbackScheduler);
-      this.playbackScheduler = null;
-    }
-    
-    // 5. Reset internal flags
-    this.sessionReady = false;
-    this.isListening = false;
-    this.cleanup = true;
-    this.setStatus('disconnected');
-    
-    // Log telemetry
-    console.log(`🍎 [Safari iOS] Teardown complete (${context})`, {
-      timestamp: new Date().toISOString(),
-      context
-    });
-  }
-  
-  // ARCHITECT FIX: Synchronous teardown for beforeunload
-  private performSafariTeardownSync(context: string): void {
-    console.log(`🍎 [Safari iOS] Performing synchronous teardown (${context})...`);
-    
-    // WebSocket close (synchronous)
-    if (this.ws) {
-      try {
-        this.ws.close(1000, `Safari iOS ${context}`);
-      } catch (err) {}
-      this.ws = null;
-    }
-    
-    // Stop tracks (synchronous)
-    if (this.mediaStream) {
-      this.mediaStream.getTracks().forEach(track => track.stop());
-      this.mediaStream = null;
-    }
-    
-    // Clear timers (synchronous)
-    if (this.heartbeatInterval) {
-      clearInterval(this.heartbeatInterval);
-      this.heartbeatInterval = null;
-    }
-    if (this.playbackScheduler) {
-      clearTimeout(this.playbackScheduler);
-      this.playbackScheduler = null;
-    }
-    
-    // Reset flags
-    this.sessionReady = false;
-    this.isListening = false;
-    this.cleanup = true;
-    this.status = 'disconnected';
-  }
-  
-  // SAFARI iOS CACHE DETECTION: Detect and cleanup stale cached state
-  private async detectAndCleanupStaleCachedState(): Promise<void> {
-    console.log("🍎 [Safari iOS] Detecting stale cached state...");
-    
-    const now = Date.now();
-    const sessionKey = 'safari-voice-session';
-    const lastSessionKey = 'safari-voice-last-session';
-    const cleanupNeededKey = 'safari-voice-cleanup-needed';
-    const fullCleanupKey = 'safari-voice-full-cleanup';
-    const lastHideKey = 'safari-voice-last-hide';
-    const sessionEndedKey = 'safari-voice-session-ended';
-    
-    // Check if we need full cleanup from previous session
-    if (sessionStorage.getItem(fullCleanupKey) === 'true') {
-      console.log("🍎 [Safari iOS] Full cleanup flag detected - clearing all cached state...");
-      await this.performFullSafariCleanup();
-      sessionStorage.removeItem(fullCleanupKey);
-    }
-    
-    // Check if cleanup is needed from page hide
-    if (sessionStorage.getItem(cleanupNeededKey) === 'true') {
-      console.log("🍎 [Safari iOS] Cleanup needed from previous page hide...");
-      await this.performFullSafariCleanup();
-      sessionStorage.removeItem(cleanupNeededKey);
-    }
-    
-    // Check for stale session
-    const lastSession = sessionStorage.getItem(lastSessionKey);
-    const sessionEnded = sessionStorage.getItem(sessionEndedKey);
-    const lastHide = sessionStorage.getItem(lastHideKey);
-    
-    if (sessionEnded) {
-      const endedTime = parseInt(sessionEnded, 10);
-      const timeSinceEnd = now - endedTime;
-      
-      // If session ended more than 5 seconds ago, cleanup
-      if (timeSinceEnd > 5000) {
-        console.log(`🍎 [Safari iOS] Stale session detected (ended ${timeSinceEnd}ms ago) - cleaning up...`);
-        await this.performFullSafariCleanup();
-      }
-      sessionStorage.removeItem(sessionEndedKey);
-    }
-    
-    if (lastHide) {
-      const hideTime = parseInt(lastHide, 10);
-      const timeSinceHide = now - hideTime;
-      
-      // If hidden more than 10 seconds ago, cleanup
-      if (timeSinceHide > 10000) {
-        console.log(`🍎 [Safari iOS] Page was hidden ${timeSinceHide}ms ago - cleaning up...`);
-        await this.performFullSafariCleanup();
-      }
-      sessionStorage.removeItem(lastHideKey);
-    }
-    
-    // Update current session
-    const currentSession = sessionStorage.getItem(sessionKey);
-    if (currentSession !== this.sessionId) {
-      console.log("🍎 [Safari iOS] New session detected - clearing previous session state...");
-      
-      // Store last session for reference
-      if (currentSession) {
-        sessionStorage.setItem(lastSessionKey, currentSession);
-      }
-      
-      // Set new session
-      sessionStorage.setItem(sessionKey, this.sessionId);
-      
-      // Perform cleanup for new session
-      await this.performFullSafariCleanup();
-    }
-    
-    console.log("✅ [Safari iOS] Cached state detection and cleanup complete");
-  }
-  
-  // SAFARI iOS CLEANUP: Perform full cleanup of cached resources
-  private async performFullSafariCleanup(): Promise<void> {
-    console.log("🧹 [Safari iOS] Performing full cleanup of cached resources...");
-    
-    // Clear any existing AudioContext
-    if (this.audioContext) {
-      console.log("🧹 [Safari iOS] Closing cached AudioContext...");
-      try {
-        if (this.audioContext.state !== 'closed') {
-          await this.audioContext.close();
-        }
-      } catch (err) {
-        console.warn("🧹 [Safari iOS] AudioContext close warning:", err);
-      }
-      this.audioContext = null;
-    }
-    
-    // Clear WebSocket if exists
-    if (this.ws) {
-      console.log("🧹 [Safari iOS] Closing cached WebSocket...");
-      if (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING) {
-        this.ws.close(1000, 'Safari iOS cache cleanup');
-      }
-      this.ws = null;
-    }
-    
-    // Clear media stream
-    if (this.mediaStream) {
-      console.log("🧹 [Safari iOS] Stopping cached media stream...");
-      this.mediaStream.getTracks().forEach(track => track.stop());
-      this.mediaStream = null;
-    }
-    
-    // Clear script processor
-    if (this.scriptProcessor) {
-      console.log("🧹 [Safari iOS] Disconnecting cached script processor...");
-      try {
-        this.scriptProcessor.disconnect();
-      } catch (err) {
-        console.warn("🧹 [Safari iOS] Script processor disconnect warning:", err);
-      }
-      this.scriptProcessor = null;
-    }
-    
-    // Reset all state variables
-    this.sessionReady = false;
-    this.isListening = false;
-    this.cleanup = false;
-    this.audioBuffer = [];
-    this.audioChunkQueue = [];
-    this.isPlayingAudio = false;
-    this.processedAudioHashes.clear();
-    this.jitterBuffer = [];
-    this.nextScheduledPlayTime = 0;
-    this.isInterruptionMode = false;
-    
-    // Clear any timers
-    if (this.heartbeatInterval) {
-      clearInterval(this.heartbeatInterval);
-      this.heartbeatInterval = null;
-    }
-    
-    if (this.playbackScheduler) {
-      clearTimeout(this.playbackScheduler);
-      this.playbackScheduler = null;
-    }
-    
-    // Clear localStorage voice-related items
-    const keysToRemove = [
-      'voice-session-state',
-      'audio-context-state',
-      'websocket-voice-config',
-      'media-stream-state',
-      'voice-permissions'
-    ];
-    
-    keysToRemove.forEach(key => {
-      if (localStorage.getItem(key)) {
-        localStorage.removeItem(key);
-        console.log(`🧹 [Safari iOS] Removed localStorage key: ${key}`);
-      }
-    });
-    
-    console.log("✅ [Safari iOS] Full cleanup complete - ready for fresh connection");
-  }
-  
-  // COMPREHENSIVE PWA RESET: Complete cleanup without requiring reinstall
-  async resetVoiceAICompletely(): Promise<void> {
-    try {
-      console.log("🔄 [PWA-RESET] Starting comprehensive voice AI reset for Safari iOS PWA...");
-      
-      // Step 1: Complete resource cleanup - stop all media tracks
-      if (this.mediaStream) {
-        console.log("🎤 [PWA-RESET] Stopping all media tracks...");
-        this.mediaStream.getTracks().forEach(track => {
-          track.stop();
-          console.log(`🎤 [PWA-RESET] Stopped ${track.kind} track`);
-        });
-        this.mediaStream = null;
-      }
-      
-      // Step 2: Disconnect and clean current session
-      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-        console.log("🔌 [PWA-RESET] Disconnecting current WebSocket connection...");
-        await this.disconnect();
-      }
-      
-      // Step 3: Clear timers and intervals first
-      if (this.heartbeatInterval) {
-        clearInterval(this.heartbeatInterval);
-        this.heartbeatInterval = null;
-      }
-      if (this.playbackScheduler) {
-        clearTimeout(this.playbackScheduler);
-        this.playbackScheduler = null;
-      }
-      
-      // Step 4: Reset AudioContext completely for Safari iOS
-      if (this.audioContext && this.isIOSSafari()) {
-        console.log("🔊 [PWA-RESET] Resetting AudioContext for Safari iOS...");
-        try {
-          // Close the existing context completely on reset
-          await this.audioContext.close();
-          this.audioContext = null;
-          console.log("🔊 [PWA-RESET] AudioContext closed and cleared");
-        } catch (err) {
-          console.warn("🔊 [PWA-RESET] AudioContext close failed, clearing reference anyway:", err);
-          this.audioContext = null;
-        }
-      }
-      
-      // Step 5: Clear all audio-related state
-      this.audioBuffer = [];
-      this.audioChunkQueue = [];
-      this.jitterBuffer = [];
-      this.processedAudioHashes.clear();
-      this.isInterruptionMode = false;
-      this.isPlayingAudio = false;
-      this.nextScheduledPlayTime = 0;
-      
-      // Step 6: Reset connection state
-      this.sessionReady = false;
-      this.isListening = false;
-      this.cleanup = false;
-      this.lastPongTime = 0;
-      this.setStatus("disconnected");
-      
-      // Step 7: Comprehensive PWA cleanup for Safari iOS
-      if (this.isIOSSafari() && this.isPWAMode()) {
-        await this.clearComprehensivePWAStorage();
-      }
-      
-      console.log("✅ [PWA-RESET] Complete voice AI reset finished - ready for fresh connection");
-      
-      // Notify user about successful reset
-      this.config?.onError?.(new Error("Voice AI has been completely reset. Please try using voice again - it should work now without needing to reinstall the app."));
-      
-    } catch (error) {
-      console.error("❌ [PWA-RESET] Failed to complete voice AI reset:", error);
-      this.config?.onError?.(new Error("Voice AI reset failed. You may need to reinstall the app to fix the issue."));
-    }
-  }
-
-  // SAFARI iOS LIVE SITE CACHE FIX: Clear stale cached state
-  private clearSafariIOSCachedState(): void {
-    try {
-      console.log("🍎 [SAFARI-LIVE] Clearing Safari iOS cached voice state (namespaced)...");
-      
-      // Generate a unique session ID to force new session
-      const sessionId = `voice-session-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-      sessionStorage.setItem('dz.voice.session-id', sessionId);
-      
-      // ARCHITECT FIX: Only clear namespaced voice-specific keys to avoid collateral damage
-      const keysToRemove: string[] = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && (
-          key.startsWith('dz.voice.') || // Namespaced voice keys
-          key.startsWith('voice-') ||    // Legacy voice keys
-          key === 'openai-voice-cache' || // Specific known cache key
-          key === 'audio-context-state'   // Specific audio state key
-        )) {
-          keysToRemove.push(key);
-        }
-      }
-      
-      keysToRemove.forEach(key => {
-        localStorage.removeItem(key);
-        console.log(`🍎 [SAFARI-LIVE] Cleared localStorage key: ${key}`);
-      });
-      
-      // ARCHITECT FIX: Only clear namespaced voice session storage
-      const sessionKeysToKeep = ['dz.voice.session-id'];
-      const sessionKeysToRemove: string[] = [];
-      for (let i = 0; i < sessionStorage.length; i++) {
-        const key = sessionStorage.key(i);
-        if (key && !sessionKeysToKeep.includes(key) && (
-          key.startsWith('dz.voice.') || // Namespaced voice keys
-          key.startsWith('voice-')       // Legacy voice keys
-        )) {
-          sessionKeysToRemove.push(key);
-        }
-      }
-      
-      sessionKeysToRemove.forEach(key => {
-        sessionStorage.removeItem(key);
-        console.log(`🍎 [SAFARI-LIVE] Cleared sessionStorage key: ${key}`);
-      });
-      
-      // Force clear any existing AudioContext reference
-      if ((window as any).__safariAudioContext) {
-        try {
-          (window as any).__safariAudioContext.close();
-        } catch (e) {
-          // Ignore errors
-        }
-        delete (window as any).__safariAudioContext;
-      }
-      
-      console.log(`✅ [SAFARI-LIVE] Safari iOS cache state cleared - session ${sessionId}`);
-      
-    } catch (error) {
-      console.error("❌ [SAFARI-LIVE] Failed to clear Safari iOS cached state:", error);
-    }
-  }
-  
-  // COMPREHENSIVE PWA STORAGE CLEANUP: Clear all persistent state that survives cache clear
-  private async clearComprehensivePWAStorage(): Promise<void> {
-    try {
-      console.log("🧹 [PWA-DEEP-CLEAN] Starting comprehensive PWA storage cleanup...");
-      let cleanupCount = 0;
-      
-      // 1. Clear localStorage with actual keys used by the app
-      const storageKeys = [
-        'pwa-sync-queue',
-        'voice-session-state', 
-        'audio-context-state',
-        'websocket-voice-config',
-        'media-stream-state',
-        'voice-permissions',
-        'openai-session-data',
-        'voice-ai-session',
-        'audio-permission-granted',
-        'webrtc-session-data'
-      ];
-      
-      storageKeys.forEach(key => {
-        if (localStorage.getItem(key)) {
-          localStorage.removeItem(key);
-          cleanupCount++;
-          console.log(`🧹 [PWA-DEEP-CLEAN] Cleared localStorage: ${key}`);
-        }
-      });
-      
-      // 2. Clear sessionStorage
-      if (sessionStorage.getItem('voice-session-temp')) {
-        sessionStorage.removeItem('voice-session-temp');
-        cleanupCount++;
-      }
-      
-      // 3. Clear Cache Storage (critical for PWA)
-      if ('caches' in window) {
-        console.log("🗂️ [PWA-DEEP-CLEAN] Clearing Cache Storage...");
-        try {
-          const cacheNames = await caches.keys();
-          for (const cacheName of cacheNames) {
-            // Only clear caches that might contain voice-related resources
-            if (cacheName.includes('voice') || cacheName.includes('audio') || cacheName.includes('workbox')) {
-              await caches.delete(cacheName);
-              cleanupCount++;
-              console.log(`🗂️ [PWA-DEEP-CLEAN] Deleted cache: ${cacheName}`);
-            }
-          }
-        } catch (err) {
-          console.warn("🗂️ [PWA-DEEP-CLEAN] Cache cleanup failed:", err);
-        }
-      }
-      
-      // 4. Clear IndexedDB databases related to voice/audio
-      if ('indexedDB' in window) {
-        console.log("🗄️ [PWA-DEEP-CLEAN] Clearing IndexedDB...");
-        try {
-          const databases = ['voice-sessions', 'audio-cache', 'workbox-expiration'];
-          for (const dbName of databases) {
-            await new Promise<void>((resolve, reject) => {
-              const deleteReq = indexedDB.deleteDatabase(dbName);
-              deleteReq.onsuccess = () => {
-                console.log(`🗄️ [PWA-DEEP-CLEAN] Deleted IndexedDB: ${dbName}`);
-                cleanupCount++;
-                resolve();
-              };
-              deleteReq.onerror = () => resolve(); // Don't fail if DB doesn't exist
-              deleteReq.onblocked = () => resolve(); // Don't fail if blocked
-            });
-          }
-        } catch (err) {
-          console.warn("🗄️ [PWA-DEEP-CLEAN] IndexedDB cleanup failed:", err);
-        }
-      }
-      
-      // 5. Update Service Worker to clear any cached state
-      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-        console.log("🔧 [PWA-DEEP-CLEAN] Updating Service Worker...");
-        try {
-          const registration = await navigator.serviceWorker.getRegistration();
-          if (registration) {
-            await registration.update();
-            console.log("🔧 [PWA-DEEP-CLEAN] Service Worker updated");
-            cleanupCount++;
-          }
-        } catch (err) {
-          console.warn("🔧 [PWA-DEEP-CLEAN] Service Worker update failed:", err);
-        }
-      }
-      
-      console.log(`✅ [PWA-DEEP-CLEAN] Comprehensive cleanup completed: ${cleanupCount} items cleared`);
-      
-      // 6. Force page reload for iOS PWA to rebind audio permissions
-      if (this.isIOSSafari() && this.isPWAMode()) {
-        console.log("🔄 [PWA-DEEP-CLEAN] Scheduling page reload for iOS PWA permission rebind...");
-        setTimeout(() => {
-          console.log("🔄 [PWA-DEEP-CLEAN] Reloading page to complete reset...");
-          window.location.reload();
-        }, 2000); // Give user time to see the message
-      }
-      
-    } catch (error) {
-      console.error("❌ [PWA-DEEP-CLEAN] Comprehensive cleanup failed:", error);
-    }
   }
 }

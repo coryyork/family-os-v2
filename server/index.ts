@@ -115,43 +115,6 @@ const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
-// SAFARI iOS LIVE SITE FIX: Cache control headers for voice/AI endpoints
-app.use((req, res, next) => {
-  const path = req.path;
-  
-  // Apply no-cache headers to voice, AI, and WebSocket-related endpoints
-  if (path.startsWith('/api/ai/') || 
-      path.startsWith('/api/voice') ||
-      path.startsWith('/ws/') ||
-      path.startsWith('/realtime') ||
-      path.startsWith('/api/chat') ||
-      path === '/service-worker.js' ||
-      path === '/sw.js' ||
-      req.headers.upgrade === 'websocket') {
-    
-    // Prevent ALL caching for these dynamic endpoints
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
-    res.setHeader('Surrogate-Control', 'no-store');
-    res.setHeader('Vary', 'Authorization, Cookie');
-    
-    // WebSocket upgrade specific
-    if (req.headers.upgrade === 'websocket') {
-      res.setHeader('Connection', 'Upgrade');
-    }
-    
-    console.log(`🚫 [CACHE-FIX] No-cache headers set for: ${path}`);
-  }
-  
-  // Service worker and index.html should have controlled caching
-  if (path === '/' || path === '/index.html') {
-    res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-  }
-  
-  next();
-});
-
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
@@ -167,11 +130,8 @@ app.use((req, res, next) => {
     const duration = Date.now() - start;
     if (path.startsWith("/api")) {
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
-      // SECURITY: Do not log response bodies that may contain sensitive tokens
-      if (capturedJsonResponse && !path.includes('/ws-config') && !path.includes('/ai/')) {
-        // Only log non-sensitive endpoints, truncate to 100 chars
-        const truncated = JSON.stringify(capturedJsonResponse).substring(0, 100);
-        logLine += ` :: ${truncated}${truncated.length >= 100 ? '…' : ''}`;
+      if (capturedJsonResponse) {
+        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
       }
 
       if (logLine.length > 80) {

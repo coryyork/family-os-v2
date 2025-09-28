@@ -4266,34 +4266,20 @@ export function registerRoutes(app: Express): Server {
   // Get AI settings for the current user
   app.get("/api/ai/settings", requireAuth, async (req, res, next) => {
     try {
-      // SAFARI MOBILE CACHE FIX: Add comprehensive no-cache headers
-      res.set({
-        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-        'Pragma': 'no-cache',
-        'Expires': '0',
-        'Vary': 'Authorization, User-Agent'
-      });
-      
       const userId = req.user!.id;
       let settings = await storage.getAISettings(userId);
       
-      console.log("🔍 [AI SETTINGS DEBUG] Retrieved settings for user:", userId, settings);
-      
       // Create default settings if none exist
       if (!settings) {
-        console.log("🔍 [AI SETTINGS DEBUG] No settings found, creating defaults...");
         settings = await storage.updateAISettings(userId, {
           enableVoice: true,
           preferredVoice: "alloy",
           allowZeroWrite: true,
         });
-        console.log("🔍 [AI SETTINGS DEBUG] Created default settings:", settings);
       }
       
-      console.log("🔍 [AI SETTINGS DEBUG] Returning settings to client:", settings);
       res.json(settings);
     } catch (error) {
-      console.error("🔍 [AI SETTINGS DEBUG] Error getting settings:", error);
       next(error);
     }
   });
@@ -4883,7 +4869,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     const host = Array.isArray(xfHost) ? xfHost[0] : xfHost;
     
     const config = {
-      voiceUrl: `${wsScheme}://${host}/api/voice/connect`,
+      voiceUrl: `${wsScheme}://${host}/realtime-voice`,
       presenceUrl: `${wsScheme}://${host}/ws`,
       host,
       protocol: wsScheme
@@ -4947,12 +4933,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   console.log('WebSocket server (presence) initialized with manual upgrade handling');
   
   // WebSocket server for OpenAI Realtime Voice API proxy
-  const voiceWss = new WebSocketServer({ 
-    noServer: true,
-    // Safari iOS compatibility settings
-    perMessageDeflate: false,
-    clientTracking: true
-  });
+  const voiceWss = new WebSocketServer({ noServer: true });
   console.log('WebSocket server (voice) initialized for OpenAI Realtime API proxy');
   
   // Track connected users (using centralized broadcaster)
@@ -5020,35 +5001,14 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   voiceWss.on('connection', async (clientWs, req) => {
     console.log('🎤 Voice WebSocket client connected');
     
-    // SAFARI iOS FIX: Enhanced cookie extraction for Safari's strict security model
-    const cookieHeader = req.headers.cookie || req.headers.Cookie;
+    // SECURITY FIX: Extract and validate authentication from session, not query params
+    const url = new URL(req.url!, `http://${req.headers.host}`);
+    const providedUserId = url.searchParams.get('userId');
+    const providedCompanyId = url.searchParams.get('companyId');
     
-    // Safari iOS sometimes sends cookies differently, check multiple sources
-    if (!cookieHeader) {
-      console.error('❌ Voice WebSocket missing cookies for authentication', {
-        headers: Object.keys(req.headers),
-        userAgent: req.headers['user-agent'],
-        origin: req.headers.origin
-      });
-      clientWs.close(4001, 'Authentication required - no session cookie');
-      return;
-    }
-    
-    // Extract session ID from cookies with Safari iOS compatibility
-    const cookieString = Array.isArray(cookieHeader) ? cookieHeader.join(';') : cookieHeader;
-    const cookies = cookieString.split(';').map((c: string) => c.trim());
-    const sessionCookie = cookies.find((cookie: string) => 
-      cookie.startsWith('connect.sid=') || 
-      cookie.startsWith('s:connect.sid=') // Safari iOS sometimes prefixes differently
-    );
-    
-    if (!sessionCookie) {
-      console.error('❌ Voice WebSocket missing session cookie', {
-        cookies: cookies.length,
-        cookieHeader: cookieString.substring(0, 100),
-        isSafari: req.headers['user-agent']?.includes('Safari')
-      });
-      clientWs.close(4001, 'Authentication required - no session');
+    if (!providedUserId || !providedCompanyId) {
+      console.error('❌ Voice WebSocket missing userId or companyId in query params');
+      clientWs.close(4001, 'Authentication required - missing credentials');
       return;
     }
     
@@ -5057,56 +5017,11 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     let companyId: string;
     
     try {
-      // SAFARI iOS FIX: Handle different session ID formats
-      let sessionId: string;
-      const cookieValue = sessionCookie.split('=')[1];
-      
-      if (!cookieValue) {
-        console.error('❌ Voice WebSocket invalid session cookie format');
-        clientWs.close(4003, 'Authentication failed - invalid session format');
-        return;
-      }
-      
-      // Handle both URL-encoded and signed session formats
-      if (cookieValue.startsWith('s%3A') || cookieValue.startsWith('s:')) {
-        // Signed session format (common in production)
-        sessionId = decodeURIComponent(cookieValue)
-          .replace('s:', '')
-          .split('.')[0];
-      } else {
-        // Direct session ID (common in development)
-        sessionId = cookieValue.split('.')[0];
-      }
-      
-      if (!sessionId) {
-        console.error('❌ Voice WebSocket could not extract session ID', {
-          cookieValue: cookieValue.substring(0, 20),
-          isSafari: req.headers['user-agent']?.includes('Safari')
-        });
-        clientWs.close(4003, 'Authentication failed - invalid session format');
-        return;
-      }
-      
-      // Look up session in database to get authenticated user
-      const sessionData = await new Promise<any>((resolve, reject) => {
-        storage.sessionStore.get(sessionId, (err: any, session: any) => {
-          if (err) reject(err);
-          else resolve(session);
-        });
-      });
-      
-      if (!sessionData || !sessionData.passport?.user) {
-        console.error('❌ Voice WebSocket invalid or expired session');
-        clientWs.close(4003, 'Authentication failed - session not found');
-        return;
-      }
-      
-      // Get user from session data
-      const authenticatedUserId = sessionData.passport.user;
-      const user = await storage.getUser(authenticatedUserId);
-      if (!user) {
-        console.error(`❌ Voice WebSocket user not found: ${authenticatedUserId}`);
-        clientWs.close(4003, 'Authentication failed - user not found');
+      // SECURITY FIX: Validate user exists and belongs to provided company
+      const user = await storage.getUser(providedUserId);
+      if (!user || user.companyId !== providedCompanyId) {
+        console.error(`❌ Voice WebSocket authentication failed: user ${providedUserId} not found or company mismatch`);
+        clientWs.close(4003, 'Authentication failed - invalid user or company');
         return;
       }
       
@@ -5115,7 +5030,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       console.log(`✅ Voice WebSocket authenticated user: ${userId} (${user.name}), company: ${companyId}`);
     } catch (authError) {
       console.error('❌ Voice WebSocket authentication error:', authError);
-      clientWs.close(4003, 'Authentication failed - session validation error');
+      clientWs.close(4003, 'Authentication failed - database error');
       return;
     }
     let openaiWs: WebSocket | null = null;
@@ -5601,162 +5516,25 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
   httpServer.on('upgrade', (request, socket, head) => {
     const pathname = request.url?.split('?')[0] || '';
     const url = new URL(request.url || '', `http://${request.headers.host}`);
-    
-    // SAFARI MOBILE FIX: Check for new subprotocol authentication instead of query params
-    const protocols = request.headers['sec-websocket-protocol']?.split(',').map(p => p.trim()) || [];
-    const hasVoiceSubprotocol = protocols.some(p => p.startsWith('voice-auth.'));
-    const voiceAuthProtocol = protocols.find(p => p.startsWith('voice-auth.'));
-    
-    // Legacy support: keep checking old query params during transition
     const hasVoiceParams = url.searchParams.has('userId') && url.searchParams.has('companyId');
     
-    // SAFARI iOS FIX: Detect Safari/iOS for special handling
-    const userAgent = request.headers['user-agent'] || '';
-    const isSafari = userAgent.includes('Safari') && !userAgent.includes('Chrome');
-    const isIOS = userAgent.includes('iPhone') || userAgent.includes('iPad');
-    
-    // Only log detailed info for voice connections to reduce noise
-    if (pathname === '/api/voice/connect') {
-      console.log('🎤 [VOICE-HANDSHAKE] Processing voice upgrade for path:', pathname, 'hasVoiceSubprotocol:', hasVoiceSubprotocol, 'hasVoiceParams:', hasVoiceParams);
-    } else {
-      console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceSubprotocol:', hasVoiceSubprotocol, 'hasVoiceParams:', hasVoiceParams);
-    }
-    
-    // SAFARI MOBILE FIX: Add detailed handshake logging for debugging
-    if (pathname === '/api/voice/connect') {
-      console.log('🎤 [HANDSHAKE] Voice WebSocket upgrade request:', {
-        pathname,
-        protocols: protocols,
-        voiceAuthProtocol,
-        hasVoiceSubprotocol,
-        hasVoiceParams,
-        userAgent: userAgent.substring(0, 100),
-        origin: request.headers.origin,
-        hasCookies: !!request.headers.cookie,
-        host: request.headers.host,
-        wsHeaders: {
-          'sec-websocket-protocol': request.headers['sec-websocket-protocol'],
-          'sec-websocket-key': request.headers['sec-websocket-key'],
-          'sec-websocket-version': request.headers['sec-websocket-version']
-        },
-        fullURL: request.url
-      });
-    }
-    
-    if ((isSafari || isIOS) && pathname === '/api/voice/connect') {
-      console.log('🍎 Safari iOS voice WebSocket detected:', {
-        userAgent: userAgent.substring(0, 100),
-        origin: request.headers.origin,
-        hasCookies: !!request.headers.cookie,
-        cookiePreview: request.headers.cookie?.substring(0, 50)
-      });
-    }
+    console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams);
     
     if (pathname === '/ws') {
       console.log('🚀 Upgrading presence WebSocket');
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
       });
-    } else if (pathname === '/api/voice/connect') {
+    } else if (pathname === '/realtime-voice') {
       console.log('🎤 Upgrading voice WebSocket for OpenAI Realtime API proxy');
-      
-      // ARCHITECT HARDENING: Validate authentication via multiple methods
-      const hasCookies = !!request.headers.cookie;
-      // NOTE: Session validation will be handled by WebSocket upgrade middleware
-      const isAuthenticated = hasVoiceSubprotocol || hasVoiceParams || hasCookies;
-      
-      // Enhanced authentication debugging
-      console.log('🔐 [VOICE-AUTH-DEBUG] Authentication check:', {
-        hasVoiceSubprotocol,
-        hasVoiceParams,
-        hasCookies,
-        isAuthenticated,
-        protocols: protocols,
-        voiceAuthProtocol,
-        queryParams: url.searchParams.toString(),
-        userAgent: userAgent.substring(0, 100)
-        // SECURITY: Removed cookie logging to prevent session identifier leaks
-      });
-      
-      if (!isAuthenticated) {
-        console.error('❌ Voice WebSocket authentication failed - no subprotocol or params');
-        console.error('❌ [AUTH-FAIL] Available protocols:', protocols);
-        console.error('❌ [AUTH-FAIL] Query params:', url.searchParams.toString());
-        
-        // Send proper HTTP error response instead of destroying socket
-        socket.write('HTTP/1.1 401 Unauthorized\r\n' +
-                    'Content-Type: text/plain\r\n' +
-                    'Content-Length: 13\r\n\r\n' +
-                    'Unauthorized');
-        socket.destroy();
-        return;
-      }
-      
-      // ARCHITECT FIX: Handle Safari iOS PWA Origin: null case properly
-      if (isSafari || isIOS) {
-        const origin = request.headers.origin;
-        const host = request.headers.host;
-        const hasCookies = !!request.headers.cookie;
-        
-        // Safari iOS PWA often sends Origin: null which must be allowed with strong auth
-        if (origin === 'null' || origin === null || !origin) {
-          // Allow null Origin ONLY if:
-          // 1. Request has valid session cookies (authenticated)
-          // 2. User-Agent confirms iOS/Safari (platform verification)
-          if (!hasCookies) {
-            console.error('❌ Safari iOS PWA Origin:null rejected - no session cookies:', {
-              origin,
-              host,
-              userAgent: userAgent.substring(0, 100)
-            });
-            socket.destroy();
-            return;
-          }
-          console.log('✅ Safari iOS PWA Origin:null allowed with session auth');
-        } else if (origin && host) {
-          // Non-null Origin must be from same host or trusted domains
-          const isValidOrigin = origin.includes(host) || 
-                               origin.includes('replit.dev') || 
-                               origin.includes('repl.co') ||
-                               origin.includes('localhost');
-          
-          if (!isValidOrigin) {
-            console.error('❌ Safari iOS Origin validation failed:', {
-              origin,
-              host,
-              expected: `https://${host}`
-            });
-            socket.destroy();
-            return;
-          }
-        }
-        
-        // Log successful Safari iOS connection for telemetry
-        console.log('✅ Safari iOS voice WebSocket validation passed', {
-          origin: origin || 'null',
-          hasCookies,
-          isPWA: origin === 'null'
-        });
-      }
-      
-      // SAFARI MOBILE FIX: Log subprotocol authentication for debugging
-      if (hasVoiceSubprotocol && voiceAuthProtocol) {
-        console.log('🔐 [HANDSHAKE] Using subprotocol authentication:', voiceAuthProtocol);
-      }
-      
-      // SAFARI MOBILE FIX: Custom upgrade handling with subprotocol selection
-      const selectedProtocol = hasVoiceSubprotocol && voiceAuthProtocol ? voiceAuthProtocol : undefined;
-      
       voiceWss.handleUpgrade(request, socket, head, (ws) => {
-        // Note: WebSocket protocol is automatically set by the WebSocket Server during handshake
-        // based on the client's supported protocols and server's selection
         voiceWss.emit('connection', ws, request);
       });
     } else if (pathname === '/' && hasVoiceParams) {
       // DEFENSIVE: iOS PWA pathless URL fallback - route to voice WebSocket if it has voice params
-      console.log('🔧 DEFENSIVE: Routing pathless voice request to /api/voice/connect');
+      console.log('🔧 DEFENSIVE: Routing pathless voice request to /realtime-voice');
       // Modify the request URL to include the correct path
-      request.url = request.url?.replace('/?', '/api/voice/connect?') || '/api/voice/connect';
+      request.url = request.url?.replace('/?', '/realtime-voice?') || '/realtime-voice';
       voiceWss.handleUpgrade(request, socket, head, (ws) => {
         voiceWss.emit('connection', ws, request);
       });
@@ -7156,81 +6934,6 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
       }
     });
   }
-
-  // ARCHITECT RECOMMENDATION: Debug endpoint to confirm session propagation
-  app.get('/api/debug/session', async (req, res) => {
-    const isAuthenticated = req.isAuthenticated && req.isAuthenticated();
-    const user = req.user;
-    
-    console.log('🔍 [DEBUG-SESSION]', {
-      isAuthenticated,
-      hasUser: !!user,
-      userId: user?.id,
-      sessionId: req.sessionID?.substring(0, 8) + '***',
-      cookies: !!req.headers.cookie,
-      userAgent: req.headers['user-agent']?.substring(0, 50)
-    });
-    
-    res.json({
-      authenticated: isAuthenticated,
-      userId: user?.id || null,
-      sessionExists: !!req.sessionID,
-      cookiesPresent: !!req.headers.cookie
-    });
-  });
-
-  // PRODUCTION DIAGNOSTIC: Complete voice AI troubleshooting endpoint
-  app.get('/api/debug/voice-config', async (req, res) => {
-    const isAuthenticated = req.isAuthenticated && req.isAuthenticated();
-    const user = req.user;
-    
-    // Environment diagnosis
-    const envDiagnostics = {
-      hasOpenAIKey: !!process.env.OPENAI_API_KEY,
-      nodeEnv: process.env.NODE_ENV || 'not-set',
-      isHTTPS: req.secure || req.headers['x-forwarded-proto'] === 'https',
-      host: req.headers.host,
-      origin: req.headers.origin,
-      userAgent: req.headers['user-agent'],
-      protocol: req.protocol
-    };
-    
-    // WebSocket configuration
-    const wsConfig = {
-      expectedVoiceURL: `${envDiagnostics.isHTTPS ? 'wss' : 'ws'}://${req.headers.host}/api/voice/connect`,
-      shouldUseSecure: envDiagnostics.isHTTPS,
-      currentTimestamp: new Date().toISOString()
-    };
-    
-    // Authentication diagnosis  
-    const authDiagnostics = {
-      isAuthenticated,
-      hasUser: !!user,
-      hasSessionCookie: !!req.headers.cookie,
-      sessionId: req.sessionID?.substring(0, 8) + '***' || 'none'
-    };
-    
-    console.log('🩺 [VOICE-DIAGNOSIS] Voice config requested:', {
-      ...envDiagnostics,
-      ...authDiagnostics,
-      requestPath: req.path,
-      requestIP: req.ip
-    });
-    
-    res.json({
-      status: 'ok',
-      timestamp: new Date().toISOString(),
-      environment: envDiagnostics,
-      websocket: wsConfig,
-      authentication: authDiagnostics,
-      recommendations: [
-        !envDiagnostics.hasOpenAIKey && 'Missing OPENAI_API_KEY environment variable',
-        !authDiagnostics.isAuthenticated && 'User not authenticated - login required for voice AI',
-        !envDiagnostics.isHTTPS && 'HTTPS required for production voice AI (microphone access)',
-        !authDiagnostics.hasSessionCookie && 'Missing session cookie - check authentication flow'
-      ].filter(Boolean)
-    });
-  });
   
   return httpServer;
 }

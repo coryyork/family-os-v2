@@ -339,9 +339,9 @@ export function AIProvider({ children }: { children: ReactNode }) {
       return;
     }
     
-    // Check if voice is explicitly disabled in user settings (default is enabled)
-    if (aiSettings?.enableVoice === false) {
-      console.log("❌ Voice explicitly disabled in settings");
+    // Check if voice is disabled in user settings
+    if (!aiSettings?.enableVoice) {
+      console.log("❌ Voice disabled in settings");
       toast({
         title: "Voice disabled", 
         description: "Enable voice in AI settings to use this feature.",
@@ -405,28 +405,6 @@ export function AIProvider({ children }: { children: ReactNode }) {
           variant: "destructive",
         });
         return;
-      }
-
-      // SAFARI MOBILE FIX: Additional preparation for Safari iOS voice connections
-      const isSafariMobile = /Safari/.test(navigator.userAgent) && /iPhone|iPad/.test(navigator.userAgent);
-      if (isSafariMobile) {
-        console.log("🍎 [SAFARI MOBILE] Detected Safari iOS, preparing for voice connection...");
-        
-        // Verify WebSocket support
-        if (!window.WebSocket) {
-          console.error("🍎 [SAFARI MOBILE] WebSocket not supported");
-          toast({
-            title: "WebSocket not supported", 
-            description: "Please update Safari to the latest version and try again.",
-            variant: "destructive",
-          });
-          return;
-        }
-        
-        // Add small delay for Safari iOS to stabilize after microphone permission
-        await new Promise(resolve => setTimeout(resolve, 300));
-        
-        console.log("🍎 [SAFARI MOBILE] Safari iOS preparation complete");
       }
 
       // Connect to OpenAI Realtime API through our backend WebSocket proxy

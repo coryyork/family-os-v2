@@ -13,156 +13,84 @@ export class PWAManager {
     return PWAManager.instance;
   }
 
-  // Helper to detect ALL Safari browsers (iOS and desktop)
-  private isSafariBrowser(): boolean {
-    const ua = navigator.userAgent;
-    const uaLower = ua.toLowerCase();
-    
-    // Log the user agent for debugging
-    console.log('🔍 [Safari Detection] User Agent:', ua);
-    console.log('🔍 [Safari Detection] Vendor:', navigator.vendor);
-    console.log('🔍 [Safari Detection] Platform:', navigator.platform);
-    
-    // STEP 1: EXCLUDE known non-Safari browsers
-    // These browsers might have "Safari" in their UA but are NOT Safari
-    const isChrome = uaLower.includes('chrome') || uaLower.includes('crios');
-    const isFirefox = uaLower.includes('firefox') || uaLower.includes('fxios');
-    const isEdge = uaLower.includes('edg') || uaLower.includes('edge');
-    const isOpera = uaLower.includes('opr') || uaLower.includes('opera');
-    const isSamsungBrowser = uaLower.includes('samsungbrowser');
-    const isDuckDuckGo = uaLower.includes('ddg') || uaLower.includes('duckduckgo');
-    const isBrave = (navigator as any).brave?.isBrave?.() || false;
-    
-    // If it's any of these browsers, it's definitely NOT Safari
-    if (isChrome || isFirefox || isEdge || isOpera || isSamsungBrowser || isDuckDuckGo || isBrave) {
-      console.log('🔍 [Safari Detection] Excluded browser detected:', {
-        isChrome, isFirefox, isEdge, isOpera, isSamsungBrowser, isDuckDuckGo, isBrave
-      });
-      return false;
-    }
-    
-    // STEP 2: Check for positive Safari indicators
-    
-    // Check if "Safari" is in the UA (after excluding other browsers)
-    const hasSafariInUA = uaLower.includes('safari');
-    
-    // Check for "Version/" which is Safari-specific (Chrome uses "Chrome/", Firefox uses "Firefox/")
-    const hasVersionSlash = ua.includes('Version/');
-    
-    // Check if vendor is Apple
-    const isAppleVendor = navigator.vendor && navigator.vendor.indexOf('Apple') > -1;
-    
-    // Check for iOS devices
-    const isIOS = /iPhone|iPad|iPod/i.test(ua) || 
-                  /iPhone|iPad|iPod/i.test(navigator.platform || '') ||
-                  // Additional iOS detection for newer iPads that report as Mac
-                  (navigator.maxTouchPoints > 1 && /MacIntel/i.test(navigator.platform || ''));
-    
-    // Check for macOS
-    const isMacOS = /Macintosh|MacIntel|MacPPC|Mac68K/i.test(ua) || 
-                    /Mac/i.test(navigator.platform || '');
-    
-    // STEP 3: Determine if it's Safari
-    // More permissive logic: If it has Safari indicators and is on Apple platform
-    const isSafari = hasSafariInUA && (
-      // Desktop Safari: has Version/ and Apple vendor
-      (hasVersionSlash && isAppleVendor) ||
-      // iOS Safari: on iOS device with Safari in UA
-      (isIOS && hasSafariInUA) ||
-      // macOS Safari: on Mac with Safari and Version/
-      (isMacOS && hasSafariInUA && hasVersionSlash) ||
-      // Fallback: Apple vendor with Safari in UA (covers edge cases)
-      (isAppleVendor && hasSafariInUA)
-    );
-    
-    // Additional check: Safari-specific properties
-    const hasSafariSpecificProps = 'safari' in window || 
-                                   'SafariRemoteNotification' in window ||
-                                   (window.navigator as any).standalone !== undefined;
-    
-    // Final decision: Use either detection method
-    const finalResult = isSafari || (hasSafariSpecificProps && isAppleVendor && !isChrome && !isFirefox);
-    
-    // Log detection results
-    console.log('🔍 [Safari Detection] Results:', {
-      excludedBrowser: { isChrome, isFirefox, isEdge, isOpera },
-      safariIndicators: { hasSafariInUA, hasVersionSlash },
-      platform: { isAppleVendor, isIOS, isMacOS },
-      safariSpecific: hasSafariSpecificProps,
-      isSafari,
-      finalResult
-    });
-    
-    return finalResult;
-  }
-
   async init(): Promise<void> {
-    // TEMPORARY FIX: Disable service worker for ALL browsers to fix voice AI issues
-    console.log('⚠️ [PWA] Service Worker DISABLED - Temporary fix for voice AI reliability');
-    console.log('🔧 [PWA] Cleaning up any existing service workers...');
-    
-    // Aggressively unregister ALL existing service workers on every load
-    try {
-      if ('serviceWorker' in navigator) {
-        const registrations = await navigator.serviceWorker.getRegistrations();
-        if (registrations.length > 0) {
-          console.log(`🧹 [PWA] Found ${registrations.length} service workers to clean up...`);
-          
-          for (const registration of registrations) {
-            try {
-              const success = await registration.unregister();
-              console.log(`🗑️ [PWA] Service worker unregistered: ${success} - Scope: ${registration.scope}`);
-            } catch (err) {
-              console.error('❌ [PWA] Failed to unregister worker:', err);
-            }
-          }
-          
-          // Also clear all caches to ensure clean state
-          if ('caches' in window) {
-            const cacheNames = await caches.keys();
-            console.log(`🧹 [PWA] Found ${cacheNames.length} caches to clear...`);
-            
-            for (const name of cacheNames) {
-              try {
-                await caches.delete(name);
-                console.log(`🗑️ [PWA] Deleted cache: ${name}`);
-              } catch (err) {
-                console.error('❌ [PWA] Failed to delete cache:', err);
-              }
-            }
-          }
-          
-          console.log('✅ [PWA] All service workers and caches cleared');
-          
-          // Mark that we've done cleanup this session
-          sessionStorage.setItem('sw-cleanup-done', 'true');
-          
-          // Force reload once if we just cleaned up and haven't reloaded yet
-          if (!sessionStorage.getItem('sw-cleanup-reloaded')) {
-            sessionStorage.setItem('sw-cleanup-reloaded', 'true');
-            console.log('🔄 [PWA] Reloading page for completely clean state...');
-            window.location.reload();
-            return;
-          }
-        } else {
-          console.log('✅ [PWA] No service workers found - clean state');
-        }
-      } else {
-        console.log('ℹ️ [PWA] Service workers not supported in this browser');
-      }
-    } catch (error) {
-      console.error('❌ [PWA] Error during service worker cleanup:', error);
+    // Check if we're in a secure context (required for service workers)
+    if (!window.isSecureContext && location.hostname !== 'localhost') {
+      console.log('⚠️ Not in secure context, service worker registration skipped');
+      console.log('📱 PWA features may be limited but app will still function');
+      return;
     }
-    
-    // DO NOT REGISTER ANY NEW SERVICE WORKERS
-    console.log('🚫 [PWA] Service worker registration SKIPPED - Voice AI will work reliably');
-    console.log('📢 [PWA] Note: Offline functionality temporarily disabled to ensure voice AI reliability');
-    
-    // Exit early - no service worker registration
-    return;
+
+    if (!('serviceWorker' in navigator)) {
+      console.log('❌ Service workers not supported in this browser');
+      console.log('📱 PWA features may be limited but app will still function');
+      return;
+    }
+
+    try {
+      console.log('🔄 Registering service worker...');
+      
+      this.registration = await navigator.serviceWorker.register('/sw.js', {
+        scope: '/',
+        updateViaCache: 'imports'
+      });
+
+      console.log('✅ Service worker registered successfully');
+
+      // Handle service worker updates
+      this.registration.addEventListener('updatefound', () => {
+        const newWorker = this.registration?.installing;
+        if (newWorker) {
+          newWorker.addEventListener('statechange', () => {
+            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              console.log('🔄 New service worker available, refreshing...');
+              // Optionally show a notification to the user about the update
+              this.showUpdateNotification();
+            }
+          });
+        }
+      });
+
+      // Listen for service worker messages
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        console.log('📱 Message from service worker:', event.data);
+        this.handleServiceWorkerMessage(event.data);
+      });
+
+      // Check for waiting service worker
+      if (this.registration.waiting) {
+        this.showUpdateNotification();
+      }
+
+    } catch (error) {
+      console.error('❌ Service worker registration failed:', error);
+    }
   }
 
-  // Service worker methods removed - no longer needed with SW disabled
+  private showUpdateNotification(): void {
+    // You can integrate this with your existing toast system
+    if (confirm('A new version of the app is available. Refresh to update?')) {
+      window.location.reload();
+    }
+  }
+
+  private handleServiceWorkerMessage(message: any): void {
+    switch (message.type) {
+      case 'CACHE_UPDATED':
+        console.log('📦 Cache updated for:', message.url);
+        break;
+      case 'OFFLINE':
+        console.log('🔌 App is now offline');
+        // You can show offline indicator here
+        break;
+      case 'ONLINE':
+        console.log('🌐 App is now online');
+        // You can hide offline indicator here
+        break;
+      default:
+        console.log('📱 Unknown service worker message:', message);
+    }
+  }
 
   async requestPersistentStorage(): Promise<boolean> {
     if ('storage' in navigator && 'persist' in navigator.storage) {
