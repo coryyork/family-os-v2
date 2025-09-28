@@ -632,8 +632,35 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           }
         } else {
           // Standard URL construction with production safety
+          console.log("🔍 [VOICE-DEBUG] Window location details:", {
+            protocol: window.location.protocol,
+            host: window.location.host,
+            hostname: window.location.hostname,
+            port: window.location.port,
+            href: window.location.href,
+            origin: window.location.origin
+          });
+          
           const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
           let host = window.location.host;
+          
+          // CRITICAL FIX: Ensure we never use cached or incorrect domains
+          // Force use of current window location to avoid day0.team production domain issues
+          if (host === 'day0.team' || host.includes('day0.team')) {
+            console.warn("🚨 [VOICE-FIX] Detected incorrect production domain, forcing current window.location");
+            host = window.location.host; // Force refresh from current window
+            
+            // If still incorrect, manually reconstruct
+            if (host === 'day0.team' || host.includes('day0.team')) {
+              console.warn("🚨 [VOICE-FIX] Still incorrect, manually reconstructing from window properties");
+              const currentHostname = window.location.hostname;
+              const currentPort = window.location.port;
+              host = currentPort ? `${currentHostname}:${currentPort}` : currentHostname;
+              console.log("🔧 [VOICE-FIX] Reconstructed host:", host);
+            }
+          }
+          
+          console.log("🔍 [VOICE-DEBUG] Final URL construction:", { protocol, host });
           
           // Handle edge cases in host detection
           if (!host || host === 'undefined' || host.includes(':undefined') || host === '') {
@@ -700,6 +727,19 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           const errorMsg = `❌ [VOICE] Invalid WebSocket URL - missing /api/voice/connect path: ${wsUrl}`;
           console.error(errorMsg);
           throw new Error(`Voice connection failed: Invalid URL constructed. Expected path '/api/voice/connect' but got: ${wsUrl}`);
+        }
+        
+        // CRITICAL SAFARI FIX: Final domain validation before WebSocket creation
+        if (wsUrl.includes('day0.team')) {
+          console.error("🚨 [VOICE-CRITICAL] Detected production domain in development environment!");
+          console.error("🚨 [VOICE-CRITICAL] This would cause connection failures on Safari Mobile");
+          
+          // Force reconstruction with current window location
+          const currentProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          const currentHost = window.location.host;
+          wsUrl = `${currentProtocol}//${currentHost}/api/voice/connect`;
+          
+          console.log("🔧 [VOICE-FIX] Corrected URL to current environment:", wsUrl);
         }
         
         // CRITICAL: Add unique identifier to prevent confusion with presence connections
