@@ -62,6 +62,14 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   private heartbeatInterval: number | null = null;
   private lastPongTime = Date.now();
   
+  // Safari detection for special handling
+  private isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+  private isSafariMobile = this.isSafari && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Mac') && 'ontouchend' in document));
+  private pageHidden = false;
+  private pageVisibilityHandler: (() => void) | null = null;
+  private pageHideHandler: (() => void) | null = null;
+  private pageShowHandler: ((event: PageTransitionEvent) => void) | null = null;
+  
   // CRITICAL FIX: Audio deduplication and queuing to prevent double playback
   private audioChunkQueue: ArrayBuffer[] = [];
   private isPlayingAudio = false;
@@ -82,6 +90,36 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
 
   constructor() {
     super();
+    
+    // Safari iOS specific: Track page visibility for cache management
+    if (this.isSafariMobile) {
+      console.log("🍎 [Safari iOS] Setting up page lifecycle event listeners");
+      
+      // Create and store event handlers for proper cleanup later
+      this.pageVisibilityHandler = () => {
+        this.pageHidden = document.hidden;
+        if (document.hidden) {
+          console.log("🍎 [Safari iOS] Page hidden - may need to refresh connection on return");
+        } else {
+          console.log("🍎 [Safari iOS] Page visible again");
+        }
+      };
+      
+      this.pageHideHandler = () => {
+        console.log("🍎 [Safari iOS] Page hide event - suspending audio");
+        this.pageHidden = true;
+      };
+      
+      this.pageShowHandler = (event) => {
+        console.log("🍎 [Safari iOS] Page show event, persisted:", event.persisted);
+        this.pageHidden = false;
+      };
+      
+      // Add the event listeners
+      document.addEventListener('visibilitychange', this.pageVisibilityHandler);
+      window.addEventListener('pagehide', this.pageHideHandler);
+      window.addEventListener('pageshow', this.pageShowHandler);
+    }
   }
 
   async connect(config: VoiceConfig): Promise<void> {
@@ -206,19 +244,38 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         }
       }
 
-      // Create AudioContext
-      console.log("🔊 [DEBUG] Creating AudioContext...");
-      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioContextClass) {
-        throw new Error("AudioContext not supported in this browser");
+      // Create AudioContext (or reuse on Safari Mobile to prevent cache issues)
+      if (this.isSafariMobile && this.audioContext && this.audioContext.state !== 'closed') {
+        console.log("🍎 [Safari iOS] Reusing existing AudioContext to prevent cache issues");
+        console.log("🍎 [Safari iOS] Current AudioContext state:", this.audioContext.state);
+        
+        // Resume if suspended
+        if (this.audioContext.state === 'suspended') {
+          console.log("🍎 [Safari iOS] Resuming suspended AudioContext...");
+          await this.audioContext.resume();
+          console.log("🍎 [Safari iOS] AudioContext resumed, state:", this.audioContext.state);
+        }
+      } else {
+        console.log("🔊 [DEBUG] Creating AudioContext...");
+        const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+        if (!AudioContextClass) {
+          throw new Error("AudioContext not supported in this browser");
+        }
+        
+        // Safari iOS: Check if we need to clean up a broken context first
+        if (this.isSafariMobile && this.audioContext && this.audioContext.state === 'closed') {
+          console.log("🍎 [Safari iOS] Previous AudioContext was closed, clearing reference");
+          this.audioContext = null;
+        }
+        
+        this.audioContext = new AudioContextClass();
+        console.log("🔊 [DEBUG] AudioContext created:", {
+          state: this.audioContext.state,
+          sampleRate: this.audioContext.sampleRate,
+          destination: !!this.audioContext.destination,
+          isSafariMobile: this.isSafariMobile
+        });
       }
-      
-      this.audioContext = new AudioContextClass();
-      console.log("🔊 [DEBUG] AudioContext created:", {
-        state: this.audioContext.state,
-        sampleRate: this.audioContext.sampleRate,
-        destination: !!this.audioContext.destination
-      });
       
       // Check if context needs to be resumed (Chrome requirement)
       if (this.audioContext.state === 'suspended') {
@@ -1212,6 +1269,23 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       }
     }
 
+    // Safari iOS specific: Remove page lifecycle listeners on disconnect
+    if (this.isSafariMobile) {
+      if (this.pageVisibilityHandler) {
+        document.removeEventListener('visibilitychange', this.pageVisibilityHandler);
+        this.pageVisibilityHandler = null;
+      }
+      if (this.pageHideHandler) {
+        window.removeEventListener('pagehide', this.pageHideHandler);
+        this.pageHideHandler = null;
+      }
+      if (this.pageShowHandler) {
+        window.removeEventListener('pageshow', this.pageShowHandler);
+        this.pageShowHandler = null;
+      }
+      console.log("🍎 [Safari iOS] Removed page lifecycle event listeners");
+    }
+    
     // Clean up Web Audio API
     if (this.scriptProcessor) {
       console.log("⚙️ [DEBUG] Disconnecting ScriptProcessorNode...");
@@ -1225,13 +1299,30 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     }
 
     if (this.audioContext) {
-      console.log("🔊 [DEBUG] Closing AudioContext...");
-      try {
-        await this.audioContext.close();
-        this.audioContext = null;
-        console.log("🔊 [DEBUG] AudioContext closed");
-      } catch (err) {
-        console.error("❌ [DEBUG] Error closing AudioContext:", err);
+      // CRITICAL FIX for Safari iOS: Suspend (don't close) AudioContext to prevent cache issues
+      // Closing AudioContext on Safari makes it impossible to create new ones without cache refresh
+      if (this.isSafariMobile) {
+        console.log("🍎 [Safari iOS] Suspending AudioContext (not closing) to prevent cache issues...");
+        try {
+          // Suspend the context but keep the reference for reuse
+          await this.audioContext.suspend();
+          console.log("🍎 [Safari iOS] AudioContext suspended, keeping reference for reuse");
+          console.log("🍎 [Safari iOS] AudioContext state after suspend:", this.audioContext.state);
+          // DO NOT set this.audioContext = null on Safari - we need to reuse it!
+        } catch (err) {
+          console.error("❌ [Safari iOS] Error suspending AudioContext:", err);
+          // Even on error, don't null out the context on Safari
+        }
+      } else {
+        // Non-Safari browsers: Close normally
+        console.log("🔊 [DEBUG] Closing AudioContext...");
+        try {
+          await this.audioContext.close();
+          this.audioContext = null;
+          console.log("🔊 [DEBUG] AudioContext closed");
+        } catch (err) {
+          console.error("❌ [DEBUG] Error closing AudioContext:", err);
+        }
       }
     }
 

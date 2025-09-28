@@ -448,11 +448,25 @@ export function AIProvider({ children }: { children: ReactNode }) {
     // Clear mute state when stopping voice session for clean next session
     setIsMuted(false);
     
+    // Detect Safari mobile for special handling
+    const isSafariMobile = /^((?!chrome|android).)*safari/i.test(navigator.userAgent) && 
+                          (/iPhone|iPad|iPod/.test(navigator.userAgent) || 
+                           (navigator.userAgent.includes('Mac') && 'ontouchend' in document));
+    
     // Properly disconnect and cleanup the voice service
     if (voiceService) {
       console.log("🧹 Calling voice service disconnect...");
       voiceService.disconnect();
-      setVoiceService(null);
+      
+      // Safari iOS: Add a delay before clearing reference to ensure cleanup completes
+      if (isSafariMobile) {
+        console.log("🍎 [Safari iOS] Adding delay before clearing voice service reference");
+        setTimeout(() => {
+          setVoiceService(null);
+        }, 100);
+      } else {
+        setVoiceService(null);
+      }
     }
     
     // Force cleanup any lingering microphone access
