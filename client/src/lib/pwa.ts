@@ -87,6 +87,11 @@ export class PWAManager {
         console.log('🌐 App is now online');
         // You can hide offline indicator here
         break;
+      case 'FORCE_RELOAD':
+        console.log('🔄 Service worker requesting force reload to get fresh content...');
+        // Force reload to get latest code without cache
+        window.location.reload();
+        break;
       default:
         console.log('📱 Unknown service worker message:', message);
     }

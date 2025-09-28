@@ -1,9 +1,15 @@
 // DayZero.TEAM Service Worker
 // Provides offline functionality, caching, and background sync
 
-const CACHE_NAME = 'dayzero-team-v1';
-const STATIC_CACHE = 'dayzero-static-v1';
-const DYNAMIC_CACHE = 'dayzero-dynamic-v1';
+// Generate version-based cache names to ensure updates
+const SW_VERSION = '2.0.0';
+const BUILD_TIMESTAMP = Date.now();
+const CACHE_NAME = `dayzero-team-v${SW_VERSION}-${BUILD_TIMESTAMP}`;
+const STATIC_CACHE = `dayzero-static-v${SW_VERSION}-${BUILD_TIMESTAMP}`;
+const DYNAMIC_CACHE = `dayzero-dynamic-v${SW_VERSION}-${BUILD_TIMESTAMP}`;
+
+// Environment detection
+const isDevelopment = location.hostname === 'localhost' || location.hostname.includes('replit.dev');
 
 // Resources to cache immediately
 const STATIC_ASSETS = [
@@ -42,16 +48,18 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
-// Activate event - cleanup old caches
+// Activate event - aggressive cleanup of old caches
 self.addEventListener('activate', (event) => {
   console.log('[SW] Activating service worker...');
   
   event.waitUntil(
-    caches.keys()
-      .then(cacheNames => {
+    Promise.all([
+      // Clear ALL old caches (aggressive cache busting)
+      caches.keys().then(cacheNames => {
         return Promise.all(
           cacheNames
             .filter(cacheName => {
+              // Keep only current caches, delete everything else
               return cacheName !== STATIC_CACHE && 
                      cacheName !== DYNAMIC_CACHE &&
                      cacheName !== CACHE_NAME;
@@ -61,11 +69,28 @@ self.addEventListener('activate', (event) => {
               return caches.delete(cacheName);
             })
         );
-      })
+      }),
+      
+      // In development, also clear current caches to force updates
+      ...(isDevelopment ? [
+        caches.delete(STATIC_CACHE),
+        caches.delete(DYNAMIC_CACHE),
+        caches.delete(CACHE_NAME)
+      ].map(promise => promise.catch(() => {})) : [])
+    ])
   );
   
-  // Take control of all clients
+  // Take control of all clients immediately
   self.clients.claim();
+  
+  // In development, reload all clients to get fresh content
+  if (isDevelopment) {
+    self.clients.matchAll().then(clients => {
+      clients.forEach(client => {
+        client.postMessage({ type: 'FORCE_RELOAD' });
+      });
+    });
+  }
 });
 
 // Fetch event - serve from cache with network fallback
@@ -81,14 +106,14 @@ self.addEventListener('fetch', (event) => {
   // Handle different types of requests
   if (request.method === 'GET') {
     if (isStaticAsset(url.pathname)) {
-      // Static assets - cache first
-      event.respondWith(cacheFirst(request));
+      // In development: network first to get updates, in production: cache first
+      event.respondWith(isDevelopment ? networkFirst(request) : cacheFirst(request));
     } else if (isApiRequest(url.pathname)) {
-      // API requests - network first with cache fallback
+      // API requests - always network first with cache fallback
       event.respondWith(networkFirst(request));
     } else {
-      // Pages - stale while revalidate
-      event.respondWith(staleWhileRevalidate(request));
+      // Pages - network first in development, stale while revalidate in production
+      event.respondWith(isDevelopment ? networkFirst(request) : staleWhileRevalidate(request));
     }
   }
 });
