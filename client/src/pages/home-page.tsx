@@ -170,8 +170,6 @@ export default function HomePage() {
         selectedTeamId={selectedTeamId}
       />
 
-      {/* PWA Install Prompt */}
-      <PWAInstallPrompt />
     </div>
   );
 }
