@@ -5069,87 +5069,19 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   voiceWss.on('connection', async (clientWs, req) => {
     console.log('🎤 Voice WebSocket client connected');
     
-    // SESSION-FIRST AUTH: Extract authentication from session or token (like working app)
-    const url = new URL(req.url!, `http://${req.headers.host}`);
-    const token = url.searchParams.get('token');
-    
-    // Declare variables in proper scope
-    let userId: string;
-    let user: any;
-    
-    try {
-      // Priority 1: Try session-based authentication (same-origin with cookies)
-      if (req.isAuthenticated && req.isAuthenticated() && req.user) {
-        user = req.user;
-        userId = user.id;
-        console.log(`✅ [WS-AUTH] Session authenticated user: ${userId} (${user.name})`);
-      }
-      // Priority 2: Fallback to token-based authentication
-      else if (token) {
-        console.log('🎤 [WS-AUTH] Using token-based authentication (fallback)');
-        
-        try {
-          // Decode and verify signed token
-          const decoded = Buffer.from(token, 'base64').toString('utf-8');
-          const [tokenPayload, signature] = decoded.split('.');
-          
-          if (!tokenPayload || !signature) {
-            throw new Error('Invalid token format');
-          }
-          
-          // SECURITY: Verify signature with required secret
-          const crypto = require('crypto');
-          const secret = process.env.WS_TOKEN_SECRET;
-          if (!secret) {
-            throw new Error('WS_TOKEN_SECRET not configured');
-          }
-          
-          const expectedSignature = crypto.createHmac('sha256', secret).update(tokenPayload).digest('hex');
-          
-          // Use timing-safe comparison
-          const signatureBuffer = Buffer.from(signature, 'hex');
-          const expectedBuffer = Buffer.from(expectedSignature, 'hex');
-          
-          if (signatureBuffer.length !== expectedBuffer.length || 
-              !crypto.timingSafeEqual(signatureBuffer, expectedBuffer)) {
-            throw new Error('Invalid token signature');
-          }
-          
-          const tokenData = JSON.parse(tokenPayload);
-          const now = Date.now();
-          
-          // Enforce strict 5-minute expiry
-          if (!tokenData.expiresAt || now > tokenData.expiresAt) {
-            throw new Error('Token expired');
-          }
-          
-          // Validate user still exists
-          user = await storage.getUser(tokenData.userId);
-          if (!user) {
-            throw new Error('User not found');
-          }
-          
-          userId = user.id;
-          console.log(`✅ [WS-AUTH] Secure token authenticated user: ${userId} (${user.name})`);
-          
-        } catch (tokenError) {
-          console.error('❌ [WS-AUTH] Token validation failed:', (tokenError as Error).message);
-          clientWs.close(1008, 'Authentication required');
-          return;
-        }
-      }
-      // No authentication provided
-      else {
-        console.error('❌ Voice WebSocket missing authentication');
-        clientWs.close(4001, 'Authentication required');
-        return;
-      }
-      
-    } catch (authError) {
-      console.error('❌ Voice WebSocket authentication error:', authError);
-      clientWs.close(4003, 'Authentication failed - database error');
+    // SIMPLIFIED: Use already-authenticated user from upgrade handler
+    const user = (req as any).user;
+    if (!user) {
+      console.error('❌ [WS-CONNECTION] No authenticated user found');
+      clientWs.close(4001, 'Authentication required');
       return;
     }
+    
+    const userId = user.id;
+    console.log(`✅ [WS-CONNECTION] Authenticated user: ${userId} (${user.name})`);
+    
+    // Authentication already handled in upgrade, proceed with OpenAI connection
+    console.log('🎤 Starting OpenAI voice proxy for authenticated user');
     
     const companyId = user.companyId;
     let openaiWs: WebSocket | null = null;
