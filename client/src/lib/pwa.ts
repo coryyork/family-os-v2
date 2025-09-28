@@ -30,9 +30,12 @@ export class PWAManager {
     try {
       console.log('🔄 Registering service worker...');
       
-      this.registration = await navigator.serviceWorker.register('/sw.js', {
+      // Add version parameter to force cache update
+      // Update this version number whenever you need to force a service worker update
+      const SW_VERSION = '3';
+      this.registration = await navigator.serviceWorker.register(`/sw.js?v=${SW_VERSION}`, {
         scope: '/',
-        updateViaCache: 'imports'
+        updateViaCache: 'none'  // Changed from 'imports' to 'none' to always check for updates
       });
 
       console.log('✅ Service worker registered successfully');
