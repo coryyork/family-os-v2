@@ -130,40 +130,31 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     });
   }
   
-  // SECURITY FIX: Get secure server-issued WebSocket token
+  // Simple token fallback (like working app)
   private async getAuthToken(): Promise<string | null> {
     try {
-      console.log("🔐 [WS-TOKEN] Fetching secure WebSocket token from server");
+      console.log("🎤 [VOICE-TOKEN] Fetching simple token for fallback auth");
       
-      const response = await fetch('/api/voice/ws-token', {
-        credentials: 'include',
-        cache: 'no-store', // Bypass any caching for fresh tokens
-        headers: {
-          'Cache-Control': 'no-cache',
-          'Pragma': 'no-cache'
-        }
+      const response = await fetch('/api/voice-token', {
+        credentials: 'include'
       });
       
       if (!response.ok) {
-        if (response.status === 401) {
-          console.error("🔐 [WS-TOKEN] Authentication required - user session invalid");
-        } else {
-          console.error(`🔐 [WS-TOKEN] Failed to fetch WebSocket token: ${response.status}`);
-        }
+        console.error(`🎤 [VOICE-TOKEN] Failed to fetch token: ${response.status}`);
         return null;
       }
       
       const tokenData = await response.json();
       
-      if (!tokenData.wsToken) {
-        console.error("🔐 [WS-TOKEN] Invalid token response - missing wsToken");
+      if (!tokenData.token) {
+        console.error("🎤 [VOICE-TOKEN] Invalid token response");
         return null;
       }
       
-      console.log(`🔐 [WS-TOKEN] Received secure WebSocket token (expires in ${Math.round(tokenData.expiresIn / 1000 / 60)} minutes)`);
-      return tokenData.wsToken;
+      console.log("🔐 [VOICE-TOKEN] Received secure token for fallback auth");
+      return tokenData.token;
     } catch (error) {
-      console.error("🔐 [WS-TOKEN] Error fetching WebSocket token:", error);
+      console.error("🎤 [VOICE-TOKEN] Error fetching token:", error);
       return null;
     }
   }
@@ -202,23 +193,27 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     console.log(`🍎 [VOICE-SAFARI] Reconnection attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts}`);
     
     try {
-      // Get fresh auth token
-      this.authToken = await this.getAuthToken();
-      if (!this.authToken) {
-        throw new Error("Failed to obtain auth token");
-      }
+      // SESSION-FIRST: Try without token first (session cookies)
+      this.authToken = null;
+      console.log("🍪 [VOICE-SESSION] Attempting reconnection with session cookies");
       
-      // Reconnect with fresh token
+      // Try reconnect with session auth first
       await this.connect(this.config!);
       this.reconnectAttempts = 0; // Reset on success
     } catch (error) {
-      console.error("🍎 [VOICE-SAFARI] Reconnection failed:", error);
-      
-      // Exponential backoff for retry
-      const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), 30000);
-      setTimeout(() => {
-        this.reconnectWithFreshAuth();
-      }, delay);
+      console.log("🔄 [VOICE-SESSION] Session reconnection failed, trying token fallback");
+      try {
+        await this.tryTokenFallback();
+        this.reconnectAttempts = 0; // Reset on success
+      } catch (tokenError) {
+        console.error("🔄 [VOICE-SESSION] Reconnection failed:", tokenError);
+        
+        // Exponential backoff for retry
+        const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), 30000);
+        setTimeout(() => {
+          this.reconnectWithFreshAuth();
+        }, delay);
+      }
     }
   }
   
@@ -267,6 +262,25 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     // Attempt to reconnect with fresh auth
     await this.reconnectWithFreshAuth();
   }
+  
+  // SESSION-FIRST: Try token fallback when session auth fails
+  private async tryTokenFallback(): Promise<void> {
+    try {
+      console.log("🔐 [VOICE-SESSION] Attempting token fallback authentication");
+      this.authToken = await this.getAuthToken();
+      if (this.authToken) {
+        console.log("🔐 [VOICE-SESSION] Token obtained, retrying connection");
+        // Retry connection with token
+        await this.connect(this.config!);
+      } else {
+        console.error("🔐 [VOICE-SESSION] Token fallback failed");
+        this.setStatus("error");
+      }
+    } catch (error) {
+      console.error("🔐 [VOICE-SESSION] Token fallback error:", error);
+      this.setStatus("error");
+    }
+  }
 
   async connect(config: VoiceConfig): Promise<void> {
     console.log("🎤 [VOICE-DEBUG] ========== VOICE CONNECTION START ==========");
@@ -278,14 +292,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       timestamp: new Date().toISOString()
     });
     
-    // SECURITY FIX: Get secure WebSocket token before connecting
-    console.log("🔐 [WS-TOKEN] Getting secure WebSocket token for connection");
-    this.authToken = await this.getAuthToken();
-    if (!this.authToken) {
-      console.error("🔐 [WS-TOKEN] Failed to get WebSocket token, connection aborted");
-      this.setStatus("error");
-      throw new Error("Authentication failed - unable to obtain WebSocket token");
-    }
+    // SESSION-FIRST: Try session cookies first, token only as fallback
+    console.log("🍪 [VOICE-SESSION] Starting session-first authentication (no token fetch initially)");
+    this.authToken = null; // Start without token to test session-first
     
     // CRITICAL FIX: Force complete disconnect before reconnecting
     if (this.ws && this.ws.readyState !== WebSocket.CLOSED) {
@@ -612,10 +621,12 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         if (this.config?.userId) params.append('userId', this.config.userId);
         if (this.config?.companyId) params.append('companyId', this.config.companyId);
         
-        // SECURITY FIX: Add secure WebSocket token
+        // SESSION-FIRST: Only add token if available (true fallback)
         if (this.authToken) {
-          params.append('wsToken', this.authToken);
-          console.log("🔐 [WS-TOKEN] Secure WebSocket token added to connection");
+          params.append('token', this.authToken);
+          console.log("🔐 [VOICE-TOKEN] Secure token added as fallback auth");
+        } else {
+          console.log("🍪 [VOICE-SESSION] Relying on session cookies for authentication");
         }
         
         // Build WebSocket URL for voice connection

@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
+import session from "express-session";
 import { webSocketBroadcaster } from "./websocket-broadcaster";
 import multer from 'multer';
 import { setupAuth } from "./auth";
@@ -4887,52 +4888,46 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     res.json(config);
   });
 
-  // SECURITY FIX: WebSocket authentication token endpoint
-  app.get('/api/voice/ws-token', requireAuth, (req, res) => {
+  // Secure voice token endpoint for fallback authentication
+  app.get('/api/voice-token', requireAuth, (req, res) => {
     try {
       const user = req.user;
       if (!user) {
         return res.status(401).json({ error: 'Authentication required' });
       }
 
-      // Create a signed, short-lived WebSocket token (15 minutes)
+      // Create signed, time-limited token for fallback auth
       const crypto = require('crypto');
       const tokenData = {
         userId: user.id,
-        companyId: user.companyId,
         timestamp: Date.now(),
-        expiresAt: Date.now() + (15 * 60 * 1000) // 15 minutes
+        expiresAt: Date.now() + (5 * 60 * 1000) // 5 minutes like working app
       };
 
-      // Sign the token with HMAC using a secure secret key
+      // SECURITY: Require proper secret (no DATABASE_URL fallback)
       const secret = process.env.WS_TOKEN_SECRET;
       if (!secret) {
-        console.error('❌ [WS-TOKEN] WS_TOKEN_SECRET not configured - refusing to issue token');
+        console.error('❌ [VOICE-TOKEN] WS_TOKEN_SECRET required');
         return res.status(500).json({ error: 'Server configuration error' });
       }
-      
+      const tokenSecret = secret;
       const tokenPayload = JSON.stringify(tokenData);
-      const signature = crypto.createHmac('sha256', secret).update(tokenPayload).digest('hex');
+      const signature = crypto.createHmac('sha256', tokenSecret).update(tokenPayload).digest('hex');
       
-      const wsToken = Buffer.from(`${tokenPayload}.${signature}`).toString('base64');
+      const token = Buffer.from(`${tokenPayload}.${signature}`).toString('base64');
 
-      // Set cache control headers to prevent caching
+      // Critical: Cache-control headers to prevent Safari PWA caching
       res.set({
         'Cache-Control': 'no-store, no-cache, must-revalidate, private',
         'Pragma': 'no-cache',
         'Expires': '0'
       });
 
-      res.json({
-        wsToken,
-        expiresAt: tokenData.expiresAt,
-        expiresIn: 15 * 60 * 1000 // 15 minutes in ms
-      });
-
-      console.log(`🔐 [WS-TOKEN] Issued WebSocket token for user ${user.id} (${user.name})`);
+      res.json({ token });
+      console.log(`🔐 [VOICE-TOKEN] Issued secure fallback token for user ${user.id} (${user.name})`);
     } catch (error) {
-      console.error('❌ [WS-TOKEN] Error generating WebSocket token:', error);
-      res.status(500).json({ error: 'Failed to generate WebSocket token' });
+      console.error('❌ [VOICE-TOKEN] Error generating token:', error);
+      res.status(500).json({ error: 'Failed to generate token' });
     }
   });
 
@@ -5050,38 +5045,44 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   voiceWss.on('connection', async (clientWs, req) => {
     console.log('🎤 Voice WebSocket client connected');
     
-    // SECURITY FIX: Extract and validate authentication token
+    // SESSION-FIRST AUTH: Extract authentication from session or token (like working app)
     const url = new URL(req.url!, `http://${req.headers.host}`);
-    const wsToken = url.searchParams.get('wsToken');
-    const providedUserId = url.searchParams.get('userId');
-    const providedCompanyId = url.searchParams.get('companyId');
+    const token = url.searchParams.get('token');
     
     // Declare variables in proper scope
     let userId: string;
-    let companyId: string;
+    let user: any;
     
     try {
-      // Priority 1: Validate secure wsToken if provided
-      if (wsToken) {
-        console.log('🔐 [WS-AUTH] Validating secure WebSocket token');
-        
-        const crypto = require('crypto');
-        const secret = process.env.WS_TOKEN_SECRET;
-        if (!secret) {
-          throw new Error('WS_TOKEN_SECRET not configured');
-        }
+      // Priority 1: Try session-based authentication (same-origin with cookies)
+      if (req.isAuthenticated && req.isAuthenticated() && req.user) {
+        user = req.user;
+        userId = user.id;
+        console.log(`✅ [WS-AUTH] Session authenticated user: ${userId} (${user.name})`);
+      }
+      // Priority 2: Fallback to token-based authentication
+      else if (token) {
+        console.log('🎤 [WS-AUTH] Using token-based authentication (fallback)');
         
         try {
-          // Decode and parse the token
-          const decoded = Buffer.from(wsToken, 'base64').toString('utf-8');
+          // Decode and verify signed token
+          const decoded = Buffer.from(token, 'base64').toString('utf-8');
           const [tokenPayload, signature] = decoded.split('.');
           
           if (!tokenPayload || !signature) {
             throw new Error('Invalid token format');
           }
           
-          // Verify signature using constant-time comparison
+          // SECURITY: Verify signature with required secret
+          const crypto = require('crypto');
+          const secret = process.env.WS_TOKEN_SECRET;
+          if (!secret) {
+            throw new Error('WS_TOKEN_SECRET not configured');
+          }
+          
           const expectedSignature = crypto.createHmac('sha256', secret).update(tokenPayload).digest('hex');
+          
+          // Use timing-safe comparison
           const signatureBuffer = Buffer.from(signature, 'hex');
           const expectedBuffer = Buffer.from(expectedSignature, 'hex');
           
@@ -5090,48 +5091,28 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
             throw new Error('Invalid token signature');
           }
           
-          // Parse and validate token data
           const tokenData = JSON.parse(tokenPayload);
           const now = Date.now();
           
-          if (!tokenData.userId || !tokenData.companyId || !tokenData.expiresAt) {
-            throw new Error('Invalid token data');
-          }
-          
-          if (now > tokenData.expiresAt) {
+          // Enforce strict 5-minute expiry
+          if (!tokenData.expiresAt || now > tokenData.expiresAt) {
             throw new Error('Token expired');
           }
           
-          // Validate user still exists and belongs to company
-          const user = await storage.getUser(tokenData.userId);
-          if (!user || user.companyId !== tokenData.companyId) {
-            throw new Error('User validation failed');
+          // Validate user still exists
+          user = await storage.getUser(tokenData.userId);
+          if (!user) {
+            throw new Error('User not found');
           }
           
           userId = user.id;
-          companyId = user.companyId;
-          console.log(`✅ [WS-AUTH] Secure token validated for user: ${userId} (${user.name}), company: ${companyId}`);
+          console.log(`✅ [WS-AUTH] Secure token authenticated user: ${userId} (${user.name})`);
           
         } catch (tokenError) {
           console.error('❌ [WS-AUTH] Token validation failed:', tokenError.message);
-          clientWs.close(1008, 'Invalid authentication token');
+          clientWs.close(1008, 'Authentication required');
           return;
         }
-      }
-      // Fallback: Legacy authentication for backwards compatibility
-      else if (providedUserId && providedCompanyId) {
-        console.log('⚠️ [WS-AUTH] Using legacy authentication (less secure)');
-        
-        const user = await storage.getUser(providedUserId);
-        if (!user || user.companyId !== providedCompanyId) {
-          console.error(`❌ Voice WebSocket authentication failed: user ${providedUserId} not found or company mismatch`);
-          clientWs.close(4003, 'Authentication failed - invalid user or company');
-          return;
-        }
-        
-        userId = user.id;
-        companyId = user.companyId;
-        console.log(`✅ Voice WebSocket authenticated user: ${userId} (${user.name}), company: ${companyId}`);
       }
       // No authentication provided
       else {
@@ -5145,6 +5126,8 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       clientWs.close(4003, 'Authentication failed - database error');
       return;
     }
+    
+    const companyId = user.companyId;
     let openaiWs: WebSocket | null = null;
 
     // Create connection to OpenAI Realtime API
@@ -5624,23 +5607,81 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     connectToOpenAI();
   });
 
-  // Handle WebSocket upgrade requests
-  httpServer.on('upgrade', (request, socket, head) => {
+  // Handle WebSocket upgrade requests with session support
+  httpServer.on('upgrade', async (request, socket, head) => {
     const pathname = request.url?.split('?')[0] || '';
     const url = new URL(request.url || '', `http://${request.headers.host}`);
     const hasVoiceParams = url.searchParams.has('userId') && url.searchParams.has('companyId');
     
     console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams);
     
-    if (pathname === '/ws') {
+    // SESSION-FIRST: Parse session cookie for WebSocket upgrade (critical fix)
+    if (pathname === '/realtime-voice') {
+      console.log('🎤 Upgrading voice WebSocket with session-first authentication');
+      
+      try {
+        // PROPER SESSION PARSING: Parse cookies and session manually
+        const cookieHeader = request.headers.cookie;
+        console.log('🍪 [WS-UPGRADE] Processing cookies for session authentication');
+        
+        if (cookieHeader) {
+          // Parse cookies
+          const cookies: { [key: string]: string } = {};
+          cookieHeader.split(';').forEach(cookie => {
+            const parts = cookie.trim().split('=');
+            if (parts.length === 2) {
+              cookies[parts[0]] = decodeURIComponent(parts[1]);
+            }
+          });
+          
+          // Find session cookie
+          const sessionCookieName = 'connect.sid'; // Default express-session cookie name
+          const sessionId = cookies[sessionCookieName];
+          
+          if (sessionId) {
+            // Remove signature from session ID (express-session format: s:sessionId.signature)
+            const cleanSessionId = sessionId.startsWith('s:') ? sessionId.slice(2).split('.')[0] : sessionId;
+            console.log(`🔍 [WS-UPGRADE] Found session ID: ${cleanSessionId.substring(0, 8)}...`);
+            
+            // Load session from store
+            const sessionData = await new Promise<any>((resolve, reject) => {
+              storage.sessionStore.get(cleanSessionId, (err, session) => {
+                if (err) reject(err);
+                else resolve(session);
+              });
+            });
+            
+            if (sessionData?.passport?.user) {
+              const userId = sessionData.passport.user;
+              const user = await storage.getUser(userId);
+              if (user) {
+                // Populate req with session data
+                (request as any).session = sessionData;
+                (request as any).user = user;
+                (request as any).isAuthenticated = () => true;
+                console.log(`✅ [WS-UPGRADE] Session authenticated user: ${user.id} (${user.name})`);
+              }
+            } else {
+              console.log('⚠️ [WS-UPGRADE] Session found but no authenticated user');
+            }
+          } else {
+            console.log('⚠️ [WS-UPGRADE] No session cookie found');
+          }
+        } else {
+          console.log('⚠️ [WS-UPGRADE] No cookies in request');
+        }
+      } catch (sessionError) {
+        console.error('❌ [WS-UPGRADE] Session parsing failed:', sessionError);
+        // Continue to fallback token auth
+      }
+      
+      voiceWss.handleUpgrade(request, socket, head, (ws) => {
+        voiceWss.emit('connection', ws, request);
+      });
+    } else if (pathname === '/ws') {
       console.log('🚀 Upgrading presence WebSocket');
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
-      });
-    } else if (pathname === '/realtime-voice') {
-      console.log('🎤 Upgrading voice WebSocket for OpenAI Realtime API proxy');
-      voiceWss.handleUpgrade(request, socket, head, (ws) => {
-        voiceWss.emit('connection', ws, request);
       });
     } else if (pathname === '/' && hasVoiceParams) {
       // DEFENSIVE: iOS PWA pathless URL fallback - route to voice WebSocket if it has voice params
