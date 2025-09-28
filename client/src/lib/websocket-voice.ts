@@ -595,20 +595,13 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         // PRODUCTION VOICE CONNECTION: Support connecting to live environment
         console.log("🎤 [VOICE] Configuring voice WebSocket connection for production environment");
         
-        // Check if we should use production voice endpoint
-        const useProductionVoice = import.meta.env.VITE_VOICE_WS_URL || 
-                                  (isStandalone && !window.location.host.includes('localhost'));
-        
-        if (useProductionVoice && import.meta.env.VITE_VOICE_WS_URL) {
+        // CRITICAL FIX: Only use production endpoint when explicitly configured
+        if (import.meta.env.VITE_VOICE_WS_URL) {
           // Use explicit production voice URL from environment
           wsUrl = import.meta.env.VITE_VOICE_WS_URL;
-          console.log("🌍 [VOICE] Using production voice endpoint:", wsUrl);
-        } else if (useProductionVoice) {
-          // Default to production voice endpoint for PWA
-          wsUrl = 'wss://day0.team/api/voice/connect';
-          console.log("🌍 [VOICE] Using default production voice endpoint:", wsUrl);
+          console.log("🌍 [VOICE] Using configured production voice endpoint:", wsUrl);
         } else {
-          // SAFARI MOBILE FIX: Use robust URL construction that avoids undefined ports
+          // SAFARI MOBILE FIX: Use current host for development (Replit or localhost)
           const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
           // Use hostname and port separately to avoid 'undefined' in URLs
           const hostname = window.location.hostname;
@@ -616,7 +609,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           // Only include port if it's explicitly defined and not default ports
           const hostPart = port && port !== '80' && port !== '443' ? `${hostname}:${port}` : hostname;
           wsUrl = `${protocol}//${hostPart}/api/voice/connect`;
-          console.log("🔧 [VOICE] Using Safari-safe development voice endpoint:", wsUrl);
+          console.log("🔧 [VOICE] Using current host for voice endpoint:", wsUrl);
         }
         
         if (false && isStandalone && window.location.host.includes('localhost')) {
