@@ -608,11 +608,15 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           wsUrl = 'wss://day0.team/api/voice/connect';
           console.log("🌍 [VOICE] Using default production voice endpoint:", wsUrl);
         } else {
-          // Use current development environment
+          // SAFARI MOBILE FIX: Use robust URL construction that avoids undefined ports
           const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-          const host = window.location.host;
-          wsUrl = `${protocol}//${host}/api/voice/connect`;
-          console.log("🔧 [VOICE] Using development voice endpoint:", wsUrl);
+          // Use hostname and port separately to avoid 'undefined' in URLs
+          const hostname = window.location.hostname;
+          const port = window.location.port;
+          // Only include port if it's explicitly defined and not default ports
+          const hostPart = port && port !== '80' && port !== '443' ? `${hostname}:${port}` : hostname;
+          wsUrl = `${protocol}//${hostPart}/api/voice/connect`;
+          console.log("🔧 [VOICE] Using Safari-safe development voice endpoint:", wsUrl);
         }
         
         if (false && isStandalone && window.location.host.includes('localhost')) {
@@ -635,7 +639,13 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
               
               // Normalize URL and enforce correct path
               let baseUrl = wsConfig.voiceUrl;
-              const urlObj = new URL(baseUrl || `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/api/voice/connect`);
+              // SAFARI MOBILE FIX: Use robust URL construction as fallback
+              let fallbackUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}://`;
+              const hostname = window.location.hostname;
+              const port = window.location.port;
+              const hostPart = port && port !== '80' && port !== '443' ? `${hostname}:${port}` : hostname;
+              fallbackUrl += `${hostPart}/api/voice/connect`;
+              const urlObj = new URL(baseUrl || fallbackUrl);
               
               // Force correct path if missing or incorrect
               if (!urlObj.pathname || urlObj.pathname === '/') {
@@ -696,17 +706,17 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           throw new Error(`Voice connection failed: Invalid URL constructed. Expected path '/api/voice/connect' but got: ${wsUrl}`);
         }
         
-        // SAFARI MOBILE CACHE FIX: Add cache-busting parameters to prevent stale connections
-        const sessionId = Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
-        const cacheBuster = `sid=${sessionId}&ts=${Date.now()}&v=20250928`;
-        const separator = wsUrl.includes('?') ? '&' : '?';
-        wsUrl = `${wsUrl}${separator}${cacheBuster}`;
+        // SAFARI MOBILE FIX: Use subprotocol-based authentication (Safari requirement)
+        // Create unique session nonce for cache-busting and authentication
+        const sessionNonce = Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
+        const authSubprotocol = `voice-auth.${sessionNonce}`;
         
-        console.log("🍎 [SAFARI-FIX] Cache-busting parameters added for Safari Mobile reliability");
-        console.log("🎤 [VOICE] Creating fresh voice WebSocket with cache-busted URL:", wsUrl.replace(/sid=[^&]*/, 'sid=***'));
+        console.log("🍎 [SAFARI-FIX] Using WebSocket subprotocol authentication for Safari Mobile reliability");
+        console.log("🎤 [VOICE] Creating fresh voice WebSocket with subprotocol auth");
         console.log("🎤 [VOICE] FINAL URL VERIFICATION: Protocol:", wsUrl.split('://')[0], "Host:", wsUrl.split('://')[1]?.split('/')[0]);
         
-        this.ws = new WebSocket(wsUrl);
+        // Create WebSocket with subprotocol authentication (Safari-compatible)
+        this.ws = new WebSocket(wsUrl, [authSubprotocol]);
         console.log("🚀 [DEBUG] Voice WebSocket object created, readyState:", this.ws.readyState);
 
         // Add detailed event listeners with debugging
