@@ -418,73 +418,32 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         if (this.config?.userId) params.append('userId', this.config.userId);
         if (this.config?.companyId) params.append('companyId', this.config.companyId);
         
-        // iOS PWA CRITICAL FIX: Detect standalone mode and force production URLs  
-        const isStandalone = (navigator as any).standalone || 
-                            window.matchMedia('(display-mode: standalone)').matches;
-        const isSecureContext = window.isSecureContext;
+        // Build WebSocket URL for voice connection
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        let host = window.location.host;
         
-        // Build production-safe WebSocket URL for voice connection
-        let wsUrl: string;
-        
-        if (isStandalone && window.location.host.includes('localhost')) {
-          // iOS PWA reporting localhost - fetch correct URL from server
-          console.log("🍎 [VOICE-iOS] Detected iOS PWA, fetching WebSocket config from server...");
+        // Handle edge cases in host detection
+        if (!host || host === 'undefined' || host.includes(':undefined') || host === '') {
+          console.warn("⚠️ [VOICE] Invalid host detected, reconstructing");
+          const hostname = window.location.hostname || 'localhost';
+          const port = window.location.port;
           
-          try {
-            const response = await fetch('/api/ws-config', { credentials: 'include' });
-            if (response.ok) {
-              const wsConfig = await response.json();
-              
-              // Normalize URL and enforce correct path
-              let baseUrl = wsConfig.voiceUrl;
-              const urlObj = new URL(baseUrl || `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/realtime-voice`);
-              
-              // Force correct path if missing or incorrect
-              if (!urlObj.pathname || urlObj.pathname === '/') {
-                urlObj.pathname = '/realtime-voice';
-              }
-              
-              // Add query parameters
-              if (this.config?.userId) urlObj.searchParams.set('userId', this.config.userId);
-              if (this.config?.companyId) urlObj.searchParams.set('companyId', this.config.companyId);
-              
-              wsUrl = urlObj.toString();
-              console.log("🍎 [VOICE-iOS] Normalized URL:", wsUrl);
-            } else {
-              throw new Error(`Failed to fetch WebSocket config: ${response.status}`);
-            }
-          } catch (error) {
-            console.error("🍎 [VOICE-iOS] Failed to fetch WebSocket config:", error);
-            throw new Error("Unable to determine production URL for iOS PWA. Please try refreshing the app.");
+          if (protocol === 'wss:' && !port) {
+            host = hostname; // Production HTTPS - no explicit port needed
+          } else if (protocol === 'ws:' && !port) {
+            host = `${hostname}:5000`; // Development HTTP - explicit port needed
+          } else {
+            host = `${hostname}:${port}`; // Custom port specified
           }
-        } else {
-          // Standard URL construction with production safety
-          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-          let host = window.location.host;
-          
-          // Handle edge cases in host detection
-          if (!host || host === 'undefined' || host.includes(':undefined') || host === '') {
-            console.warn("⚠️ [VOICE] Invalid host detected, reconstructing");
-            const hostname = window.location.hostname || 'localhost';
-            const port = window.location.port;
-            
-            if (protocol === 'wss:' && !port) {
-              host = hostname; // Production HTTPS - no explicit port needed
-            } else if (protocol === 'ws:' && !port) {
-              host = `${hostname}:5000`; // Development HTTP - explicit port needed
-            } else {
-              host = `${hostname}:${port}`; // Custom port specified
-            }
-            console.log("🔧 [VOICE] Reconstructed host:", host);
-          }
-          
-          // Standard URL construction with path normalization
-          const baseUrl = `${protocol}//${host}`;
-          const urlObj = new URL(baseUrl);
-          urlObj.pathname = '/realtime-voice';
-          params.forEach((value, key) => urlObj.searchParams.set(key, value));
-          wsUrl = urlObj.toString();
+          console.log("🔧 [VOICE] Reconstructed host:", host);
         }
+        
+        // Standard URL construction with path normalization
+        const baseUrl = `${protocol}//${host}`;
+        const urlObj = new URL(baseUrl);
+        urlObj.pathname = '/realtime-voice';
+        params.forEach((value, key) => urlObj.searchParams.set(key, value));
+        let wsUrl = urlObj.toString();
         
         // Final URL validation and path enforcement
         const finalUrlObj = new URL(wsUrl);
@@ -494,20 +453,6 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           console.log("🔧 [VOICE] Enforced correct path:", wsUrl);
         }
         
-        // iOS mobile debugging telemetry
-        console.log("🍎 [VOICE] iOS Mobile Diagnostics:", {
-          isStandalone,
-          isSecureContext,
-          userAgent: navigator.userAgent.includes('iPhone') || navigator.userAgent.includes('iPad'),
-          protocol: window.location.protocol,
-          hostname: window.location.hostname,
-          host: window.location.host,
-          origin: window.location.origin,
-          finalUrl: wsUrl,
-          finalPath: finalUrlObj.pathname,
-          hasAudioContext: !!(window.AudioContext || (window as any).webkitAudioContext),
-          timestamp: new Date().toISOString()
-        });
         
         // PRODUCTION FIX: Validate URL before creating WebSocket
         if (!wsUrl.includes('/realtime-voice')) {

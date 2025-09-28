@@ -42,88 +42,10 @@ export function usePresence(): UsePresenceReturn {
       return;
     }
 
-    // iOS PWA CRITICAL FIX: Detect standalone mode and force production URLs
-    const isStandalone = (navigator as any).standalone || 
-                        window.matchMedia('(display-mode: standalone)').matches;
-    const isSecureContext = window.isSecureContext;
-    
-    // Build production-safe WebSocket URL
-    let wsUrl: string;
-    
-    if (isStandalone && window.location.host.includes('localhost')) {
-      // iOS PWA reporting localhost - fetch correct URL from server
-      console.log("🍎 [PRESENCE-iOS] Detected iOS PWA, fetching WebSocket config from server...");
-      
-      try {
-        const response = await fetch('/api/ws-config', { credentials: 'include' });
-        if (response.ok) {
-          const wsConfig = await response.json();
-          
-          // Normalize URL and enforce correct path
-          let baseUrl = wsConfig.presenceUrl;
-          const urlObj = new URL(baseUrl || `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws`);
-          
-          // Force correct path if missing or incorrect
-          if (!urlObj.pathname || urlObj.pathname === '/') {
-            urlObj.pathname = '/ws';
-          }
-          
-          // Add query parameters
-          urlObj.searchParams.set('userId', user.id);
-          urlObj.searchParams.set('companyId', user.companyId);
-          
-          wsUrl = urlObj.toString();
-          console.log("🍎 [PRESENCE-iOS] Normalized URL:", wsUrl);
-        } else {
-          console.error("🍎 [PRESENCE-iOS] Failed to fetch WebSocket config:", response.status);
-          return; // Can't connect without URL
-        }
-      } catch (error) {
-        console.error("🍎 [PRESENCE-iOS] Failed to fetch WebSocket config:", error);
-        return; // Can't connect without URL
-      }
-    } else {
-      // Standard URL construction with production safety
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      let host = window.location.host;
-      
-      // Handle edge cases in host detection
-      if (!host || host === 'undefined' || host.includes(':undefined')) {
-        console.warn("⚠️ [PRESENCE] Invalid host detected, reconstructing");
-        const hostname = window.location.hostname || 'localhost';
-        const port = window.location.port || (protocol === 'wss:' ? '' : '5000');
-        host = port ? `${hostname}:${port}` : hostname;
-      }
-      
-      // Construct URL with proper path normalization
-      const urlObj = new URL(`${protocol}//${host}`);
-      urlObj.pathname = '/ws';
-      urlObj.searchParams.set('userId', user.id);
-      urlObj.searchParams.set('companyId', user.companyId);
-      wsUrl = urlObj.toString();
-    }
-    
-    // Final path validation
-    const finalUrlObj = new URL(wsUrl);
-    if (!finalUrlObj.pathname || finalUrlObj.pathname === '/') {
-      finalUrlObj.pathname = '/ws';
-      wsUrl = finalUrlObj.toString();
-      console.log("🔧 [PRESENCE] Enforced correct path:", wsUrl);
-    }
-    
-    // iOS mobile debugging telemetry
-    console.log("🔗 [PRESENCE] iOS Mobile Diagnostics:", {
-      isStandalone,
-      isSecureContext,
-      userAgent: navigator.userAgent.includes('iPhone') || navigator.userAgent.includes('iPad'),
-      protocol: window.location.protocol,
-      hostname: window.location.hostname,
-      host: window.location.host,
-      origin: window.location.origin,
-      finalUrl: wsUrl,
-      finalPath: finalUrlObj.pathname,
-      timestamp: new Date().toISOString()
-    });
+    // Build WebSocket URL for presence connection
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const host = window.location.host;
+    const wsUrl = `${protocol}//${host}/ws?userId=${user.id}&companyId=${user.companyId}`;
     
     try {
       const ws = new WebSocket(wsUrl);
