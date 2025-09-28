@@ -66,7 +66,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
   // Fetch AI settings with authentication error handling
   const { data: settings, isLoading: settingsLoading, error: settingsError } = useQuery({
     queryKey: ["/api/ai/settings"],
-    enabled: true,
+    enabled: !!user?.id, // Only fetch when user is authenticated
     retry: (failureCount, error: any) => {
       // Don't retry on authentication errors (401)
       if (error?.status === 401) {
