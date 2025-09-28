@@ -10,7 +10,6 @@ import { TeamProvider } from "@/contexts/team-context";
 import { AIProvider } from "@/contexts/ai-context";
 import { UIInteractionProvider } from "@/contexts/ui-interaction-context";
 import { AIChatWidget } from "@/components/ai-chat-widget";
-import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { useEffect } from "react";
 import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth-page";
@@ -77,8 +76,6 @@ function Router() {
       </Switch>
       {/* AI Chat Widget - only show when authenticated */}
       {user && <AIChatWidget />}
-      {/* PWA Install Prompt - show globally when needed */}
-      <PWAInstallPrompt />
     </>
   );
 }
