@@ -263,14 +263,18 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           if (isIOSSafari && (contextError.name === 'InvalidStateError' || contextError.name === 'NotAllowedError')) {
             console.error("🍎 [SAFARI iOS] AudioContext creation blocked - user interaction required");
             this.handleAudioContextInteractionError(contextError, "Safari on iOS");
-            return; // Exit early to allow retry
+            
+            // Throw a specific error to prevent connection from continuing
+            throw new Error("VoiceSetupBlockedByUserInteraction: AudioContext requires user gesture on Safari iOS");
           }
           
           // Handle other common iOS WebView errors (including Replit app)
           if (isIOSDevice && contextError.name === 'InvalidStateError') {
             console.error("🍎 [iOS] AudioContext creation failed - may need user gesture");
             this.handleAudioContextInteractionError(contextError, "iOS device");
-            return; // Exit early to allow retry
+            
+            // Throw a specific error to prevent connection from continuing
+            throw new Error("VoiceSetupBlockedByUserInteraction: AudioContext requires user gesture on iOS");
           }
           
           // Handle generic AudioContext errors
@@ -419,6 +423,23 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         throw new Error("No microphone found. Please connect a microphone and try again.");
       } else if (errorObj.name === 'NotSupportedError') {
         throw new Error("Microphone access not supported in this browser.");
+      } else if (errorObj.name === 'InvalidStateError') {
+        // SAFARI iOS FIX: Handle microphone device state errors
+        const isIOSSafari = this.isIOSSafari();
+        const isIOSDevice = this.isIOSDevice();
+        
+        if (isIOSSafari || isIOSDevice) {
+          console.error("🍎 [Safari iOS] Microphone device InvalidStateError - treating as user interaction requirement");
+          
+          // Handle all InvalidStateError cases on Safari iOS as requiring user action
+          this.handleMicrophoneStateError(errorObj, "Safari iOS");
+          
+          // Throw a specific error to prevent connection from continuing
+          throw new Error("VoiceSetupBlockedByUserInteraction: Microphone access requires user action on Safari iOS");
+        }
+        
+        // Generic InvalidStateError handling
+        throw new Error("Audio device is not available. Please close other apps using the microphone and try again.");
       } else {
         throw new Error(`Microphone setup failed: ${errorObj.message}`);
       }
@@ -1511,5 +1532,56 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     });
     
     console.log(`✅ [${platform}] User interaction error handled - awaiting retry`);
+  }
+  
+  // MICROPHONE STATE ERROR HANDLER: Provides guidance for InvalidStateError during getUserMedia
+  private handleMicrophoneStateError(error: Error, platform: string): void {
+    console.error(`🎤 [${platform}] Microphone device state error:`, {
+      errorName: error.name,
+      errorMessage: error.message,
+      platform,
+      timestamp: new Date().toISOString(),
+      userAgent: navigator.userAgent
+    });
+
+    // Set status to indicate user action needed
+    this.setStatus("error");
+    
+    // Check for common Safari iOS microphone conflicts
+    let userMessage = "";
+    let actionGuidance = "";
+    
+    if (platform.includes("Safari") || platform.includes("iOS")) {
+      if (error.message.includes("start") || error.message.includes("device")) {
+        userMessage = "Microphone is being used by another app or browser tab";
+        actionGuidance = "Please close other apps using your microphone, then tap the voice button again";
+      } else {
+        userMessage = "Microphone access needs to be refreshed";
+        actionGuidance = "Please tap the voice button again to retry microphone access";
+      }
+    } else {
+      userMessage = "Audio device conflict detected";
+      actionGuidance = "Please close other applications using the microphone and try again";
+    }
+    
+    // Provide comprehensive error with retry guidance
+    const fullMessage = `${userMessage}. ${actionGuidance}.`;
+    
+    // Call error callback with user-friendly message
+    if (this.config?.onError) {
+      this.config.onError(new Error(fullMessage));
+    }
+    
+    // Also emit error event for components that listen to events
+    this.emit("error", {
+      type: "microphone_state_error",
+      platform,
+      message: fullMessage,
+      originalError: error,
+      canRetry: true,
+      retryAction: "close_other_apps_then_retry"
+    });
+    
+    console.log(`✅ [${platform}] Microphone state error handled - awaiting retry`);
   }
 }
