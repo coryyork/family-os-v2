@@ -13,20 +13,118 @@ export class PWAManager {
     return PWAManager.instance;
   }
 
-  // Helper to detect Safari iOS
-  private isSafariIOS(): boolean {
+  // Helper to detect ALL Safari browsers (iOS and desktop)
+  private isSafariBrowser(): boolean {
     const ua = navigator.userAgent.toLowerCase();
-    const isIOS = /iphone|ipad|ipod/.test(ua);
-    const isSafari = /safari/.test(ua) && !/chrome|crios|firefox|fxios/.test(ua);
     
-    // Also check for WebKit on iOS (covers Safari and WKWebView)
+    // Log the user agent for debugging
+    console.log('🔍 [Safari Detection] User Agent:', navigator.userAgent);
+    console.log('🔍 [Safari Detection] Vendor:', navigator.vendor);
+    console.log('🔍 [Safari Detection] Platform:', navigator.platform);
+    
+    // Method 1: Check for Safari in user agent (works for desktop Safari)
+    const hasSafariInUA = ua.includes('safari') && !ua.includes('chrome') && !ua.includes('crios') && !ua.includes('firefox') && !ua.includes('fxios') && !ua.includes('edg');
+    
+    // Method 2: Check vendor (Apple Computer, Inc.)
+    const isAppleVendor = navigator.vendor && navigator.vendor.indexOf('Apple') > -1;
+    
+    // Method 3: Check for iOS devices (iPhone, iPad, iPod)
+    const isIOS = /iphone|ipad|ipod/.test(ua) || 
+                  (navigator.platform && /iphone|ipad|ipod/i.test(navigator.platform));
+    
+    // Method 4: Check for Safari on macOS using vendor and UA
+    const isMacOSSafari = /macintosh|mac os x/i.test(ua) && hasSafariInUA;
+    
+    // Method 5: Check for specific Safari-only features
+    const hasSafariFeatures = 'safari' in window || 'SafariRemoteNotification' in window;
+    
+    // Method 6: WebKit check (but exclude Chrome/Edge which also use WebKit)
     const isWebKit = 'WebkitAppearance' in document.documentElement.style;
-    const hasTouch = 'ontouchstart' in window;
+    const isNotChromium = !window.chrome && !ua.includes('edg');
     
-    return (isIOS && (isSafari || isWebKit)) || (hasTouch && isWebKit && !ua.includes('android'));
+    // Method 7: Additional iOS Safari detection using standalone property
+    const isStandaloneiOS = (window.navigator as any).standalone !== undefined;
+    
+    // Comprehensive Safari detection
+    const isSafari = (hasSafariInUA && isAppleVendor) || // Desktop Safari
+                     (isIOS && (hasSafariInUA || isWebKit)) || // iOS Safari
+                     isMacOSSafari || // macOS Safari
+                     hasSafariFeatures || // Safari-specific features
+                     (isWebKit && isNotChromium && isAppleVendor) || // WebKit but not Chrome/Edge
+                     (isStandaloneiOS && isAppleVendor); // iOS standalone mode
+    
+    // Log detection results
+    console.log('🔍 [Safari Detection] Results:', {
+      hasSafariInUA,
+      isAppleVendor,
+      isIOS,
+      isMacOSSafari,
+      hasSafariFeatures,
+      isWebKit,
+      isNotChromium,
+      isStandaloneiOS,
+      finalResult: isSafari
+    });
+    
+    return isSafari;
   }
 
   async init(): Promise<void> {
+    // SAFARI CHECK FIRST: Check Safari before anything else
+    console.log('🔍 [PWA] Initializing PWA Manager...');
+    const isSafari = this.isSafariBrowser();
+    
+    if (isSafari) {
+      console.log('🍎 [SAFARI-DETECTED] Safari browser confirmed - service worker will be DISABLED');
+      console.log('🍎 [SAFARI-DETECTED] This prevents voice AI cache issues on Safari');
+      
+      // Try to unregister any existing service workers
+      try {
+        if ('serviceWorker' in navigator) {
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          if (registrations.length > 0) {
+            console.log('🍎 [SAFARI-FIX] Found existing service workers on Safari, unregistering...');
+            for (const registration of registrations) {
+              const success = await registration.unregister();
+              console.log(`🍎 [SAFARI-FIX] Service worker unregistered: ${success}`);
+            }
+            
+            // Clear caches as well
+            if ('caches' in window) {
+              const cacheNames = await caches.keys();
+              for (const name of cacheNames) {
+                await caches.delete(name);
+                console.log(`🍎 [SAFARI-FIX] Deleted cache: ${name}`);
+              }
+            }
+            
+            console.log('✅ [SAFARI-FIX] All service workers and caches cleared for Safari');
+            
+            // Store a flag to prevent re-registration
+            sessionStorage.setItem('safari-sw-unregistered', 'true');
+            
+            // If we just unregistered, reload once to ensure clean state
+            if (!sessionStorage.getItem('safari-reloaded')) {
+              sessionStorage.setItem('safari-reloaded', 'true');
+              console.log('🔄 [SAFARI-FIX] Reloading page for clean state...');
+              window.location.reload();
+              return;
+            }
+          } else {
+            console.log('✅ [SAFARI-FIX] No service workers found on Safari - clean state');
+          }
+        }
+      } catch (error) {
+        console.error('❌ [SAFARI-FIX] Error unregistering service workers:', error);
+      }
+      
+      console.log('🍎 [SAFARI-FIX] Exiting PWA init - Safari detected, no service worker will be registered');
+      return; // Exit early for Safari
+    }
+    
+    // NON-SAFARI BROWSERS: Continue with normal service worker registration
+    console.log('✅ [PWA] Not Safari - proceeding with service worker registration');
+    
     // Check if we're in a secure context (required for service workers)
     if (!window.isSecureContext && location.hostname !== 'localhost') {
       console.log('⚠️ Not in secure context, service worker registration skipped');
@@ -37,51 +135,6 @@ export class PWAManager {
     if (!('serviceWorker' in navigator)) {
       console.log('❌ Service workers not supported in this browser');
       console.log('📱 PWA features may be limited but app will still function');
-      return;
-    }
-
-    // SAFARI iOS LIVE SITE FIX: Temporarily unregister Service Worker on Safari iOS
-    // This is a mitigation to isolate whether SW is causing the voice AI cache issue
-    if (this.isSafariIOS()) {
-      console.log('🍎 [SAFARI-FIX] Safari iOS detected - checking for existing service worker...');
-      
-      try {
-        const registrations = await navigator.serviceWorker.getRegistrations();
-        if (registrations.length > 0) {
-          console.log('🍎 [SAFARI-FIX] Found existing service workers, unregistering to fix voice AI cache issue...');
-          
-          for (const registration of registrations) {
-            const success = await registration.unregister();
-            console.log(`🍎 [SAFARI-FIX] Service worker unregistered: ${success}`);
-          }
-          
-          // Clear caches as well
-          if ('caches' in window) {
-            const cacheNames = await caches.keys();
-            for (const name of cacheNames) {
-              await caches.delete(name);
-              console.log(`🍎 [SAFARI-FIX] Deleted cache: ${name}`);
-            }
-          }
-          
-          console.log('✅ [SAFARI-FIX] Service worker and caches cleared for Safari iOS');
-          
-          // Store a flag to prevent re-registration
-          sessionStorage.setItem('safari-ios-sw-unregistered', 'true');
-          
-          // If we just unregistered, reload once to ensure clean state
-          if (!sessionStorage.getItem('safari-ios-reloaded')) {
-            sessionStorage.setItem('safari-ios-reloaded', 'true');
-            console.log('🔄 [SAFARI-FIX] Reloading page for clean state...');
-            window.location.reload();
-            return;
-          }
-        }
-      } catch (error) {
-        console.error('❌ [SAFARI-FIX] Error unregistering service workers:', error);
-      }
-      
-      console.log('🍎 [SAFARI-FIX] Skipping service worker registration on Safari iOS');
       return;
     }
 
