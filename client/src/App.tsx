@@ -84,15 +84,17 @@ function Router() {
 }
 
 function App() {
-  // Testing ThemeProvider step by step
+  // Skip ThemeProvider for now - testing other providers
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider defaultPreferences={{ theme: "light" }} storageKey="dayzero-ui-preferences">
-        <div style={{ padding: "20px" }}>
-          <h1>App Loading Test - Step 2: ThemeProvider</h1>
-          <p>If you can see this, ThemeProvider is working correctly.</p>
-        </div>
-      </ThemeProvider>
+      <TooltipProvider>
+        <AuthProvider>
+          <div style={{ padding: "20px" }}>
+            <h1>App Loading Test - Skip ThemeProvider, test others</h1>
+            <p>Testing if other providers work without ThemeProvider.</p>
+          </div>
+        </AuthProvider>
+      </TooltipProvider>
     </QueryClientProvider>
   );
 }
