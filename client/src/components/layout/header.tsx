@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Plus, Download } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { VoiceAssistantButton } from "@/components/voice-assistant/VoiceAssistantButton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePWAInstall } from "@/hooks/use-pwa-install";
 import { Link } from "wouter";
@@ -44,6 +45,7 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
         
         {/* Right section - Actions */}
         <div className="flex items-center space-x-1 sm:space-x-3 flex-shrink-0">
+          <VoiceAssistantButton />
           <ThemeToggle />
           {/* Install App Button - only show when PWA can be installed */}
           {pwa.canInstall && pwa.showPrompt && (
