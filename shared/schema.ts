@@ -56,6 +56,7 @@ export const users = pgTable("users", {
   isOnline: boolean("is_online").default(false),
   lastSeen: timestamp("last_seen").defaultNow(),
   uiPreferences: json("ui_preferences"), // JSON object for theme, density, font preferences
+  voiceSettings: json("voice_settings"), // JSON object for voice assistant configuration
   createdAt: timestamp("created_at").defaultNow(),
 });
 
