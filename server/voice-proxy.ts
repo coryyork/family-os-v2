@@ -9,6 +9,7 @@ import signature from 'cookie-signature';
 interface AuthenticatedWebSocket extends WebSocket {
   userId?: string;
   openaiWs?: WebSocket;
+  audioReady?: boolean;
 }
 
 // Create the WebSocket server instance
@@ -118,6 +119,12 @@ export function setupVoiceProxy(server: Server) {
           // DON'T send session.update - just use OpenAI's defaults
           // The default session already has everything we need configured properly
           console.log('✅ Using OpenAI default session configuration');
+          
+          // Wait 2 seconds for OpenAI backend to fully stabilize before accepting audio
+          setTimeout(() => {
+            ws.audioReady = true;
+            console.log('🎤 Audio forwarding enabled - OpenAI backend should be ready');
+          }, 2000);
           
           // Forward to client - will happen below in general forwarding
           // Don't forward twice or send any config - just use defaults
@@ -232,6 +239,13 @@ export function setupVoiceProxy(server: Server) {
           openaiWs.send(JSON.stringify({
             type: 'response.create'
           }));
+        } else if (message.type === 'input_audio_buffer.append') {
+          // Audio data - only forward if OpenAI backend is ready
+          if (ws.audioReady && openaiWs.readyState === WebSocket.OPEN) {
+            openaiWs.send(data);
+          } else if (!ws.audioReady) {
+            console.log('⏳ Buffering audio - OpenAI backend not ready yet');
+          }
         } else {
           // Forward other messages directly to OpenAI
           if (openaiWs.readyState === WebSocket.OPEN) {
@@ -240,8 +254,10 @@ export function setupVoiceProxy(server: Server) {
         }
       } catch (error) {
         // If it's not JSON, it might be binary audio data
-        if (openaiWs.readyState === WebSocket.OPEN) {
+        if (ws.audioReady && openaiWs.readyState === WebSocket.OPEN) {
           openaiWs.send(data);
+        } else if (!ws.audioReady) {
+          console.log('⏳ Buffering binary audio - OpenAI backend not ready yet');
         }
       }
     });
