@@ -83,6 +83,7 @@ export function useVoiceAssistant() {
               
               // Directly start audio capture after delay - bypass the sessionReady check
               console.log('⏰ Starting audio capture in 1500ms...');
+              const toastFn = toast; // Capture toast from closure
               setTimeout(async () => {
                 console.log('🚀 Auto-starting audio capture now!');
                 
@@ -93,15 +94,14 @@ export function useVoiceAssistant() {
                 }
                 
                 console.log('🎙️ Requesting microphone access...');
+                console.log('Navigator available:', !!navigator);
+                console.log('MediaDevices available:', !!navigator.mediaDevices);
+                console.log('getUserMedia available:', !!navigator.mediaDevices?.getUserMedia);
+                
                 try {
-                  // Get microphone access
+                  // Get microphone access with simpler constraints
                   const stream = await navigator.mediaDevices.getUserMedia({ 
-                    audio: {
-                      sampleRate: 24000,
-                      channelCount: 1,
-                      echoCancellation: true,
-                      noiseSuppression: true
-                    } 
+                    audio: true  // Start with simplest constraint
                   });
                   
                   mediaStreamRef.current = stream;
@@ -146,10 +146,35 @@ export function useVoiceAssistant() {
                   
                 } catch (error) {
                   console.error('❌ Failed to start audio capture:', error);
+                  console.error('Error details:', {
+                    name: (error as any)?.name,
+                    message: (error as any)?.message,
+                    stack: (error as any)?.stack
+                  });
+                  
+                  // Different error messages based on error type
+                  let errorMessage = 'Microphone access failed';
+                  if ((error as any)?.name === 'NotAllowedError') {
+                    errorMessage = 'Microphone permission denied - please allow microphone access';
+                  } else if ((error as any)?.name === 'NotFoundError') {
+                    errorMessage = 'No microphone found on this device';
+                  } else if ((error as any)?.name === 'NotReadableError') {
+                    errorMessage = 'Microphone is being used by another application';
+                  } else if ((error as any)?.name === 'OverconstrainedError') {
+                    errorMessage = 'Microphone constraints cannot be satisfied';
+                  }
+                  
                   setState(prev => ({
                     ...prev,
-                    error: 'Microphone access denied or not available'
+                    error: errorMessage
                   }));
+                  
+                  // Show toast with error details
+                  toastFn({
+                    title: 'Microphone Access Failed',
+                    description: errorMessage,
+                    variant: 'destructive'
+                  });
                 }
               }, 1500);
               break;
