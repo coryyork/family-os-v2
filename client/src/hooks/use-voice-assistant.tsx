@@ -237,29 +237,17 @@ export function useVoiceAssistant() {
       
       const source = audioContext.createMediaStreamSource(stream);
       
-      // Create ScriptProcessorNode (will be deprecated in future)
-      const processor = audioContext.createScriptProcessor(4096, 1, 1);
-      processorRef.current = processor;
+      // Create AudioWorkletNode (modern replacement for ScriptProcessorNode)
+      await audioContext.audioWorklet.addModule('/audio-processor.js');
+      const processor = new AudioWorkletNode(audioContext, 'audio-processor');
+      processorRef.current = processor as any; // Type compatibility
       
-      processor.onaudioprocess = (event) => {
+      processor.port.onmessage = (event) => {
         if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-          const inputBuffer = event.inputBuffer;
-          const inputData = inputBuffer.getChannelData(0);
-          
-          // Convert Float32 to PCM16
-          const pcm16 = new Int16Array(inputData.length);
-          for (let i = 0; i < inputData.length; i++) {
-            pcm16[i] = Math.max(-1, Math.min(1, inputData[i])) * 0x7FFF;
-          }
-          
-          // Convert to base64
-          const uint8Array = new Uint8Array(pcm16.buffer);
-          const base64 = btoa(String.fromCharCode(...uint8Array));
-          
           // Send PCM16 audio data to OpenAI
           wsRef.current.send(JSON.stringify({
             type: 'input_audio_buffer.append',
-            audio: base64
+            audio: event.data
           }));
         }
       };
