@@ -397,6 +397,127 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     
     this.lastPongTime = Date.now();
   }
+  
+  // MOBILE-ENHANCED: Error categorization for better recovery
+  private categorizeWebSocketError(error: any, ws: WebSocket | null): string {
+    console.log("📱 [MOBILE-ERROR] Categorizing error:", error, "WebSocket state:", ws?.readyState);
+    
+    // Check WebSocket close codes for specific error types
+    if (ws) {
+      switch (ws.readyState) {
+        case WebSocket.CONNECTING:
+          return 'connection_timeout';
+        case WebSocket.CLOSING:
+          return 'connection_closing';
+        case WebSocket.CLOSED:
+          return 'connection_closed';
+      }
+    }
+    
+    // Check error message patterns for mobile-specific issues
+    const errorMsg = error?.message || String(error);
+    const lowerMsg = errorMsg.toLowerCase();
+    
+    if (lowerMsg.includes('network') || lowerMsg.includes('connection') || lowerMsg.includes('timeout')) {
+      return 'network_error';
+    }
+    
+    if (lowerMsg.includes('unauthorized') || lowerMsg.includes('forbidden') || lowerMsg.includes('401') || lowerMsg.includes('403')) {
+      return 'auth_error';
+    }
+    
+    if (lowerMsg.includes('bad response') || lowerMsg.includes('500') || lowerMsg.includes('502') || lowerMsg.includes('503')) {
+      return 'server_error';
+    }
+    
+    if (lowerMsg.includes('cors') || lowerMsg.includes('origin')) {
+      return 'cors_error';
+    }
+    
+    // Mobile-specific error patterns
+    if (this.isAppHidden || (Date.now() - this.lastConnectionTime) > 30000) {
+      return 'stale_connection';
+    }
+    
+    return 'unknown_error';
+  }
+  
+  private determineRecoveryAction(errorCategory: string): 'retry' | 'abort' | 'user_action' {
+    switch (errorCategory) {
+      case 'network_error':
+      case 'connection_timeout':
+      case 'stale_connection':
+      case 'connection_closed':
+        return 'retry';
+        
+      case 'server_error':
+        return this.connectionAttempts < 2 ? 'retry' : 'abort';
+        
+      case 'auth_error':
+      case 'cors_error':
+        return 'user_action';
+        
+      default:
+        return this.connectionAttempts < 1 ? 'retry' : 'abort';
+    }
+  }
+  
+  private handleFinalError(errorCategory: string): void {
+    console.log(`📱 [MOBILE-ERROR] Handling final error: ${errorCategory}`);
+    this.setStatus("error");
+    
+    // Reset connection attempts for future retries
+    this.connectionAttempts = 0;
+    this.isForceReconnectionPending = false;
+  }
+  
+  private createUserFriendlyError(errorCategory: string, isMobile: boolean): Error {
+    let message = '';
+    let suggestion = '';
+    
+    switch (errorCategory) {
+      case 'network_error':
+      case 'connection_timeout':
+        message = 'Voice connection lost due to network issues';
+        suggestion = isMobile 
+          ? 'Please check your mobile data or Wi-Fi connection and try starting a new voice session'
+          : 'Please check your internet connection and try again';
+        break;
+        
+      case 'stale_connection':
+        message = 'Voice connection became stale';
+        suggestion = isMobile
+          ? 'This often happens when switching between apps. Please start a new voice session'
+          : 'Please try starting a new voice session';
+        break;
+        
+      case 'server_error':
+        message = 'Voice service temporarily unavailable';
+        suggestion = 'Please try again in a few moments';
+        break;
+        
+      case 'auth_error':
+        message = 'Voice session authentication failed';
+        suggestion = 'Please refresh the page and try again';
+        break;
+        
+      case 'cors_error':
+        message = 'Voice connection blocked by security policy';
+        suggestion = 'Please refresh the page and ensure you\'re accessing the site correctly';
+        break;
+        
+      default:
+        message = 'Voice connection failed';
+        suggestion = isMobile
+          ? 'Please try closing and reopening the app, or start a new voice session'
+          : 'Please refresh the page and try again';
+    }
+    
+    const fullMessage = `${message}. ${suggestion}`;
+    console.log(`📱 [MOBILE-ERROR] User-friendly error: ${fullMessage}`);
+    
+    return new Error(fullMessage);
+  }
 
   async connect(config: VoiceConfig): Promise<void> {
     console.log("🎤 [VOICE-DEBUG] ========== VOICE CONNECTION START ==========");
@@ -1004,26 +1125,57 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         };
 
         this.ws.onerror = (error) => {
-          console.error("❌ [DEBUG] WebSocket error event:", error);
-          console.error("❌ [DEBUG] WebSocket state during error:", {
+          console.error("❌ [MOBILE-ERROR] WebSocket error event:", error);
+          console.error("❌ [MOBILE-ERROR] WebSocket state during error:", {
             readyState: this.ws?.readyState,
             url: this.ws?.url,
-            bufferedAmount: this.ws?.bufferedAmount
+            bufferedAmount: this.ws?.bufferedAmount,
+            isMobile,
+            isStandalone,
+            connectionAttempts: this.connectionAttempts
           });
           
-          // CRITICAL FIX: Better error handling to prevent blocking
-          this.setStatus("error");
-          const connectionError = new Error("WebSocket connection error - please check your internet connection and try again");
-          this.config?.onError?.(connectionError);
-          reject(connectionError);
+          // MOBILE-ENHANCED: Categorize error and provide appropriate recovery
+          const errorCategory = this.categorizeWebSocketError(error, this.ws);
+          const recoveryAction = this.determineRecoveryAction(errorCategory);
+          
+          console.log(`📱 [MOBILE-ERROR] Error category: ${errorCategory}, Recovery: ${recoveryAction}`);
+          
+          if (recoveryAction === 'retry' && this.connectionAttempts < this.maxReconnectionAttempts) {
+            console.log("📱 [MOBILE-ERROR] Attempting automatic recovery...");
+            this.setStatus("connecting");
+            
+            // Delay before retry with exponential backoff
+            const retryDelay = Math.min(1000 * Math.pow(2, this.connectionAttempts), 10000);
+            setTimeout(() => {
+              this.forceReconnection().catch(retryError => {
+                console.error("📱 [MOBILE-ERROR] Retry failed:", retryError);
+                this.handleFinalError(errorCategory);
+              });
+            }, retryDelay);
+            
+          } else {
+            this.handleFinalError(errorCategory);
+          }
+          
+          // Don't reject immediately - let recovery attempt first
+          if (recoveryAction !== 'retry') {
+            const connectionError = this.createUserFriendlyError(errorCategory, isMobile);
+            this.config?.onError?.(connectionError);
+            reject(connectionError);
+          }
         };
 
         this.ws.onclose = (event) => {
-          console.log("🔌 [DEBUG] WebSocket connection closed");
-          console.log("🔌 [DEBUG] Close event details:", {
+          console.log("🔌 [MOBILE-CLOSE] WebSocket connection closed");
+          console.log("🔌 [MOBILE-CLOSE] Close event details:", {
             code: event.code,
             reason: event.reason,
             wasClean: event.wasClean,
+            isMobile,
+            isAppHidden: this.isAppHidden,
+            connectionAttempts: this.connectionAttempts,
+            timeBackgrounded: Date.now() - this.lastConnectionTime,
             timestamp: new Date().toISOString(),
             cleanupFlag: this.cleanup
           });
