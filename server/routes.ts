@@ -4953,7 +4953,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
 
 
   // Handle WebSocket upgrade requests
-  httpServer.on('upgrade', (request, socket, head) => {
+  httpServer.on('upgrade', async (request, socket, head) => {
     const pathname = request.url?.split('?')[0] || '';
     const url = new URL(request.url || '', `http://${request.headers.host}`);
     const hasVoiceParams = url.searchParams.has('userId') && url.searchParams.has('companyId');
@@ -4965,6 +4965,11 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
       });
+    } else if (pathname === '/api/voice/realtime') {
+      // Voice WebSocket handled by voice-proxy
+      console.log('🎤 Voice WebSocket upgrade request - delegating to voice proxy');
+      const { handleVoiceWebSocketUpgrade } = await import('./voice-proxy');
+      await handleVoiceWebSocketUpgrade(request, socket, head);
     } else {
       // Silently reject HMR and other development connections to reduce log noise
       if (pathname === '/' && request.url?.includes('token=')) {

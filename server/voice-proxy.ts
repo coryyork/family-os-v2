@@ -3,7 +3,6 @@ import { IncomingMessage } from 'http';
 import { Server } from 'http';
 import { storage } from './storage';
 import { getRealtimeToolDefinitions } from './ai-tools';
-import session from 'express-session';
 import { parse } from 'cookie';
 import signature from 'cookie-signature';
 
@@ -12,65 +11,62 @@ interface AuthenticatedWebSocket extends WebSocket {
   openaiWs?: WebSocket;
 }
 
-export function setupVoiceProxy(server: Server) {
-  const wss = new WebSocketServer({ noServer: true });
+// Create the WebSocket server instance
+const voiceWss = new WebSocketServer({ noServer: true });
 
-  // Handle upgrade requests for voice assistant WebSocket
-  server.on('upgrade', async (request: IncomingMessage, socket: any, head: Buffer) => {
-    const url = new URL(request.url || '', `http://${request.headers.host}`);
+// Export a function to handle voice WebSocket upgrades
+export async function handleVoiceWebSocketUpgrade(request: IncomingMessage, socket: any, head: Buffer) {
+  try {
+    // Extract and verify session from cookies
+    const cookies = parse(request.headers.cookie || '');
+    const signedSessionId = cookies['connect.sid'];
     
-    if (url.pathname === '/api/voice/realtime') {
-      try {
-        // Extract and verify session from cookies
-        const cookies = parse(request.headers.cookie || '');
-        const signedSessionId = cookies['connect.sid'];
-        
-        if (!signedSessionId) {
-          socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
-          socket.destroy();
-          return;
-        }
-
-        // Verify the signed cookie
-        const sessionId = signature.unsign(signedSessionId.slice(2), process.env.SESSION_SECRET!);
-        if (!sessionId) {
-          socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
-          socket.destroy();
-          return;
-        }
-
-        // Get user from session
-        const sessionData = await new Promise<any>((resolve, reject) => {
-          storage.sessionStore.get(sessionId, (err: any, session: any) => {
-            if (err) reject(err);
-            else resolve(session);
-          });
-        });
-        
-        if (!sessionData || !sessionData.passport?.user) {
-          socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
-          socket.destroy();
-          return;
-        }
-        
-        const userId = sessionData.passport.user;
-
-        // Handle the WebSocket upgrade
-        wss.handleUpgrade(request, socket, head, (ws) => {
-          const authenticatedWs = ws as AuthenticatedWebSocket;
-          authenticatedWs.userId = userId;
-          wss.emit('connection', authenticatedWs, request);
-        });
-      } catch (error) {
-        console.error('Voice proxy upgrade error:', error);
-        socket.write('HTTP/1.1 500 Internal Server Error\r\n\r\n');
-        socket.destroy();
-      }
+    if (!signedSessionId) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      socket.destroy();
+      return;
     }
-  });
 
+    // Verify the signed cookie
+    const sessionId = signature.unsign(signedSessionId.slice(2), process.env.SESSION_SECRET!);
+    if (!sessionId) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    // Get user from session
+    const sessionData = await new Promise<any>((resolve, reject) => {
+      storage.sessionStore.get(sessionId, (err: any, session: any) => {
+        if (err) reject(err);
+        else resolve(session);
+      });
+    });
+    
+    if (!sessionData || !sessionData.passport?.user) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+    
+    const userId = sessionData.passport.user;
+
+    // Handle the WebSocket upgrade
+    voiceWss.handleUpgrade(request, socket, head, (ws) => {
+      const authenticatedWs = ws as AuthenticatedWebSocket;
+      authenticatedWs.userId = userId;
+      voiceWss.emit('connection', authenticatedWs, request);
+    });
+  } catch (error) {
+    console.error('Voice proxy upgrade error:', error);
+    socket.write('HTTP/1.1 500 Internal Server Error\r\n\r\n');
+    socket.destroy();
+  }
+}
+
+export function setupVoiceProxy(server: Server) {
   // Handle WebSocket connections
-  wss.on('connection', async (ws: AuthenticatedWebSocket) => {
+  voiceWss.on('connection', async (ws: AuthenticatedWebSocket) => {
     const userId = ws.userId;
     if (!userId) {
       ws.close(1008, 'User ID not found');
@@ -146,118 +142,78 @@ export function setupVoiceProxy(server: Server) {
       }
     });
 
-    // Forward messages from client to OpenAI
-    ws.on('message', (data: WebSocket.RawData) => {
-      try {
-        const message = JSON.parse(data.toString());
+    // Handle messages from OpenAI
+    openaiWs.on('message', async (data: Buffer) => {
+      const message = JSON.parse(data.toString());
+      
+      // Handle tool calls
+      if (message.type === 'response.function_call_arguments.done') {
+        console.log('Tool call requested:', message.name, message.arguments);
         
-        // Handle tool execution context
-        if (message.type === 'response.create' && message.response?.tools) {
-          // Add user context to tool calls
-          message.response.tools = message.response.tools.map((tool: any) => ({
-            ...tool,
-            context: { userId }
+        try {
+          // Execute the tool
+          const toolName = message.name;
+          const args = JSON.parse(message.arguments);
+          
+          // Import AI tools
+          const { executeAITool } = await import('./ai-tools');
+          const result = await executeAITool(toolName, args, userId);
+          
+          // Send result back to OpenAI
+          openaiWs.send(JSON.stringify({
+            type: 'conversation.item.create',
+            item: {
+              type: 'function_call_output',
+              call_id: message.call_id,
+              output: JSON.stringify(result)
+            }
+          }));
+          
+          // Continue the response
+          openaiWs.send(JSON.stringify({
+            type: 'response.create'
+          }));
+        } catch (error) {
+          console.error('Tool execution error:', error);
+          
+          // Send error back to OpenAI
+          openaiWs.send(JSON.stringify({
+            type: 'conversation.item.create',
+            item: {
+              type: 'function_call_output',
+              call_id: message.call_id,
+              output: JSON.stringify({
+                error: true,
+                message: error instanceof Error ? error.message : 'Tool execution failed'
+              })
+            }
+          }));
+          
+          // Continue the response
+          openaiWs.send(JSON.stringify({
+            type: 'response.create'
           }));
         }
-        
-        // Forward to OpenAI
-        if (openaiWs.readyState === WebSocket.OPEN) {
-          openaiWs.send(JSON.stringify(message));
-        }
-      } catch (error) {
-        console.error('Failed to process client message:', error);
+      }
+      
+      // Forward other messages to client
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(data);
+      }
+    });
+
+    // Handle OpenAI errors
+    openaiWs.on('error', (error) => {
+      console.error('OpenAI WebSocket error:', error);
+      if (ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({
           type: 'error',
           error: {
-            message: 'Failed to process message'
+            message: 'OpenAI connection error',
+            details: error.message
           }
         }));
       }
-    });
-
-    // Forward messages from OpenAI to client
-    openaiWs.on('message', async (data: WebSocket.RawData) => {
-      try {
-        const message = JSON.parse(data.toString());
-        
-        // Handle tool calls from OpenAI Realtime API
-        if (message.type === 'response.function_call_arguments.done') {
-          const { name, arguments: args, call_id } = message;
-          
-          try {
-            // Get user info for context
-            const user = await storage.getUser(userId);
-            if (!user) {
-              throw new Error('User not found');
-            }
-            
-            // Execute the tool
-            const { aiToolFunctions, executeTool } = await import('./ai-tools');
-            const params = JSON.parse(args);
-            const result = await executeTool(name, params, { 
-              userId,
-              companyId: user.companyId 
-            });
-            
-            // Send tool result back to OpenAI
-            const toolResponse = {
-              type: 'conversation.item.create',
-              item: {
-                type: 'function_call_output',
-                call_id: call_id,
-                output: JSON.stringify(result)
-              }
-            };
-            
-            openaiWs.send(JSON.stringify(toolResponse));
-            
-            // Also trigger a response to continue conversation
-            openaiWs.send(JSON.stringify({
-              type: 'response.create'
-            }));
-          } catch (toolError) {
-            console.error('Tool execution error:', toolError);
-            
-            // Send error response to OpenAI
-            const errorResponse = {
-              type: 'conversation.item.create',
-              item: {
-                type: 'function_call_output',
-                call_id: call_id,
-                output: JSON.stringify({
-                  error: 'Tool execution failed',
-                  message: toolError instanceof Error ? toolError.message : 'Unknown error'
-                })
-              }
-            };
-            
-            openaiWs.send(JSON.stringify(errorResponse));
-            
-            // Also trigger a response to continue conversation
-            openaiWs.send(JSON.stringify({
-              type: 'response.create'
-            }));
-          }
-        }
-        
-        // Forward all messages to client
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify(message));
-        }
-      } catch (error) {
-        console.error('Failed to process OpenAI message:', error);
-      }
-    });
-
-    // Handle OpenAI WebSocket errors
-    openaiWs.on('error', (error) => {
-      console.error('OpenAI WebSocket error:', error);
-      ws.send(JSON.stringify({
-        type: 'error',
-        error: {
-          message: 'Connection to voice service failed'
-        }
-      }));
     });
 
     // Handle OpenAI WebSocket close
@@ -265,6 +221,34 @@ export function setupVoiceProxy(server: Server) {
       console.log('OpenAI WebSocket closed:', code, reason?.toString());
       if (ws.readyState === WebSocket.OPEN) {
         ws.close(1000, 'Voice service disconnected');
+      }
+    });
+
+    // Handle messages from client
+    ws.on('message', (data: Buffer) => {
+      try {
+        const message = JSON.parse(data.toString());
+        
+        // Special handling for text messages
+        if (message.type === 'conversation.item.create' && message.item?.type === 'message') {
+          // Text message from user - forward to OpenAI
+          openaiWs.send(JSON.stringify(message));
+          
+          // Trigger response generation
+          openaiWs.send(JSON.stringify({
+            type: 'response.create'
+          }));
+        } else {
+          // Forward other messages directly to OpenAI
+          if (openaiWs.readyState === WebSocket.OPEN) {
+            openaiWs.send(data);
+          }
+        }
+      } catch (error) {
+        // If it's not JSON, it might be binary audio data
+        if (openaiWs.readyState === WebSocket.OPEN) {
+          openaiWs.send(data);
+        }
       }
     });
 
@@ -284,6 +268,6 @@ export function setupVoiceProxy(server: Server) {
       }
     });
   });
-
-  return wss;
+  
+  console.log('Voice proxy WebSocket server initialized');
 }
