@@ -32,9 +32,17 @@ export function useVoiceAssistant() {
   const connect = useCallback(async () => {
     try {
       // Create WebSocket connection (session cookie will be sent automatically)
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const host = window.location.host || 'localhost:5000';
-      const wsUrl = `${protocol}//${host}/api/voice/realtime`;
+      // Use current page's origin but switch protocol to WebSocket
+      let wsUrl: string;
+      try {
+        const currentOrigin = window.location.origin;
+        wsUrl = currentOrigin.replace(/^http/, 'ws') + '/api/voice/realtime';
+      } catch (error) {
+        // Fallback for development environments
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const host = window.location.hostname + (window.location.port ? ':' + window.location.port : ':5000');
+        wsUrl = `${protocol}//${host}/api/voice/realtime`;
+      }
       
       console.log('Connecting to WebSocket:', wsUrl);
       const ws = new WebSocket(wsUrl);

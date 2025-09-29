@@ -100,29 +100,15 @@ export function setupVoiceProxy(server: Server) {
     openaiWs.on('open', () => {
       console.log('Connected to OpenAI Realtime API');
       
-      // Send minimal initial session configuration
+      // Send very basic session configuration to test connection
       const sessionConfig = {
         type: 'session.update',
         session: {
           modalities: ['text', 'audio'],
-          instructions: aiSettings?.voiceInstructions || 
-            "You are a helpful AI assistant for a project management application. " +
-            "You can help users manage their todos, goals, issues, and knowledge base. " +
-            "Be concise and friendly. " + 
-            (aiSettings?.voicePersonality ? `Personality traits: ${aiSettings.voicePersonality.join(', ')}.` : ''),
-          voice: aiSettings?.voiceSelection || 'alloy',
+          instructions: "You are a helpful AI assistant. Be concise and friendly.",
+          voice: 'alloy',
           input_audio_format: 'pcm16',
-          output_audio_format: 'pcm16',
-          input_audio_transcription: {
-            model: 'whisper-1'
-          },
-          turn_detection: {
-            type: 'server_vad',
-            threshold: 0.5,
-            prefix_padding_ms: 300,
-            silence_duration_ms: 500
-          },
-          temperature: 0.8
+          output_audio_format: 'pcm16'
         }
       };
       
