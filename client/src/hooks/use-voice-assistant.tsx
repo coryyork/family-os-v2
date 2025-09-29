@@ -32,9 +32,11 @@ export function useVoiceAssistant() {
   const connect = useCallback(async () => {
     try {
       // Create WebSocket connection (session cookie will be sent automatically)
-      const wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//` +
-                    `${window.location.host}/api/voice/realtime`;
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const host = window.location.host || 'localhost:5000';
+      const wsUrl = `${protocol}//${host}/api/voice/realtime`;
       
+      console.log('Connecting to WebSocket:', wsUrl);
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
@@ -60,6 +62,13 @@ export function useVoiceAssistant() {
 
       ws.onmessage = (event) => {
         try {
+          // Handle binary data (audio) vs JSON messages
+          if (event.data instanceof Blob || event.data instanceof ArrayBuffer) {
+            // This is binary audio data, don't try to parse as JSON
+            console.log('Received binary audio data');
+            return;
+          }
+          
           const message = JSON.parse(event.data);
           console.log('Received message:', message.type);
 

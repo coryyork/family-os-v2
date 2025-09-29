@@ -129,20 +129,21 @@ export function setupVoiceProxy(server: Server) {
       console.log('Sending session config:', JSON.stringify(sessionConfig, null, 2));
       openaiWs.send(JSON.stringify(sessionConfig));
       
-      // Send tools in a separate message after session is established
-      setTimeout(() => {
-        if (openaiWs.readyState === WebSocket.OPEN) {
-          const toolsConfig = {
-            type: 'session.update',
-            session: {
-              tools: getRealtimeToolDefinitions(),
-              tool_choice: 'auto'
-            }
-          };
-          console.log('Adding tools to session');
-          openaiWs.send(JSON.stringify(toolsConfig));
-        }
-      }, 1000);
+      // Temporarily disable tools to test basic voice functionality
+      // TODO: Re-enable tools once basic connection is stable
+      // setTimeout(() => {
+      //   if (openaiWs.readyState === WebSocket.OPEN) {
+      //     const toolsConfig = {
+      //       type: 'session.update',
+      //       session: {
+      //         tools: getRealtimeToolDefinitions(),
+      //         tool_choice: 'auto'
+      //       }
+      //     };
+      //     console.log('Adding tools to session');
+      //     openaiWs.send(JSON.stringify(toolsConfig));
+      //   }
+      // }, 1000);
       
       // Notify client that connection is ready
       if (ws.readyState === WebSocket.OPEN) {
