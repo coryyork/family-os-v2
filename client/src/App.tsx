@@ -84,15 +84,36 @@ function Router() {
 }
 
 function App() {
-  // Testing just TooltipProvider
+  // Restore full app functionality - voice assistant disabled
+  useEffect(() => {
+    const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
+      console.error('Unhandled promise rejection:', event.reason);
+      event.preventDefault();
+    };
+
+    window.addEventListener('unhandledrejection', handleUnhandledRejection);
+    
+    return () => {
+      window.removeEventListener('unhandledrejection', handleUnhandledRejection);
+    };
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <div style={{ padding: "20px" }}>
-          <h1>App Loading Test - Just TooltipProvider</h1>
-          <p>Testing if TooltipProvider works.</p>
-        </div>
-      </TooltipProvider>
+      <ThemeProvider defaultPreferences={{ theme: "light" }} storageKey="dayzero-ui-preferences">
+        <TooltipProvider>
+          <AuthProvider>
+            <TeamProvider>
+              <AIProvider>
+                <UIInteractionProvider>
+                  <Toaster />
+                  <Router />
+                </UIInteractionProvider>
+              </AIProvider>
+            </TeamProvider>
+          </AuthProvider>
+        </TooltipProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

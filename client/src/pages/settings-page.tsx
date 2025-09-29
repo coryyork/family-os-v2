@@ -15,7 +15,8 @@ import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { Team } from "@shared/schema";
 import EmailToTodoSettings from "@/components/email-to-todo-settings";
-import VoiceAssistantSettingsCard from "@/components/VoiceAssistantSettingsCard";
+// Temporarily disable voice assistant import to fix React hook errors
+// import VoiceAssistantSettingsCard from "@/components/VoiceAssistantSettingsCard";
 import { useUIPreferences, Theme, FontFamily, Density, BorderRadius } from "@/components/theme-provider";
 
 interface User {
@@ -478,8 +479,8 @@ export default function SettingsPage() {
       {/* UI Preferences */}
       <UIPreferencesCard />
 
-      {/* Voice Assistant Settings */}
-      <VoiceAssistantSettingsCard />
+      {/* Voice Assistant Settings - temporarily disabled to fix React hook errors */}
+      {/* <VoiceAssistantSettingsCard /> */}
 
       {/* Security Settings */}
       <Card className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50">
