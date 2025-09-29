@@ -5299,15 +5299,8 @@ export class DatabaseStorage implements IStorage {
           .where(
             and(
               eq(goals.archived, false),
-              or(
-                // Goals associated with user's company teams
-                inArray(goalTeams.teamId, companyTeamIds),
-                // Goals assigned to users in the same company (fallback)
-                and(
-                  isNotNull(goals.assigneeId),
-                  eq(goals.companyId, companyId)
-                )
-              ),
+              // Goals associated with user's company teams
+              inArray(goalTeams.teamId, companyTeamIds),
               or(
                 sql`LOWER(${goals.title}) LIKE ${searchTerms}`,
                 sql`LOWER(${goals.description}) LIKE ${searchTerms}`
