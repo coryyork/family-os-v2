@@ -282,24 +282,19 @@ export function AIProvider({ children }: { children: ReactNode }) {
       return;
     }
     
-    // Additional auth guard - check user authentication state
-    if (!user?.id || !user?.companyId) {
-      console.log("❌ User not authenticated");
+    // FIRST-TIME USER FIX: Auto-retry when dependencies are loading
+    if (!user?.id || !user?.companyId || settingsLoading) {
+      console.log("⏳ Dependencies not ready, waiting and retrying...");
       toast({
-        title: "Authentication required", 
-        description: "Please refresh the page and log in to use voice features.",
-        variant: "destructive",
+        title: "Initializing voice...", 
+        description: "Getting ready for voice interaction...",
       });
-      return;
-    }
-    
-    // Check if settings are still loading
-    if (settingsLoading) {
-      console.log("⏳ Settings still loading...");
-      toast({
-        title: "Loading...", 
-        description: "Please wait while voice settings are loaded.",
-      });
+      
+      // Wait a bit and retry (most data loads within 1-2 seconds)
+      setTimeout(() => {
+        console.log("🔄 Auto-retrying voice initialization...");
+        startListening();
+      }, 1500);
       return;
     }
     
