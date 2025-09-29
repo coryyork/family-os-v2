@@ -228,7 +228,7 @@ export function useVoiceAssistant() {
       // Create AudioWorkletNode (modern replacement for ScriptProcessorNode)
       let processor: AudioWorkletNode;
       try {
-        await audioContext.audioWorklet.addModule('/audio-processor.js');
+        await audioContext.audioWorklet.addModule('/audio-processor.js?v=' + Date.now());
         processor = new AudioWorkletNode(audioContext, 'audio-processor');
         processorRef.current = processor as any; // Type compatibility
         console.log('✅ AudioWorkletNode loaded successfully');
