@@ -68,6 +68,16 @@ export interface ToolFunction {
   execute: (params: any, context: { userId: string; companyId: string }) => Promise<any>;
 }
 
+// Function to convert tool definitions for OpenAI Realtime API format
+export function getRealtimeToolDefinitions() {
+  return aiToolFunctions.map(tool => ({
+    type: 'function',
+    name: tool.name,
+    description: tool.description,
+    parameters: tool.parameters
+  }));
+}
+
 export const aiToolFunctions: ToolFunction[] = [
   // Goals - Read/Write
   {
@@ -1256,15 +1266,6 @@ export function getToolDefinitions() {
   }));
 }
 
-// Helper function to get tool definitions for OpenAI Realtime API (flatter format)
-export function getRealtimeToolDefinitions() {
-  return aiToolFunctions.map(tool => ({
-    type: "function" as const,
-    name: tool.name,
-    description: tool.description,
-    parameters: tool.parameters
-  }));
-}
 
 // Helper function to execute a tool
 export async function executeTool(

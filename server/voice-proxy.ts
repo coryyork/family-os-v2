@@ -1,9 +1,10 @@
-import WebSocket from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 import { IncomingMessage } from 'http';
 import { Server } from 'http';
-import { verifyAuth } from './auth';
 import { storage } from './storage';
 import { getRealtimeToolDefinitions } from './ai-tools';
+import session from 'express-session';
+import { parse } from 'cookie';
 
 interface AuthenticatedWebSocket extends WebSocket {
   userId?: string;
@@ -11,7 +12,7 @@ interface AuthenticatedWebSocket extends WebSocket {
 }
 
 export function setupVoiceProxy(server: Server) {
-  const wss = new WebSocket.Server({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true });
 
   // Handle upgrade requests for voice assistant WebSocket
   server.on('upgrade', async (request: IncomingMessage, socket: any, head: Buffer) => {
@@ -19,28 +20,30 @@ export function setupVoiceProxy(server: Server) {
     
     if (url.pathname === '/api/voice/realtime') {
       try {
-        // Extract auth token from query params or headers
-        const token = url.searchParams.get('token') || 
-                     request.headers.authorization?.replace('Bearer ', '');
+        // Extract session from cookies
+        const cookies = parse(request.headers.cookie || '');
+        const sessionId = cookies['connect.sid']?.replace(/^s:/, '').split('.')[0];
         
-        if (!token) {
+        if (!sessionId) {
           socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
           socket.destroy();
           return;
         }
 
-        // Verify authentication
-        const payload = await verifyAuth(token);
-        if (!payload || !payload.userId) {
+        // Get user from session
+        const sessionData = await storage.sessionStore.get(sessionId);
+        if (!sessionData || !sessionData.passport?.user) {
           socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
           socket.destroy();
           return;
         }
+        
+        const userId = sessionData.passport.user;
 
         // Handle the WebSocket upgrade
         wss.handleUpgrade(request, socket, head, (ws) => {
           const authenticatedWs = ws as AuthenticatedWebSocket;
-          authenticatedWs.userId = payload.userId;
+          authenticatedWs.userId = userId;
           wss.emit('connection', authenticatedWs, request);
         });
       } catch (error) {

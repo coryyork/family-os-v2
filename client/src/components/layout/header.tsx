@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { usePWAInstall } from "@/hooks/use-pwa-install";
 import { Link } from "wouter";
 import { SuperSearch } from "@/components/search/super-search";
+import { VoiceAssistant } from "@/components/voice/voice-assistant";
 import type { User, Team } from "@shared/schema";
 
 interface HeaderProps {
@@ -44,6 +45,7 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
         
         {/* Right section - Actions */}
         <div className="flex items-center space-x-1 sm:space-x-3 flex-shrink-0">
+          <VoiceAssistant compact={true} />
           <ThemeToggle />
           {/* Install App Button - only show when PWA can be installed */}
           {pwa.canInstall && pwa.showPrompt && (
