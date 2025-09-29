@@ -100,7 +100,7 @@ export function setupVoiceProxy(server: Server) {
     openaiWs.on('open', () => {
       console.log('Connected to OpenAI Realtime API');
       
-      // Send initial session configuration
+      // Send minimal initial session configuration
       const sessionConfig = {
         type: 'session.update',
         session: {
@@ -122,13 +122,27 @@ export function setupVoiceProxy(server: Server) {
             prefix_padding_ms: 300,
             silence_duration_ms: 500
           },
-          tools: getRealtimeToolDefinitions(),
-          tool_choice: 'auto',
           temperature: 0.8
         }
       };
       
+      console.log('Sending session config:', JSON.stringify(sessionConfig, null, 2));
       openaiWs.send(JSON.stringify(sessionConfig));
+      
+      // Send tools in a separate message after session is established
+      setTimeout(() => {
+        if (openaiWs.readyState === WebSocket.OPEN) {
+          const toolsConfig = {
+            type: 'session.update',
+            session: {
+              tools: getRealtimeToolDefinitions(),
+              tool_choice: 'auto'
+            }
+          };
+          console.log('Adding tools to session');
+          openaiWs.send(JSON.stringify(toolsConfig));
+        }
+      }, 1000);
       
       // Notify client that connection is ready
       if (ws.readyState === WebSocket.OPEN) {
@@ -204,7 +218,12 @@ export function setupVoiceProxy(server: Server) {
 
     // Handle OpenAI errors
     openaiWs.on('error', (error) => {
-      console.error('OpenAI WebSocket error:', error);
+      console.error('OpenAI WebSocket error details:', {
+        message: error.message,
+        stack: error.stack,
+        code: (error as any).code,
+        type: (error as any).type
+      });
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({
           type: 'error',
@@ -218,7 +237,12 @@ export function setupVoiceProxy(server: Server) {
 
     // Handle OpenAI WebSocket close
     openaiWs.on('close', (code, reason) => {
-      console.log('OpenAI WebSocket closed:', code, reason?.toString());
+      console.log('OpenAI WebSocket close details:', {
+        code,
+        reason: reason?.toString(),
+        userId,
+        wsState: ws.readyState
+      });
       if (ws.readyState === WebSocket.OPEN) {
         ws.close(1000, 'Voice service disconnected');
       }
