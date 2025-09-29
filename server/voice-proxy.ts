@@ -112,16 +112,12 @@ export function setupVoiceProxy(server: Server) {
         if (message.type === 'session.created') {
           console.log('OpenAI session created - using default configuration (NO session.update)');
           
-          // Forward session.created to client as TEXT (not Buffer)
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(data.toString());
-          }
-          
           // DON'T send session.update - just use OpenAI's defaults
           // The default session already has everything we need configured properly
           console.log('✅ Using OpenAI default session configuration');
           
-          // No return here - allow message to be forwarded normally below
+          // Forward to client - will happen below in general forwarding
+          // Don't forward twice or send any config - just use defaults
         }
         
         // Handle tool calls
