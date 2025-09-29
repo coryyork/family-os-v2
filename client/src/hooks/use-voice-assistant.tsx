@@ -97,12 +97,21 @@ export function useVoiceAssistant() {
                 console.log('Navigator available:', !!navigator);
                 console.log('MediaDevices available:', !!navigator.mediaDevices);
                 console.log('getUserMedia available:', !!navigator.mediaDevices?.getUserMedia);
+                console.log('Current origin:', window.location.origin);
+                console.log('Is secure context:', window.isSecureContext);
+                
+                // Create a timeout promise
+                const timeoutPromise = new Promise<never>((_, reject) => {
+                  setTimeout(() => reject(new Error('Microphone access timeout - getUserMedia took too long')), 5000);
+                });
                 
                 try {
-                  // Get microphone access with simpler constraints
-                  const stream = await navigator.mediaDevices.getUserMedia({ 
-                    audio: true  // Start with simplest constraint
-                  });
+                  console.log('Calling getUserMedia with timeout...');
+                  // Race between getUserMedia and timeout
+                  const stream = await Promise.race([
+                    navigator.mediaDevices.getUserMedia({ audio: true }),
+                    timeoutPromise
+                  ]);
                   
                   mediaStreamRef.current = stream;
                   console.log('✅ Microphone access granted');
