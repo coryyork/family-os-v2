@@ -2834,6 +2834,91 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get user's voice settings
+  app.get("/api/user/voice-settings", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      // Return voice settings or default values
+      const settings = user.voiceSettings || {
+        enabled: false,
+        voice: "alloy",
+        assistantName: "Assistant",
+        introMessage: "Hello! I can help you create todos, goals, issues, and manage your knowledge base. How can I assist you today?",
+        speed: 1.0,
+        language: "en-US"
+      };
+
+      res.json(settings);
+    } catch (error) {
+      console.error('Error getting voice settings:', error);
+      next(error);
+    }
+  });
+
+  // Update user's voice settings
+  app.patch("/api/user/voice-settings", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Create Zod schema for voice settings updates
+      const voiceSettingsUpdateSchema = z.object({
+        enabled: z.boolean().optional(),
+        voice: z.enum(["alloy", "echo", "fable", "onyx", "nova", "shimmer"]).optional(),
+        assistantName: z.string().min(1).max(50).optional(),
+        introMessage: z.string().min(1).max(500).optional(),
+        speed: z.number().min(0.5).max(2.0).optional(),
+        language: z.string().optional(),
+      });
+      
+      const validatedData = voiceSettingsUpdateSchema.parse(req.body);
+      
+      if (Object.keys(validatedData).length === 0) {
+        return res.status(400).json({ error: "No valid voice settings updates provided" });
+      }
+
+      // Get current settings
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      const currentSettings = user.voiceSettings || {
+        enabled: false,
+        voice: "alloy",
+        assistantName: "Assistant",
+        introMessage: "Hello! I can help you create todos, goals, issues, and manage your knowledge base. How can I assist you today?",
+        speed: 1.0,
+        language: "en-US"
+      };
+
+      // Merge with new settings
+      const updatedSettings = { ...currentSettings, ...validatedData };
+      
+      // Update user with new settings
+      await storage.updateUser(userId, { voiceSettings: updatedSettings });
+      
+      res.json({
+        message: "Voice settings updated successfully",
+        settings: updatedSettings
+      });
+    } catch (error) {
+      console.error('Error updating voice settings:', error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ 
+          error: "Invalid voice settings data", 
+          details: error.errors 
+        });
+      }
+      next(error);
+    }
+  });
+
   // Serve profile photos
   app.get("/objects/:objectPath(*)", async (req, res, next) => {
     try {
