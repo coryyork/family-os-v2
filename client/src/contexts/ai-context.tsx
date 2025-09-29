@@ -28,17 +28,6 @@ interface AIContextType {
   sendMessage: (message: string) => void;
   clearConversation: () => void;
   
-  // Voice
-  isVoiceMode: boolean;
-  setIsVoiceMode: (voice: boolean) => void;
-  isListening: boolean;
-  isMuted: boolean;
-  startListening: () => void;
-  stopListening: () => void;
-  muteVoice: () => void;
-  unmuteVoice: () => void;
-  voiceError: string | null;
-  
   // Loading states
   isLoading: boolean;
   isSending: boolean;
@@ -53,12 +42,7 @@ export function AIProvider({ children }: { children: ReactNode }) {
   // UI State
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
-  const [isVoiceMode, setIsVoiceMode] = useState(false);
-  const [isListening, setIsListening] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
   const [isSending, setIsSending] = useState(false);
-  const [voiceError, setVoiceError] = useState<string | null>(null);
-  const [voiceService, setVoiceService] = useState<any>(null);
   
   // Chat state
   const [messages, setMessages] = useState<Message[]>([]);
@@ -105,13 +89,6 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
   }, [activeConversation]);
 
-  // Auto-cleanup voice service when voice mode is turned off
-  useEffect(() => {
-    if (!isVoiceMode && voiceService) {
-      console.log("🔄 Voice mode turned off, auto-cleaning up voice service...");
-      stopListening();
-    }
-  }, [isVoiceMode, voiceService]);
   
   // Send message function
   const sendMessage = async (message: string) => {
@@ -257,231 +234,6 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
   };
   
-  // Voice functions using OpenAI Realtime API with WebSocket + Web Audio API
-  const startListening = async () => {
-    console.log("🎯 START LISTENING CALLED!");
-    console.log("🔍 DEBUG: Current state:", {
-      user: user ? { id: user.id, companyId: user.companyId } : null,
-      settingsLoading,
-      settingsError: settingsError ? (settingsError as any) : null,
-      settings: settings ? { enableVoice: (settings as any)?.enableVoice } : null
-    });
-    
-    const aiSettings = settings as AISettings | null;
-    console.log("📋 AI Settings:", aiSettings);
-    
-    // Check if settings failed to load due to authentication
-    const errorStatus = (settingsError as any)?.status || (settingsError as any)?.response?.status;
-    if (settingsError && (errorStatus === 401 || errorStatus === 403)) {
-      console.log("❌ Authentication expired - cannot access voice settings");
-      toast({
-        title: "Session expired", 
-        description: "Please refresh the page and log in again to use voice features.",
-        variant: "destructive",
-      });
-      return;
-    }
-    
-    // Additional auth guard - check user authentication state
-    if (!user?.id || !user?.companyId) {
-      console.log("❌ User not authenticated");
-      toast({
-        title: "Authentication required", 
-        description: "Please refresh the page and log in to use voice features.",
-        variant: "destructive",
-      });
-      return;
-    }
-    
-    // Check if settings are still loading
-    if (settingsLoading) {
-      console.log("⏳ Settings still loading...");
-      toast({
-        title: "Loading...", 
-        description: "Please wait while voice settings are loaded.",
-      });
-      return;
-    }
-    
-    // Check if voice is disabled in user settings
-    if (!aiSettings?.enableVoice) {
-      console.log("❌ Voice disabled in settings");
-      toast({
-        title: "Voice disabled", 
-        description: "Enable voice in AI settings to use this feature.",
-        variant: "destructive",
-      });
-      return;
-    }
-    
-    try {
-      console.log("📦 Importing WebSocketVoiceService...");
-      // Import and initialize WebSocketVoiceService (correct architecture)
-      const { WebSocketVoiceService } = await import('@/lib/websocket-voice');
-      
-      // FIXED: Always create a fresh service to prevent stale connection issues
-      // Clean up any existing service first
-      if (voiceService) {
-        console.log("🧹 Cleaning up existing voice service...");
-        await voiceService.disconnect();
-      }
-      
-      // Always create a new service instance
-      console.log("🔄 Creating fresh voice service instance...");
-      const service = new WebSocketVoiceService();
-      setVoiceService(service);
-      
-      console.log("🔌 Connecting to OpenAI Realtime API via WebSocket proxy...");
-      console.log("🔍 [DEBUG] User authentication state:", {
-        hasUser: !!user,
-        userId: user?.id,
-        companyId: user?.companyId,
-        username: user?.username
-      });
-      
-      // Validate user authentication before connecting
-      if (!user?.id || !user?.companyId) {
-        throw new Error("User authentication required for voice service");
-      }
-      
-      // Connect to OpenAI Realtime API through our backend WebSocket proxy
-      await service.connect({
-        userId: user.id,
-        companyId: user.companyId,
-        onMessage: (message: string) => {
-          // Handle voice transcription/response
-          console.log('Voice message:', message);
-          
-          // Add AI response to messages
-          setMessages(prev => [...prev, {
-            role: "assistant",
-            content: message,
-            timestamp: new Date().toISOString(),
-          }]);
-        },
-        onInterruption: () => {
-          // Handle user interruption silently
-          console.log('🎤 Voice interruption detected - user took control');
-          // Notification removed as requested by user
-        },
-        onError: (error: Error) => {
-          console.error('Voice error:', error);
-          setIsListening(false);
-          setIsVoiceMode(false);
-          
-          // Show specific error messages
-          let errorMessage = "Voice Connection Error";
-          let description = error.message;
-          
-          if (error.message.includes('Microphone access')) {
-            errorMessage = "Microphone Access Required";
-            description = "Please allow microphone access to use voice chat.";
-          } else if (error.message.includes('WebSocket connection')) {
-            errorMessage = "Connection Error";
-            description = "Could not connect to voice service. Please check your internet connection.";
-          }
-          
-          toast({
-            title: errorMessage,
-            description: description,
-            variant: "destructive",
-          });
-          
-          // Check if this is likely a production/published environment issue
-          const isPublishedApp = window.location.hostname.includes('.replit.app') || window.location.hostname.includes('.repl.co');
-          const isWebSocketError = description.includes('WebSocket') || description.includes('connection') || description.includes('timeout');
-          
-          let userFriendlyMessage = description;
-          if (isWebSocketError) {
-            userFriendlyMessage = "Voice connection failed. Please check your internet connection and try again.";
-          }
-          
-          setVoiceError(userFriendlyMessage);
-          
-          // CRITICAL FIX: Clear error after shorter time to allow quicker retry
-          setTimeout(() => {
-            console.log("🔄 Clearing voice error to allow retry");
-            setVoiceError(null);
-          }, isPublishedApp ? 10000 : 5000); // Longer timeout for production issues
-        },
-        onStatusChange: (status: string) => {
-          console.log("📊 Voice status changed to:", status);
-          setIsListening(status === 'connected' || status === 'listening');
-        }
-      });
-      
-      console.log("✅ WebSocket voice service connected!");
-      
-      // CRITICAL FIX: Sync mute state with service after connecting
-      if (service && isMuted) {
-        console.log("🔄 [MUTE] Syncing mute state with voice service after connect");
-        service.setMuted(true);
-      }
-    } catch (error) {
-      console.error('❌ Failed to start voice:', error);
-      
-      toast({
-        title: "Voice Connection Failed",
-        description: "Could not connect to voice service. Please try again.",
-        variant: "destructive",
-      });
-      
-      // Check if this is likely a production/published environment issue
-      const isPublishedApp = window.location.hostname.includes('.replit.app') || window.location.hostname.includes('.repl.co');
-      
-      let userFriendlyMessage = "Failed to connect to voice service. Please try again.";
-      
-      setVoiceError(userFriendlyMessage);
-      
-      // CRITICAL FIX: Clear error after shorter time to allow quicker retry
-      setTimeout(() => {
-        console.log("🔄 Clearing voice connection error to allow retry");
-        setVoiceError(null);
-      }, isPublishedApp ? 10000 : 5000);
-    }
-  };
-  
-  const stopListening = () => {
-    console.log("⏹️ STOP LISTENING CALLED! Voice service:", !!voiceService);
-    setIsListening(false);
-    
-    // Clear mute state when stopping voice session for clean next session
-    setIsMuted(false);
-    
-    // Properly disconnect and cleanup the voice service
-    if (voiceService) {
-      console.log("🧹 Calling voice service disconnect...");
-      voiceService.disconnect();
-      setVoiceService(null);
-    }
-    
-    // Force cleanup any lingering microphone access
-    navigator.mediaDevices.getUserMedia({ audio: false }).catch(() => {
-      // Ignore errors - just trying to release microphone
-    });
-  };
-
-  const muteVoice = () => {
-    console.log("🔇 MUTE VOICE CALLED! Current muted state:", isMuted);
-    setIsMuted(true);
-    
-    // Tell the voice service to stop sending audio but keep listening for responses
-    if (voiceService) {
-      console.log("🔇 Setting voice service to muted mode...");
-      voiceService.setMuted(true);
-    }
-  };
-
-  const unmuteVoice = () => {
-    console.log("🔊 UNMUTE VOICE CALLED! Current muted state:", isMuted);
-    setIsMuted(false);
-    
-    // Tell the voice service to resume sending audio
-    if (voiceService) {
-      console.log("🔊 Setting voice service to unmuted mode...");
-      voiceService.setMuted(false);
-    }
-  };
   
   const contextValue: AIContextType = {
     isOpen,
@@ -496,17 +248,8 @@ export function AIProvider({ children }: { children: ReactNode }) {
     messages,
     sendMessage,
     clearConversation,
-    isVoiceMode,
-    setIsVoiceMode,
-    isListening,
-    isMuted,
-    startListening,
-    stopListening,
-    muteVoice,
-    unmuteVoice,
     isLoading: settingsLoading || conversationLoading,
     isSending,
-    voiceError,
   };
   
   return <AIContext.Provider value={contextValue}>{children}</AIContext.Provider>;
