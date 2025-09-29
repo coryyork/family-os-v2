@@ -75,7 +75,7 @@ export function VoiceAssistant({ className, compact = false }: VoiceAssistantPro
   // Update AI settings mutation
   const updateSettings = useMutation({
     mutationFn: (updates: Partial<AISettings>) =>
-      apiRequest('/api/ai/settings', 'PATCH', updates),
+      apiRequest('/api/ai/settings', 'PUT', updates),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/ai/settings'] });
     }

@@ -163,31 +163,41 @@ export function setupVoiceProxy(server: Server) {
       try {
         const message = JSON.parse(data.toString());
         
-        // Handle tool calls from OpenAI
+        // Handle tool calls from OpenAI Realtime API
         if (message.type === 'response.function_call_arguments.done') {
-          const { name, arguments: args } = message;
+          const { name, arguments: args, call_id } = message;
           
           try {
-            // Execute the tool
-            const toolModule = await import('./ai-tools');
-            const tool = toolModule.aiToolFunctions.find(t => t.name === name);
-            
-            if (tool && tool.execute) {
-              const params = JSON.parse(args);
-              const result = await tool.execute(params, { userId });
-              
-              // Send tool result back to OpenAI
-              const toolResponse = {
-                type: 'conversation.item.create',
-                item: {
-                  type: 'function_call_output',
-                  call_id: message.call_id,
-                  output: JSON.stringify(result)
-                }
-              };
-              
-              openaiWs.send(JSON.stringify(toolResponse));
+            // Get user info for context
+            const user = await storage.getUser(userId);
+            if (!user) {
+              throw new Error('User not found');
             }
+            
+            // Execute the tool
+            const { aiToolFunctions, executeTool } = await import('./ai-tools');
+            const params = JSON.parse(args);
+            const result = await executeTool(name, params, { 
+              userId,
+              companyId: user.companyId 
+            });
+            
+            // Send tool result back to OpenAI
+            const toolResponse = {
+              type: 'conversation.item.create',
+              item: {
+                type: 'function_call_output',
+                call_id: call_id,
+                output: JSON.stringify(result)
+              }
+            };
+            
+            openaiWs.send(JSON.stringify(toolResponse));
+            
+            // Also trigger a response to continue conversation
+            openaiWs.send(JSON.stringify({
+              type: 'response.create'
+            }));
           } catch (toolError) {
             console.error('Tool execution error:', toolError);
             
@@ -196,7 +206,7 @@ export function setupVoiceProxy(server: Server) {
               type: 'conversation.item.create',
               item: {
                 type: 'function_call_output',
-                call_id: message.call_id,
+                call_id: call_id,
                 output: JSON.stringify({
                   error: 'Tool execution failed',
                   message: toolError instanceof Error ? toolError.message : 'Unknown error'
@@ -205,6 +215,11 @@ export function setupVoiceProxy(server: Server) {
             };
             
             openaiWs.send(JSON.stringify(errorResponse));
+            
+            // Also trigger a response to continue conversation
+            openaiWs.send(JSON.stringify({
+              type: 'response.create'
+            }));
           }
         }
         
