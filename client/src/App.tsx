@@ -84,10 +84,11 @@ function Router() {
 }
 
 function App() {
-  // Restore full app functionality - voice assistant disabled
+  // Add global error handler for unhandled promise rejections
   useEffect(() => {
     const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
       console.error('Unhandled promise rejection:', event.reason);
+      // Prevent the default behavior (logging to console as error)
       event.preventDefault();
     };
 
@@ -100,7 +101,7 @@ function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider defaultPreferences={{ theme: "light" }} storageKey="dayzero-ui-preferences">
+      <ThemeProvider defaultTheme="light" storageKey="dayzero-ui-theme">
         <TooltipProvider>
           <AuthProvider>
             <TeamProvider>

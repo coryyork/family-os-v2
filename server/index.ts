@@ -3,7 +3,6 @@ import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { recurringTodoScheduler } from "./recurring-todo-scheduler";
-import { setupVoiceProxy } from "./voice-proxy";
 
 // Validate required environment variables before starting
 function validateEnvironment() {
@@ -156,10 +155,6 @@ async function startServer() {
     log('📡 Registering routes...');
     const server = await registerRoutes(app);
     log('✓ Routes registered successfully');
-    
-    // Set up voice assistant WebSocket proxy
-    setupVoiceProxy(server);
-    log('🎤 Voice assistant proxy configured');
 
     // Global error handler middleware (lightweight, no blocking operations)
     app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {

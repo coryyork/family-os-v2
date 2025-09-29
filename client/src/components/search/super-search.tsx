@@ -70,15 +70,15 @@ const getTypeColor = (type: string) => {
 const getNavigationPath = (result: SearchResult) => {
   switch (result.type) {
     case 'goal':
-      return `/goals/${result.id}`;
+      return `/goals`;
     case 'todo':
-      return `/todos/${result.id}`;
+      return `/todos`;
     case 'issue':
-      return `/issues/${result.id}`;
+      return `/issues`;
     case 'headline':
-      return `/headlines/${result.id}`;
+      return `/headlines`;
     case 'knowledge':
-      return `/ai/knowledge/${result.id}`;
+      return `/ai/knowledge`;
     default:
       return '/';
   }
@@ -124,7 +124,7 @@ export function SuperSearch({ className }: SuperSearchProps) {
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
-  const results = (searchResults as any)?.results || [];
+  const results = searchResults?.results || [];
 
   // Handle keyboard navigation
   useEffect(() => {
@@ -430,7 +430,7 @@ export function SuperSearch({ className }: SuperSearchProps) {
                     />
                   ))}
 
-                  {results.length > 0 && (searchResults as any)?.totalCount && (searchResults as any).totalCount > results.length && (
+                  {results.length > 0 && searchResults?.totalCount && (searchResults as any).totalCount > results.length && (
                     <div className="p-4 text-center text-sm text-muted-foreground border-t border-border">
                       Showing {results.length} of {(searchResults as any).totalCount} results
                     </div>
@@ -499,7 +499,7 @@ export function SuperSearch({ className }: SuperSearchProps) {
                 />
               ))}
 
-              {results.length > 0 && (searchResults as any)?.totalCount && (searchResults as any).totalCount > results.length && (
+              {results.length > 0 && searchResults?.totalCount && (searchResults as any).totalCount > results.length && (
                 <div className="p-3 text-center text-xs text-muted-foreground border-t border-border">
                   Showing {results.length} of {(searchResults as any).totalCount} results
                 </div>
