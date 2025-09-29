@@ -241,7 +241,14 @@ export function useVoiceAssistant() {
         if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
           // Convert raw PCM16 buffer to base64 (btoa is available in main thread)
           const uint8Array = new Uint8Array(event.data);
-          const base64 = btoa(String.fromCharCode(...uint8Array));
+          
+          // Use reduce to avoid spread operator issues with large arrays
+          let binary = '';
+          const len = uint8Array.byteLength;
+          for (let i = 0; i < len; i++) {
+            binary += String.fromCharCode(uint8Array[i]);
+          }
+          const base64 = btoa(binary);
           
           // Send PCM16 audio data to OpenAI
           wsRef.current.send(JSON.stringify({
