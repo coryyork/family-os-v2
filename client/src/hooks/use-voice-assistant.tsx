@@ -72,8 +72,10 @@ export function useVoiceAssistant() {
           switch (message.type) {
             case 'session.created':
               console.log('✅ Session created and ready for audio (using OpenAI defaults)');
+              console.log('Setting sessionReady to TRUE');
               // Session is ready immediately after creation now
               setSessionReady(true);
+              console.log('sessionReady state update queued');
               break;
 
             case 'session.updated':
