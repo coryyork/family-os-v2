@@ -5269,42 +5269,68 @@ export class DatabaseStorage implements IStorage {
 
     // Search Goals
     if (shouldSearch('goals') || shouldSearch('goal')) {
-      const goalResults = await db
-        .select({
-          goal: goals,
-          assignee: users,
-          team: teams
-        })
-        .from(goals)
-        .leftJoin(users, eq(goals.assigneeId, users.id))
-        .leftJoin(goalTeams, eq(goals.id, goalTeams.goalId))
-        .leftJoin(teams, eq(goalTeams.teamId, teams.id))
-        .where(
-          and(
-            eq(teams.companyId, companyId),
-            eq(goals.archived, false),
-            or(
-              sql`LOWER(${goals.title}) LIKE ${searchTerms}`,
-              sql`LOWER(${goals.description}) LIKE ${searchTerms}`
+      // First get user's teams to constrain search to user's company
+      const userTeams = await db
+        .select({ teamId: teamMembers.teamId })
+        .from(teamMembers)
+        .where(eq(teamMembers.userId, userId));
+      
+      const userTeamIds = userTeams.map(t => t.teamId);
+      
+      // Get company teams to ensure we only search goals from the same company
+      const companyTeams = await db
+        .select({ id: teams.id })
+        .from(teams)
+        .where(eq(teams.companyId, companyId));
+      
+      const companyTeamIds = companyTeams.map(t => t.id);
+
+      if (companyTeamIds.length > 0) {
+        const goalResults = await db
+          .select({
+            goal: goals,
+            assignee: users,
+            team: teams
+          })
+          .from(goals)
+          .leftJoin(users, eq(goals.assigneeId, users.id))
+          .leftJoin(goalTeams, eq(goals.id, goalTeams.goalId))
+          .leftJoin(teams, eq(goalTeams.teamId, teams.id))
+          .where(
+            and(
+              eq(goals.archived, false),
+              or(
+                // Goals associated with user's company teams
+                inArray(goalTeams.teamId, companyTeamIds),
+                // Goals assigned to users in the same company (fallback)
+                and(
+                  isNotNull(goals.assigneeId),
+                  eq(goals.companyId, companyId)
+                )
+              ),
+              or(
+                sql`LOWER(${goals.title}) LIKE ${searchTerms}`,
+                sql`LOWER(${goals.description}) LIKE ${searchTerms}`
+              )
             )
           )
-        )
-        .limit(Math.ceil(options.limit / 5)); // Distribute limit across entity types
+          .limit(Math.ceil(options.limit / 5)); // Distribute limit across entity types
 
-      goalResults.forEach(row => {
-        results.push({
-          id: row.goal.id,
-          type: 'goal',
-          title: row.goal.title,
-          description: row.goal.description || undefined,
-          assignee: row.assignee ? { id: row.assignee.id, name: row.assignee.name } : undefined,
-          team: row.team ? { id: row.team.id, name: row.team.name } : undefined,
-          status: row.goal.status || undefined,
-          priority: row.goal.priority || undefined,
-          dueDate: row.goal.dueDate || undefined,
-          createdAt: row.goal.createdAt || new Date()
+        goalResults.forEach(row => {
+          results.push({
+            id: row.goal.id,
+            type: 'goal',
+            title: row.goal.title,
+            description: row.goal.description || undefined,
+            assignee: row.assignee ? { id: row.assignee.id, name: row.assignee.name } : undefined,
+            team: row.team ? { id: row.team.id, name: row.team.name } : undefined,
+            status: row.goal.status || undefined,
+            priority: row.goal.priority || undefined,
+            dueDate: row.goal.dueDate || undefined,
+            createdAt: row.goal.createdAt || new Date()
+          });
         });
-      });
+      }
     }
 
     // Search Todos
