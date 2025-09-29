@@ -55,6 +55,7 @@ export const users = pgTable("users", {
   lastLogin: timestamp("last_login"),
   isOnline: boolean("is_online").default(false),
   lastSeen: timestamp("last_seen").defaultNow(),
+  uiPreferences: json("ui_preferences"), // JSON object for theme, density, font preferences
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -827,6 +828,18 @@ export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
 });
+
+// UI Preferences Schema - define the structure for the uiPreferences JSON field
+export const uiPreferencesSchema = z.object({
+  theme: z.enum(["light", "dark", "ocean", "forest", "sunset", "midnight"]).default("light"),
+  fontFamily: z.enum(["sans", "serif", "mono"]).default("sans"),
+  density: z.enum(["compact", "default", "comfortable"]).default("default"),
+  accentColor: z.string().regex(/^hsl\(\d+,\s*\d+%,\s*\d+%\)$/).optional(),
+  borderRadius: z.enum(["none", "small", "medium", "large"]).default("medium"),
+  animations: z.boolean().default(true),
+}).partial();
+
+export type UIPreferences = z.infer<typeof uiPreferencesSchema>;
 
 export const insertCompanySchema = createInsertSchema(companies).omit({
   id: true,
