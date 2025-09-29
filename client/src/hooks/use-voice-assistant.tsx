@@ -24,7 +24,7 @@ export function useVoiceAssistant() {
   const wsRef = useRef<WebSocket | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
-  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const processorRef = useRef<AudioWorkletNode | null>(null);
   const audioQueueRef = useRef<AudioBufferSourceNode[]>([]);
   const isProcessingAudioRef = useRef(false);
 
