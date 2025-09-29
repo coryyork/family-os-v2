@@ -47,9 +47,12 @@ export function VoiceAssistantSimple({ className }: VoiceAssistantSimpleProps) {
 
   // Auto-start listening when connected AND session is ready
   useEffect(() => {
+    console.log('🔄 Auto-start effect:', { isConnected, sessionReady, isListening, isSpeaking });
     if (isConnected && sessionReady && !isListening && !isSpeaking) {
+      console.log('⏰ Setting timer to start listening in 500ms');
       // Give a small delay for the connection to stabilize
       const timer = setTimeout(() => {
+        console.log('🚀 Timer fired - calling startListening()');
         startListening();
       }, 500);
       return () => clearTimeout(timer);

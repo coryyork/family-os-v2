@@ -75,7 +75,7 @@ export function useVoiceAssistant() {
               break;
 
             case 'session.updated':
-              console.log('Session updated and ready for audio');
+              console.log('✅ Session updated and ready for audio');
               setSessionReady(true);
               break;
 
@@ -204,9 +204,10 @@ export function useVoiceAssistant() {
 
   // Start audio capture
   const startListening = useCallback(async () => {
+    console.log('🎤 startListening called - sessionReady:', sessionReady, 'isConnected:', state.isConnected);
     // Wait for session to be ready before starting audio
     if (!sessionReady) {
-      console.log('Waiting for session to be ready before starting audio');
+      console.log('⏳ Waiting for session to be ready before starting audio');
       return;
     }
     if (!state.isConnected) {
@@ -218,6 +219,7 @@ export function useVoiceAssistant() {
       return;
     }
 
+    console.log('🎙️ Requesting microphone access...');
     try {
       // Get microphone access
       const stream = await navigator.mediaDevices.getUserMedia({ 
@@ -230,6 +232,7 @@ export function useVoiceAssistant() {
       });
       
       mediaStreamRef.current = stream;
+      console.log('✅ Microphone access granted');
       
       // Create audio context
       const audioContext = new AudioContext({ sampleRate: 24000 });
@@ -273,10 +276,11 @@ export function useVoiceAssistant() {
       source.connect(processor);
       processor.connect(audioContext.destination);
       
+      console.log('✅ Audio capture started successfully');
       setState(prev => ({ ...prev, isListening: true }));
       
     } catch (error) {
-      console.error('Failed to start audio capture:', error);
+      console.error('❌ Failed to start audio capture:', error);
       setState(prev => ({
         ...prev,
         error: 'Microphone access denied or not available'
@@ -287,7 +291,7 @@ export function useVoiceAssistant() {
         variant: 'destructive'
       });
     }
-  }, [state.isConnected, toast]);
+  }, [sessionReady, state.isConnected, toast]);
 
   // Stop audio capture
   const stopListening = useCallback(() => {
