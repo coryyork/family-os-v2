@@ -11,10 +11,19 @@ export function setupVoiceProxy(server: Server) {
     const pathname = parse(request.url || '').pathname;
     
     if (pathname === '/api/voice/realtime') {
-      // Check authentication
+      // Check authentication and origin
       const cookies = request.headers.cookie || '';
+      const origin = request.headers.origin;
+      
       if (!cookies.includes('connect.sid')) {
         socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+      
+      // Basic origin check for development
+      if (origin && !origin.includes(request.headers.host || '')) {
+        socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
         socket.destroy();
         return;
       }
@@ -41,8 +50,8 @@ export function setupVoiceProxy(server: Server) {
       return;
     }
     
-    // Connect to OpenAI Realtime API
-    const openaiWs = new WebSocket('wss://api.openai.com/v1/realtime', {
+    // Connect to OpenAI Realtime API with required model parameter
+    const openaiWs = new WebSocket('wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-10-01', {
       headers: {
         'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
         'OpenAI-Beta': 'realtime=v1',

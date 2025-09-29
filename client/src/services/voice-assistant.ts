@@ -98,10 +98,7 @@ class VoiceAssistantService {
   private userId?: string;
 
   constructor() {
-    // Initialize audio context
-    if (typeof window !== 'undefined' && 'AudioContext' in window) {
-      this.audioContext = new AudioContext();
-    }
+    // Don't initialize audio context here - it will be created when needed
   }
 
   async initialize(settings: VoiceSettings, userId: string, teamId: string) {
@@ -114,6 +111,11 @@ class VoiceAssistantService {
     this.currentTeamId = teamId;
 
     try {
+      // Initialize audio context if not already done
+      if (!this.audioContext && typeof window !== 'undefined' && 'AudioContext' in window) {
+        this.audioContext = new AudioContext();
+      }
+      
       // Connect to our backend WebSocket proxy
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const host = window.location.host;
@@ -133,8 +135,8 @@ class VoiceAssistantService {
           session: {
             instructions: this.getInstructions(),
             voice: settings.voice || 'alloy',
-            input_audio_format: 'webm-16',
-            output_audio_format: 'mp3',
+            input_audio_format: 'pcm16',
+            output_audio_format: 'pcm16',
             input_audio_transcription: {
               model: 'whisper-1',
             },
@@ -238,21 +240,32 @@ class VoiceAssistantService {
     if (!this.audioContext) return;
     
     try {
-      // Convert base64 to ArrayBuffer
+      // Convert base64 PCM16 to ArrayBuffer
       const binaryString = atob(base64Audio);
-      const bytes = new Uint8Array(binaryString.length);
-      for (let i = 0; i < binaryString.length; i++) {
-        bytes[i] = binaryString.charCodeAt(i);
+      const bytes = new Int16Array(binaryString.length / 2);
+      
+      for (let i = 0; i < bytes.length; i++) {
+        const byte1 = binaryString.charCodeAt(i * 2);
+        const byte2 = binaryString.charCodeAt(i * 2 + 1);
+        bytes[i] = (byte2 << 8) | byte1; // Little-endian
       }
       
-      // Decode and play audio
-      const audioBuffer = await this.audioContext.decodeAudioData(bytes.buffer);
+      // Create audio buffer from PCM16 data
+      const audioBuffer = this.audioContext.createBuffer(1, bytes.length, 24000);
+      const channelData = audioBuffer.getChannelData(0);
+      
+      // Convert Int16 to Float32 (-1 to 1 range)
+      for (let i = 0; i < bytes.length; i++) {
+        channelData[i] = bytes[i] / 32768.0;
+      }
+      
+      // Play the audio
       const source = this.audioContext.createBufferSource();
       source.buffer = audioBuffer;
       source.connect(this.audioContext.destination);
       source.start();
     } catch (error) {
-      console.error('Error playing audio:', error);
+      console.error('[Voice Assistant] Error playing audio:', error);
     }
   }
 
@@ -267,32 +280,50 @@ class VoiceAssistantService {
         } 
       });
       
-      // Create MediaRecorder to capture audio
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') 
-        ? 'audio/webm;codecs=opus' 
-        : 'audio/webm';
+      // Create MediaRecorder to capture audio in WAV format for easier PCM conversion
+      const options = {
+        mimeType: 'audio/webm;codecs=opus',
+        audioBitsPerSecond: 16000,
+      };
         
-      this.mediaRecorder = new MediaRecorder(this.mediaStream, { mimeType });
+      this.mediaRecorder = new MediaRecorder(this.mediaStream, options);
       
       this.mediaRecorder.ondataavailable = (event) => {
         if (event.data.size > 0) {
-          // Convert audio blob to base64 and send to server
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            const base64 = reader.result?.toString().split(',')[1];
-            if (base64) {
-              this.sendMessage({
-                type: 'input_audio_buffer.append',
-                audio: base64,
-              });
-            }
-          };
-          reader.readAsDataURL(event.data);
+          // Store audio chunks for processing when recording stops
+          this.audioChunks.push(event.data);
         }
       };
       
-      // Start recording with 100ms chunks
-      this.mediaRecorder.start(100);
+      this.mediaRecorder.onstop = async () => {
+        if (this.audioChunks.length > 0) {
+          const audioBlob = new Blob(this.audioChunks, { type: 'audio/webm' });
+          this.audioChunks = [];
+          
+          // Convert to PCM16 format for OpenAI
+          try {
+            const arrayBuffer = await audioBlob.arrayBuffer();
+            const tempAudioContext = new AudioContext({ sampleRate: 24000 });
+            const audioBuffer = await tempAudioContext.decodeAudioData(arrayBuffer);
+            
+            // Convert to mono PCM16
+            const pcm16 = this.audioBufferToPCM16(audioBuffer);
+            const base64Audio = this.arrayBufferToBase64(pcm16);
+            
+            this.sendMessage({
+              type: 'input_audio_buffer.append',
+              audio: base64Audio,
+            });
+            
+            tempAudioContext.close();
+          } catch (error) {
+            console.error('[Voice Assistant] Audio conversion error:', error);
+          }
+        }
+      };
+      
+      // Start recording - we'll process on stop instead of chunks
+      this.mediaRecorder.start();
       this.onStateChange?.('listening');
       
     } catch (error) {
@@ -303,7 +334,7 @@ class VoiceAssistantService {
 
   async stopListening() {
     if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
-      this.mediaRecorder.stop();
+      this.mediaRecorder.stop(); // This will trigger onstop callback
       this.mediaRecorder = null;
     }
     
@@ -312,12 +343,14 @@ class VoiceAssistantService {
       this.mediaStream = null;
     }
     
-    // Send message to process the audio
-    this.sendMessage({
-      type: 'input_audio_buffer.commit',
-    });
-    
     this.onStateChange?.('processing');
+    
+    // Commit the audio buffer after a short delay to ensure chunks are processed
+    setTimeout(() => {
+      this.sendMessage({
+        type: 'input_audio_buffer.commit',
+      });
+    }, 100);
   }
 
   async disconnect() {
@@ -480,6 +513,30 @@ class VoiceAssistantService {
     
     const results = await response.json();
     return { success: true, results };
+  }
+
+  // Helper function to convert AudioBuffer to PCM16 format
+  private audioBufferToPCM16(audioBuffer: AudioBuffer): ArrayBuffer {
+    const channelData = audioBuffer.getChannelData(0); // Use first channel (mono)
+    const pcm16 = new Int16Array(channelData.length);
+    
+    for (let i = 0; i < channelData.length; i++) {
+      // Convert from Float32 (-1 to 1) to Int16 (-32768 to 32767)
+      const sample = Math.max(-1, Math.min(1, channelData[i]));
+      pcm16[i] = sample < 0 ? sample * 32768 : sample * 32767;
+    }
+    
+    return pcm16.buffer;
+  }
+
+  // Helper function to convert ArrayBuffer to base64
+  private arrayBufferToBase64(buffer: ArrayBuffer): string {
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    for (let i = 0; i < bytes.byteLength; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
   }
 }
 

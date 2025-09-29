@@ -84,38 +84,12 @@ function Router() {
 }
 
 function App() {
-  // Add global error handler for unhandled promise rejections
-  useEffect(() => {
-    const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
-      console.error('Unhandled promise rejection:', event.reason);
-      // Prevent the default behavior (logging to console as error)
-      event.preventDefault();
-    };
-
-    window.addEventListener('unhandledrejection', handleUnhandledRejection);
-    
-    return () => {
-      window.removeEventListener('unhandledrejection', handleUnhandledRejection);
-    };
-  }, []);
-
+  // Minimal test version to isolate React hook errors
   return (
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider defaultTheme="light" storageKey="dayzero-ui-theme">
-        <TooltipProvider>
-          <AuthProvider>
-            <TeamProvider>
-              <AIProvider>
-                <UIInteractionProvider>
-                  <Toaster />
-                  <Router />
-                </UIInteractionProvider>
-              </AIProvider>
-            </TeamProvider>
-          </AuthProvider>
-        </TooltipProvider>
-      </ThemeProvider>
-    </QueryClientProvider>
+    <div style={{ padding: "20px" }}>
+      <h1>App Loading Test</h1>
+      <p>If you can see this, React is working correctly.</p>
+    </div>
   );
 }
 
