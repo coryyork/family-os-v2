@@ -84,16 +84,14 @@ function Router() {
 }
 
 function App() {
-  // Skip ThemeProvider for now - testing other providers
+  // Testing just TooltipProvider
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <AuthProvider>
-          <div style={{ padding: "20px" }}>
-            <h1>App Loading Test - Skip ThemeProvider, test others</h1>
-            <p>Testing if other providers work without ThemeProvider.</p>
-          </div>
-        </AuthProvider>
+        <div style={{ padding: "20px" }}>
+          <h1>App Loading Test - Just TooltipProvider</h1>
+          <p>Testing if TooltipProvider works.</p>
+        </div>
       </TooltipProvider>
     </QueryClientProvider>
   );
