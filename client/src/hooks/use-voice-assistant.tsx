@@ -81,11 +81,76 @@ export function useVoiceAssistant() {
               sessionReadyRef.current = true; // Update ref immediately
               console.log('sessionReady state and ref updated');
               
-              // Directly trigger startListening after delay since session is ready
+              // Directly start audio capture after delay - bypass the sessionReady check
               console.log('⏰ Starting audio capture in 1500ms...');
-              setTimeout(() => {
+              setTimeout(async () => {
                 console.log('🚀 Auto-starting audio capture now!');
-                startListeningRef.current();
+                
+                // Just start the audio capture directly here
+                if (!state.isConnected) {
+                  console.log('❌ Not connected, skipping audio start');
+                  return;
+                }
+                
+                console.log('🎙️ Requesting microphone access...');
+                try {
+                  // Get microphone access
+                  const stream = await navigator.mediaDevices.getUserMedia({ 
+                    audio: {
+                      sampleRate: 24000,
+                      channelCount: 1,
+                      echoCancellation: true,
+                      noiseSuppression: true
+                    } 
+                  });
+                  
+                  mediaStreamRef.current = stream;
+                  console.log('✅ Microphone access granted');
+                  
+                  // Create audio context
+                  const audioContext = new AudioContext({ sampleRate: 24000 });
+                  audioContextRef.current = audioContext;
+                  
+                  const source = audioContext.createMediaStreamSource(stream);
+                  
+                  // Create AudioWorkletNode
+                  await audioContext.audioWorklet.addModule('/audio-processor.js?v=' + Date.now());
+                  const processor = new AudioWorkletNode(audioContext, 'audio-processor');
+                  processorRef.current = processor as any;
+                  console.log('✅ AudioWorkletNode loaded successfully');
+                  
+                  processor.port.onmessage = (event) => {
+                    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+                      // Convert raw PCM16 buffer to base64
+                      const uint8Array = new Uint8Array(event.data);
+                      let binary = '';
+                      const len = uint8Array.byteLength;
+                      for (let i = 0; i < len; i++) {
+                        binary += String.fromCharCode(uint8Array[i]);
+                      }
+                      const base64 = btoa(binary);
+                      
+                      // Send PCM16 audio data to OpenAI
+                      wsRef.current.send(JSON.stringify({
+                        type: 'input_audio_buffer.append',
+                        audio: base64
+                      }));
+                    }
+                  };
+                  
+                  source.connect(processor);
+                  processor.connect(audioContext.destination);
+                  
+                  console.log('✅ Audio capture started successfully');
+                  setState(prev => ({ ...prev, isListening: true }));
+                  
+                } catch (error) {
+                  console.error('❌ Failed to start audio capture:', error);
+                  setState(prev => ({
+                    ...prev,
+                    error: 'Microphone access denied or not available'
+                  }));
+                }
               }, 1500);
               break;
 
