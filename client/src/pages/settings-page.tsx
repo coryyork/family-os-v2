@@ -8,11 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Camera, User, Loader2, Bot, Calendar } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Camera, User, Loader2, Bot, Calendar, Palette, Type, Layout, Zap, Radius, Sparkles } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { Team } from "@shared/schema";
 import EmailToTodoSettings from "@/components/email-to-todo-settings";
+import { useUIPreferences, Theme, FontFamily, Density, BorderRadius } from "@/components/theme-provider";
 
 interface User {
   id: string;
@@ -471,6 +474,9 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
+      {/* UI Preferences */}
+      <UIPreferencesCard />
+
       {/* Security Settings */}
       <Card className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50">
         <CardHeader>
@@ -494,5 +500,209 @@ export default function SettingsPage() {
         </main>
       </div>
     </div>
+  );
+}
+
+// UI Preferences Card Component
+function UIPreferencesCard() {
+  const { preferences, setPreferences } = useUIPreferences();
+  const { toast } = useToast();
+
+  const themeOptions = [
+    { value: "light", label: "Light", description: "Clean and bright", color: "hsl(0, 0%, 100%)" },
+    { value: "dark", label: "Dark", description: "DayZero classic", color: "hsl(0, 0%, 0%)" },
+    { value: "ocean", label: "Ocean", description: "Deep blues and teals", color: "hsl(210, 30%, 8%)" },
+    { value: "forest", label: "Forest", description: "Natural greens", color: "hsl(120, 20%, 8%)" },
+    { value: "sunset", label: "Sunset", description: "Warm oranges and purples", color: "hsl(260, 15%, 8%)" },
+    { value: "midnight", label: "Midnight", description: "Deep purple blues", color: "hsl(240, 25%, 6%)" },
+  ];
+
+  const fontOptions = [
+    { value: "sans", label: "Sans Serif", description: "Modern and clean (Inter)" },
+    { value: "serif", label: "Serif", description: "Traditional and elegant" },
+    { value: "mono", label: "Monospace", description: "Code-style font (Menlo)" },
+  ];
+
+  const densityOptions = [
+    { value: "compact", label: "Compact", description: "More content, less spacing" },
+    { value: "default", label: "Default", description: "Balanced spacing" },
+    { value: "comfortable", label: "Comfortable", description: "Generous spacing" },
+  ];
+
+  const radiusOptions = [
+    { value: "none", label: "Sharp", description: "No rounded corners" },
+    { value: "small", label: "Small", description: "Slightly rounded" },
+    { value: "medium", label: "Medium", description: "Moderately rounded" },
+    { value: "large", label: "Large", description: "Very rounded" },
+  ];
+
+  const handlePreferenceChange = (key: keyof typeof preferences, value: any) => {
+    setPreferences({ [key]: value });
+    toast({
+      title: "Preference Updated",
+      description: `${key.charAt(0).toUpperCase() + key.slice(1)} has been updated`,
+    });
+  };
+
+  return (
+    <Card className="bg-gradient-to-br from-purple-900/20 to-pink-900/20 border-purple-700/30">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Palette className="h-5 w-5" />
+          UI Preferences
+        </CardTitle>
+        <CardDescription>
+          Customize the look and feel of your workspace
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {/* Theme Selection */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4" />
+            <Label htmlFor="theme-select" className="text-sm font-medium">Theme</Label>
+          </div>
+          <Select 
+            value={preferences.theme} 
+            onValueChange={(value: Theme) => handlePreferenceChange('theme', value)}
+          >
+            <SelectTrigger data-testid="select-theme">
+              <SelectValue placeholder="Select a theme" />
+            </SelectTrigger>
+            <SelectContent>
+              {themeOptions.map((theme) => (
+                <SelectItem key={theme.value} value={theme.value}>
+                  <div className="flex items-center gap-3">
+                    <div 
+                      className="w-4 h-4 rounded-full border border-border"
+                      style={{ backgroundColor: theme.color }}
+                    />
+                    <div>
+                      <div className="font-medium">{theme.label}</div>
+                      <div className="text-xs text-muted-foreground">{theme.description}</div>
+                    </div>
+                  </div>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* Font Family */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Type className="h-4 w-4" />
+            <Label htmlFor="font-select" className="text-sm font-medium">Font Family</Label>
+          </div>
+          <Select 
+            value={preferences.fontFamily} 
+            onValueChange={(value: FontFamily) => handlePreferenceChange('fontFamily', value)}
+          >
+            <SelectTrigger data-testid="select-font">
+              <SelectValue placeholder="Select a font" />
+            </SelectTrigger>
+            <SelectContent>
+              {fontOptions.map((font) => (
+                <SelectItem key={font.value} value={font.value}>
+                  <div>
+                    <div className="font-medium">{font.label}</div>
+                    <div className="text-xs text-muted-foreground">{font.description}</div>
+                  </div>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* UI Density */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Layout className="h-4 w-4" />
+            <Label htmlFor="density-select" className="text-sm font-medium">UI Density</Label>
+          </div>
+          <Select 
+            value={preferences.density} 
+            onValueChange={(value: Density) => handlePreferenceChange('density', value)}
+          >
+            <SelectTrigger data-testid="select-density">
+              <SelectValue placeholder="Select density" />
+            </SelectTrigger>
+            <SelectContent>
+              {densityOptions.map((density) => (
+                <SelectItem key={density.value} value={density.value}>
+                  <div>
+                    <div className="font-medium">{density.label}</div>
+                    <div className="text-xs text-muted-foreground">{density.description}</div>
+                  </div>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* Border Radius */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Radius className="h-4 w-4" />
+            <Label htmlFor="radius-select" className="text-sm font-medium">Border Radius</Label>
+          </div>
+          <Select 
+            value={preferences.borderRadius} 
+            onValueChange={(value: BorderRadius) => handlePreferenceChange('borderRadius', value)}
+          >
+            <SelectTrigger data-testid="select-radius">
+              <SelectValue placeholder="Select border radius" />
+            </SelectTrigger>
+            <SelectContent>
+              {radiusOptions.map((radius) => (
+                <SelectItem key={radius.value} value={radius.value}>
+                  <div>
+                    <div className="font-medium">{radius.label}</div>
+                    <div className="text-xs text-muted-foreground">{radius.description}</div>
+                  </div>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* Animations Toggle */}
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Zap className="h-4 w-4" />
+            <div>
+              <Label htmlFor="animations-toggle" className="text-sm font-medium">Animations</Label>
+              <p className="text-xs text-muted-foreground">Enable smooth transitions and animations</p>
+            </div>
+          </div>
+          <Switch
+            id="animations-toggle"
+            checked={preferences.animations}
+            onCheckedChange={(checked) => handlePreferenceChange('animations', checked)}
+            data-testid="switch-animations"
+          />
+        </div>
+
+        {/* Live Preview */}
+        <div className="p-4 rounded-lg border bg-card/50">
+          <div className="text-sm font-medium mb-2">Live Preview</div>
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="default">Primary Button</Button>
+              <Button size="sm" variant="secondary">Secondary</Button>
+              <Button size="sm" variant="outline">Outline</Button>
+            </div>
+            <div className="p-3 rounded bg-muted/50 text-sm">
+              This is how text and cards will appear with your current preferences.
+            </div>
+            <div className="text-xs text-muted-foreground">
+              Theme: {themeOptions.find(t => t.value === preferences.theme)?.label} • 
+              Font: {fontOptions.find(f => f.value === preferences.fontFamily)?.label} • 
+              Density: {densityOptions.find(d => d.value === preferences.density)?.label}
+            </div>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
