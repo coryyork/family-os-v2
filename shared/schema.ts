@@ -1197,8 +1197,6 @@ export const aiKnowledgeFiles = pgTable("ai_knowledge_files", {
 export const aiSettings = pgTable("ai_settings", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").references(() => users.id).unique().notNull(),
-  enableVoice: boolean("enable_voice").default(true),
-  preferredVoice: text("preferred_voice").default("alloy"),
   customName: text("custom_name").default("Zero"),
   systemPrompt: text("system_prompt"),
   customIntro: text("custom_intro"),

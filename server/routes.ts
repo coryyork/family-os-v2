@@ -4272,8 +4272,6 @@ export function registerRoutes(app: Express): Server {
       // Create default settings if none exist
       if (!settings) {
         settings = await storage.updateAISettings(userId, {
-          enableVoice: true,
-          preferredVoice: "alloy",
           allowZeroWrite: true,
         });
       }
@@ -4869,7 +4867,6 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     const host = Array.isArray(xfHost) ? xfHost[0] : xfHost;
     
     const config = {
-      voiceUrl: `${wsScheme}://${host}/realtime-voice`,
       presenceUrl: `${wsScheme}://${host}/ws`,
       host,
       protocol: wsScheme
@@ -4887,46 +4884,6 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     res.json(config);
   });
 
-  // Generate ephemeral session token for OpenAI Realtime API
-  app.post("/api/ai/realtime-session", requireAuth, async (req, res, next) => {
-    try {
-      if (!process.env.OPENAI_API_KEY) {
-        return res.status(500).json({ message: "OpenAI API key not configured" });
-      }
-
-      // Get user's AI settings for voice preference
-      const aiSettings = await storage.getAISettings(req.user!.id);
-
-      // Generate ephemeral session token using OpenAI API
-      const response = await fetch("https://api.openai.com/v1/realtime/sessions", {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-realtime-preview-2024-12-17",
-          voice: aiSettings?.preferredVoice || "alloy", // Use user's preferred voice setting
-        }),
-      });
-
-      if (!response.ok) {
-        const error = await response.text();
-        console.error('OpenAI session creation failed:', response.status, error);
-        return res.status(500).json({ message: "Failed to create OpenAI session" });
-      }
-
-      const sessionData = await response.json();
-      
-      res.json({
-        session_token: sessionData.session_token,
-        expires_at: sessionData.expires_at,
-      });
-    } catch (error) {
-      console.error('Realtime session error:', error);
-      res.status(500).json({ message: "Failed to generate realtime session" });
-    }
-  });
 
   // WebSocket server for real-time presence updates
   const wss = new WebSocketServer({ noServer: true });

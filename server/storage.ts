@@ -843,7 +843,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getGoalsByUser(userId: string): Promise<any[]> {
-    // Return simple, flat goal structure like getUserTodos for voice AI compatibility
+    // Return simple, flat goal structure like getUserTodos for AI compatibility
     const userGoals = await db
       .select({
         id: goals.id,
