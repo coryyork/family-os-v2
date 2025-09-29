@@ -1,3 +1,4 @@
+// Voice Assistant Service v2 - Using WebSocket Proxy
 // Voice configuration interface
 interface VoiceSettings {
   enabled?: boolean;
@@ -118,12 +119,12 @@ class VoiceAssistantService {
       const host = window.location.host;
       const url = `${protocol}//${host}/api/voice/realtime`;
       
-      console.log('Connecting to voice assistant WebSocket:', url);
+      console.log('[Voice Assistant] Connecting to WebSocket proxy:', url);
       
       this.ws = new WebSocket(url);
       
       this.ws.onopen = () => {
-        console.log('Voice assistant WebSocket connected');
+        console.log('[Voice Assistant] WebSocket connected successfully');
         this.isInitialized = true;
         
         // Send initial configuration to OpenAI through our proxy
@@ -161,19 +162,19 @@ class VoiceAssistantService {
       };
       
       this.ws.onerror = (error) => {
-        console.error('Voice assistant WebSocket error:', error);
+        console.error('[Voice Assistant] WebSocket error:', error);
         this.onStateChange?.('idle');
       };
       
       this.ws.onclose = () => {
-        console.log('Voice assistant WebSocket disconnected');
+        console.log('[Voice Assistant] WebSocket disconnected');
         this.isInitialized = false;
         this.onStateChange?.('idle');
       };
 
       return true;
     } catch (error) {
-      console.error('Failed to initialize voice assistant:', error);
+      console.error('[Voice Assistant] Failed to initialize:', error);
       throw error;
     }
   }
