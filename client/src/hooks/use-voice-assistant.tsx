@@ -52,20 +52,8 @@ export function useVoiceAssistant() {
         console.log('Voice assistant connected');
         setState(prev => ({ ...prev, isConnected: true, error: null }));
         
-        // Send initial configuration
-        ws.send(JSON.stringify({
-          type: 'session.update',
-          session: {
-            modalities: ['text', 'audio'],
-            voice: 'alloy',
-            instructions: 'You are a helpful AI assistant. Be concise and friendly.',
-            input_audio_format: 'pcm16',
-            output_audio_format: 'pcm16',
-            turn_detection: {
-              type: 'server_vad'
-            }
-          }
-        }));
+        // Don't send session.update here - let the server handle configuration
+        // after receiving session.created from OpenAI to avoid race conditions
       };
 
       ws.onmessage = (event) => {
