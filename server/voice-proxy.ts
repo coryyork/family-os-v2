@@ -117,26 +117,16 @@ export function setupVoiceProxy(server: Server) {
             ws.send(data.toString());
           }
           
-          // Get AI tools for function calling - start with essential subset
-          const { getRealtimeToolDefinitions } = await import('./ai-tools');
-          const allTools = getRealtimeToolDefinitions();
+          // Temporarily disable tools to verify basic voice functionality works
+          // Once basic voice works, we'll add tools back one by one
+          console.log('🔇 Starting with NO tools to verify basic voice functionality');
           
-          // Start with most essential tools only (todos, goals) to avoid overwhelming the API
-          const essentialToolNames = [
-            'list_todos', 'create_todo', 'update_todo', 'complete_todo',
-            'list_goals', 'create_goal', 'update_goal',
-            'list_teams', 'get_current_user'
-          ];
-          const tools = allTools.filter((tool: any) => essentialToolNames.includes(tool.name));
-          
-          console.log(`📋 Using ${tools.length} essential tools out of ${allTools.length} total`);
-          
-          // Send session.update with explicit formats and tools (required by OpenAI)
+          // Send session.update with explicit formats (NO tools for now)
           openaiWs.send(JSON.stringify({
             type: 'session.update',
             session: {
               modalities: ['text', 'audio'],
-              instructions: aiSettings?.voice_intro || 'You are a helpful AI assistant.',
+              instructions: aiSettings?.voice_intro || 'You are a helpful AI assistant that can have voice conversations.',
               voice: aiSettings?.voice_name || 'alloy',
               input_audio_format: 'pcm16',
               output_audio_format: 'pcm16',
@@ -149,8 +139,7 @@ export function setupVoiceProxy(server: Server) {
                 prefix_padding_ms: 300,
                 silence_duration_ms: 200
               },
-              temperature: 0.8,
-              tools: tools
+              temperature: 0.8
             }
           }));
           return; // Don't forward this message again below
