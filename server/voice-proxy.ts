@@ -117,9 +117,19 @@ export function setupVoiceProxy(server: Server) {
             ws.send(data.toString());
           }
           
-          // Get AI tools for function calling
+          // Get AI tools for function calling - start with essential subset
           const { getRealtimeToolDefinitions } = await import('./ai-tools');
-          const tools = getRealtimeToolDefinitions();
+          const allTools = getRealtimeToolDefinitions();
+          
+          // Start with most essential tools only (todos, goals) to avoid overwhelming the API
+          const essentialToolNames = [
+            'list_todos', 'create_todo', 'update_todo', 'complete_todo',
+            'list_goals', 'create_goal', 'update_goal',
+            'list_teams', 'get_current_user'
+          ];
+          const tools = allTools.filter((tool: any) => essentialToolNames.includes(tool.name));
+          
+          console.log(`📋 Using ${tools.length} essential tools out of ${allTools.length} total`);
           
           // Send session.update with explicit formats and tools (required by OpenAI)
           openaiWs.send(JSON.stringify({
