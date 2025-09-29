@@ -757,7 +757,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         });
         
         // Build production-safe WebSocket URL for voice connection
-        let wsUrl: string;
+        let wsUrl: string = '';
         
         if (isStandalone && window.location.host.includes('localhost')) {
           // iOS PWA reporting localhost - fetch correct URL from server
@@ -825,7 +825,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             
             // Try to get the actual production URL from the server
             try {
-              const response = await fetch('/api/ws-config', { credentials: 'include', timeout: 5000 });
+              const response = await fetch('/api/ws-config', { credentials: 'include' });
               if (response.ok) {
                 const wsConfig = await response.json();
                 if (wsConfig.voiceUrl && !wsConfig.voiceUrl.includes('localhost')) {
@@ -856,7 +856,8 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
               console.log("📱 [MOBILE-WS] Standard URL constructed:", wsUrl);
             } catch (error) {
               console.error("📱 [MOBILE-WS] URL construction failed:", error);
-              throw new Error(`Invalid URL construction: ${baseUrl} - ${error.message}`);
+              const errorMessage = error instanceof Error ? error.message : String(error);
+              throw new Error(`Invalid URL construction: ${baseUrl} - ${errorMessage}`);
             }
           }
         }
@@ -894,10 +895,12 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           
         } catch (urlError) {
           console.error("📱 [MOBILE-WS] URL validation failed:", urlError);
-          throw new Error(`WebSocket URL validation failed: ${urlError.message}. URL: ${wsUrl}`);
+          const errorMessage = urlError instanceof Error ? urlError.message : String(urlError);
+          throw new Error(`WebSocket URL validation failed: ${errorMessage}. URL: ${wsUrl}`);
         }
         
         // iOS mobile debugging telemetry
+        const finalUrlObj = new URL(wsUrl);
         console.log("🍎 [VOICE] iOS Mobile Diagnostics:", {
           isStandalone,
           isSecureContext,
