@@ -110,20 +110,37 @@ export function setupVoiceProxy(server: Server) {
         
         // Handle initial session creation
         if (message.type === 'session.created') {
-          console.log('OpenAI session created - sending minimal configuration');
+          console.log('OpenAI session created - configuring session properly');
           
           // Forward session.created to client
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(data);
           }
           
-          // Send minimal session.update to avoid server errors
-          console.log('Sending minimal session configuration to avoid server errors');
+          // Get AI tools for function calling
+          const tools = await getRealtimeToolDefinitions(userId);
+          
+          // Send properly formatted session.update
           openaiWs.send(JSON.stringify({
             type: 'session.update',
             session: {
+              modalities: ['text', 'audio'],
+              instructions: aiSettings?.voice_intro || 'You are a helpful AI assistant.',
               voice: aiSettings?.voice_name || 'alloy',
-              instructions: aiSettings?.voice_intro || 'You are a helpful AI assistant.'
+              input_audio_format: 'pcm16',
+              output_audio_format: 'pcm16',
+              input_audio_transcription: {
+                model: 'whisper-1'
+              },
+              turn_detection: {
+                type: 'server_vad',
+                threshold: 0.5,
+                prefix_padding_ms: 300,
+                silence_duration_ms: 200
+              },
+              tools: tools,
+              tool_choice: 'auto',
+              temperature: 0.8
             }
           }));
           return; // Don't forward this message again below
