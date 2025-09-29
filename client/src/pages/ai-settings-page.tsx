@@ -16,7 +16,6 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { 
   Bot, 
-  Volume2,
   MessageSquare,
   Settings
 } from "lucide-react";
@@ -79,49 +78,6 @@ export default function AISettingsPage() {
             </div>
           ) : (
             <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <Label htmlFor="enable-voice" className="flex items-center gap-2">
-                    <Volume2 className="h-4 w-4" />
-                    Enable Voice Chat
-                  </Label>
-                  <p className="text-sm text-muted-foreground">
-                    Allow voice conversations with Zero using your microphone
-                  </p>
-                </div>
-                <Switch
-                  id="enable-voice"
-                  checked={(settings as AISettings | null)?.enableVoice ?? true}
-                  onCheckedChange={(checked) =>
-                    updateSettingsMutation.mutate({ enableVoice: checked })
-                  }
-                  data-testid="toggle-voice"
-                />
-              </div>
-              
-              <div className="space-y-2">
-                <Label htmlFor="preferred-voice">Preferred Voice</Label>
-                <Select
-                  value={(settings as AISettings | null)?.preferredVoice || "alloy"}
-                  onValueChange={(value) =>
-                    updateSettingsMutation.mutate({ preferredVoice: value })
-                  }
-                  disabled={!(settings as AISettings | null)?.enableVoice}
-                >
-                  <SelectTrigger id="preferred-voice" data-testid="select-voice">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="alloy">Alloy (Neutral)</SelectItem>
-                    <SelectItem value="echo">Echo (Male)</SelectItem>
-                    <SelectItem value="fable">Fable (British)</SelectItem>
-                    <SelectItem value="onyx">Onyx (Deep)</SelectItem>
-                    <SelectItem value="nova">Nova (Female)</SelectItem>
-                    <SelectItem value="shimmer">Shimmer (Soft)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              
               <div className="flex items-center justify-between">
                 <div className="space-y-1">
                   <Label htmlFor="allow-write" className="flex items-center gap-2">
