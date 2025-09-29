@@ -5133,6 +5133,11 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
       });
+    } else if (pathname === '/api/voice/realtime') {
+      console.log('🎤 Voice assistant WebSocket upgrade - letting voice proxy handle');
+      // Let the voice proxy handle this upgrade request
+      // The voice proxy is set up in server/index.ts and will handle this path
+      return; // Don't destroy the socket, let voice proxy handle it
     } else {
       // Silently reject HMR and other development connections to reduce log noise
       if (pathname === '/' && request.url?.includes('token=')) {
