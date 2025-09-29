@@ -209,7 +209,7 @@ export function useVoiceAssistant() {
 
   // Start audio capture
   const startListening = useCallback(async () => {
-    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+    if (!state.isConnected) {
       toast({
         title: 'Not Connected',
         description: 'Please connect to the voice assistant first',
@@ -219,59 +219,69 @@ export function useVoiceAssistant() {
     }
 
     try {
-      // Request microphone access
+      // Get microphone access
       const stream = await navigator.mediaDevices.getUserMedia({ 
         audio: {
+          sampleRate: 24000,
+          channelCount: 1,
           echoCancellation: true,
-          noiseSuppression: true,
-          sampleRate: 24000
+          noiseSuppression: true
         } 
       });
       
       mediaStreamRef.current = stream;
-
-      // Create audio context and processor
+      
+      // Create audio context
       const audioContext = new AudioContext({ sampleRate: 24000 });
       audioContextRef.current = audioContext;
-
+      
       const source = audioContext.createMediaStreamSource(stream);
+      
+      // Create ScriptProcessorNode (will be deprecated in future)
       const processor = audioContext.createScriptProcessor(4096, 1, 1);
       processorRef.current = processor;
-
-      processor.onaudioprocess = (e) => {
-        if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
-
-        const inputData = e.inputBuffer.getChannelData(0);
-        
-        // Convert Float32Array to PCM16
-        const pcm16 = new Int16Array(inputData.length);
-        for (let i = 0; i < inputData.length; i++) {
-          const s = Math.max(-1, Math.min(1, inputData[i]));
-          pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+      
+      processor.onaudioprocess = (event) => {
+        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+          const inputBuffer = event.inputBuffer;
+          const inputData = inputBuffer.getChannelData(0);
+          
+          // Convert Float32 to PCM16
+          const pcm16 = new Int16Array(inputData.length);
+          for (let i = 0; i < inputData.length; i++) {
+            pcm16[i] = Math.max(-1, Math.min(1, inputData[i])) * 0x7FFF;
+          }
+          
+          // Convert to base64
+          const uint8Array = new Uint8Array(pcm16.buffer);
+          const base64 = btoa(String.fromCharCode(...uint8Array));
+          
+          // Send PCM16 audio data to OpenAI
+          wsRef.current.send(JSON.stringify({
+            type: 'input_audio_buffer.append',
+            audio: base64
+          }));
         }
-
-        // Convert to base64 and send
-        const base64 = btoa(String.fromCharCode(...new Uint8Array(pcm16.buffer)));
-        
-        wsRef.current.send(JSON.stringify({
-          type: 'input_audio_buffer.append',
-          audio: base64
-        }));
       };
-
+      
       source.connect(processor);
       processor.connect(audioContext.destination);
-
+      
       setState(prev => ({ ...prev, isListening: true }));
+      
     } catch (error) {
-      console.error('Failed to start listening:', error);
+      console.error('Failed to start audio capture:', error);
+      setState(prev => ({
+        ...prev,
+        error: 'Microphone access denied or not available'
+      }));
       toast({
-        title: 'Microphone Error',
-        description: error instanceof Error ? error.message : 'Failed to access microphone',
+        title: 'Microphone Access Required',
+        description: 'Please allow microphone access to use voice features',
         variant: 'destructive'
       });
     }
-  }, [toast]);
+  }, [state.isConnected, toast]);
 
   // Stop audio capture
   const stopListening = useCallback(() => {

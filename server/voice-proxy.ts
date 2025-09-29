@@ -110,16 +110,22 @@ export function setupVoiceProxy(server: Server) {
         
         // Handle initial session creation
         if (message.type === 'session.created') {
-          console.log('OpenAI session created - using default configuration');
+          console.log('OpenAI session created - sending minimal configuration');
           
           // Forward session.created to client
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(data);
           }
           
-          // Don't send session.update for now - use OpenAI's default settings
-          // The default session already has voice, audio, and proper configuration
-          console.log('Using OpenAI default session configuration');
+          // Send minimal session.update to avoid server errors
+          console.log('Sending minimal session configuration to avoid server errors');
+          openaiWs.send(JSON.stringify({
+            type: 'session.update',
+            session: {
+              voice: aiSettings?.voice_name || 'alloy',
+              instructions: aiSettings?.voice_intro || 'You are a helpful AI assistant.'
+            }
+          }));
           return; // Don't forward this message again below
         }
         

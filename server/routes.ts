@@ -6456,6 +6456,43 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       }
     });
   }
+
+  // Simple AI chat endpoint for voice assistant fallback
+  app.post("/api/ai/chat", requireAuth, async (req, res, next) => {
+    try {
+      const { message } = req.body;
+      
+      if (!message || typeof message !== 'string') {
+        return res.status(400).json({ error: 'Message is required' });
+      }
+
+      // Use OpenAI text completion API
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4",
+        messages: [
+          {
+            role: "system",
+            content: "You are a helpful AI assistant for DayZero.TEAM project management platform. Be concise and friendly. Keep responses under 50 words for voice usage."
+          },
+          {
+            role: "user", 
+            content: message
+          }
+        ],
+        max_tokens: 150,
+        temperature: 0.8
+      });
+
+      const response = completion.choices[0]?.message?.content || "I'm sorry, I couldn't process that request.";
+      
+      res.json({ response });
+    } catch (error) {
+      console.error('AI chat error:', error);
+      res.status(500).json({ 
+        response: "I'm sorry, I'm having trouble right now. Please try again later." 
+      });
+    }
+  });
   
   return httpServer;
 }
