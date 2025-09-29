@@ -32,34 +32,32 @@ export function VoiceAssistantSimple({ className }: VoiceAssistantSimpleProps) {
 
   const handleToggle = useCallback(async () => {
     if (isConnected) {
-      if (sessionReady && !isListening) {
-        // Session ready but not listening - start microphone
-        console.log('Starting microphone from button click');
-        startListening();
-      } else if (isListening) {
-        // Already listening - stop
+      // Disconnect
+      if (isListening) {
         stopListening();
-      } else {
-        // Disconnect entirely
-        disconnect();
       }
+      disconnect();
     } else {
-      // Connect
+      // Connect and auto-start listening
       setIsConnecting(true);
       await connect();
       setIsConnecting(false);
     }
-  }, [isConnected, isListening, sessionReady, connect, disconnect, startListening, stopListening]);
+  }, [isConnected, isListening, connect, disconnect, stopListening]);
 
-  // Handle microphone start when session is ready  
+  // Auto-start listening when connected AND session is ready
   useEffect(() => {
-    console.log('🔄 Session ready effect:', { isConnected, sessionReady, isListening });
-    // When session becomes ready and we're connected, show a prompt to click again
+    console.log('🔄 Auto-start effect:', { isConnected, sessionReady, isListening, isSpeaking });
     if (isConnected && sessionReady && !isListening && !isSpeaking) {
-      console.log('📢 Session ready - user should click button to start microphone');
-      // Automatically start listening on next user interaction
+      console.log('⏰ Setting timer to start listening in 1500ms (longer delay for OpenAI backend to stabilize)');
+      // Give a longer delay for OpenAI's backend to fully initialize after session.updated
+      const timer = setTimeout(() => {
+        console.log('🚀 Timer fired - calling startListening()');
+        startListening();
+      }, 1500);
+      return () => clearTimeout(timer);
     }
-  }, [isConnected, sessionReady, isListening, isSpeaking]);
+  }, [isConnected, sessionReady, isListening, isSpeaking, startListening]);
 
   // Determine button state and appearance
   const getButtonVariant = () => {

@@ -31,18 +31,9 @@ export function useVoiceAssistant() {
   const sessionReadyRef = useRef(false); // Track session ready in a ref too
   const startListeningRef = useRef<() => void>(() => {}); // Ref to hold startListening function
 
-  // Connect to WebSocket (after microphone is already enabled)
+  // Connect to WebSocket
   const connect = useCallback(async () => {
     try {
-      // Ensure we have microphone access BEFORE connecting
-      if (!mediaStreamRef.current) {
-        console.log('⚠️ No microphone stream - requesting access first');
-        await startListening(); // This will get the mic
-        if (!mediaStreamRef.current) {
-          throw new Error('Failed to get microphone access');
-        }
-      }
-
       // Create WebSocket connection (session cookie will be sent automatically)
       // Use current page's origin but switch protocol to WebSocket
       let wsUrl: string;
@@ -90,11 +81,77 @@ export function useVoiceAssistant() {
               sessionReadyRef.current = true; // Update ref immediately
               console.log('sessionReady state and ref updated');
               
-              // Microphone should already be enabled - just update state
-              if (mediaStreamRef.current && processorRef.current) {
-                console.log('✅ Microphone already active - updating listening state');
-                setState(prev => ({ ...prev, isListening: true }));
-              }
+              // Directly start audio capture after delay - bypass the sessionReady check
+              console.log('⏰ Starting audio capture in 1500ms...');
+              setTimeout(async () => {
+                console.log('🚀 Auto-starting audio capture now!');
+                
+                // Check if WebSocket is still connected (not the state which hasn't updated)
+                if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+                  console.log('❌ WebSocket not open, skipping audio start');
+                  return;
+                }
+                
+                console.log('🎙️ Requesting microphone access...');
+                try {
+                  // Get microphone access
+                  const stream = await navigator.mediaDevices.getUserMedia({ 
+                    audio: {
+                      sampleRate: 24000,
+                      channelCount: 1,
+                      echoCancellation: true,
+                      noiseSuppression: true
+                    } 
+                  });
+                  
+                  mediaStreamRef.current = stream;
+                  console.log('✅ Microphone access granted');
+                  
+                  // Create audio context
+                  const audioContext = new AudioContext({ sampleRate: 24000 });
+                  audioContextRef.current = audioContext;
+                  
+                  const source = audioContext.createMediaStreamSource(stream);
+                  
+                  // Create AudioWorkletNode
+                  await audioContext.audioWorklet.addModule('/audio-processor.js?v=' + Date.now());
+                  const processor = new AudioWorkletNode(audioContext, 'audio-processor');
+                  processorRef.current = processor as any;
+                  console.log('✅ AudioWorkletNode loaded successfully');
+                  
+                  processor.port.onmessage = (event) => {
+                    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+                      // Convert raw PCM16 buffer to base64
+                      const uint8Array = new Uint8Array(event.data);
+                      let binary = '';
+                      const len = uint8Array.byteLength;
+                      for (let i = 0; i < len; i++) {
+                        binary += String.fromCharCode(uint8Array[i]);
+                      }
+                      const base64 = btoa(binary);
+                      
+                      // Send PCM16 audio data to OpenAI
+                      wsRef.current.send(JSON.stringify({
+                        type: 'input_audio_buffer.append',
+                        audio: base64
+                      }));
+                    }
+                  };
+                  
+                  source.connect(processor);
+                  processor.connect(audioContext.destination);
+                  
+                  console.log('✅ Audio capture started successfully');
+                  setState(prev => ({ ...prev, isListening: true }));
+                  
+                } catch (error) {
+                  console.error('❌ Failed to start audio capture:', error);
+                  setState(prev => ({
+                    ...prev,
+                    error: 'Microphone access denied or not available'
+                  }));
+                }
+              }, 1500);
               break;
 
             case 'session.updated':
@@ -230,7 +287,6 @@ export function useVoiceAssistant() {
   // Start audio capture
   const startListening = useCallback(async () => {
     console.log('🎤 startListening called - sessionReady:', sessionReadyRef.current, 'isConnected:', state.isConnected);
-    
     // Wait for session to be ready before starting audio
     if (!sessionReadyRef.current) {
       console.log('⏳ Waiting for session to be ready before starting audio');
@@ -247,28 +303,30 @@ export function useVoiceAssistant() {
 
     console.log('🎙️ Requesting microphone access...');
     try {
-      // Create and resume AudioContext first (required for Safari/iOS)
-      const audioContext = new AudioContext({ sampleRate: 24000 });
-      await audioContext.resume();
-      audioContextRef.current = audioContext;
-      console.log('AudioContext created and resumed');
-      
-      // Now get microphone access with simple constraints
+      // Get microphone access
       const stream = await navigator.mediaDevices.getUserMedia({ 
-        audio: true
+        audio: {
+          sampleRate: 24000,
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true
+        } 
       });
       
       mediaStreamRef.current = stream;
       console.log('✅ Microphone access granted');
       
-      // Use the audio context we already created
-      const source = audioContextRef.current!.createMediaStreamSource(stream);
+      // Create audio context
+      const audioContext = new AudioContext({ sampleRate: 24000 });
+      audioContextRef.current = audioContext;
+      
+      const source = audioContext.createMediaStreamSource(stream);
       
       // Create AudioWorkletNode (modern replacement for ScriptProcessorNode)
       let processor: AudioWorkletNode;
       try {
-        await audioContextRef.current!.audioWorklet.addModule('/audio-processor.js?v=' + Date.now());
-        processor = new AudioWorkletNode(audioContextRef.current!, 'audio-processor');
+        await audioContext.audioWorklet.addModule('/audio-processor.js?v=' + Date.now());
+        processor = new AudioWorkletNode(audioContext, 'audio-processor');
         processorRef.current = processor as any; // Type compatibility
         console.log('✅ AudioWorkletNode loaded successfully');
       } catch (workletError) {
@@ -298,7 +356,7 @@ export function useVoiceAssistant() {
       };
       
       source.connect(processor);
-      processor.connect(audioContextRef.current!.destination);
+      processor.connect(audioContext.destination);
       
       console.log('✅ Audio capture started successfully');
       setState(prev => ({ ...prev, isListening: true }));
