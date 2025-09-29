@@ -29,6 +29,7 @@ export function useVoiceAssistant() {
   const audioQueueRef = useRef<AudioBufferSourceNode[]>([]);
   const isProcessingAudioRef = useRef(false);
   const sessionReadyRef = useRef(false); // Track session ready in a ref too
+  const startListeningRef = useRef<() => void>(() => {}); // Ref to hold startListening function
 
   // Connect to WebSocket
   const connect = useCallback(async () => {
@@ -79,6 +80,13 @@ export function useVoiceAssistant() {
               setSessionReady(true);
               sessionReadyRef.current = true; // Update ref immediately
               console.log('sessionReady state and ref updated');
+              
+              // Directly trigger startListening after delay since session is ready
+              console.log('⏰ Starting audio capture in 1500ms...');
+              setTimeout(() => {
+                console.log('🚀 Auto-starting audio capture now!');
+                startListeningRef.current();
+              }, 1500);
               break;
 
             case 'session.updated':
@@ -301,6 +309,11 @@ export function useVoiceAssistant() {
       });
     }
   }, [state.isConnected, toast]); // Removed sessionReady to prevent recreation
+
+  // Store startListening in ref so it can be called from message handler
+  useEffect(() => {
+    startListeningRef.current = startListening;
+  }, [startListening]);
 
   // Stop audio capture
   const stopListening = useCallback(() => {
