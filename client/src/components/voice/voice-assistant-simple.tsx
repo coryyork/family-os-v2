@@ -16,6 +16,7 @@ export function VoiceAssistantSimple({ className }: VoiceAssistantSimpleProps) {
     isListening,
     isSpeaking,
     error,
+    sessionReady,
     connect,
     disconnect,
     startListening,
@@ -44,16 +45,16 @@ export function VoiceAssistantSimple({ className }: VoiceAssistantSimpleProps) {
     }
   }, [isConnected, isListening, connect, disconnect, stopListening]);
 
-  // Auto-start listening when connected
+  // Auto-start listening when connected AND session is ready
   useEffect(() => {
-    if (isConnected && !isListening && !isSpeaking) {
+    if (isConnected && sessionReady && !isListening && !isSpeaking) {
       // Give a small delay for the connection to stabilize
       const timer = setTimeout(() => {
         startListening();
       }, 500);
       return () => clearTimeout(timer);
     }
-  }, [isConnected, isListening, isSpeaking, startListening]);
+  }, [isConnected, sessionReady, isListening, isSpeaking, startListening]);
 
   // Determine button state and appearance
   const getButtonVariant = () => {

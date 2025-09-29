@@ -20,6 +20,7 @@ export function useVoiceAssistant() {
     response: '',
     error: null
   });
+  const [sessionReady, setSessionReady] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -71,6 +72,11 @@ export function useVoiceAssistant() {
           switch (message.type) {
             case 'session.created':
               console.log('Session created:', message.session);
+              break;
+
+            case 'session.updated':
+              console.log('Session updated and ready for audio');
+              setSessionReady(true);
               break;
 
             case 'response.audio_transcript.delta':
@@ -185,6 +191,7 @@ export function useVoiceAssistant() {
       wsRef.current = null;
     }
     stopAudioCapture();
+    setSessionReady(false);
     setState({
       isConnected: false,
       isListening: false,
@@ -197,6 +204,11 @@ export function useVoiceAssistant() {
 
   // Start audio capture
   const startListening = useCallback(async () => {
+    // Wait for session to be ready before starting audio
+    if (!sessionReady) {
+      console.log('Waiting for session to be ready before starting audio');
+      return;
+    }
     if (!state.isConnected) {
       toast({
         title: 'Not Connected',
@@ -415,6 +427,7 @@ export function useVoiceAssistant() {
 
   return {
     ...state,
+    sessionReady,
     connect,
     disconnect,
     startListening,
