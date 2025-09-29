@@ -112,9 +112,9 @@ export function setupVoiceProxy(server: Server) {
         if (message.type === 'session.created') {
           console.log('OpenAI session created - sending required session.update');
           
-          // Forward session.created to client
+          // Forward session.created to client as TEXT (not Buffer)
           if (ws.readyState === WebSocket.OPEN) {
-            ws.send(data);
+            ws.send(data.toString());
           }
           
           // Send session.update with explicit formats (required by OpenAI)
@@ -191,9 +191,9 @@ export function setupVoiceProxy(server: Server) {
         }
       }
       
-        // Forward other messages to client
+        // Forward other messages to client as TEXT (not Buffer)
         if (ws.readyState === WebSocket.OPEN) {
-          ws.send(data);
+          ws.send(data.toString());
         }
       } catch (error) {
         console.error('Error processing OpenAI message:', error);
