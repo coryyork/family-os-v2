@@ -86,9 +86,9 @@ export function useVoiceAssistant() {
               setTimeout(async () => {
                 console.log('🚀 Auto-starting audio capture now!');
                 
-                // Just start the audio capture directly here
-                if (!state.isConnected) {
-                  console.log('❌ Not connected, skipping audio start');
+                // Check if WebSocket is still connected (not the state which hasn't updated)
+                if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+                  console.log('❌ WebSocket not open, skipping audio start');
                   return;
                 }
                 
