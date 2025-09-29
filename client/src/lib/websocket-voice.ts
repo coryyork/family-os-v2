@@ -79,444 +79,9 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   
   // MUTE STATE: Allow user to stop audio input while keeping session active
   private isMuted = false;
-  
-  // MOBILE LIFECYCLE: Handle mobile browser backgrounding/restoration
-  private isAppHidden = false;
-  private visibilityChangeListener: (() => void) | null = null;
-  private pageHideListener: (() => void) | null = null;
-  private pageShowListener: (() => void) | null = null;
-  private reconnectionTimeoutId: number | null = null;
-  private connectionStaleDetectorId: number | null = null;
-  private isForceReconnectionPending = false;
-  private lastConnectionTime = 0;
-  private connectionAttempts = 0;
-  private maxReconnectionAttempts = 3;
 
   constructor() {
     super();
-    this.setupMobileLifecycleHandlers();
-  }
-
-  private setupMobileLifecycleHandlers(): void {
-    console.log("📱 [MOBILE-LIFECYCLE] Setting up mobile browser lifecycle handlers...");
-    
-    // Handle visibility changes (primary mobile backgrounding detection)
-    this.visibilityChangeListener = () => {
-      const isHidden = document.hidden || document.visibilityState === 'hidden';
-      
-      console.log(`📱 [MOBILE-LIFECYCLE] Visibility changed: ${isHidden ? 'HIDDEN' : 'VISIBLE'}`, {
-        wasHidden: this.isAppHidden,
-        nowHidden: isHidden,
-        visibilityState: document.visibilityState,
-        connectionStatus: this.status,
-        hasConnection: !!this.ws,
-        wsReadyState: this.ws?.readyState
-      });
-      
-      if (isHidden && !this.isAppHidden) {
-        // App is being backgrounded
-        this.handleAppBackgrounded();
-      } else if (!isHidden && this.isAppHidden) {
-        // App is being restored from background
-        this.handleAppRestored();
-      }
-      
-      this.isAppHidden = isHidden;
-    };
-    
-    // Handle page hide events (iOS Safari additional detection)
-    this.pageHideListener = () => {
-      console.log("📱 [MOBILE-LIFECYCLE] Page hide event triggered");
-      if (!this.isAppHidden) {
-        this.handleAppBackgrounded();
-        this.isAppHidden = true;
-      }
-    };
-    
-    // Handle page show events (iOS Safari additional detection)
-    this.pageShowListener = () => {
-      console.log("📱 [MOBILE-LIFECYCLE] Page show event triggered");
-      if (this.isAppHidden) {
-        this.handleAppRestored();
-        this.isAppHidden = false;
-      }
-    };
-    
-    // Add event listeners
-    document.addEventListener('visibilitychange', this.visibilityChangeListener, false);
-    window.addEventListener('pagehide', this.pageHideListener, false);
-    window.addEventListener('pageshow', this.pageShowListener, false);
-    
-    console.log("📱 [MOBILE-LIFECYCLE] Mobile lifecycle handlers set up successfully");
-  }
-  
-  private handleAppBackgrounded(): void {
-    console.log("📱 [MOBILE-LIFECYCLE] App backgrounded - preparing for potential connection loss");
-    
-    // Clear any pending reconnection attempts
-    if (this.reconnectionTimeoutId) {
-      clearTimeout(this.reconnectionTimeoutId);
-      this.reconnectionTimeoutId = null;
-    }
-    
-    // Stop heartbeat to save battery
-    if (this.heartbeatInterval) {
-      clearInterval(this.heartbeatInterval);
-      this.heartbeatInterval = null;
-    }
-    
-    // Mark connection as potentially stale
-    this.lastConnectionTime = Date.now();
-    
-    // Set up stale connection detector for when app returns
-    if (this.connectionStaleDetectorId) {
-      clearTimeout(this.connectionStaleDetectorId);
-    }
-    
-    console.log("📱 [MOBILE-LIFECYCLE] Background handling complete");
-  }
-  
-  private handleAppRestored(): void {
-    console.log("📱 [MOBILE-LIFECYCLE] App restored from background - checking connection health");
-    
-    const timeBackgrounded = Date.now() - this.lastConnectionTime;
-    console.log(`📱 [MOBILE-LIFECYCLE] App was backgrounded for ${timeBackgrounded}ms`);
-    
-    // Clear stale detector
-    if (this.connectionStaleDetectorId) {
-      clearTimeout(this.connectionStaleDetectorId);
-      this.connectionStaleDetectorId = null;
-    }
-    
-    // If connection exists and appears healthy, restart heartbeat
-    if (this.ws && this.ws.readyState === WebSocket.OPEN && this.status === 'connected') {
-      console.log("📱 [MOBILE-LIFECYCLE] Connection appears healthy, restarting heartbeat");
-      this.restartHeartbeat();
-      
-      // But still do a connection health check
-      this.connectionStaleDetectorId = window.setTimeout(() => {
-        this.checkConnectionHealth();
-      }, 2000);
-      
-    } else {
-      // Connection is definitely stale or lost - force reconnection
-      console.log("📱 [MOBILE-LIFECYCLE] Connection lost or stale, forcing reconnection");
-      this.forceReconnection();
-    }
-  }
-  
-  private checkConnectionHealth(): void {
-    console.log("📱 [MOBILE-LIFECYCLE] Checking connection health...");
-    
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      console.log("📱 [MOBILE-LIFECYCLE] Connection unhealthy - websocket not open");
-      this.forceReconnection();
-      return;
-    }
-    
-    // Send ping to test connection
-    try {
-      this.ws.send(JSON.stringify({ type: 'ping', timestamp: Date.now(), healthCheck: true }));
-      
-      // Set timeout to check if we get a pong
-      const healthCheckTimeout = setTimeout(() => {
-        console.log("📱 [MOBILE-LIFECYCLE] Health check timeout - connection appears stale");
-        this.forceReconnection();
-      }, 5000);
-      
-      // Clear timeout if we get a pong
-      const originalOnMessage = this.ws.onmessage;
-      this.ws.onmessage = (event) => {
-        if (typeof event.data === 'string') {
-          try {
-            const message = JSON.parse(event.data);
-            if (message.type === 'pong' && message.healthCheck) {
-              console.log("📱 [MOBILE-LIFECYCLE] Health check passed - connection is healthy");
-              clearTimeout(healthCheckTimeout);
-              this.ws!.onmessage = originalOnMessage; // Restore original handler
-              return;
-            }
-          } catch (e) {
-            // Not JSON, pass to original handler
-          }
-        }
-        
-        // Pass to original handler
-        if (originalOnMessage && this.ws) {
-          originalOnMessage.call(this.ws, event);
-        }
-      };
-      
-    } catch (error) {
-      console.log("📱 [MOBILE-LIFECYCLE] Health check send failed:", error);
-      this.forceReconnection();
-    }
-  }
-  
-  private async forceReconnection(): Promise<void> {
-    if (this.isForceReconnectionPending) {
-      console.log("📱 [MOBILE-LIFECYCLE] Force reconnection already pending, skipping");
-      return;
-    }
-    
-    console.log("📱 [MOBILE-LIFECYCLE] Starting force reconnection...");
-    this.isForceReconnectionPending = true;
-    this.connectionAttempts++;
-    
-    try {
-      // Complete disconnect and cleanup
-      await this.forceCompleteDisconnect();
-      
-      // Wait a bit before reconnecting
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      // Attempt reconnection if we have config
-      if (this.config && this.connectionAttempts <= this.maxReconnectionAttempts) {
-        console.log(`📱 [MOBILE-LIFECYCLE] Attempting reconnection (attempt ${this.connectionAttempts}/${this.maxReconnectionAttempts})`);
-        await this.connect(this.config);
-        
-        // Reset connection attempts on successful connection
-        if (this.status === 'connected') {
-          this.connectionAttempts = 0;
-        }
-      } else if (this.connectionAttempts > this.maxReconnectionAttempts) {
-        console.log("📱 [MOBILE-LIFECYCLE] Max reconnection attempts exceeded");
-        this.setStatus("error");
-        this.config?.onError?.(new Error("Unable to reconnect after app restoration. Please try starting a new voice session."));
-      } else {
-        console.log("📱 [MOBILE-LIFECYCLE] No config available for reconnection");
-      }
-    } catch (error) {
-      console.error("📱 [MOBILE-LIFECYCLE] Force reconnection failed:", error);
-      this.setStatus("error");
-    } finally {
-      this.isForceReconnectionPending = false;
-    }
-  }
-  
-  private async forceCompleteDisconnect(): Promise<void> {
-    console.log("🔄 [MOBILE-LIFECYCLE] Starting complete disconnect and state reset...");
-    
-    // Clear all timers and intervals
-    if (this.heartbeatInterval) {
-      clearInterval(this.heartbeatInterval);
-      this.heartbeatInterval = null;
-    }
-    
-    if (this.reconnectionTimeoutId) {
-      clearTimeout(this.reconnectionTimeoutId);
-      this.reconnectionTimeoutId = null;
-    }
-    
-    if (this.connectionStaleDetectorId) {
-      clearTimeout(this.connectionStaleDetectorId);
-      this.connectionStaleDetectorId = null;
-    }
-    
-    if (this.playbackScheduler) {
-      clearTimeout(this.playbackScheduler);
-      this.playbackScheduler = null;
-    }
-    
-    // Force close WebSocket if it exists
-    if (this.ws) {
-      console.log("🔄 [MOBILE-LIFECYCLE] Force closing WebSocket...");
-      this.ws.onopen = null;
-      this.ws.onclose = null;
-      this.ws.onerror = null;
-      this.ws.onmessage = null;
-      
-      if (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING) {
-        this.ws.close(1000, 'Force disconnect');
-      }
-      
-      this.ws = null;
-    }
-    
-    // Clean up audio context and media stream
-    if (this.scriptProcessor) {
-      this.scriptProcessor.disconnect();
-      this.scriptProcessor = null;
-    }
-    
-    if (this.mediaStream) {
-      this.mediaStream.getTracks().forEach(track => {
-        track.stop();
-      });
-      this.mediaStream = null;
-    }
-    
-    if (this.audioContext && this.audioContext.state !== 'closed') {
-      try {
-        await this.audioContext.close();
-      } catch (error) {
-        console.warn("🔄 [MOBILE-LIFECYCLE] Error closing audio context:", error);
-      }
-      this.audioContext = null;
-    }
-    
-    if (this.remoteAudio) {
-      this.remoteAudio.pause();
-      this.remoteAudio.src = '';
-      this.remoteAudio.load();
-      this.remoteAudio = null;
-    }
-    
-    // Reset all state
-    this.cleanup = true;
-    this.sessionReady = false;
-    this.isListening = false;
-    this.audioBuffer = [];
-    this.audioChunkQueue = [];
-    this.isPlayingAudio = false;
-    this.processedAudioHashes.clear();
-    this.jitterBuffer = [];
-    this.nextScheduledPlayTime = 0;
-    this.isInterruptionMode = false;
-    this.lastPongTime = Date.now();
-    
-    console.log("🔄 [MOBILE-LIFECYCLE] Complete disconnect finished");
-  }
-  
-  private restartHeartbeat(): void {
-    if (this.heartbeatInterval) {
-      clearInterval(this.heartbeatInterval);
-    }
-    
-    this.heartbeatInterval = window.setInterval(() => {
-      if (this.ws?.readyState === WebSocket.OPEN) {
-        this.ws.send(JSON.stringify({ type: 'ping', timestamp: Date.now() }));
-        
-        // Check if we've missed a pong (timeout after 35 seconds)
-        if (Date.now() - this.lastPongTime > 35000) {
-          console.warn('🔔 [VOICE] Heartbeat timeout, reconnecting...');
-          this.ws?.close(1000, 'Heartbeat timeout');
-        }
-      }
-    }, 25000);
-    
-    this.lastPongTime = Date.now();
-  }
-  
-  // MOBILE-ENHANCED: Error categorization for better recovery
-  private categorizeWebSocketError(error: any, ws: WebSocket | null): string {
-    console.log("📱 [MOBILE-ERROR] Categorizing error:", error, "WebSocket state:", ws?.readyState);
-    
-    // Check WebSocket close codes for specific error types
-    if (ws) {
-      switch (ws.readyState) {
-        case WebSocket.CONNECTING:
-          return 'connection_timeout';
-        case WebSocket.CLOSING:
-          return 'connection_closing';
-        case WebSocket.CLOSED:
-          return 'connection_closed';
-      }
-    }
-    
-    // Check error message patterns for mobile-specific issues
-    const errorMsg = error?.message || String(error);
-    const lowerMsg = errorMsg.toLowerCase();
-    
-    if (lowerMsg.includes('network') || lowerMsg.includes('connection') || lowerMsg.includes('timeout')) {
-      return 'network_error';
-    }
-    
-    if (lowerMsg.includes('unauthorized') || lowerMsg.includes('forbidden') || lowerMsg.includes('401') || lowerMsg.includes('403')) {
-      return 'auth_error';
-    }
-    
-    if (lowerMsg.includes('bad response') || lowerMsg.includes('500') || lowerMsg.includes('502') || lowerMsg.includes('503')) {
-      return 'server_error';
-    }
-    
-    if (lowerMsg.includes('cors') || lowerMsg.includes('origin')) {
-      return 'cors_error';
-    }
-    
-    // Mobile-specific error patterns
-    if (this.isAppHidden || (Date.now() - this.lastConnectionTime) > 30000) {
-      return 'stale_connection';
-    }
-    
-    return 'unknown_error';
-  }
-  
-  private determineRecoveryAction(errorCategory: string): 'retry' | 'abort' | 'user_action' {
-    switch (errorCategory) {
-      case 'network_error':
-      case 'connection_timeout':
-      case 'stale_connection':
-      case 'connection_closed':
-        return 'retry';
-        
-      case 'server_error':
-        return this.connectionAttempts < 2 ? 'retry' : 'abort';
-        
-      case 'auth_error':
-      case 'cors_error':
-        return 'user_action';
-        
-      default:
-        return this.connectionAttempts < 1 ? 'retry' : 'abort';
-    }
-  }
-  
-  private handleFinalError(errorCategory: string): void {
-    console.log(`📱 [MOBILE-ERROR] Handling final error: ${errorCategory}`);
-    this.setStatus("error");
-    
-    // Reset connection attempts for future retries
-    this.connectionAttempts = 0;
-    this.isForceReconnectionPending = false;
-  }
-  
-  private createUserFriendlyError(errorCategory: string, isMobile: boolean): Error {
-    let message = '';
-    let suggestion = '';
-    
-    switch (errorCategory) {
-      case 'network_error':
-      case 'connection_timeout':
-        message = 'Voice connection lost due to network issues';
-        suggestion = isMobile 
-          ? 'Please check your mobile data or Wi-Fi connection and try starting a new voice session'
-          : 'Please check your internet connection and try again';
-        break;
-        
-      case 'stale_connection':
-        message = 'Voice connection became stale';
-        suggestion = isMobile
-          ? 'This often happens when switching between apps. Please start a new voice session'
-          : 'Please try starting a new voice session';
-        break;
-        
-      case 'server_error':
-        message = 'Voice service temporarily unavailable';
-        suggestion = 'Please try again in a few moments';
-        break;
-        
-      case 'auth_error':
-        message = 'Voice session authentication failed';
-        suggestion = 'Please refresh the page and try again';
-        break;
-        
-      case 'cors_error':
-        message = 'Voice connection blocked by security policy';
-        suggestion = 'Please refresh the page and ensure you\'re accessing the site correctly';
-        break;
-        
-      default:
-        message = 'Voice connection failed';
-        suggestion = isMobile
-          ? 'Please try closing and reopening the app, or start a new voice session'
-          : 'Please refresh the page and try again';
-    }
-    
-    const fullMessage = `${message}. ${suggestion}`;
-    console.log(`📱 [MOBILE-ERROR] User-friendly error: ${fullMessage}`);
-    
-    return new Error(fullMessage);
   }
 
   async connect(config: VoiceConfig): Promise<void> {
@@ -525,16 +90,15 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       hasUserId: !!config?.userId,
       hasCompanyId: !!config?.companyId,
       hasStatusChange: !!config?.onStatusChange,
-      timestamp: new Date().toISOString(),
-      isMobileReconnection: this.isForceReconnectionPending
+      timestamp: new Date().toISOString()
     });
     
-    // CRITICAL FIX: Force complete disconnect before reconnecting (enhanced for mobile)
+    // CRITICAL FIX: Force complete disconnect before reconnecting
     if (this.ws && this.ws.readyState !== WebSocket.CLOSED) {
       console.log("🔄 [VOICE-DEBUG] Forcing disconnect before reconnect...");
-      await this.forceCompleteDisconnect();
-      // Give more time for cleanup to complete on mobile
-      await new Promise(resolve => setTimeout(resolve, 200));
+      await this.disconnect();
+      // Give time for cleanup to complete
+      await new Promise(resolve => setTimeout(resolve, 100));
       console.log("🔄 [VOICE-DEBUG] Disconnect completed, proceeding...");
     }
     
@@ -854,31 +418,13 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         if (this.config?.userId) params.append('userId', this.config.userId);
         if (this.config?.companyId) params.append('companyId', this.config.companyId);
         
-        // MOBILE BROWSER FIX: Enhanced mobile detection and URL construction
-        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent);
+        // iOS PWA CRITICAL FIX: Detect standalone mode and force production URLs  
         const isStandalone = (navigator as any).standalone || 
                             window.matchMedia('(display-mode: standalone)').matches;
         const isSecureContext = window.isSecureContext;
-        const isSafari = /Safari/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
-        const isChromeMobile = /Chrome/.test(navigator.userAgent) && isMobile;
-        
-        console.log("📱 [MOBILE-WS] Mobile browser detection:", {
-          isMobile,
-          isStandalone,
-          isSecureContext,
-          isSafari,
-          isChromeMobile,
-          userAgent: navigator.userAgent,
-          location: {
-            protocol: window.location.protocol,
-            hostname: window.location.hostname,
-            host: window.location.host,
-            origin: window.location.origin
-          }
-        });
         
         // Build production-safe WebSocket URL for voice connection
-        let wsUrl: string = '';
+        let wsUrl: string;
         
         if (isStandalone && window.location.host.includes('localhost')) {
           // iOS PWA reporting localhost - fetch correct URL from server
@@ -912,116 +458,43 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             throw new Error("Unable to determine production URL for iOS PWA. Please try refreshing the app.");
           }
         } else {
-          // MOBILE-ENHANCED URL construction with production safety
+          // Standard URL construction with production safety
           const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
           let host = window.location.host;
           
-          console.log("📱 [MOBILE-WS] Starting URL construction:", {
-            originalHost: host,
-            protocol,
-            hostname: window.location.hostname,
-            port: window.location.port,
-            origin: window.location.origin
-          });
-          
-          // MOBILE FIX: Enhanced host validation and reconstruction
-          if (!host || host === 'undefined' || host.includes(':undefined') || host === '' || host === 'null') {
-            console.warn("⚠️ [MOBILE-WS] Invalid host detected, reconstructing from parts");
+          // Handle edge cases in host detection
+          if (!host || host === 'undefined' || host.includes(':undefined') || host === '') {
+            console.warn("⚠️ [VOICE] Invalid host detected, reconstructing");
             const hostname = window.location.hostname || 'localhost';
             const port = window.location.port;
             
-            if (protocol === 'wss:' && (!port || port === '443')) {
+            if (protocol === 'wss:' && !port) {
               host = hostname; // Production HTTPS - no explicit port needed
-            } else if (protocol === 'ws:' && (!port || port === '80')) {
+            } else if (protocol === 'ws:' && !port) {
               host = `${hostname}:5000`; // Development HTTP - explicit port needed
             } else {
-              host = port ? `${hostname}:${port}` : hostname; // Custom port or fallback
+              host = `${hostname}:${port}`; // Custom port specified
             }
-            console.log("🔧 [MOBILE-WS] Reconstructed host:", host);
+            console.log("🔧 [VOICE] Reconstructed host:", host);
           }
           
-          // MOBILE FIX: Additional validation for common mobile browser issues
-          if (isMobile && (host.includes('localhost') || host.includes('127.0.0.1'))) {
-            console.warn("📱 [MOBILE-WS] Mobile browser with localhost detected - this may not work");
-            
-            // Try to get the actual production URL from the server
-            try {
-              const response = await fetch('/api/ws-config', { credentials: 'include' });
-              if (response.ok) {
-                const wsConfig = await response.json();
-                if (wsConfig.voiceUrl && !wsConfig.voiceUrl.includes('localhost')) {
-                  console.log("📱 [MOBILE-WS] Using server-provided URL:", wsConfig.voiceUrl);
-                  const urlObj = new URL(wsConfig.voiceUrl);
-                  params.forEach((value, key) => urlObj.searchParams.set(key, value));
-                  wsUrl = urlObj.toString();
-                } else {
-                  throw new Error("Server URL also contains localhost");
-                }
-              } else {
-                throw new Error(`Server returned ${response.status}`);
-              }
-            } catch (error) {
-              console.warn("📱 [MOBILE-WS] Could not fetch production URL:", error);
-              // Continue with standard construction as fallback
-            }
-          }
-          
-          // Standard URL construction if no mobile-specific handling applied
-          if (!wsUrl) {
-            const baseUrl = `${protocol}//${host}`;
-            try {
-              const urlObj = new URL(baseUrl);
-              urlObj.pathname = '/realtime-voice';
-              params.forEach((value, key) => urlObj.searchParams.set(key, value));
-              wsUrl = urlObj.toString();
-              console.log("📱 [MOBILE-WS] Standard URL constructed:", wsUrl);
-            } catch (error) {
-              console.error("📱 [MOBILE-WS] URL construction failed:", error);
-              const errorMessage = error instanceof Error ? error.message : String(error);
-              throw new Error(`Invalid URL construction: ${baseUrl} - ${errorMessage}`);
-            }
-          }
+          // Standard URL construction with path normalization
+          const baseUrl = `${protocol}//${host}`;
+          const urlObj = new URL(baseUrl);
+          urlObj.pathname = '/realtime-voice';
+          params.forEach((value, key) => urlObj.searchParams.set(key, value));
+          wsUrl = urlObj.toString();
         }
         
-        // MOBILE-ENHANCED: Final URL validation and path enforcement
-        try {
-          const finalUrlObj = new URL(wsUrl);
-          
-          // Validate protocol
-          if (finalUrlObj.protocol !== 'ws:' && finalUrlObj.protocol !== 'wss:') {
-            console.error("📱 [MOBILE-WS] Invalid WebSocket protocol:", finalUrlObj.protocol);
-            throw new Error(`Invalid WebSocket protocol: ${finalUrlObj.protocol}. Expected 'ws:' or 'wss:'`);
-          }
-          
-          // Validate host
-          if (!finalUrlObj.host || finalUrlObj.host === 'null' || finalUrlObj.host === 'undefined') {
-            console.error("📱 [MOBILE-WS] Invalid WebSocket host:", finalUrlObj.host);
-            throw new Error(`Invalid WebSocket host: ${finalUrlObj.host}`);
-          }
-          
-          // Ensure correct path
-          if (!finalUrlObj.pathname || finalUrlObj.pathname === '/') {
-            finalUrlObj.pathname = '/realtime-voice';
-            wsUrl = finalUrlObj.toString();
-            console.log("🔧 [MOBILE-WS] Enforced correct path:", wsUrl);
-          }
-          
-          // Final validation
-          if (!wsUrl.includes('/realtime-voice')) {
-            console.error("📱 [MOBILE-WS] URL missing required path:", wsUrl);
-            throw new Error(`WebSocket URL missing required path '/realtime-voice': ${wsUrl}`);
-          }
-          
-          console.log("✅ [MOBILE-WS] Final validated URL:", wsUrl);
-          
-        } catch (urlError) {
-          console.error("📱 [MOBILE-WS] URL validation failed:", urlError);
-          const errorMessage = urlError instanceof Error ? urlError.message : String(urlError);
-          throw new Error(`WebSocket URL validation failed: ${errorMessage}. URL: ${wsUrl}`);
+        // Final URL validation and path enforcement
+        const finalUrlObj = new URL(wsUrl);
+        if (!finalUrlObj.pathname || finalUrlObj.pathname === '/') {
+          finalUrlObj.pathname = '/realtime-voice';
+          wsUrl = finalUrlObj.toString();
+          console.log("🔧 [VOICE] Enforced correct path:", wsUrl);
         }
         
         // iOS mobile debugging telemetry
-        const finalUrlObj = new URL(wsUrl);
         console.log("🍎 [VOICE] iOS Mobile Diagnostics:", {
           isStandalone,
           isSecureContext,
@@ -1125,57 +598,26 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         };
 
         this.ws.onerror = (error) => {
-          console.error("❌ [MOBILE-ERROR] WebSocket error event:", error);
-          console.error("❌ [MOBILE-ERROR] WebSocket state during error:", {
+          console.error("❌ [DEBUG] WebSocket error event:", error);
+          console.error("❌ [DEBUG] WebSocket state during error:", {
             readyState: this.ws?.readyState,
             url: this.ws?.url,
-            bufferedAmount: this.ws?.bufferedAmount,
-            isMobile,
-            isStandalone,
-            connectionAttempts: this.connectionAttempts
+            bufferedAmount: this.ws?.bufferedAmount
           });
           
-          // MOBILE-ENHANCED: Categorize error and provide appropriate recovery
-          const errorCategory = this.categorizeWebSocketError(error, this.ws);
-          const recoveryAction = this.determineRecoveryAction(errorCategory);
-          
-          console.log(`📱 [MOBILE-ERROR] Error category: ${errorCategory}, Recovery: ${recoveryAction}`);
-          
-          if (recoveryAction === 'retry' && this.connectionAttempts < this.maxReconnectionAttempts) {
-            console.log("📱 [MOBILE-ERROR] Attempting automatic recovery...");
-            this.setStatus("connecting");
-            
-            // Delay before retry with exponential backoff
-            const retryDelay = Math.min(1000 * Math.pow(2, this.connectionAttempts), 10000);
-            setTimeout(() => {
-              this.forceReconnection().catch(retryError => {
-                console.error("📱 [MOBILE-ERROR] Retry failed:", retryError);
-                this.handleFinalError(errorCategory);
-              });
-            }, retryDelay);
-            
-          } else {
-            this.handleFinalError(errorCategory);
-          }
-          
-          // Don't reject immediately - let recovery attempt first
-          if (recoveryAction !== 'retry') {
-            const connectionError = this.createUserFriendlyError(errorCategory, isMobile);
-            this.config?.onError?.(connectionError);
-            reject(connectionError);
-          }
+          // CRITICAL FIX: Better error handling to prevent blocking
+          this.setStatus("error");
+          const connectionError = new Error("WebSocket connection error - please check your internet connection and try again");
+          this.config?.onError?.(connectionError);
+          reject(connectionError);
         };
 
         this.ws.onclose = (event) => {
-          console.log("🔌 [MOBILE-CLOSE] WebSocket connection closed");
-          console.log("🔌 [MOBILE-CLOSE] Close event details:", {
+          console.log("🔌 [DEBUG] WebSocket connection closed");
+          console.log("🔌 [DEBUG] Close event details:", {
             code: event.code,
             reason: event.reason,
             wasClean: event.wasClean,
-            isMobile,
-            isAppHidden: this.isAppHidden,
-            connectionAttempts: this.connectionAttempts,
-            timeBackgrounded: Date.now() - this.lastConnectionTime,
             timestamp: new Date().toISOString(),
             cleanupFlag: this.cleanup
           });
@@ -1722,38 +1164,6 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
     
     this.cleanup = true;
     this.isListening = false;
-    
-    // MOBILE LIFECYCLE: Clean up mobile lifecycle handlers
-    console.log("📱 [MOBILE-LIFECYCLE] Cleaning up mobile lifecycle handlers...");
-    if (this.visibilityChangeListener) {
-      document.removeEventListener('visibilitychange', this.visibilityChangeListener);
-      this.visibilityChangeListener = null;
-    }
-    
-    if (this.pageHideListener) {
-      window.removeEventListener('pagehide', this.pageHideListener);
-      this.pageHideListener = null;
-    }
-    
-    if (this.pageShowListener) {
-      window.removeEventListener('pageshow', this.pageShowListener);
-      this.pageShowListener = null;
-    }
-    
-    // Clear all mobile-related timers
-    if (this.reconnectionTimeoutId) {
-      clearTimeout(this.reconnectionTimeoutId);
-      this.reconnectionTimeoutId = null;
-    }
-    
-    if (this.connectionStaleDetectorId) {
-      clearTimeout(this.connectionStaleDetectorId);
-      this.connectionStaleDetectorId = null;
-    }
-    
-    // Reset mobile lifecycle state
-    this.isForceReconnectionPending = false;
-    this.connectionAttempts = 0;
     
     // Clear heartbeat interval
     if (this.heartbeatInterval) {
