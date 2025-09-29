@@ -113,12 +113,16 @@ class VoiceAssistantService {
     this.currentTeamId = teamId;
 
     try {
-      // Initialize the OpenAI Realtime client
-      // Note: In production, the API key should be handled through a backend proxy
-      // For now, we'll use the environment variable directly
+      // Initialize the OpenAI Realtime client via backend proxy
+      // Connect through our backend WebSocket proxy to keep the API key secure
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const host = window.location.host;
+      const url = `${protocol}//${host}/api/voice/realtime`;
+      
       this.client = new RealtimeClient({
-        apiKey: import.meta.env.VITE_OPENAI_API_KEY || '',
-        dangerouslyAllowAPIKeyInBrowser: true, // Only for development
+        url: url, // Use our backend proxy URL
+        apiKey: 'proxy', // Not used when connecting via proxy
+        dangerouslyAllowAPIKeyInBrowser: false,
       });
 
       // Configure the assistant
