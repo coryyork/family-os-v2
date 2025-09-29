@@ -238,9 +238,16 @@ export function useVoiceAssistant() {
       const source = audioContext.createMediaStreamSource(stream);
       
       // Create AudioWorkletNode (modern replacement for ScriptProcessorNode)
-      await audioContext.audioWorklet.addModule('/audio-processor.js');
-      const processor = new AudioWorkletNode(audioContext, 'audio-processor');
-      processorRef.current = processor as any; // Type compatibility
+      let processor: AudioWorkletNode;
+      try {
+        await audioContext.audioWorklet.addModule('/audio-processor.js');
+        processor = new AudioWorkletNode(audioContext, 'audio-processor');
+        processorRef.current = processor as any; // Type compatibility
+        console.log('✅ AudioWorkletNode loaded successfully');
+      } catch (workletError) {
+        console.error('❌ AudioWorkletNode failed to load:', workletError);
+        throw new Error('AudioWorkletNode not supported');
+      }
       
       processor.port.onmessage = (event) => {
         if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
