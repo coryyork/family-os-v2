@@ -28,6 +28,7 @@ export function useVoiceAssistant() {
   const processorRef = useRef<AudioWorkletNode | null>(null);
   const audioQueueRef = useRef<AudioBufferSourceNode[]>([]);
   const isProcessingAudioRef = useRef(false);
+  const sessionReadyRef = useRef(false); // Track session ready in a ref too
 
   // Connect to WebSocket
   const connect = useCallback(async () => {
@@ -76,12 +77,14 @@ export function useVoiceAssistant() {
               console.log('Setting sessionReady to TRUE');
               // Session is ready immediately after creation now
               setSessionReady(true);
-              console.log('sessionReady state update queued');
+              sessionReadyRef.current = true; // Update ref immediately
+              console.log('sessionReady state and ref updated');
               break;
 
             case 'session.updated':
               console.log('✅ Session updated');
               setSessionReady(true);
+              sessionReadyRef.current = true; // Update ref immediately
               break;
 
             case 'response.audio_transcript.delta':
@@ -197,6 +200,7 @@ export function useVoiceAssistant() {
     }
     stopAudioCapture();
     setSessionReady(false);
+    sessionReadyRef.current = false;
     setState({
       isConnected: false,
       isListening: false,
@@ -209,9 +213,9 @@ export function useVoiceAssistant() {
 
   // Start audio capture
   const startListening = useCallback(async () => {
-    console.log('🎤 startListening called - sessionReady:', sessionReady, 'isConnected:', state.isConnected);
+    console.log('🎤 startListening called - sessionReady:', sessionReadyRef.current, 'isConnected:', state.isConnected);
     // Wait for session to be ready before starting audio
-    if (!sessionReady) {
+    if (!sessionReadyRef.current) {
       console.log('⏳ Waiting for session to be ready before starting audio');
       return;
     }
@@ -296,7 +300,7 @@ export function useVoiceAssistant() {
         variant: 'destructive'
       });
     }
-  }, [sessionReady, state.isConnected, toast]);
+  }, [state.isConnected, toast]); // Removed sessionReady to prevent recreation
 
   // Stop audio capture
   const stopListening = useCallback(() => {
