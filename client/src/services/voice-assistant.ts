@@ -1,5 +1,3 @@
-import { RealtimeClient } from 'openai-realtime-api';
-
 // Voice configuration interface
 interface VoiceSettings {
   enabled?: boolean;
@@ -87,9 +85,11 @@ export const voiceAssistantTools = [
 ];
 
 class VoiceAssistantService {
-  private client: RealtimeClient | null = null;
-  private audioContext: AudioContext | null = null;
+  private ws: WebSocket | null = null;
   private mediaStream: MediaStream | null = null;
+  private mediaRecorder: MediaRecorder | null = null;
+  private audioContext: AudioContext | null = null;
+  private audioChunks: Blob[] = [];
   private isInitialized = false;
   private settings: VoiceSettings = {};
   private onStateChange?: (state: 'idle' | 'listening' | 'processing' | 'speaking') => void;
@@ -113,50 +113,63 @@ class VoiceAssistantService {
     this.currentTeamId = teamId;
 
     try {
-      // Initialize the OpenAI Realtime client via backend proxy
-      // Connect through our backend WebSocket proxy to keep the API key secure
+      // Connect to our backend WebSocket proxy
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const host = window.location.host;
       const url = `${protocol}//${host}/api/voice/realtime`;
       
-      this.client = new RealtimeClient({
-        url: url, // Use our backend proxy URL
-        apiKey: 'proxy', // Not used when connecting via proxy
-        dangerouslyAllowAPIKeyInBrowser: false,
-      });
-
-      // Configure the assistant
-      await this.client.updateSession({
-        instructions: this.getInstructions(),
-        voice: settings.voice || 'alloy',
-        input_audio_format: 'pcm16',
-        output_audio_format: 'pcm16',
-        input_audio_transcription: {
-          model: 'whisper-1',
-        },
-        turn_detection: {
-          type: 'server_vad',
-          threshold: 0.5,
-          prefix_padding_ms: 300,
-          silence_duration_ms: 500,
-        },
-        tools: voiceAssistantTools,
-        tool_choice: 'auto',
-        temperature: 0.8,
-      });
-
-      // Set up event handlers
-      this.setupEventHandlers();
-
-      // Connect to the service
-      await this.client.connect();
+      console.log('Connecting to voice assistant WebSocket:', url);
       
-      this.isInitialized = true;
+      this.ws = new WebSocket(url);
+      
+      this.ws.onopen = () => {
+        console.log('Voice assistant WebSocket connected');
+        this.isInitialized = true;
+        
+        // Send initial configuration to OpenAI through our proxy
+        this.sendMessage({
+          type: 'session.update',
+          session: {
+            instructions: this.getInstructions(),
+            voice: settings.voice || 'alloy',
+            input_audio_format: 'webm-16',
+            output_audio_format: 'mp3',
+            input_audio_transcription: {
+              model: 'whisper-1',
+            },
+            turn_detection: {
+              type: 'server_vad',
+              threshold: 0.5,
+              prefix_padding_ms: 300,
+              silence_duration_ms: 500,
+            },
+            tools: voiceAssistantTools,
+            tool_choice: 'auto',
+            temperature: 0.8,
+          }
+        });
 
-      // Play intro message if configured
-      if (settings.introMessage) {
-        this.speak(settings.introMessage);
-      }
+        // Play intro message if configured
+        if (settings.introMessage) {
+          this.speak(settings.introMessage);
+        }
+      };
+      
+      this.ws.onmessage = (event) => {
+        const message = JSON.parse(event.data);
+        this.handleMessage(message);
+      };
+      
+      this.ws.onerror = (error) => {
+        console.error('Voice assistant WebSocket error:', error);
+        this.onStateChange?.('idle');
+      };
+      
+      this.ws.onclose = () => {
+        console.log('Voice assistant WebSocket disconnected');
+        this.isInitialized = false;
+        this.onStateChange?.('idle');
+      };
 
       return true;
     } catch (error) {
@@ -174,47 +187,177 @@ class VoiceAssistantService {
     Current context: User ID is ${this.userId}, working in team ${this.currentTeamId}.`;
   }
 
-  private setupEventHandlers() {
-    if (!this.client) return;
+  private sendMessage(message: any) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(message));
+    }
+  }
 
-    // Handle incoming audio
-    this.client.on('conversation.item.appended', (event) => {
-      if (event.item.type === 'message' && event.item.role === 'assistant') {
+  private handleMessage(message: any) {
+    switch (message.type) {
+      case 'response.audio.delta':
+        // Handle audio playback
         this.onStateChange?.('speaking');
+        this.playAudioChunk(message.audio);
+        break;
+        
+      case 'response.audio.done':
+        this.onStateChange?.('idle');
+        break;
+        
+      case 'response.function_call_arguments.done':
+        // Handle function calls
+        this.executeTool(message.name, JSON.parse(message.arguments))
+          .then(result => {
+            this.sendMessage({
+              type: 'conversation.item.create',
+              item: {
+                type: 'function_call_output',
+                call_id: message.call_id,
+                output: JSON.stringify(result),
+              },
+            });
+          });
+        break;
+        
+      case 'conversation.item.created':
+        if (message.item?.role === 'assistant') {
+          this.onStateChange?.('processing');
+        }
+        break;
+        
+      case 'error':
+        console.error('Voice assistant error:', message.error);
+        this.onStateChange?.('idle');
+        break;
+    }
+  }
+
+  private async playAudioChunk(base64Audio: string) {
+    if (!this.audioContext) return;
+    
+    try {
+      // Convert base64 to ArrayBuffer
+      const binaryString = atob(base64Audio);
+      const bytes = new Uint8Array(binaryString.length);
+      for (let i = 0; i < binaryString.length; i++) {
+        bytes[i] = binaryString.charCodeAt(i);
       }
-    });
-
-    // Handle tool calls
-    this.client.on('response.function_call_arguments.done', async (event: any) => {
-      const name = event.function_name;
-      const args = event.arguments;
-      const parsedArgs = JSON.parse(args);
       
-      // Execute the tool function
-      const result = await this.executeTool(name, parsedArgs);
+      // Decode and play audio
+      const audioBuffer = await this.audioContext.decodeAudioData(bytes.buffer);
+      const source = this.audioContext.createBufferSource();
+      source.buffer = audioBuffer;
+      source.connect(this.audioContext.destination);
+      source.start();
+    } catch (error) {
+      console.error('Error playing audio:', error);
+    }
+  }
+
+  async startListening() {
+    try {
+      // Request microphone access
+      this.mediaStream = await navigator.mediaDevices.getUserMedia({ 
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        } 
+      });
       
-      // Send the result back to the assistant
-      if (this.client) {
-        this.client.realtime.send('conversation.item.create', {
-          item: {
-            type: 'function_call_output',
-            call_id: event.call_id,
-            output: JSON.stringify(result),
-          },
-        });
-      }
-    });
+      // Create MediaRecorder to capture audio
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') 
+        ? 'audio/webm;codecs=opus' 
+        : 'audio/webm';
+        
+      this.mediaRecorder = new MediaRecorder(this.mediaStream, { mimeType });
+      
+      this.mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          // Convert audio blob to base64 and send to server
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            const base64 = reader.result?.toString().split(',')[1];
+            if (base64) {
+              this.sendMessage({
+                type: 'input_audio_buffer.append',
+                audio: base64,
+              });
+            }
+          };
+          reader.readAsDataURL(event.data);
+        }
+      };
+      
+      // Start recording with 100ms chunks
+      this.mediaRecorder.start(100);
+      this.onStateChange?.('listening');
+      
+    } catch (error) {
+      console.error('Error accessing microphone:', error);
+      throw new Error('Failed to access microphone. Please check your permissions.');
+    }
+  }
 
-    // Handle conversation updates
-    this.client.on('conversation.updated', () => {
-      this.onStateChange?.('idle');
+  async stopListening() {
+    if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+      this.mediaRecorder.stop();
+      this.mediaRecorder = null;
+    }
+    
+    if (this.mediaStream) {
+      this.mediaStream.getTracks().forEach(track => track.stop());
+      this.mediaStream = null;
+    }
+    
+    // Send message to process the audio
+    this.sendMessage({
+      type: 'input_audio_buffer.commit',
     });
+    
+    this.onStateChange?.('processing');
+  }
 
-    // Handle errors
-    this.client.on('error', (error) => {
-      console.error('Voice assistant error:', error);
-      this.onStateChange?.('idle');
-    });
+  async disconnect() {
+    await this.stopListening();
+    
+    if (this.ws) {
+      this.ws.close();
+      this.ws = null;
+    }
+    
+    this.isInitialized = false;
+    this.onStateChange?.('idle');
+  }
+
+  speak(text: string) {
+    // Use browser's speech synthesis as a fallback
+    if ('speechSynthesis' in window) {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate = this.settings.speed || 1.0;
+      utterance.lang = this.settings.language || 'en-US';
+      window.speechSynthesis.speak(utterance);
+    }
+  }
+
+  setStateChangeHandler(handler: (state: 'idle' | 'listening' | 'processing' | 'speaking') => void) {
+    this.onStateChange = handler;
+  }
+
+  updateContext(userId: string, teamId: string) {
+    this.userId = userId;
+    this.currentTeamId = teamId;
+    
+    // Update instructions if connected
+    if (this.isInitialized && this.ws) {
+      this.sendMessage({
+        type: 'session.update',
+        session: {
+          instructions: this.getInstructions(),
+        }
+      });
+    }
   }
 
   private async executeTool(name: string, args: any): Promise<any> {
@@ -252,11 +395,11 @@ class VoiceAssistantService {
     });
     
     if (!response.ok) {
-      throw new Error('Failed to create todo');
+      throw new Error(`Failed to create todo: ${response.statusText}`);
     }
     
     const todo = await response.json();
-    return { success: true, todo, message: `Created todo: ${todo.title}` };
+    return { success: true, todo };
   }
 
   private async createGoal(args: any) {
@@ -267,15 +410,16 @@ class VoiceAssistantService {
       body: JSON.stringify({
         ...args,
         teamIds: args.teamIds || [this.currentTeamId],
+        createdBy: this.userId,
       }),
     });
     
     if (!response.ok) {
-      throw new Error('Failed to create goal');
+      throw new Error(`Failed to create goal: ${response.statusText}`);
     }
     
     const goal = await response.json();
-    return { success: true, goal, message: `Created goal: ${goal.title}` };
+    return { success: true, goal };
   }
 
   private async createIssue(args: any) {
@@ -286,157 +430,55 @@ class VoiceAssistantService {
       body: JSON.stringify({
         ...args,
         teamId: this.currentTeamId,
-        reporterId: this.userId,
+        createdBy: this.userId,
       }),
     });
     
     if (!response.ok) {
-      throw new Error('Failed to create issue');
+      throw new Error(`Failed to create issue: ${response.statusText}`);
     }
     
     const issue = await response.json();
-    return { success: true, issue, message: `Created issue: ${issue.title}` };
+    return { success: true, issue };
   }
 
   private async addKnowledge(args: any) {
-    const response = await fetch('/api/ai/knowledge', {
+    const response = await fetch('/api/knowledge', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
       body: JSON.stringify({
         ...args,
-        userId: this.userId,
         teamId: this.currentTeamId,
+        createdBy: this.userId,
       }),
     });
     
     if (!response.ok) {
-      throw new Error('Failed to add knowledge');
+      throw new Error(`Failed to add knowledge: ${response.statusText}`);
     }
     
     const knowledge = await response.json();
-    return { success: true, knowledge, message: `Added knowledge: ${knowledge.title}` };
+    return { success: true, knowledge };
   }
 
   private async searchItems(args: any) {
-    const response = await fetch(`/api/search?q=${encodeURIComponent(args.query)}&type=${args.type || 'all'}`, {
+    const params = new URLSearchParams({
+      q: args.query,
+      type: args.type || 'all',
+      teamId: this.currentTeamId || '',
+    });
+    
+    const response = await fetch(`/api/search?${params}`, {
       credentials: 'include',
     });
     
     if (!response.ok) {
-      throw new Error('Failed to search');
+      throw new Error(`Failed to search: ${response.statusText}`);
     }
     
     const results = await response.json();
-    return { success: true, results, message: `Found ${results.length} results` };
-  }
-
-  async startListening() {
-    if (!this.isInitialized || !this.client) {
-      throw new Error('Voice assistant not initialized');
-    }
-
-    try {
-      // Get user media
-      this.mediaStream = await navigator.mediaDevices.getUserMedia({ 
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        } 
-      });
-
-      // Set up audio processing
-      const audioContext = new AudioContext();
-      const source = audioContext.createMediaStreamSource(this.mediaStream);
-      const processor = audioContext.createScriptProcessor(4096, 1, 1);
-      
-      processor.onaudioprocess = (e) => {
-        if (!this.client) return;
-        
-        const inputData = e.inputBuffer.getChannelData(0);
-        const int16Array = new Int16Array(inputData.length);
-        for (let i = 0; i < inputData.length; i++) {
-          int16Array[i] = Math.max(-32768, Math.min(32767, inputData[i] * 32768));
-        }
-        
-        this.client.appendInputAudio(int16Array);
-      };
-      
-      source.connect(processor);
-      processor.connect(audioContext.destination);
-      
-      this.onStateChange?.('listening');
-    } catch (error) {
-      console.error('Failed to start listening:', error);
-      throw error;
-    }
-  }
-
-  async stopListening() {
-    if (this.mediaStream) {
-      this.mediaStream.getTracks().forEach(track => track.stop());
-      this.mediaStream = null;
-    }
-    
-    this.onStateChange?.('idle');
-  }
-
-  async speak(text: string) {
-    if (!this.client) return;
-    
-    this.onStateChange?.('speaking');
-    
-    this.client.sendUserMessageContent([
-      { type: 'input_text' as const, text }
-    ]);
-  }
-
-  setStateChangeHandler(handler: (state: 'idle' | 'listening' | 'processing' | 'speaking') => void) {
-    this.onStateChange = handler;
-  }
-
-  updateSettings(settings: VoiceSettings) {
-    this.settings = { ...this.settings, ...settings };
-    
-    if (this.client && this.isInitialized) {
-      this.client.updateSession({
-        voice: settings.voice || this.settings.voice || 'alloy',
-        instructions: this.getInstructions(),
-      });
-    }
-  }
-
-  updateContext(userId: string, teamId: string) {
-    this.userId = userId;
-    this.currentTeamId = teamId;
-    
-    if (this.client && this.isInitialized) {
-      this.client.updateSession({
-        instructions: this.getInstructions(),
-      });
-    }
-  }
-
-  async disconnect() {
-    await this.stopListening();
-    
-    if (this.client) {
-      this.client.disconnect();
-      this.client = null;
-    }
-    
-    if (this.audioContext) {
-      await this.audioContext.close();
-      this.audioContext = null;
-    }
-    
-    this.isInitialized = false;
-    this.onStateChange?.('idle');
-  }
-
-  isConnected(): boolean {
-    return this.isInitialized;
+    return { success: true, results };
   }
 }
 

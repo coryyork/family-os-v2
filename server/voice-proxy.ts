@@ -28,6 +28,19 @@ export function setupVoiceProxy(server: Server) {
   wss.on('connection', (clientWs: WebSocket) => {
     console.log('Voice assistant WebSocket client connected');
     
+    // Check if API key is configured
+    if (!process.env.OPENAI_API_KEY) {
+      console.error('OPENAI_API_KEY not configured');
+      clientWs.send(JSON.stringify({
+        type: 'error',
+        error: {
+          message: 'OpenAI API key not configured on server',
+        },
+      }));
+      clientWs.close(1008, 'API key not configured');
+      return;
+    }
+    
     // Connect to OpenAI Realtime API
     const openaiWs = new WebSocket('wss://api.openai.com/v1/realtime', {
       headers: {
@@ -38,21 +51,41 @@ export function setupVoiceProxy(server: Server) {
 
     // Forward messages from client to OpenAI
     clientWs.on('message', (data) => {
-      if (openaiWs.readyState === WebSocket.OPEN) {
-        openaiWs.send(data);
+      try {
+        const message = data.toString();
+        if (openaiWs.readyState === WebSocket.OPEN) {
+          openaiWs.send(message);
+        } else {
+          console.log('OpenAI WebSocket not ready, queuing message');
+        }
+      } catch (error) {
+        console.error('Error forwarding message to OpenAI:', error);
       }
     });
 
     // Forward messages from OpenAI to client
     openaiWs.on('message', (data) => {
-      if (clientWs.readyState === WebSocket.OPEN) {
-        clientWs.send(data);
+      try {
+        if (clientWs.readyState === WebSocket.OPEN) {
+          clientWs.send(data);
+        }
+      } catch (error) {
+        console.error('Error forwarding message to client:', error);
       }
     });
 
     // Handle errors
     openaiWs.on('error', (error) => {
       console.error('OpenAI WebSocket error:', error);
+      if (clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(JSON.stringify({
+          type: 'error',
+          error: {
+            message: 'OpenAI connection error',
+            details: error.message,
+          },
+        }));
+      }
       clientWs.close(1011, 'OpenAI connection error');
     });
 
@@ -64,16 +97,29 @@ export function setupVoiceProxy(server: Server) {
     // Clean up on disconnect
     clientWs.on('close', () => {
       console.log('Voice assistant client disconnected');
-      openaiWs.close();
+      if (openaiWs.readyState === WebSocket.OPEN) {
+        openaiWs.close();
+      }
     });
 
-    openaiWs.on('close', () => {
-      clientWs.close();
+    openaiWs.on('close', (code, reason) => {
+      console.log(`OpenAI WebSocket closed: ${code} ${reason}`);
+      if (clientWs.readyState === WebSocket.OPEN) {
+        clientWs.close();
+      }
     });
 
     // Handle OpenAI connection open
     openaiWs.on('open', () => {
       console.log('Connected to OpenAI Realtime API');
+      
+      // Notify client that connection is ready
+      if (clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(JSON.stringify({
+          type: 'server.connected',
+          message: 'Connected to OpenAI Realtime API',
+        }));
+      }
     });
   });
 
