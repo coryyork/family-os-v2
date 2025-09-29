@@ -19,26 +19,8 @@ class AudioProcessor extends AudioWorkletProcessor {
           pcm16[i] = Math.max(-1, Math.min(1, inputChannel[i])) * 0x7FFF;
         }
         
-        // Convert to base64 (manual implementation since btoa is not available in AudioWorklet)
-        const uint8Array = new Uint8Array(pcm16.buffer);
-        let base64 = '';
-        const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-        
-        for (let i = 0; i < uint8Array.length; i += 3) {
-          const byte1 = uint8Array[i] || 0;
-          const byte2 = uint8Array[i + 1] || 0;
-          const byte3 = uint8Array[i + 2] || 0;
-          
-          const bitmap = (byte1 << 16) | (byte2 << 8) | byte3;
-          
-          base64 += chars[(bitmap >> 18) & 63];
-          base64 += chars[(bitmap >> 12) & 63];
-          base64 += i + 1 < uint8Array.length ? chars[(bitmap >> 6) & 63] : '=';
-          base64 += i + 2 < uint8Array.length ? chars[bitmap & 63] : '=';
-        }
-        
-        // Send to main thread
-        this.port.postMessage(base64);
+        // Send raw PCM16 data to main thread (let main thread handle base64 encoding)
+        this.port.postMessage(pcm16.buffer);
       }
     }
     
