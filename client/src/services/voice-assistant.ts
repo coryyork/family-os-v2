@@ -1,4 +1,4 @@
-// Voice Assistant Service v2 - Using WebSocket Proxy
+// Voice Assistant Service v2 - Using WebSocket Proxy (Cache Bust: v2.1)
 // Voice configuration interface
 interface VoiceSettings {
   enabled?: boolean;
