@@ -98,61 +98,46 @@ export function setupVoiceProxy(server: Server) {
 
     // Handle OpenAI connection open
     openaiWs.on('open', () => {
-      console.log('Connected to OpenAI Realtime API');
-      
-      // Send very basic session configuration to test connection
-      const sessionConfig = {
-        type: 'session.update',
-        session: {
-          modalities: ['text', 'audio'],
-          instructions: "You are a helpful AI assistant. Be concise and friendly.",
-          voice: 'alloy',
-          input_audio_format: 'pcm16',
-          output_audio_format: 'pcm16'
-        }
-      };
-      
-      console.log('Sending session config:', JSON.stringify(sessionConfig, null, 2));
-      openaiWs.send(JSON.stringify(sessionConfig));
-      
-      // Temporarily disable tools to test basic voice functionality
-      // TODO: Re-enable tools once basic connection is stable
-      // setTimeout(() => {
-      //   if (openaiWs.readyState === WebSocket.OPEN) {
-      //     const toolsConfig = {
-      //       type: 'session.update',
-      //       session: {
-      //         tools: getRealtimeToolDefinitions(),
-      //         tool_choice: 'auto'
-      //       }
-      //     };
-      //     console.log('Adding tools to session');
-      //     openaiWs.send(JSON.stringify(toolsConfig));
-      //   }
-      // }, 1000);
-      
-      // Notify client that connection is ready
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({
-          type: 'session.created',
-          session: {
-            id: 'voice-session-' + Date.now(),
-            voice: sessionConfig.session.voice
-          }
-        }));
-      }
+      console.log('Connected to OpenAI Realtime API - waiting for session.created from OpenAI');
+      // Don't send any configuration immediately, wait for OpenAI to send session.created first
     });
 
     // Handle messages from OpenAI
     openaiWs.on('message', async (data: Buffer) => {
-      const message = JSON.parse(data.toString());
-      
-      // Handle tool calls
-      if (message.type === 'response.function_call_arguments.done') {
-        console.log('Tool call requested:', message.name, message.arguments);
+      try {
+        const message = JSON.parse(data.toString());
+        console.log('OpenAI message:', message.type, message);
         
-        try {
-          // Execute the tool
+        // Handle initial session creation
+        if (message.type === 'session.created') {
+          console.log('OpenAI session created, now sending our configuration');
+          
+          // Forward session.created to client first
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(data);
+          }
+          
+          // Send basic session configuration
+          const sessionConfig = {
+            type: 'session.update',
+            session: {
+              modalities: ['text', 'audio'],
+              instructions: "You are a helpful AI assistant. Be concise and friendly.",
+              voice: 'alloy'
+            }
+          };
+          
+          console.log('Sending session config:', JSON.stringify(sessionConfig, null, 2));
+          openaiWs.send(JSON.stringify(sessionConfig));
+          return; // Don't forward this message again below
+        }
+        
+        // Handle tool calls
+        if (message.type === 'response.function_call_arguments.done') {
+          console.log('Tool call requested:', message.name, message.arguments);
+          
+          try {
+            // Execute the tool
           const toolName = message.name;
           const args = JSON.parse(message.arguments);
           
@@ -197,9 +182,13 @@ export function setupVoiceProxy(server: Server) {
         }
       }
       
-      // Forward other messages to client
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(data);
+        // Forward other messages to client
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(data);
+        }
+      } catch (error) {
+        console.error('Error processing OpenAI message:', error);
+        console.error('Raw message data:', data.toString());
       }
     });
 

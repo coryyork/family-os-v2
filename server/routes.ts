@@ -77,6 +77,96 @@ export function registerRoutes(app: Express): Server {
     });
   });
 
+  // Test endpoint for checking OpenAI Realtime API access
+  app.get("/api/test/openai-realtime", async (req, res) => {
+    try {
+      console.log('🧪 Testing OpenAI Realtime API connection...');
+      
+      const openaiWs = new WebSocket('wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-10-01', {
+        headers: {
+          'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+          'OpenAI-Beta': 'realtime=v1'
+        }
+      });
+
+      let connectionSuccessful = false;
+
+      openaiWs.on('open', () => {
+        console.log('✅ OpenAI Realtime API connection successful - waiting for first message...');
+        connectionSuccessful = true;
+        // Don't close immediately, wait for session.created or timeout
+      });
+
+      openaiWs.on('message', (data) => {
+        try {
+          const message = JSON.parse(data.toString());
+          console.log('📨 OpenAI message received:', message.type);
+          
+          if (message.type === 'session.created') {
+            console.log('✅ OpenAI session.created received - API access confirmed!');
+            openaiWs.close();
+            if (!res.headersSent) {
+              res.json({ 
+                success: true, 
+                message: 'OpenAI Realtime API accessible - session.created received',
+                sessionId: message.session?.id || 'unknown'
+              });
+            }
+          }
+        } catch (error) {
+          console.log('📨 OpenAI binary/non-JSON message received (possibly audio data)');
+        }
+      });
+
+      openaiWs.on('error', (error) => {
+        console.error('❌ OpenAI Realtime API connection failed:', error);
+        if (!res.headersSent) {
+          res.status(500).json({ 
+            success: false, 
+            error: error.message,
+            details: 'API key may not have access to Realtime API'
+          });
+        }
+      });
+
+      openaiWs.on('close', (code, reason) => {
+        console.log('🔌 OpenAI test connection closed:', { code, reason: reason.toString() });
+        if (!res.headersSent) {
+          if (connectionSuccessful) {
+            res.json({ 
+              success: true, 
+              message: 'OpenAI Realtime API accessible',
+              closeCode: code,
+              closeReason: reason.toString()
+            });
+          } else {
+            res.status(500).json({ 
+              success: false, 
+              error: 'Connection failed',
+              closeCode: code,
+              closeReason: reason.toString()
+            });
+          }
+        }
+      });
+
+      // Timeout after 10 seconds
+      setTimeout(() => {
+        if (openaiWs.readyState === WebSocket.CONNECTING && !res.headersSent) {
+          console.error('⏰ OpenAI connection timeout');
+          openaiWs.close();
+          res.status(408).json({ success: false, error: 'Connection timeout' });
+        }
+      }, 10000);
+      
+    } catch (error) {
+      console.error('🚨 Test endpoint error:', error);
+      if (!res.headersSent) {
+        res.status(500).json({ success: false, error: error.message });
+      }
+    }
+  });
+
   // Middleware to ensure user is authenticated
   const requireAuth = (req: any, res: any, next: any) => {
     if (!req.isAuthenticated()) {
