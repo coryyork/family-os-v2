@@ -5,6 +5,7 @@ import { storage } from './storage';
 import { getRealtimeToolDefinitions } from './ai-tools';
 import session from 'express-session';
 import { parse } from 'cookie';
+import signature from 'cookie-signature';
 
 interface AuthenticatedWebSocket extends WebSocket {
   userId?: string;
@@ -20,10 +21,18 @@ export function setupVoiceProxy(server: Server) {
     
     if (url.pathname === '/api/voice/realtime') {
       try {
-        // Extract session from cookies
+        // Extract and verify session from cookies
         const cookies = parse(request.headers.cookie || '');
-        const sessionId = cookies['connect.sid']?.replace(/^s:/, '').split('.')[0];
+        const signedSessionId = cookies['connect.sid'];
         
+        if (!signedSessionId) {
+          socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+
+        // Verify the signed cookie
+        const sessionId = signature.unsign(signedSessionId.slice(2), process.env.SESSION_SECRET!);
         if (!sessionId) {
           socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
           socket.destroy();
@@ -31,7 +40,13 @@ export function setupVoiceProxy(server: Server) {
         }
 
         // Get user from session
-        const sessionData = await storage.sessionStore.get(sessionId);
+        const sessionData = await new Promise<any>((resolve, reject) => {
+          storage.sessionStore.get(sessionId, (err: any, session: any) => {
+            if (err) reject(err);
+            else resolve(session);
+          });
+        });
+        
         if (!sessionData || !sessionData.passport?.user) {
           socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
           socket.destroy();
@@ -120,13 +135,15 @@ export function setupVoiceProxy(server: Server) {
       openaiWs.send(JSON.stringify(sessionConfig));
       
       // Notify client that connection is ready
-      ws.send(JSON.stringify({
-        type: 'session.created',
-        session: {
-          id: 'voice-session-' + Date.now(),
-          voice: sessionConfig.session.voice
-        }
-      }));
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({
+          type: 'session.created',
+          session: {
+            id: 'voice-session-' + Date.now(),
+            voice: sessionConfig.session.voice
+          }
+        }));
+      }
     });
 
     // Forward messages from client to OpenAI
@@ -244,17 +261,17 @@ export function setupVoiceProxy(server: Server) {
     });
 
     // Handle OpenAI WebSocket close
-    openaiWs.on('close', () => {
-      console.log('OpenAI WebSocket closed');
+    openaiWs.on('close', (code, reason) => {
+      console.log('OpenAI WebSocket closed:', code, reason?.toString());
       if (ws.readyState === WebSocket.OPEN) {
         ws.close(1000, 'Voice service disconnected');
       }
     });
 
     // Handle client WebSocket close
-    ws.on('close', () => {
-      console.log(`Voice WebSocket closed for user: ${userId}`);
-      if (openaiWs.readyState === WebSocket.OPEN) {
+    ws.on('close', (code, reason) => {
+      console.log(`Voice WebSocket closed for user: ${userId}, code: ${code}, reason: ${reason}`);
+      if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
         openaiWs.close();
       }
     });
@@ -262,7 +279,7 @@ export function setupVoiceProxy(server: Server) {
     // Handle client WebSocket errors
     ws.on('error', (error) => {
       console.error('Client WebSocket error:', error);
-      if (openaiWs.readyState === WebSocket.OPEN) {
+      if (openaiWs && openaiWs.readyState === WebSocket.OPEN) {
         openaiWs.close();
       }
     });

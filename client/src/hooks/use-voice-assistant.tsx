@@ -253,10 +253,16 @@ export function useVoiceAssistant() {
     stopAudioCapture();
     setState(prev => ({ ...prev, isListening: false }));
     
-    // Send stop signal to OpenAI
+    // Send commit and response.create to OpenAI to trigger response
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      // Commit the audio buffer
       wsRef.current.send(JSON.stringify({
         type: 'input_audio_buffer.commit'
+      }));
+      
+      // Trigger AI response
+      wsRef.current.send(JSON.stringify({
+        type: 'response.create'
       }));
     }
   }, []);
