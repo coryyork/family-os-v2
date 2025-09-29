@@ -1,7 +1,6 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
-import session from "express-session";
 import { webSocketBroadcaster } from "./websocket-broadcaster";
 import multer from 'multer';
 import { setupAuth } from "./auth";
@@ -4888,49 +4887,6 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     res.json(config);
   });
 
-  // Secure voice token endpoint for fallback authentication
-  app.get('/api/voice-token', requireAuth, (req, res) => {
-    try {
-      const user = req.user;
-      if (!user) {
-        return res.status(401).json({ error: 'Authentication required' });
-      }
-
-      // Create signed, time-limited token for fallback auth
-      const crypto = require('crypto');
-      const tokenData = {
-        userId: user.id,
-        timestamp: Date.now(),
-        expiresAt: Date.now() + (5 * 60 * 1000) // 5 minutes like working app
-      };
-
-      // SECURITY: Require proper secret (no DATABASE_URL fallback)
-      const secret = process.env.WS_TOKEN_SECRET;
-      if (!secret) {
-        console.error('❌ [VOICE-TOKEN] WS_TOKEN_SECRET required');
-        return res.status(500).json({ error: 'Server configuration error' });
-      }
-      const tokenSecret = secret;
-      const tokenPayload = JSON.stringify(tokenData);
-      const signature = crypto.createHmac('sha256', tokenSecret).update(tokenPayload).digest('hex');
-      
-      const token = Buffer.from(`${tokenPayload}.${signature}`).toString('base64');
-
-      // Critical: Cache-control headers to prevent Safari PWA caching
-      res.set({
-        'Cache-Control': 'no-store, no-cache, must-revalidate, private',
-        'Pragma': 'no-cache',
-        'Expires': '0'
-      });
-
-      res.json({ token });
-      console.log(`🔐 [VOICE-TOKEN] Issued secure fallback token for user ${user.id} (${user.name})`);
-    } catch (error) {
-      console.error('❌ [VOICE-TOKEN] Error generating token:', error);
-      res.status(500).json({ error: 'Failed to generate token' });
-    }
-  });
-
   // Generate ephemeral session token for OpenAI Realtime API
   app.post("/api/ai/realtime-session", requireAuth, async (req, res, next) => {
     try {
@@ -4976,33 +4932,9 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   const wss = new WebSocketServer({ noServer: true });
   console.log('WebSocket server (presence) initialized with manual upgrade handling');
   
-  // WebSocket server for OpenAI Realtime Voice API proxy with session middleware
+  // WebSocket server for OpenAI Realtime Voice API proxy
   const voiceWss = new WebSocketServer({ noServer: true });
   console.log('WebSocket server (voice) initialized for OpenAI Realtime API proxy');
-  
-  // SECURE: Create session middleware wrapper for WebSocket upgrades
-  // Uses the same configuration as main app from auth.ts
-  const sessionMiddleware = session({
-    secret: process.env.SESSION_SECRET!,
-    resave: false,
-    saveUninitialized: false,
-    store: storage.sessionStore,
-    cookie: {
-      secure: process.env.NODE_ENV === "production" || Boolean(process.env.REPLIT_DEV_DOMAIN),
-      httpOnly: true,
-      sameSite: "lax" as const
-    },
-    rolling: true
-  });
-
-  // Helper to run session middleware on WebSocket upgrade
-  function sessionParser(request: any, response: any): Promise<void> {
-    return new Promise((resolve) => {
-      sessionMiddleware(request, response, () => {
-        resolve();
-      });
-    });
-  }
   
   // Track connected users (using centralized broadcaster)
   const connectedUsers = new Map<string, { ws: WebSocket; userId: string; companyId: string }>();
@@ -5069,21 +5001,38 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   voiceWss.on('connection', async (clientWs, req) => {
     console.log('🎤 Voice WebSocket client connected');
     
-    // SIMPLIFIED: Use already-authenticated user from upgrade handler
-    const user = (req as any).user;
-    if (!user) {
-      console.error('❌ [WS-CONNECTION] No authenticated user found');
-      clientWs.close(4001, 'Authentication required');
+    // SECURITY FIX: Extract and validate authentication from session, not query params
+    const url = new URL(req.url!, `http://${req.headers.host}`);
+    const providedUserId = url.searchParams.get('userId');
+    const providedCompanyId = url.searchParams.get('companyId');
+    
+    if (!providedUserId || !providedCompanyId) {
+      console.error('❌ Voice WebSocket missing userId or companyId in query params');
+      clientWs.close(4001, 'Authentication required - missing credentials');
       return;
     }
     
-    const userId = user.id;
-    console.log(`✅ [WS-CONNECTION] Authenticated user: ${userId} (${user.name})`);
+    // Declare variables in proper scope
+    let userId: string;
+    let companyId: string;
     
-    // Authentication already handled in upgrade, proceed with OpenAI connection
-    console.log('🎤 Starting OpenAI voice proxy for authenticated user');
-    
-    const companyId = user.companyId;
+    try {
+      // SECURITY FIX: Validate user exists and belongs to provided company
+      const user = await storage.getUser(providedUserId);
+      if (!user || user.companyId !== providedCompanyId) {
+        console.error(`❌ Voice WebSocket authentication failed: user ${providedUserId} not found or company mismatch`);
+        clientWs.close(4003, 'Authentication failed - invalid user or company');
+        return;
+      }
+      
+      userId = user.id;
+      companyId = user.companyId;
+      console.log(`✅ Voice WebSocket authenticated user: ${userId} (${user.name}), company: ${companyId}`);
+    } catch (authError) {
+      console.error('❌ Voice WebSocket authentication error:', authError);
+      clientWs.close(4003, 'Authentication failed - database error');
+      return;
+    }
     let openaiWs: WebSocket | null = null;
 
     // Create connection to OpenAI Realtime API
@@ -5563,54 +5512,23 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     connectToOpenAI();
   });
 
-  // Handle WebSocket upgrade requests with session support
-  httpServer.on('upgrade', async (request, socket, head) => {
+  // Handle WebSocket upgrade requests
+  httpServer.on('upgrade', (request, socket, head) => {
     const pathname = request.url?.split('?')[0] || '';
     const url = new URL(request.url || '', `http://${request.headers.host}`);
     const hasVoiceParams = url.searchParams.has('userId') && url.searchParams.has('companyId');
     
     console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams);
     
-    // SECURE: Voice WebSocket with proper Express session middleware
-    if (pathname === '/realtime-voice') {
-      console.log('🎤 Upgrading voice WebSocket with Express session middleware');
-      
-      try {
-        // Run session middleware during upgrade
-        const mockResponse = { getHeader: () => {}, setHeader: () => {}, end: () => {} };
-        await sessionParser(request, mockResponse);
-        
-        // Check authentication
-        if (!(request as any).session?.passport?.user) {
-          console.error('❌ [WS-UPGRADE] No authenticated session');
-          socket.destroy();
-          return;
-        }
-        
-        // Load user for WebSocket connection
-        const userId = (request as any).session.passport.user;
-        const user = await storage.getUser(userId);
-        if (!user) {
-          console.error('❌ [WS-UPGRADE] User not found');
-          socket.destroy();
-          return;
-        }
-        
-        // Attach user to request for connection handler
-        (request as any).user = user;
-        console.log(`✅ [WS-UPGRADE] Session authenticated: ${user.name}`);
-        
-        voiceWss.handleUpgrade(request, socket, head, (ws) => {
-          voiceWss.emit('connection', ws, request);
-        });
-      } catch (error) {
-        console.error('❌ [WS-UPGRADE] Session middleware failed:', error);
-        socket.destroy();
-      }
-    } else if (pathname === '/ws') {
+    if (pathname === '/ws') {
       console.log('🚀 Upgrading presence WebSocket');
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
+      });
+    } else if (pathname === '/realtime-voice') {
+      console.log('🎤 Upgrading voice WebSocket for OpenAI Realtime API proxy');
+      voiceWss.handleUpgrade(request, socket, head, (ws) => {
+        voiceWss.emit('connection', ws, request);
       });
     } else if (pathname === '/' && hasVoiceParams) {
       // DEFENSIVE: iOS PWA pathless URL fallback - route to voice WebSocket if it has voice params

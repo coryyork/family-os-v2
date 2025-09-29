@@ -62,13 +62,6 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
   private heartbeatInterval: number | null = null;
   private lastPongTime = Date.now();
   
-  // SAFARI MOBILE FIX: Authentication and session management
-  private isSafariMobile = false;
-  private authToken: string | null = null;
-  private isInBackground = false;
-  private reconnectAttempts = 0;
-  private maxReconnectAttempts = 5;
-  
   // CRITICAL FIX: Audio deduplication and queuing to prevent double playback
   private audioChunkQueue: ArrayBuffer[] = [];
   private isPlayingAudio = false;
@@ -89,139 +82,7 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
 
   constructor() {
     super();
-    
-    // SAFARI MOBILE FIX: Detect Safari mobile for special handling
-    this.isSafariMobile = this.detectSafariMobile();
-    
-    if (this.isSafariMobile) {
-      console.log("🍎 [VOICE-SAFARI] Safari mobile detected, enabling enhanced session management");
-      this.setupSafariMobileHandlers();
-    }
   }
-  
-  // SAFARI MOBILE FIX: Detect Safari mobile browser
-  private detectSafariMobile(): boolean {
-    const userAgent = navigator.userAgent;
-    return /iPad|iPhone|iPod/.test(userAgent) && /Safari/.test(userAgent) && !/Chrome|CriOS|FxiOS/.test(userAgent);
-  }
-  
-  // SAFARI MOBILE FIX: Setup background/foreground handlers
-  private setupSafariMobileHandlers(): void {
-    // Listen for page visibility changes (Safari suspension)
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        console.log("🍎 [VOICE-SAFARI] App went to background, preparing for suspension");
-        this.isInBackground = true;
-        this.handleBackgroundSuspension();
-      } else {
-        console.log("🍎 [VOICE-SAFARI] App returned to foreground, checking connection");
-        this.isInBackground = false;
-        this.handleForegroundResumption();
-      }
-    });
-    
-    // Listen for iOS-specific page restoration
-    window.addEventListener('pageshow', (event) => {
-      if (event.persisted) {
-        console.log("🍎 [VOICE-SAFARI] Page restored from cache, checking session");
-        this.handleForegroundResumption();
-      }
-    });
-  }
-  
-  // Simple token fallback (like working app)
-  private async getAuthToken(): Promise<string | null> {
-    try {
-      console.log("🎤 [VOICE-TOKEN] Fetching simple token for fallback auth");
-      
-      const response = await fetch('/api/voice-token', {
-        credentials: 'include'
-      });
-      
-      if (!response.ok) {
-        console.error(`🎤 [VOICE-TOKEN] Failed to fetch token: ${response.status}`);
-        return null;
-      }
-      
-      const tokenData = await response.json();
-      
-      if (!tokenData.token) {
-        console.error("🎤 [VOICE-TOKEN] Invalid token response");
-        return null;
-      }
-      
-      console.log("🔐 [VOICE-TOKEN] Received secure token for fallback auth");
-      return tokenData.token;
-    } catch (error) {
-      console.error("🎤 [VOICE-TOKEN] Error fetching token:", error);
-      return null;
-    }
-  }
-  
-  // SAFARI MOBILE FIX: Handle background suspension
-  private handleBackgroundSuspension(): void {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      console.log("🍎 [VOICE-SAFARI] Gracefully closing connection before suspension");
-      this.ws.close(1000, 'Background suspension');
-    }
-    
-    // Session-only authentication (no intervals to clear)
-  }
-  
-  // SAFARI MOBILE FIX: Handle foreground resumption
-  private async handleForegroundResumption(): Promise<void> {
-    if (this.status !== "disconnected" && this.config) {
-      console.log("🍎 [VOICE-SAFARI] Attempting to reconnect after foreground resumption");
-      await this.reconnectWithFreshAuth();
-    }
-  }
-  
-  // SAFARI MOBILE FIX: Reconnect with fresh authentication
-  private async reconnectWithFreshAuth(): Promise<void> {
-    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-      console.error("🍎 [VOICE-SAFARI] Max reconnection attempts reached");
-      this.setStatus("error");
-      return;
-    }
-    
-    this.reconnectAttempts++;
-    console.log(`🍎 [VOICE-SAFARI] Reconnection attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts}`);
-    
-    try {
-      // SIMPLIFIED: Session cookies only  
-      console.log("🍪 [VOICE-SESSION] Attempting reconnection with session cookies");
-      
-      // Reconnect with session auth 
-      await this.connect(this.config!);
-      this.reconnectAttempts = 0; // Reset on success
-    } catch (error) {
-      console.error("🔄 [VOICE-SESSION] Reconnection failed:", error);
-      
-      // Exponential backoff for retry
-      const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts), 30000);
-      setTimeout(() => {
-        this.reconnectWithFreshAuth();
-      }, delay);
-    }
-  }
-  
-  
-  // SAFARI MOBILE FIX: Handle authentication errors
-  private async handleAuthenticationError(): Promise<void> {
-    console.log("🍎 [VOICE-SAFARI] Handling authentication error");
-    
-    // Session-only authentication (no intervals to clear)
-    
-    // Don't attempt reconnection if in background or already disconnected
-    if (this.isInBackground || this.status === "disconnected") {
-      console.log("🍎 [VOICE-SAFARI] Skipping reconnection - app in background or disconnected");
-      return;
-    }
-    
-    // Attempt to reconnect with fresh auth
-    await this.reconnectWithFreshAuth();
-  }
-  
 
   async connect(config: VoiceConfig): Promise<void> {
     console.log("🎤 [VOICE-DEBUG] ========== VOICE CONNECTION START ==========");
@@ -229,13 +90,8 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
       hasUserId: !!config?.userId,
       hasCompanyId: !!config?.companyId,
       hasStatusChange: !!config?.onStatusChange,
-      isSafariMobile: this.isSafariMobile,
       timestamp: new Date().toISOString()
     });
-    
-    // SIMPLIFIED: Session-only authentication (no tokens needed)
-    console.log("🍪 [VOICE-SESSION] Using session-only authentication");
-    this.authToken = null; // No tokens needed with session middleware
     
     // CRITICAL FIX: Force complete disconnect before reconnecting
     if (this.ws && this.ws.readyState !== WebSocket.CLOSED) {
@@ -562,75 +418,102 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
         if (this.config?.userId) params.append('userId', this.config.userId);
         if (this.config?.companyId) params.append('companyId', this.config.companyId);
         
-        console.log("🔍 [VOICE-DEBUG] URL Construction Debug:");
-        console.log("🔍 [VOICE-DEBUG] Config:", {
-          userId: this.config?.userId,
-          companyId: this.config?.companyId,
-          hasUserId: !!this.config?.userId,
-          hasCompanyId: !!this.config?.companyId
-        });
-        console.log("🔍 [VOICE-DEBUG] Params:", params.toString());
+        // iOS PWA CRITICAL FIX: Detect standalone mode and force production URLs  
+        const isStandalone = (navigator as any).standalone || 
+                            window.matchMedia('(display-mode: standalone)').matches;
+        const isSecureContext = window.isSecureContext;
         
-        // SIMPLIFIED: Session cookies only (no token parameters)
-        console.log("🍪 [VOICE-SESSION] Using session cookies for authentication");
+        // Build production-safe WebSocket URL for voice connection
+        let wsUrl: string;
         
-        // Build WebSocket URL for voice connection
-        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        let host = window.location.host;
+        if (isStandalone && window.location.host.includes('localhost')) {
+          // iOS PWA reporting localhost - fetch correct URL from server
+          console.log("🍎 [VOICE-iOS] Detected iOS PWA, fetching WebSocket config from server...");
+          
+          try {
+            const response = await fetch('/api/ws-config', { credentials: 'include' });
+            if (response.ok) {
+              const wsConfig = await response.json();
+              
+              // Normalize URL and enforce correct path
+              let baseUrl = wsConfig.voiceUrl;
+              const urlObj = new URL(baseUrl || `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/realtime-voice`);
+              
+              // Force correct path if missing or incorrect
+              if (!urlObj.pathname || urlObj.pathname === '/') {
+                urlObj.pathname = '/realtime-voice';
+              }
+              
+              // Add query parameters
+              if (this.config?.userId) urlObj.searchParams.set('userId', this.config.userId);
+              if (this.config?.companyId) urlObj.searchParams.set('companyId', this.config.companyId);
+              
+              wsUrl = urlObj.toString();
+              console.log("🍎 [VOICE-iOS] Normalized URL:", wsUrl);
+            } else {
+              throw new Error(`Failed to fetch WebSocket config: ${response.status}`);
+            }
+          } catch (error) {
+            console.error("🍎 [VOICE-iOS] Failed to fetch WebSocket config:", error);
+            throw new Error("Unable to determine production URL for iOS PWA. Please try refreshing the app.");
+          }
+        } else {
+          // Standard URL construction with production safety
+          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          let host = window.location.host;
+          
+          // Handle edge cases in host detection
+          if (!host || host === 'undefined' || host.includes(':undefined') || host === '') {
+            console.warn("⚠️ [VOICE] Invalid host detected, reconstructing");
+            const hostname = window.location.hostname || 'localhost';
+            const port = window.location.port;
+            
+            if (protocol === 'wss:' && !port) {
+              host = hostname; // Production HTTPS - no explicit port needed
+            } else if (protocol === 'ws:' && !port) {
+              host = `${hostname}:5000`; // Development HTTP - explicit port needed
+            } else {
+              host = `${hostname}:${port}`; // Custom port specified
+            }
+            console.log("🔧 [VOICE] Reconstructed host:", host);
+          }
+          
+          // Standard URL construction with path normalization
+          const baseUrl = `${protocol}//${host}`;
+          const urlObj = new URL(baseUrl);
+          urlObj.pathname = '/realtime-voice';
+          params.forEach((value, key) => urlObj.searchParams.set(key, value));
+          wsUrl = urlObj.toString();
+        }
         
-        console.log("🔍 [VOICE-DEBUG] Protocol and host detection:");
-        console.log("🔍 [VOICE-DEBUG] Protocol:", protocol);
-        console.log("🔍 [VOICE-DEBUG] Original host:", host);
-        console.log("🔍 [VOICE-DEBUG] window.location:", {
+        // Final URL validation and path enforcement
+        const finalUrlObj = new URL(wsUrl);
+        if (!finalUrlObj.pathname || finalUrlObj.pathname === '/') {
+          finalUrlObj.pathname = '/realtime-voice';
+          wsUrl = finalUrlObj.toString();
+          console.log("🔧 [VOICE] Enforced correct path:", wsUrl);
+        }
+        
+        // iOS mobile debugging telemetry
+        console.log("🍎 [VOICE] iOS Mobile Diagnostics:", {
+          isStandalone,
+          isSecureContext,
+          userAgent: navigator.userAgent.includes('iPhone') || navigator.userAgent.includes('iPad'),
           protocol: window.location.protocol,
           hostname: window.location.hostname,
-          port: window.location.port,
-          host: window.location.host
+          host: window.location.host,
+          origin: window.location.origin,
+          finalUrl: wsUrl,
+          finalPath: finalUrlObj.pathname,
+          hasAudioContext: !!(window.AudioContext || (window as any).webkitAudioContext),
+          timestamp: new Date().toISOString()
         });
-        
-        // Handle edge cases in host detection
-        if (!host || host === 'undefined' || host.includes(':undefined') || host === '') {
-          console.warn("⚠️ [VOICE] Invalid host detected, reconstructing");
-          const hostname = window.location.hostname || 'localhost';
-          const port = window.location.port;
-          
-          if (protocol === 'wss:' && !port) {
-            host = hostname; // Production HTTPS - no explicit port needed
-          } else if (protocol === 'ws:' && !port) {
-            host = `${hostname}:5000`; // Development HTTP - explicit port needed
-          } else {
-            host = `${hostname}:${port}`; // Custom port specified
-          }
-          console.log("🔧 [VOICE] Reconstructed host:", host);
-        }
-        
-        // CRITICAL FIX: Build WebSocket URL manually to ensure correct construction
-        let wsUrl;
-        if (params.toString()) {
-          wsUrl = `${protocol}//${host}/realtime-voice?${params.toString()}`;
-        } else {
-          wsUrl = `${protocol}//${host}/realtime-voice`;
-        }
-        
-        console.log("🔍 [VOICE-DEBUG] Final URL construction:");
-        console.log("🔍 [VOICE-DEBUG] Final wsUrl:", wsUrl);
-        console.log("🔍 [VOICE-DEBUG] URL includes /realtime-voice:", wsUrl.includes('/realtime-voice'));
-        console.log("🔍 [VOICE-DEBUG] URL includes userId:", wsUrl.includes('userId'));
-        console.log("🔍 [VOICE-DEBUG] URL includes companyId:", wsUrl.includes('companyId'));
         
         // PRODUCTION FIX: Validate URL before creating WebSocket
         if (!wsUrl.includes('/realtime-voice')) {
           const errorMsg = `❌ [VOICE] Invalid WebSocket URL - missing /realtime-voice path: ${wsUrl}`;
           console.error(errorMsg);
           throw new Error(`Voice connection failed: Invalid URL constructed. Expected path '/realtime-voice' but got: ${wsUrl}`);
-        }
-        
-        // CRITICAL: Validate that we have the required parameters
-        if (!wsUrl.includes('userId=') || !wsUrl.includes('companyId=')) {
-          const errorMsg = `❌ [VOICE] Missing required parameters in WebSocket URL: ${wsUrl}`;
-          console.error(errorMsg);
-          console.error("❌ [VOICE] Config state:", this.config);
-          throw new Error(`Voice connection failed: Missing userId or companyId parameters in URL`);
         }
         
         // CRITICAL: Add unique identifier to prevent confusion with presence connections
@@ -652,9 +535,6 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
           });
           this.setStatus("connected");
           this.lastPongTime = Date.now();
-          this.reconnectAttempts = 0; // Reset on successful connection
-          
-          // Session-only authentication (no token refresh needed)
           
           // Start heartbeat for iOS mobile stability (every 25 seconds)
           this.heartbeatInterval = window.setInterval(() => {
@@ -741,13 +621,6 @@ export class WebSocketVoiceService extends SimpleEventEmitter {
             timestamp: new Date().toISOString(),
             cleanupFlag: this.cleanup
           });
-          
-          // SAFARI MOBILE FIX: Handle authentication errors
-          if (this.isSafariMobile && (event.code === 1008 || event.code === 1011)) {
-            console.error("🍎 [VOICE-SAFARI] Authentication error detected, attempting reconnection");
-            this.handleAuthenticationError();
-            return;
-          }
           
           // Clear heartbeat interval on close
           if (this.heartbeatInterval) {

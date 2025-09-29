@@ -63,10 +63,10 @@ export function AIProvider({ children }: { children: ReactNode }) {
   // Chat state
   const [messages, setMessages] = useState<Message[]>([]);
   
-  // Fetch AI settings with authentication guard
+  // Fetch AI settings with authentication error handling
   const { data: settings, isLoading: settingsLoading, error: settingsError } = useQuery({
     queryKey: ["/api/ai/settings"],
-    enabled: !!user?.id, // Only fetch when user is authenticated
+    enabled: true,
     retry: (failureCount, error: any) => {
       // Don't retry on authentication errors (401)
       if (error?.status === 401) {
@@ -282,19 +282,24 @@ export function AIProvider({ children }: { children: ReactNode }) {
       return;
     }
     
-    // FIRST-TIME USER FIX: Auto-retry when dependencies are loading
-    if (!user?.id || !user?.companyId || settingsLoading) {
-      console.log("⏳ Dependencies not ready, waiting and retrying...");
+    // Additional auth guard - check user authentication state
+    if (!user?.id || !user?.companyId) {
+      console.log("❌ User not authenticated");
       toast({
-        title: "Initializing voice...", 
-        description: "Getting ready for voice interaction...",
+        title: "Authentication required", 
+        description: "Please refresh the page and log in to use voice features.",
+        variant: "destructive",
       });
-      
-      // Wait a bit and retry (most data loads within 1-2 seconds)
-      setTimeout(() => {
-        console.log("🔄 Auto-retrying voice initialization...");
-        startListening();
-      }, 1500);
+      return;
+    }
+    
+    // Check if settings are still loading
+    if (settingsLoading) {
+      console.log("⏳ Settings still loading...");
+      toast({
+        title: "Loading...", 
+        description: "Please wait while voice settings are loaded.",
+      });
       return;
     }
     

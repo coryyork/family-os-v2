@@ -1,7 +1,6 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Team } from '@shared/schema';
-import { useAuth } from '@/hooks/use-auth';
 
 interface TeamContextType {
   selectedTeamId: string;
@@ -26,7 +25,6 @@ interface TeamProviderProps {
 }
 
 export function TeamProvider({ children }: TeamProviderProps) {
-  const { user } = useAuth(); // Import useAuth hook
   const queryClient = useQueryClient();
   const [selectedTeamId, setSelectedTeamIdState] = useState<string>(() => {
     // Initialize from localStorage if available
@@ -35,10 +33,9 @@ export function TeamProvider({ children }: TeamProviderProps) {
     return storedTeamId;
   });
 
-  // Fetch user's teams only when authenticated
+  // Fetch user's teams
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
     queryKey: ["/api/teams"],
-    enabled: !!user?.id, // Only fetch when user is authenticated
   });
 
   // Centralized team change handler

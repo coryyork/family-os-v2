@@ -13,6 +13,7 @@ import MyAssignedIssues from "@/components/dashboard/critical-issues";
 import TeamMemberTodos from "@/components/dashboard/team-member-todos";
 import UserCalendarWidget from "@/components/dashboard/user-calendar-widget";
 import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
+import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 import ScorecardMetricsDashboard from "@/components/scorecard-metrics-dashboard";
 import { Loader2 } from "lucide-react";
@@ -170,6 +171,8 @@ export default function HomePage() {
         selectedTeamId={selectedTeamId}
       />
 
+      {/* PWA Install Prompt */}
+      <PWAInstallPrompt />
     </div>
   );
 }
