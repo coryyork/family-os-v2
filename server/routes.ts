@@ -2751,6 +2751,89 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get user's UI preferences
+  app.get("/api/user/ui-preferences", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      // Return UI preferences or default values
+      const preferences = user.uiPreferences || {
+        theme: "light",
+        fontFamily: "sans",
+        density: "default",
+        borderRadius: "medium",
+        animations: true
+      };
+
+      res.json(preferences);
+    } catch (error) {
+      console.error('Error getting UI preferences:', error);
+      next(error);
+    }
+  });
+
+  // Update user's UI preferences
+  app.patch("/api/user/ui-preferences", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Create Zod schema for UI preferences updates
+      const uiPreferencesUpdateSchema = z.object({
+        theme: z.enum(["light", "dark", "ocean", "forest", "sunset", "midnight"]).optional(),
+        fontFamily: z.enum(["sans", "serif", "mono"]).optional(),
+        density: z.enum(["compact", "default", "comfortable"]).optional(),
+        accentColor: z.string().regex(/^hsl\(\d+,\s*\d+%,\s*\d+%\)$/).optional(),
+        borderRadius: z.enum(["none", "small", "medium", "large"]).optional(),
+        animations: z.boolean().optional(),
+      });
+      
+      const validatedData = uiPreferencesUpdateSchema.parse(req.body);
+      
+      if (Object.keys(validatedData).length === 0) {
+        return res.status(400).json({ error: "No valid UI preference updates provided" });
+      }
+
+      // Get current preferences
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      const currentPreferences = user.uiPreferences || {
+        theme: "light",
+        fontFamily: "sans",
+        density: "default",
+        borderRadius: "medium",
+        animations: true
+      };
+
+      // Merge with new preferences
+      const updatedPreferences = { ...currentPreferences, ...validatedData };
+      
+      // Update user with new preferences
+      await storage.updateUser(userId, { uiPreferences: updatedPreferences });
+      
+      res.json({
+        message: "UI preferences updated successfully",
+        preferences: updatedPreferences
+      });
+    } catch (error) {
+      console.error('Error updating UI preferences:', error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ 
+          error: "Invalid UI preferences data", 
+          details: error.errors 
+        });
+      }
+      next(error);
+    }
+  });
+
   // Serve profile photos
   app.get("/objects/:objectPath(*)", async (req, res, next) => {
     try {

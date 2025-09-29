@@ -507,6 +507,54 @@ export default function SettingsPage() {
 function UIPreferencesCard() {
   const { preferences, setPreferences } = useUIPreferences();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  // Fetch UI preferences from backend
+  const { data: serverPreferences, isLoading } = useQuery({
+    queryKey: ["/api/user/ui-preferences"],
+  });
+
+  // Sync backend preferences with local state when loaded
+  useEffect(() => {
+    if (serverPreferences) {
+      setPreferences(serverPreferences);
+    }
+  }, [serverPreferences, setPreferences]);
+
+  // Mutation to update preferences on backend
+  const updatePreferencesMutation = useMutation({
+    mutationFn: async (updates: Partial<typeof preferences>) => {
+      const response = await fetch('/api/user/ui-preferences', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(updates),
+        credentials: 'include',
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to update preferences');
+      }
+
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/user/ui-preferences"] });
+      toast({
+        title: "Preferences Saved",
+        description: "Your UI preferences have been saved to your account",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to save preferences",
+        variant: "destructive",
+      });
+    },
+  });
 
   const themeOptions = [
     { value: "light", label: "Light", description: "Clean and bright", color: "hsl(0, 0%, 100%)" },
@@ -537,12 +585,33 @@ function UIPreferencesCard() {
   ];
 
   const handlePreferenceChange = (key: keyof typeof preferences, value: any) => {
+    // Update local state immediately for responsive UI
     setPreferences({ [key]: value });
-    toast({
-      title: "Preference Updated",
-      description: `${key.charAt(0).toUpperCase() + key.slice(1)} has been updated`,
-    });
+    
+    // Update backend
+    updatePreferencesMutation.mutate({ [key]: value });
   };
+
+  if (isLoading) {
+    return (
+      <Card className="bg-gradient-to-br from-purple-900/20 to-pink-900/20 border-purple-700/30">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Palette className="h-5 w-5" />
+            UI Preferences
+          </CardTitle>
+          <CardDescription>
+            Loading your preferences...
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-center p-8">
+            <Loader2 className="h-6 w-6 animate-spin" />
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card className="bg-gradient-to-br from-purple-900/20 to-pink-900/20 border-purple-700/30">
