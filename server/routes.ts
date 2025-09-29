@@ -5570,6 +5570,10 @@ CRITICAL: When users ask you to create, add, make, or want something new (like t
     const hasVoiceParams = url.searchParams.has('userId') && url.searchParams.has('companyId');
     
     console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams);
+    console.log('🔍 [DEBUG] Full request.url:', request.url);
+    console.log('🔍 [DEBUG] Headers.host:', request.headers.host);
+    console.log('🔍 [DEBUG] Parsed URL:', url.toString());
+    console.log('🔍 [DEBUG] URL searchParams:', url.searchParams.toString());
     
     // SECURE: Voice WebSocket with proper Express session middleware
     if (pathname === '/realtime-voice') {
