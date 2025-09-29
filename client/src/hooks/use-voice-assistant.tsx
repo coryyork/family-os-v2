@@ -71,11 +71,13 @@ export function useVoiceAssistant() {
 
           switch (message.type) {
             case 'session.created':
-              console.log('Session created:', message.session);
+              console.log('✅ Session created and ready for audio (using OpenAI defaults)');
+              // Session is ready immediately after creation now
+              setSessionReady(true);
               break;
 
             case 'session.updated':
-              console.log('✅ Session updated and ready for audio');
+              console.log('✅ Session updated');
               setSessionReady(true);
               break;
 

@@ -110,35 +110,18 @@ export function setupVoiceProxy(server: Server) {
         
         // Handle initial session creation
         if (message.type === 'session.created') {
-          console.log('OpenAI session created - sending required session.update');
+          console.log('OpenAI session created - using default configuration (NO session.update)');
           
           // Forward session.created to client as TEXT (not Buffer)
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(data.toString());
           }
           
-          // Temporarily disable tools to verify basic voice functionality works
-          // Once basic voice works, we'll add tools back one by one
-          console.log('🔇 Starting with NO tools to verify basic voice functionality');
+          // DON'T send session.update - just use OpenAI's defaults
+          // The default session already has everything we need configured properly
+          console.log('✅ Using OpenAI default session configuration');
           
-          // Send session.update with minimal configuration
-          openaiWs.send(JSON.stringify({
-            type: 'session.update',
-            session: {
-              modalities: ['text', 'audio'],
-              instructions: aiSettings?.voice_intro || 'You are a helpful, friendly AI assistant.',
-              voice: aiSettings?.voice_name || 'alloy',
-              input_audio_format: 'pcm16',
-              output_audio_format: 'pcm16',
-              turn_detection: {
-                type: 'server_vad',
-                threshold: 0.5,
-                prefix_padding_ms: 300,
-                silence_duration_ms: 500
-              }
-            }
-          }));
-          return; // Don't forward this message again below
+          // No return here - allow message to be forwarded normally below
         }
         
         // Handle tool calls
