@@ -87,6 +87,9 @@ export function setupVoiceProxy(server: Server) {
 
     // Connect to OpenAI Realtime API
     const openaiUrl = 'wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-10-01';
+    console.log('🔗 Attempting to connect to OpenAI Realtime API...');
+    console.log('Using API key:', process.env.OPENAI_API_KEY ? `${process.env.OPENAI_API_KEY.substring(0, 10)}...` : 'NOT SET');
+    
     const openaiWs = new WebSocket(openaiUrl, {
       headers: {
         'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
@@ -98,7 +101,7 @@ export function setupVoiceProxy(server: Server) {
 
     // Handle OpenAI connection open
     openaiWs.on('open', () => {
-      console.log('Connected to OpenAI Realtime API - waiting for session.created from OpenAI');
+      console.log('✅ Connected to OpenAI Realtime API - waiting for session.created from OpenAI');
       // Don't send any configuration immediately, wait for OpenAI to send session.created first
     });
 
@@ -182,11 +185,14 @@ export function setupVoiceProxy(server: Server) {
 
     // Handle OpenAI errors
     openaiWs.on('error', (error) => {
+      console.error('❌ OpenAI WebSocket ERROR:', error);
       console.error('OpenAI WebSocket error details:', {
         message: error.message,
         stack: error.stack,
         code: (error as any).code,
-        type: (error as any).type
+        type: (error as any).type,
+        errno: (error as any).errno,
+        syscall: (error as any).syscall
       });
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({
