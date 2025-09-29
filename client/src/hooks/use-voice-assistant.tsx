@@ -1,8 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { useToast } from '@/hooks/use-toast';
-import { apiRequest } from '@/lib/queryClient';
-
-type AssistantMode = 'voice' | 'text';
 
 interface VoiceAssistantState {
   isConnected: boolean;
@@ -11,8 +8,6 @@ interface VoiceAssistantState {
   transcript: string;
   response: string;
   error: string | null;
-  mode: AssistantMode;
-  retryCount: number;
 }
 
 export function useVoiceAssistant() {
@@ -23,9 +18,7 @@ export function useVoiceAssistant() {
     isSpeaking: false,
     transcript: '',
     response: '',
-    error: null,
-    mode: 'voice',
-    retryCount: 0
+    error: null
   });
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -34,63 +27,6 @@ export function useVoiceAssistant() {
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const audioQueueRef = useRef<AudioBufferSourceNode[]>([]);
   const isProcessingAudioRef = useRef(false);
-  const lastVoiceAttemptRef = useRef<number>(0);
-  const maxRetriesRef = useRef<number>(3);
-
-  // Circuit breaker logic
-  const switchToTextMode = useCallback((error: string) => {
-    setState(prev => ({
-      ...prev,
-      mode: 'text',
-      retryCount: prev.retryCount + 1,
-      error: `Voice mode unavailable (${error}). Switched to text mode.`,
-      isConnected: false,
-      isListening: false
-    }));
-    
-    toast({
-      title: "Voice Assistant",
-      description: "Voice mode temporarily unavailable. Switched to text mode.",
-      variant: "default"
-    });
-    
-    lastVoiceAttemptRef.current = Date.now();
-  }, [toast]);
-
-  // Text-only chat fallback
-  const sendTextMessage = useCallback(async (message: string) => {
-    try {
-      setState(prev => ({ ...prev, isSpeaking: true, error: null }));
-      
-      const response = await apiRequest('/api/voice/text-chat', {
-        method: 'POST',
-        body: JSON.stringify({ message }),
-        headers: { 'Content-Type': 'application/json' }
-      });
-      
-      if (response.success) {
-        setState(prev => ({ 
-          ...prev, 
-          response: response.message,
-          isSpeaking: false
-        }));
-      } else {
-        throw new Error(response.error || 'Text chat failed');
-      }
-    } catch (error) {
-      setState(prev => ({ 
-        ...prev, 
-        error: `Text chat failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        isSpeaking: false
-      }));
-      
-      toast({
-        title: "Error",
-        description: "Failed to send text message",
-        variant: "destructive"
-      });
-    }
-  }, [toast]);
 
   // Connect to WebSocket
   const connect = useCallback(async () => {
@@ -201,22 +137,15 @@ export function useVoiceAssistant() {
 
             case 'error':
               console.error('Voice assistant error:', message.error);
-              const errorMessage = message.error?.message || 'Unknown error';
-              
-              // Switch to text mode on server errors
-              if (state.retryCount < maxRetriesRef.current) {
-                switchToTextMode(errorMessage);
-              } else {
-                setState(prev => ({
-                  ...prev,
-                  error: errorMessage
-                }));
-                toast({
-                  title: 'Voice Assistant Error',
-                  description: errorMessage,
-                  variant: 'destructive'
-                });
-              }
+              setState(prev => ({
+                ...prev,
+                error: message.error?.message || 'Unknown error'
+              }));
+              toast({
+                title: 'Voice Assistant Error',
+                description: message.error?.message || 'Connection failed',
+                variant: 'destructive'
+              });
               break;
           }
         } catch (error) {
@@ -230,51 +159,36 @@ export function useVoiceAssistant() {
 
       ws.onerror = (error) => {
         console.error('WebSocket error:', error);
-        if (state.retryCount < maxRetriesRef.current) {
-          switchToTextMode('Connection error');
-        } else {
-          setState(prev => ({
-            ...prev,
-            error: 'Connection error',
-            isConnected: false
-          }));
-        }
+        setState(prev => ({
+          ...prev,
+          error: 'Connection error',
+          isConnected: false
+        }));
       };
 
-      ws.onclose = (event) => {
+      ws.onclose = () => {
         console.log('Voice assistant disconnected');
-        // If this was not a normal close, switch to text mode
-        if (event.code !== 1000 && state.retryCount < maxRetriesRef.current) {
-          switchToTextMode('Connection lost');
-        } else {
-          setState(prev => ({
-            ...prev,
-            isConnected: false,
-            isListening: false,
-            isSpeaking: false
-          }));
-        }
+        setState(prev => ({
+          ...prev,
+          isConnected: false,
+          isListening: false,
+          isSpeaking: false
+        }));
         stopAudioCapture();
       };
     } catch (error) {
       console.error('Failed to connect:', error);
-      const errorMessage = error instanceof Error ? error.message : 'Connection failed';
-      
-      if (state.retryCount < maxRetriesRef.current) {
-        switchToTextMode(errorMessage);
-      } else {
-        setState(prev => ({
-          ...prev,
-          error: errorMessage
-        }));
-        toast({
-          title: 'Connection Failed',
-          description: errorMessage,
-          variant: 'destructive'
-        });
-      }
+      setState(prev => ({
+        ...prev,
+        error: error instanceof Error ? error.message : 'Connection failed'
+      }));
+      toast({
+        title: 'Connection Failed',
+        description: error instanceof Error ? error.message : 'Failed to connect to voice assistant',
+        variant: 'destructive'
+      });
     }
-  }, [toast, switchToTextMode, state.retryCount]);
+  }, [toast]);
 
   // Disconnect from WebSocket
   const disconnect = useCallback(() => {
@@ -289,68 +203,9 @@ export function useVoiceAssistant() {
       isSpeaking: false,
       transcript: '',
       response: '',
-      error: null,
-      mode: 'voice',
-      retryCount: 0
+      error: null
     });
   }, []);
-
-  // Retry voice mode after timeout  
-  const retryVoiceMode = useCallback(async () => {
-    const timeSinceLastAttempt = Date.now() - lastVoiceAttemptRef.current;
-    const minRetryDelay = 30000; // 30 seconds
-    
-    if (timeSinceLastAttempt < minRetryDelay) {
-      toast({
-        title: "Voice Assistant",
-        description: `Please wait ${Math.ceil((minRetryDelay - timeSinceLastAttempt) / 1000)} seconds before retrying`,
-        variant: "default"
-      });
-      return;
-    }
-    
-    setState(prev => ({ 
-      ...prev, 
-      mode: 'voice', 
-      error: null,
-      retryCount: 0
-    }));
-    
-    await connect();
-  }, [connect, toast]);
-
-  // Unified message sending function
-  const sendMessage = useCallback(async (message: string) => {
-    if (state.mode === 'text') {
-      await sendTextMessage(message);
-    } else {
-      // For voice mode, just trigger recording - the actual message will be sent via audio
-      if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
-        toast({
-          title: 'Not Connected',
-          description: 'Please connect to the voice assistant first',
-          variant: 'destructive'
-        });
-        return;
-      }
-      
-      // Send a conversation item if this is a text message in voice mode
-      if (message.trim()) {
-        wsRef.current.send(JSON.stringify({
-          type: 'conversation.item.create',
-          item: {
-            type: 'message',
-            role: 'user',
-            content: [{ type: 'input_text', text: message }]
-          }
-        }));
-        
-        wsRef.current.send(JSON.stringify({
-          type: 'response.create'
-        }));
-      }
-    }
-  }, [state.mode, sendTextMessage, toast]);
 
   // Start audio capture
   const startListening = useCallback(async () => {
@@ -509,7 +364,43 @@ export function useVoiceAssistant() {
     isProcessingAudioRef.current = false;
   };
 
-  // Cleanup function - unified sendMessage has been moved to earlier in the file
+  // Send text message
+  const sendMessage = useCallback((text: string) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+      toast({
+        title: 'Not Connected',
+        description: 'Please connect to the voice assistant first',
+        variant: 'destructive'
+      });
+      return;
+    }
+
+    setState(prev => ({
+      ...prev,
+      transcript: text,
+      response: '',
+      isSpeaking: false
+    }));
+
+    wsRef.current.send(JSON.stringify({
+      type: 'conversation.item.create',
+      item: {
+        type: 'message',
+        role: 'user',
+        content: [
+          {
+            type: 'input_text',
+            text: text
+          }
+        ]
+      }
+    }));
+
+    // Trigger response
+    wsRef.current.send(JSON.stringify({
+      type: 'response.create'
+    }));
+  }, [toast]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -524,8 +415,6 @@ export function useVoiceAssistant() {
     disconnect,
     startListening,
     stopListening,
-    sendMessage,
-    retryVoiceMode,
-    sendTextMessage
+    sendMessage
   };
 }
