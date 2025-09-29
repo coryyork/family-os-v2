@@ -84,12 +84,14 @@ function Router() {
 }
 
 function App() {
-  // Minimal test version to isolate React hook errors
+  // Testing QueryClientProvider step by step
   return (
-    <div style={{ padding: "20px" }}>
-      <h1>App Loading Test</h1>
-      <p>If you can see this, React is working correctly.</p>
-    </div>
+    <QueryClientProvider client={queryClient}>
+      <div style={{ padding: "20px" }}>
+        <h1>App Loading Test - Step 1: QueryClient</h1>
+        <p>If you can see this, QueryClient is working correctly.</p>
+      </div>
+    </QueryClientProvider>
   );
 }
 
