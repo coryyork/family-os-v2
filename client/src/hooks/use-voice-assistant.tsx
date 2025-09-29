@@ -58,77 +58,85 @@ export function useVoiceAssistant() {
         }));
       };
 
-      ws.onmessage = async (event) => {
-        const message = JSON.parse(event.data);
-        console.log('Received message:', message.type);
+      ws.onmessage = (event) => {
+        try {
+          const message = JSON.parse(event.data);
+          console.log('Received message:', message.type);
 
-        switch (message.type) {
-          case 'session.created':
-            console.log('Session created:', message.session);
-            break;
+          switch (message.type) {
+            case 'session.created':
+              console.log('Session created:', message.session);
+              break;
 
-          case 'response.audio_transcript.delta':
-            setState(prev => ({
-              ...prev,
-              response: prev.response + message.delta
-            }));
-            break;
+            case 'response.audio_transcript.delta':
+              setState(prev => ({
+                ...prev,
+                response: prev.response + message.delta
+              }));
+              break;
 
-          case 'response.audio_transcript.done':
-            setState(prev => ({
-              ...prev,
-              response: message.transcript,
-              isSpeaking: false
-            }));
-            break;
+            case 'response.audio_transcript.done':
+              setState(prev => ({
+                ...prev,
+                response: message.transcript,
+                isSpeaking: false
+              }));
+              break;
 
-          case 'input_audio_buffer.speech_started':
-            setState(prev => ({
-              ...prev,
-              isListening: true,
-              transcript: '',
-              response: ''
-            }));
-            break;
+            case 'input_audio_buffer.speech_started':
+              setState(prev => ({
+                ...prev,
+                isListening: true,
+                transcript: '',
+                response: ''
+              }));
+              break;
 
-          case 'input_audio_buffer.speech_stopped':
-            setState(prev => ({
-              ...prev,
-              isListening: false
-            }));
-            break;
+            case 'input_audio_buffer.speech_stopped':
+              setState(prev => ({
+                ...prev,
+                isListening: false
+              }));
+              break;
 
-          case 'conversation.item.input_audio_transcription.completed':
-            setState(prev => ({
-              ...prev,
-              transcript: message.transcript
-            }));
-            break;
+            case 'conversation.item.input_audio_transcription.completed':
+              setState(prev => ({
+                ...prev,
+                transcript: message.transcript
+              }));
+              break;
 
-          case 'response.audio.delta':
-            if (message.delta) {
-              // Decode base64 audio and play it
-              await playAudioDelta(message.delta);
-              setState(prev => ({ ...prev, isSpeaking: true }));
-            }
-            break;
+            case 'response.audio.delta':
+              if (message.delta) {
+                // Decode base64 audio and play it
+                playAudioDelta(message.delta).catch(console.error);
+                setState(prev => ({ ...prev, isSpeaking: true }));
+              }
+              break;
 
-          case 'response.audio.done':
-            setState(prev => ({ ...prev, isSpeaking: false }));
-            break;
+            case 'response.audio.done':
+              setState(prev => ({ ...prev, isSpeaking: false }));
+              break;
 
-          case 'error':
-            console.error('Voice assistant error:', message.error);
-            setState(prev => ({
-              ...prev,
-              error: message.error?.message || 'Unknown error'
-            }));
-            toast({
-              title: 'Voice Assistant Error',
-              description: message.error?.message || 'Connection failed',
-              variant: 'destructive'
-            });
-            break;
+            case 'error':
+              console.error('Voice assistant error:', message.error);
+              setState(prev => ({
+                ...prev,
+                error: message.error?.message || 'Unknown error'
+              }));
+              toast({
+                title: 'Voice Assistant Error',
+                description: message.error?.message || 'Connection failed',
+                variant: 'destructive'
+              });
+              break;
+          }
+        } catch (error) {
+          console.error('Error processing voice message:', error);
+          setState(prev => ({
+            ...prev,
+            error: 'Message processing error'
+          }));
         }
       };
 
