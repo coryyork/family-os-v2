@@ -175,7 +175,7 @@ export function SuperSearch({ className }: SuperSearchProps) {
   };
 
   return (
-    <div className={`relative w-full max-w-md ${className}`}>
+    <div className={`relative w-full max-w-md sm:max-w-lg ${className}`}>
       <div className="relative">
         <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
         <Input
@@ -185,7 +185,7 @@ export function SuperSearch({ className }: SuperSearchProps) {
           value={query}
           onChange={handleInputChange}
           onFocus={handleFocus}
-          className="pl-10 pr-4 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-border/50 focus:border-primary/50"
+          className="pl-10 pr-4 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-border/50 focus:border-primary/50 text-base sm:text-sm"
           data-testid="input-super-search"
         />
       </div>
@@ -193,7 +193,7 @@ export function SuperSearch({ className }: SuperSearchProps) {
       {isOpen && (query.trim().length >= 2 || results.length > 0) && (
         <Card 
           ref={resultsRef}
-          className="absolute top-full left-0 right-0 mt-1 max-h-96 overflow-y-auto z-50 bg-background border-border shadow-lg"
+          className="absolute top-full left-0 right-0 mt-1 max-h-96 overflow-y-auto z-50 bg-background border-border shadow-lg sm:max-h-80"
           data-testid="card-search-results"
         >
           {isLoading && (
@@ -220,21 +220,21 @@ export function SuperSearch({ className }: SuperSearchProps) {
               {results.map((result, index) => (
                 <div
                   key={`${result.type}-${result.id}`}
-                  className={`p-3 cursor-pointer transition-colors hover:bg-muted/50 ${
+                  className={`p-4 sm:p-3 cursor-pointer transition-colors hover:bg-muted/50 ${
                     index === selectedIndex ? 'bg-muted' : ''
                   }`}
                   onClick={() => handleResultClick(result)}
                   data-testid={`result-${result.type}-${result.id}`}
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <div className="flex-shrink-0 mt-0.5">
+                      <div className="flex-shrink-0 mt-1 sm:mt-0.5">
                         {getTypeIcon(result.type)}
                       </div>
                       
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <h4 className="font-medium text-sm text-foreground truncate">
+                        <div className="flex items-center gap-2 mb-2 sm:mb-1">
+                          <h4 className="font-medium text-base sm:text-sm text-foreground truncate">
                             {result.title}
                           </h4>
                           <Badge 
@@ -246,19 +246,19 @@ export function SuperSearch({ className }: SuperSearchProps) {
                         </div>
 
                         {result.description && (
-                          <p className="text-xs text-muted-foreground line-clamp-2 mb-2">
+                          <p className="text-sm sm:text-xs text-muted-foreground line-clamp-2 mb-3 sm:mb-2">
                             {result.description}
                           </p>
                         )}
 
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm sm:text-xs text-muted-foreground">
                           {result.team && (
                             <span className="truncate">
                               Team: {result.team.name}
                             </span>
                           )}
                           {result.assignee && result.team && (
-                            <span className="text-muted-foreground/50">•</span>
+                            <span className="text-muted-foreground/50 hidden sm:inline">•</span>
                           )}
                           {result.assignee && (
                             <span className="truncate">
@@ -266,7 +266,7 @@ export function SuperSearch({ className }: SuperSearchProps) {
                             </span>
                           )}
                           {(result.team || result.assignee) && (
-                            <span className="text-muted-foreground/50">•</span>
+                            <span className="text-muted-foreground/50 hidden sm:inline">•</span>
                           )}
                           <span className="flex items-center gap-1">
                             <Clock className="w-3 h-3" />
@@ -277,7 +277,7 @@ export function SuperSearch({ className }: SuperSearchProps) {
                     </div>
 
                     {result.status && (
-                      <Badge variant="outline" className="text-xs flex-shrink-0">
+                      <Badge variant="outline" className="text-xs flex-shrink-0 self-start">
                         {result.status}
                       </Badge>
                     )}
