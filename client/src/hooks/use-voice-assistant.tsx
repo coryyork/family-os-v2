@@ -31,9 +31,18 @@ export function useVoiceAssistant() {
   const sessionReadyRef = useRef(false); // Track session ready in a ref too
   const startListeningRef = useRef<() => void>(() => {}); // Ref to hold startListening function
 
-  // Connect to WebSocket
+  // Connect to WebSocket (after microphone is already enabled)
   const connect = useCallback(async () => {
     try {
+      // Ensure we have microphone access BEFORE connecting
+      if (!mediaStreamRef.current) {
+        console.log('⚠️ No microphone stream - requesting access first');
+        await startListening(); // This will get the mic
+        if (!mediaStreamRef.current) {
+          throw new Error('Failed to get microphone access');
+        }
+      }
+
       // Create WebSocket connection (session cookie will be sent automatically)
       // Use current page's origin but switch protocol to WebSocket
       let wsUrl: string;
@@ -81,8 +90,11 @@ export function useVoiceAssistant() {
               sessionReadyRef.current = true; // Update ref immediately
               console.log('sessionReady state and ref updated');
               
-              // NO AUTO-START - user must click to start audio due to browser security
-              console.log('💡 Session ready - user can now start audio');
+              // Microphone should already be enabled - just update state
+              if (mediaStreamRef.current && processorRef.current) {
+                console.log('✅ Microphone already active - updating listening state');
+                setState(prev => ({ ...prev, isListening: true }));
+              }
               break;
 
             case 'session.updated':
@@ -218,19 +230,6 @@ export function useVoiceAssistant() {
   // Start audio capture
   const startListening = useCallback(async () => {
     console.log('🎤 startListening called - sessionReady:', sessionReadyRef.current, 'isConnected:', state.isConnected);
-    
-    // Check if we're in an iframe (Replit preview blocks microphone)
-    if (window.top !== window.self) {
-      console.error('🚫 Running in iframe - microphone access blocked!');
-      toast({
-        title: 'Microphone Blocked in Preview',
-        description: 'Click "Open in new tab" button in Replit to enable microphone access',
-        variant: 'destructive'
-      });
-      // Open in new tab
-      window.open(window.location.href, '_blank');
-      return;
-    }
     
     // Wait for session to be ready before starting audio
     if (!sessionReadyRef.current) {
