@@ -14,10 +14,6 @@ import {
   X, 
   Minimize2, 
   Maximize2, 
-  Mic, 
-  MicOff,
-  Volume2,
-  VolumeX,
   Settings,
   Trash2,
   MessageSquare,
@@ -60,18 +56,9 @@ export function AIChatWidget() {
     messages,
     sendMessage,
     clearConversation,
-    isVoiceMode,
-    setIsVoiceMode,
-    isListening,
-    isMuted,
-    startListening,
-    stopListening,
-    muteVoice,
-    unmuteVoice,
     isLoading,
     isSending,
     settings,
-    voiceError,
   } = useAI();
   const { toast } = useToast();
   
@@ -91,10 +78,10 @@ export function AIChatWidget() {
   
   // Focus input when opening
   useEffect(() => {
-    if (isOpen && !isMinimized && !isVoiceMode) {
+    if (isOpen && !isMinimized) {
       setTimeout(() => inputRef.current?.focus(), 100);
     }
-  }, [isOpen, isMinimized, isVoiceMode]);
+  }, [isOpen, isMinimized]);
   
   const handleSend = () => {
     if (input.trim() && !isSending) {
@@ -110,27 +97,6 @@ export function AIChatWidget() {
     }
   };
   
-  const toggleVoiceMode = () => {
-    console.log("🎤 VOICE MODE TOGGLE CLICKED! Settings:", settings?.enableVoice, "Current voice mode:", isVoiceMode);
-    console.log("🔍 TOGGLE DEBUG:", { isOpen, isMinimized, isSending });
-    // Only block if settings are loaded and explicitly disable voice
-    if (settings?.enableVoice === false) {
-      console.log("❌ Voice explicitly disabled in settings, returning early");
-      return;
-    }
-    
-    const newVoiceMode = !isVoiceMode;
-    console.log("🔄 Toggling voice mode from", isVoiceMode, "to", newVoiceMode);
-    setIsVoiceMode(newVoiceMode);
-    
-    if (newVoiceMode) {
-      console.log("▶️ Starting to listen...");
-      startListening();
-    } else {
-      console.log("⏹️ Stopping listening...");
-      stopListening();
-    }
-  };
   
   // FAB when closed
   if (!isOpen) {
@@ -320,97 +286,26 @@ export function AIChatWidget() {
           
           {/* Input */}
           <CardFooter className="p-4 border-t">
-            {isVoiceMode ? (
-              <div className="flex flex-col items-center justify-center w-full space-y-4">
-                {/* Main microphone button */}
-                <div className="relative">
-                  <div className={cn(
-                    "absolute inset-0 rounded-full pointer-events-none",
-                    isListening && !isMuted && "animate-pulse bg-red-500/20"
-                  )} />
-                  <Button
-                    size="lg"
-                    variant={isListening ? "destructive" : "outline"}
-                    className="h-20 w-20 rounded-full"
-                    onClick={(e) => {
-                      console.log("🔴 VOICE INTERACTION BUTTON CLICKED!", { isListening, isMuted, isVoiceMode });
-                      console.log("🔍 CLICK EVENT:", { type: e.type, target: e.target, currentTarget: e.currentTarget });
-                      if (isListening) {
-                        if (isMuted) {
-                          console.log("🔊 Calling unmuteVoice...");
-                          unmuteVoice();
-                        } else {
-                          console.log("🔇 Calling muteVoice...");
-                          muteVoice();
-                        }
-                      } else {
-                        console.log("▶️ Starting listening...");
-                        startListening();
-                      }
-                    }}
-                    data-testid="voice-listen-button"
-                  >
-                    {isListening ? (
-                      isMuted ? <MicOff className="h-8 w-8" /> : <Mic className="h-8 w-8" />
-                    ) : (
-                      <MicOff className="h-8 w-8" />
-                    )}
-                  </Button>
-                </div>
-                
-                
-                <div className="flex items-center space-x-2 text-sm text-muted-foreground">
-                  <Volume2 className="h-4 w-4" />
-                  <span>
-                    {isListening 
-                      ? (isMuted ? "Muted - not listening" : "Listening...") 
-                      : "Tap to speak"
-                    }
-                  </span>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setIsVoiceMode(false)}
-                >
-                  Switch to text
-                </Button>
-              </div>
-            ) : (
-              <div className="flex w-full space-x-2">
-                <Input
-                  ref={inputRef}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyPress={handleKeyPress}
-                  placeholder="Type your message..."
-                  disabled={isSending}
-                  className="flex-1"
-                  data-testid="ai-chat-input"
-                />
-                {(settings?.enableVoice !== false) && (
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    onClick={toggleVoiceMode}
-                    disabled={isSending}
-                    title="Switch to voice"
-                    className="bg-blue-100 border-blue-300 hover:bg-blue-200"
-                    data-testid="voice-mode-toggle"
-                  >
-                    <Mic className="h-4 w-4 text-blue-600" />
-                  </Button>
-                )}
-                <Button
-                  size="icon"
-                  onClick={handleSend}
-                  disabled={!input.trim() || isSending}
-                  data-testid="ai-chat-send"
-                >
-                  <Send className="h-4 w-4" />
-                </Button>
-              </div>
-            )}
+            <div className="flex w-full space-x-2">
+              <Input
+                ref={inputRef}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyPress={handleKeyPress}
+                placeholder="Type your message..."
+                disabled={isSending}
+                className="flex-1"
+                data-testid="ai-chat-input"
+              />
+              <Button
+                size="icon"
+                onClick={handleSend}
+                disabled={!input.trim() || isSending}
+                data-testid="ai-chat-send"
+              >
+                <Send className="h-4 w-4" />
+              </Button>
+            </div>
           </CardFooter>
         </Card>
       </motion.div>
