@@ -397,7 +397,7 @@ export default function SettingsPage() {
               </Button>
             </Link>
             <p className="text-xs text-muted-foreground">
-              Customize Zero's behavior, enable voice chat, and manage your knowledge base
+              Customize Zero's behavior and manage your knowledge base
             </p>
           </div>
         </CardContent>

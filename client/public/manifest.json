@@ -1,7 +1,7 @@
 {
   "name": "DayZero.TEAM - Team Management Platform",
   "short_name": "DayZero.TEAM",
-  "description": "Complete team management and project coordination platform with AI voice assistant, todo tracking, goal management, and real-time collaboration features.",
+  "description": "Complete team management and project coordination platform with AI assistant, todo tracking, goal management, and real-time collaboration features.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0f172a",
@@ -66,18 +66,6 @@
       "short_name": "New Todo",
       "description": "Create a new todo item",
       "url": "/?action=new-todo",
-      "icons": [
-        {
-          "src": "/icons/icon-96x96.svg",
-          "sizes": "96x96"
-        }
-      ]
-    },
-    {
-      "name": "Voice AI",
-      "short_name": "Voice AI",
-      "description": "Start voice conversation with AI assistant",
-      "url": "/?action=voice-ai",
       "icons": [
         {
           "src": "/icons/icon-96x96.svg",
