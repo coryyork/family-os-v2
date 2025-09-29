@@ -58,6 +58,7 @@ export function useVoiceAssistant() {
       };
 
       ws.onmessage = (event) => {
+        console.log('📨 WS MESSAGE RECEIVED - type:', typeof event.data, 'data:', event.data);
         try {
           // Handle binary data (audio) vs JSON messages
           if (event.data instanceof Blob || event.data instanceof ArrayBuffer) {
@@ -67,7 +68,7 @@ export function useVoiceAssistant() {
           }
           
           const message = JSON.parse(event.data);
-          console.log('Received message:', message.type);
+          console.log('✅ PARSED MESSAGE:', message.type, 'Full message:', message);
 
           switch (message.type) {
             case 'session.created':
