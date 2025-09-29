@@ -117,7 +117,11 @@ export function setupVoiceProxy(server: Server) {
             ws.send(data.toString());
           }
           
-          // Send session.update with explicit formats (required by OpenAI)
+          // Get AI tools for function calling
+          const { getRealtimeToolDefinitions } = await import('./ai-tools');
+          const tools = getRealtimeToolDefinitions();
+          
+          // Send session.update with explicit formats and tools (required by OpenAI)
           openaiWs.send(JSON.stringify({
             type: 'session.update',
             session: {
@@ -135,7 +139,8 @@ export function setupVoiceProxy(server: Server) {
                 prefix_padding_ms: 300,
                 silence_duration_ms: 200
               },
-              temperature: 0.8
+              temperature: 0.8,
+              tools: tools
             }
           }));
           return; // Don't forward this message again below
