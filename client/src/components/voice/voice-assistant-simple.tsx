@@ -17,9 +17,9 @@ export function VoiceAssistantSimple({ className }: VoiceAssistantSimpleProps) {
     isSpeaking,
     error,
     sessionReady,
-    connect,
+    hasMicrophone,
+    requestMicrophoneAndConnect,
     disconnect,
-    startListening,
     stopListening
   } = useVoiceAssistant();
 
@@ -31,35 +31,20 @@ export function VoiceAssistantSimple({ className }: VoiceAssistantSimpleProps) {
   });
 
   const handleToggle = useCallback(async () => {
-    if (isConnected) {
-      if (sessionReady && !isListening) {
-        // Session ready but not listening - start microphone
-        console.log('Starting microphone from button click');
-        startListening();
-      } else if (isListening) {
-        // Already listening - stop
-        stopListening();
-      } else {
-        // Disconnect entirely
-        disconnect();
-      }
-    } else {
-      // Connect
+    if (!isConnected) {
+      // Not connected - request microphone and connect
       setIsConnecting(true);
-      await connect();
+      await requestMicrophoneAndConnect();
       setIsConnecting(false);
+    } else if (isListening) {
+      // Connected and listening - stop listening but stay connected for reply
+      stopListening();
+    } else {
+      // Connected but not listening - disconnect entirely
+      disconnect();
     }
-  }, [isConnected, isListening, sessionReady, connect, disconnect, startListening, stopListening]);
+  }, [isConnected, isListening, requestMicrophoneAndConnect, disconnect, stopListening]);
 
-  // Handle microphone start when session is ready  
-  useEffect(() => {
-    console.log('🔄 Session ready effect:', { isConnected, sessionReady, isListening });
-    // When session becomes ready and we're connected, show a prompt to click again
-    if (isConnected && sessionReady && !isListening && !isSpeaking) {
-      console.log('📢 Session ready - user should click button to start microphone');
-      // Automatically start listening on next user interaction
-    }
-  }, [isConnected, sessionReady, isListening, isSpeaking]);
 
   // Determine button state and appearance
   const getButtonVariant = () => {
@@ -84,12 +69,12 @@ export function VoiceAssistantSimple({ className }: VoiceAssistantSimpleProps) {
   };
 
   const getButtonTitle = () => {
-    if (isConnecting) return 'Connecting...';
+    if (isConnecting) return 'Requesting microphone...';
     if (error) return `Error: ${error}`;
     if (isConnected) {
-      if (isListening) return `${settings?.customName || 'Assistant'} is listening...`;
+      if (isListening) return `${settings?.customName || 'Assistant'} is listening - Click to stop`;
       if (isSpeaking) return `${settings?.customName || 'Assistant'} is speaking...`;
-      return 'Connected - Click to disconnect';
+      return 'Connected';
     }
     return 'Click to start voice assistant';
   };
