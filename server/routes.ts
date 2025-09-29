@@ -77,6 +77,7 @@ export function registerRoutes(app: Express): Server {
     });
   });
 
+
   // Test endpoint for checking OpenAI Realtime API access
   app.get("/api/test/openai-realtime", async (req, res) => {
     try {
@@ -174,6 +175,53 @@ export function registerRoutes(app: Express): Server {
     }
     next();
   };
+
+  // Text-only chat fallback for voice assistant when Realtime API is unavailable
+  app.post("/api/voice/text-chat", requireAuth, async (req, res) => {
+    try {
+      const { message } = req.body;
+      const userId = req.user!.id;
+      
+      if (!message) {
+        return res.status(400).json({ error: 'Message is required' });
+      }
+      
+      // Get user's AI settings
+      const aiSettings = await storage.getAISettings(userId);
+      
+      const response = await openai.chat.completions.create({
+        model: 'gpt-4o',
+        messages: [
+          {
+            role: 'system',
+            content: `You are a helpful AI assistant for DayZero.TEAM project management platform. Be concise and friendly. User preferences: ${aiSettings?.voice_personality?.split(',').join(', ') || 'helpful, friendly'}`
+          },
+          {
+            role: 'user',
+            content: message
+          }
+        ],
+        max_tokens: 150,
+        temperature: 0.8
+      });
+      
+      const assistantMessage = response.choices[0]?.message?.content || 'I apologize, but I cannot process your request right now.';
+      
+      res.json({
+        success: true,
+        message: assistantMessage,
+        mode: 'text'
+      });
+      
+    } catch (error) {
+      console.error('Text chat error:', error);
+      res.status(500).json({ 
+        success: false, 
+        error: 'Failed to process text chat request',
+        mode: 'text'
+      });
+    }
+  });
 
   // SECURITY: Authorization helpers to prevent cross-tenant data access
   async function checkUserAccessToTeam(userId: string, teamId: string, userCompanyId: string): Promise<boolean> {
