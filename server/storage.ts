@@ -5299,10 +5299,10 @@ export class DatabaseStorage implements IStorage {
           description: row.goal.description || undefined,
           assignee: row.assignee ? { id: row.assignee.id, name: row.assignee.name } : undefined,
           team: row.team ? { id: row.team.id, name: row.team.name } : undefined,
-          status: row.goal.status,
-          priority: row.goal.priority,
+          status: row.goal.status || undefined,
+          priority: row.goal.priority || undefined,
           dueDate: row.goal.dueDate || undefined,
-          createdAt: row.goal.createdAt
+          createdAt: row.goal.createdAt || new Date()
         });
       });
     }
@@ -5338,10 +5338,10 @@ export class DatabaseStorage implements IStorage {
           description: row.todo.description || undefined,
           assignee: row.assignee ? { id: row.assignee.id, name: row.assignee.name } : undefined,
           team: row.team ? { id: row.team.id, name: row.team.name } : undefined,
-          status: row.todo.status,
-          priority: row.todo.priority,
+          status: row.todo.status || undefined,
+          priority: row.todo.priority || undefined,
           dueDate: row.todo.dueDate || undefined,
-          createdAt: row.todo.createdAt
+          createdAt: row.todo.createdAt || new Date()
         });
       });
     }
@@ -5376,9 +5376,9 @@ export class DatabaseStorage implements IStorage {
           description: row.issue.description || undefined,
           assignee: row.assignee ? { id: row.assignee.id, name: row.assignee.name } : undefined,
           team: row.team ? { id: row.team.id, name: row.team.name } : undefined,
-          status: row.issue.status,
-          priority: row.issue.level.toString(),
-          createdAt: row.issue.createdAt
+          status: row.issue.status || undefined,
+          priority: row.issue.priority || undefined,
+          createdAt: row.issue.createdAt || new Date()
         });
       });
     }
@@ -5391,7 +5391,7 @@ export class DatabaseStorage implements IStorage {
           team: teams
         })
         .from(headlines)
-        .leftJoin(teams, eq(headlines.teamId, teams.id))
+        .leftJoin(teams, sql`${teams.id} = ANY(${headlines.teamIds})`)
         .where(
           and(
             eq(teams.companyId, companyId),
@@ -5410,8 +5410,8 @@ export class DatabaseStorage implements IStorage {
           title: row.headline.title,
           description: row.headline.description || undefined,
           team: row.team ? { id: row.team.id, name: row.team.name } : undefined,
-          status: row.headline.status,
-          createdAt: row.headline.createdAt
+          status: row.headline.status || undefined,
+          createdAt: row.headline.createdAt || new Date()
         });
       });
     }
@@ -5443,7 +5443,7 @@ export class DatabaseStorage implements IStorage {
           title: row.knowledge.title,
           description: row.knowledge.content?.substring(0, 200) + '...' || undefined,
           team: row.team ? { id: row.team.id, name: row.team.name } : undefined,
-          createdAt: row.knowledge.createdAt
+          createdAt: row.knowledge.createdAt || new Date()
         });
       });
     }
