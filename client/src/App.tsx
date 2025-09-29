@@ -84,13 +84,15 @@ function Router() {
 }
 
 function App() {
-  // Testing QueryClientProvider step by step
+  // Testing ThemeProvider step by step
   return (
     <QueryClientProvider client={queryClient}>
-      <div style={{ padding: "20px" }}>
-        <h1>App Loading Test - Step 1: QueryClient</h1>
-        <p>If you can see this, QueryClient is working correctly.</p>
-      </div>
+      <ThemeProvider defaultPreferences={{ theme: "light" }} storageKey="dayzero-ui-preferences">
+        <div style={{ padding: "20px" }}>
+          <h1>App Loading Test - Step 2: ThemeProvider</h1>
+          <p>If you can see this, ThemeProvider is working correctly.</p>
+        </div>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }
