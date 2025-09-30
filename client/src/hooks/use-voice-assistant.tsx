@@ -284,6 +284,11 @@ export function useVoiceAssistant() {
       source.connect(processor);
       processor.connect(audioContext.destination);
       
+      // CRITICAL: Prevent garbage collection by storing global references
+      // Without this, browser GC kills the processor after first chunk!
+      (window as any).voiceAudioContext = audioContext;
+      (window as any).voiceProcessor = processor;
+      
       console.log('✅ Audio capture started successfully');
       setState(prev => ({ ...prev, isListening: true }));
       
