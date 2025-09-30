@@ -14,13 +14,6 @@ export class PWAManager {
   }
 
   async init(): Promise<void> {
-    // Skip service worker registration during development to prevent caching issues
-    if (import.meta.env.DEV) {
-      console.log('⚠️ Development mode: service worker registration skipped to prevent caching issues');
-      console.log('📱 PWA features disabled during development but app will still function');
-      return;
-    }
-
     // Check if we're in a secure context (required for service workers)
     if (!window.isSecureContext && location.hostname !== 'localhost') {
       console.log('⚠️ Not in secure context, service worker registration skipped');

@@ -242,7 +242,7 @@ export function setupAuth(app: Express) {
 
         const msg = {
           to: email,
-          from: 'team@webware.io',
+          from: process.env.SENDGRID_FROM_EMAIL || 'noreply@day0.team',
           subject: 'Password Reset - DayZero.TEAM',
           html: `
             <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -305,22 +305,7 @@ export function setupAuth(app: Express) {
       // Clear the reset token
       await storage.clearPasswordResetToken(user.id);
 
-      // Auto-login the user after successful password reset
-      req.login(user, async (err) => {
-        if (err) {
-          console.error('Error auto-logging in after password reset:', err);
-          return res.status(200).json({ message: "Password successfully reset", autoLoginFailed: true });
-        }
-        
-        try {
-          // Update last login
-          await storage.updateUserLastLogin(user.id);
-          res.status(200).json({ message: "Password successfully reset", user: user });
-        } catch (error) {
-          console.error('Error updating last login after password reset:', error);
-          res.status(200).json({ message: "Password successfully reset", user: user });
-        }
-      });
+      res.status(200).json({ message: "Password successfully reset" });
     } catch (error) {
       next(error);
     }

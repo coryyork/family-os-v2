@@ -1,9 +1,9 @@
 // DayZero.TEAM Service Worker
 // Provides offline functionality, caching, and background sync
 
-const CACHE_NAME = 'dayzero-team-v3';
-const STATIC_CACHE = 'dayzero-static-v3';
-const DYNAMIC_CACHE = 'dayzero-dynamic-v3';
+const CACHE_NAME = 'dayzero-team-v1';
+const STATIC_CACHE = 'dayzero-static-v1';
+const DYNAMIC_CACHE = 'dayzero-dynamic-v1';
 
 // Resources to cache immediately
 const STATIC_ASSETS = [

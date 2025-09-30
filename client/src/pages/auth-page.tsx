@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { Redirect, useLocation, useSearch } from "wouter";
+import { Redirect } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,9 +10,6 @@ import { insertUserSchema } from "@shared/schema";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { z } from "zod";
 import { Loader2 } from "lucide-react";
-import { useMutation } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
-import { useToast } from "@/hooks/use-toast";
 
 const loginSchema = z.object({
   username: z.string().email("Please enter a valid email"),
@@ -26,30 +23,12 @@ const registerSchema = insertUserSchema.extend({
   path: ["confirmPassword"],
 });
 
-const forgotPasswordSchema = z.object({
-  email: z.string().email("Please enter a valid email"),
-});
-
-const resetPasswordSchema = z.object({
-  password: z.string().min(6, "Password must be at least 6 characters"),
-  confirmPassword: z.string(),
-}).refine((data) => data.password === data.confirmPassword, {
-  message: "Passwords don't match",
-  path: ["confirmPassword"],
-});
-
 type LoginFormData = z.infer<typeof loginSchema>;
 type RegisterFormData = z.infer<typeof registerSchema>;
-type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>;
-type ResetPasswordFormData = z.infer<typeof resetPasswordSchema>;
 
 export default function AuthPage() {
   const { user, loginMutation, registerMutation } = useAuth();
   const [showRegister, setShowRegister] = useState(false);
-  const [showForgotPassword, setShowForgotPassword] = useState(false);
-  const [resetToken, setResetToken] = useState<string | null>(null);
-  const { toast } = useToast();
-  const searchString = useSearch();
 
   const loginForm = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
@@ -71,79 +50,6 @@ export default function AuthPage() {
     },
   });
 
-  const forgotPasswordForm = useForm<ForgotPasswordFormData>({
-    resolver: zodResolver(forgotPasswordSchema),
-    defaultValues: {
-      email: "",
-    },
-  });
-
-  const resetPasswordForm = useForm<ResetPasswordFormData>({
-    resolver: zodResolver(resetPasswordSchema),
-    defaultValues: {
-      password: "",
-      confirmPassword: "",
-    },
-  });
-
-  useEffect(() => {
-    const params = new URLSearchParams(searchString);
-    const token = params.get('reset');
-    if (token) {
-      setResetToken(token);
-    }
-  }, [searchString]);
-
-  const forgotPasswordMutation = useMutation({
-    mutationFn: async (data: ForgotPasswordFormData) => {
-      const res = await apiRequest("POST", "/api/auth/forgot-password", data);
-      return res.json();
-    },
-    onSuccess: () => {
-      toast({
-        title: "Reset link sent",
-        description: "Check your email for a password reset link",
-      });
-      forgotPasswordForm.reset();
-      setShowForgotPassword(false);
-    },
-    onError: (error: Error) => {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to send reset link",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const resetPasswordMutation = useMutation({
-    mutationFn: async (data: ResetPasswordFormData) => {
-      const res = await apiRequest("POST", "/api/auth/reset-password", {
-        token: resetToken,
-        password: data.password,
-      });
-      return res.json();
-    },
-    onSuccess: (response: any) => {
-      if (response.user) {
-        // User was auto-logged in, redirect to home
-        toast({ title: "Password reset successful", description: "You have been logged in automatically." });
-        window.location.href = "/";
-      } else {
-        // Auto-login failed, show success message
-        toast({ title: "Password reset successful", description: "Please log in with your new password." });
-        setResetToken(null); // Clear reset token to show login form
-      }
-    },
-    onError: (error: Error) => {
-      toast({
-        title: "Error",
-        description: error.message || "Invalid or expired reset token",
-        variant: "destructive",
-      });
-    },
-  });
-
   const onLoginSubmit = (data: LoginFormData) => {
     loginMutation.mutate(data);
   };
@@ -151,14 +57,6 @@ export default function AuthPage() {
   const onRegisterSubmit = (data: RegisterFormData) => {
     const { confirmPassword, ...registerData } = data;
     registerMutation.mutate(registerData);
-  };
-
-  const onForgotPasswordSubmit = (data: ForgotPasswordFormData) => {
-    forgotPasswordMutation.mutate(data);
-  };
-
-  const onResetPasswordSubmit = (data: ResetPasswordFormData) => {
-    resetPasswordMutation.mutate(data);
   };
 
   // Redirect if already authenticated (after all hooks are defined)
@@ -181,144 +79,7 @@ export default function AuthPage() {
             </div>
           </div>
 
-          {resetToken ? (
-            <Card>
-              <CardHeader className="pb-4">
-                <CardTitle className="text-xl sm:text-2xl">Set New Password</CardTitle>
-                <CardDescription className="text-sm">
-                  Enter your new password below
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Form {...resetPasswordForm}>
-                  <form onSubmit={resetPasswordForm.handleSubmit(onResetPasswordSubmit)} className="space-y-5">
-                    <FormField
-                      control={resetPasswordForm.control}
-                      name="password"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>New Password</FormLabel>
-                          <FormControl>
-                            <Input 
-                              type="password" 
-                              placeholder="Enter your new password" 
-                              data-testid="input-password-reset"
-                              className="h-11 text-base"
-                              {...field} 
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={resetPasswordForm.control}
-                      name="confirmPassword"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Confirm New Password</FormLabel>
-                          <FormControl>
-                            <Input 
-                              type="password" 
-                              placeholder="Confirm your new password" 
-                              data-testid="input-confirm-password-reset"
-                              className="h-11 text-base"
-                              {...field} 
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <Button 
-                      type="submit" 
-                      className="w-full h-11 text-base font-medium touch-manipulation" 
-                      disabled={resetPasswordMutation.isPending}
-                      data-testid="button-reset-password"
-                    >
-                      {resetPasswordMutation.isPending ? (
-                        <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                      ) : null}
-                      Reset Password
-                    </Button>
-                  </form>
-                </Form>
-              </CardContent>
-            </Card>
-          ) : showForgotPassword ? (
-            <Card>
-              <CardHeader className="pb-4">
-                <CardTitle className="text-xl sm:text-2xl">Reset Password</CardTitle>
-                <CardDescription className="text-sm">
-                  Enter your email address and we'll send you a reset link
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {/* Test input - temporary debugging */}
-                <div className="mb-4 p-2 border border-yellow-500 bg-yellow-50 dark:bg-yellow-900/10">
-                  <p className="text-xs text-yellow-700 dark:text-yellow-400 mb-1">Test Input (for debugging):</p>
-                  <input 
-                    type="text" 
-                    placeholder="Can you type here?" 
-                    className="w-full p-2 border rounded"
-                    onChange={(e) => console.log('Test input:', e.target.value)}
-                  />
-                </div>
-                
-                <Form {...forgotPasswordForm}>
-                  <form onSubmit={forgotPasswordForm.handleSubmit(onForgotPasswordSubmit)} className="space-y-5">
-                    <FormField
-                      control={forgotPasswordForm.control}
-                      name="email"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Email</FormLabel>
-                          <FormControl>
-                            <Input 
-                              type="email" 
-                              placeholder="Enter your email" 
-                              data-testid="input-email-forgot-password"
-                              className="h-11 text-base"
-                              disabled={false}
-                              readOnly={false}
-                              {...field} 
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <Button 
-                      type="submit" 
-                      className="w-full h-11 text-base font-medium touch-manipulation" 
-                      disabled={forgotPasswordMutation.isPending}
-                      data-testid="button-send-reset-link"
-                    >
-                      {forgotPasswordMutation.isPending ? (
-                        <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                      ) : null}
-                      Send Reset Link
-                    </Button>
-                  </form>
-                </Form>
-                
-                {/* Back to Sign In Link */}
-                <div className="text-center mt-4">
-                  <p className="text-sm text-muted-foreground">
-                    Remember your password?{" "}
-                    <button
-                      type="button"
-                      onClick={() => setShowForgotPassword(false)}
-                      className="text-foreground hover:underline font-medium"
-                      data-testid="link-back-to-signin"
-                    >
-                      Back to sign in
-                    </button>
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-          ) : !showRegister ? (
+          {!showRegister ? (
               <Card>
                 <CardHeader className="pb-4">
                   <CardTitle className="text-xl sm:text-2xl">Welcome back</CardTitle>
@@ -367,20 +128,6 @@ export default function AuthPage() {
                           </FormItem>
                         )}
                       />
-                      {/* Forgot Password Link - moved outside FormItem */}
-                      <div className="text-right -mt-3">
-                        <button 
-                          type="button"
-                          onClick={() => {
-                            forgotPasswordForm.reset();
-                            setShowForgotPassword(true);
-                          }}
-                          className="text-sm text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 underline font-medium"
-                          data-testid="link-forgot-password"
-                        >
-                          Forgot password?
-                        </button>
-                      </div>
                       <Button 
                         type="submit" 
                         className="w-full h-11 text-base font-medium touch-manipulation" 
