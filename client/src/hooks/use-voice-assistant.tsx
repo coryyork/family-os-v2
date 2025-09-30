@@ -233,7 +233,19 @@ export function useVoiceAssistant() {
       });
       
       mediaStreamRef.current = stream;
-      console.log('✅ Microphone access granted');
+      
+      // DEBUG: Check stream tracks
+      const audioTracks = stream.getAudioTracks();
+      console.log('✅ Microphone access granted', {
+        trackCount: audioTracks.length,
+        tracks: audioTracks.map(t => ({
+          id: t.id,
+          label: t.label,
+          enabled: t.enabled,
+          readyState: t.readyState,
+          muted: t.muted
+        }))
+      });
       
       // Create audio context - EXACTLY matching user's working app configuration
       const audioContext = new AudioContext({ sampleRate: 24000 });
@@ -242,6 +254,7 @@ export function useVoiceAssistant() {
       console.log('🔊 AudioContext created - state:', audioContext.state, 'sampleRate:', audioContext.sampleRate);
       
       const source = audioContext.createMediaStreamSource(stream);
+      console.log('🎙️ MediaStreamSource created from stream');
       
       // Use ScriptProcessorNode (deprecated but proven to work in user's app)
       // 4096 samples @ 24kHz = ~170ms per chunk = ~6 messages/sec
