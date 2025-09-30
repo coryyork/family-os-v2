@@ -212,8 +212,8 @@ CONVERSATION GUIDELINES:
           output_audio_format: "pcm16",
           turn_detection: {
             type: "server_vad",
-            threshold: 0.5,  // Balanced sensitivity - not too aggressive
-            silence_duration_ms: 700,  // Wait 700ms of silence before considering speech ended (allows natural pauses)
+            threshold: 0.6,  // Higher threshold - less sensitive to background noise
+            silence_duration_ms: 1000,  // Wait 1000ms of silence before considering speech ended (prevents premature commits)
             prefix_padding_ms: 300  // Pad audio before detected speech for better context
           },
           modalities: ["text", "audio"]
