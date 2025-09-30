@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { Redirect } from "wouter";
+import { Redirect, useLocation, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,15 +30,26 @@ const forgotPasswordSchema = z.object({
   email: z.string().email("Please enter a valid email"),
 });
 
+const resetPasswordSchema = z.object({
+  password: z.string().min(6, "Password must be at least 6 characters"),
+  confirmPassword: z.string(),
+}).refine((data) => data.password === data.confirmPassword, {
+  message: "Passwords don't match",
+  path: ["confirmPassword"],
+});
+
 type LoginFormData = z.infer<typeof loginSchema>;
 type RegisterFormData = z.infer<typeof registerSchema>;
 type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>;
+type ResetPasswordFormData = z.infer<typeof resetPasswordSchema>;
 
 export default function AuthPage() {
   const { user, loginMutation, registerMutation } = useAuth();
   const [showRegister, setShowRegister] = useState(false);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [resetToken, setResetToken] = useState<string | null>(null);
   const { toast } = useToast();
+  const searchString = useSearch();
 
   const loginForm = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
@@ -67,6 +78,22 @@ export default function AuthPage() {
     },
   });
 
+  const resetPasswordForm = useForm<ResetPasswordFormData>({
+    resolver: zodResolver(resetPasswordSchema),
+    defaultValues: {
+      password: "",
+      confirmPassword: "",
+    },
+  });
+
+  useEffect(() => {
+    const params = new URLSearchParams(searchString);
+    const token = params.get('reset');
+    if (token) {
+      setResetToken(token);
+    }
+  }, [searchString]);
+
   const forgotPasswordMutation = useMutation({
     mutationFn: async (data: ForgotPasswordFormData) => {
       const res = await apiRequest("POST", "/api/auth/forgot-password", data);
@@ -89,6 +116,34 @@ export default function AuthPage() {
     },
   });
 
+  const resetPasswordMutation = useMutation({
+    mutationFn: async (data: ResetPasswordFormData) => {
+      const res = await apiRequest("POST", "/api/auth/reset-password", {
+        token: resetToken,
+        password: data.password,
+      });
+      return res.json();
+    },
+    onSuccess: (response: any) => {
+      if (response.user) {
+        // User was auto-logged in, redirect to home
+        toast({ title: "Password reset successful", description: "You have been logged in automatically." });
+        window.location.href = "/";
+      } else {
+        // Auto-login failed, show success message
+        toast({ title: "Password reset successful", description: "Please log in with your new password." });
+        setResetToken(null); // Clear reset token to show login form
+      }
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Invalid or expired reset token",
+        variant: "destructive",
+      });
+    },
+  });
+
   const onLoginSubmit = (data: LoginFormData) => {
     loginMutation.mutate(data);
   };
@@ -100,6 +155,10 @@ export default function AuthPage() {
 
   const onForgotPasswordSubmit = (data: ForgotPasswordFormData) => {
     forgotPasswordMutation.mutate(data);
+  };
+
+  const onResetPasswordSubmit = (data: ResetPasswordFormData) => {
+    resetPasswordMutation.mutate(data);
   };
 
   // Redirect if already authenticated (after all hooks are defined)
@@ -122,7 +181,71 @@ export default function AuthPage() {
             </div>
           </div>
 
-          {showForgotPassword ? (
+          {resetToken ? (
+            <Card>
+              <CardHeader className="pb-4">
+                <CardTitle className="text-xl sm:text-2xl">Set New Password</CardTitle>
+                <CardDescription className="text-sm">
+                  Enter your new password below
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Form {...resetPasswordForm}>
+                  <form onSubmit={resetPasswordForm.handleSubmit(onResetPasswordSubmit)} className="space-y-5">
+                    <FormField
+                      control={resetPasswordForm.control}
+                      name="password"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>New Password</FormLabel>
+                          <FormControl>
+                            <Input 
+                              type="password" 
+                              placeholder="Enter your new password" 
+                              data-testid="input-password-reset"
+                              className="h-11 text-base"
+                              {...field} 
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={resetPasswordForm.control}
+                      name="confirmPassword"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Confirm New Password</FormLabel>
+                          <FormControl>
+                            <Input 
+                              type="password" 
+                              placeholder="Confirm your new password" 
+                              data-testid="input-confirm-password-reset"
+                              className="h-11 text-base"
+                              {...field} 
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <Button 
+                      type="submit" 
+                      className="w-full h-11 text-base font-medium touch-manipulation" 
+                      disabled={resetPasswordMutation.isPending}
+                      data-testid="button-reset-password"
+                    >
+                      {resetPasswordMutation.isPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                      ) : null}
+                      Reset Password
+                    </Button>
+                  </form>
+                </Form>
+              </CardContent>
+            </Card>
+          ) : showForgotPassword ? (
             <Card>
               <CardHeader className="pb-4">
                 <CardTitle className="text-xl sm:text-2xl">Reset Password</CardTitle>
