@@ -37,7 +37,11 @@ export function VoiceAssistantSimple({ className }: VoiceAssistantSimpleProps) {
       return; // Don't reconnect if we were just stopping
     }
     
-    if (isConnected) {
+    if (isConnected && sessionReady && !isSpeaking) {
+      // Session is ready and not speaking - start microphone  
+      console.log('🎤 User clicked to start speaking!');
+      startListening();
+    } else if (isConnected) {
       // Disconnect
       disconnect();
     } else {
@@ -45,17 +49,17 @@ export function VoiceAssistantSimple({ className }: VoiceAssistantSimpleProps) {
       setIsConnecting(true);
       await connect();
       setIsConnecting(false);
-      // Microphone will start immediately when connected
+      // Don't auto-start mic - wait for user to click again
     }
-  }, [isConnected, isListening, connect, disconnect, stopListening]);
+  }, [isConnected, isListening, sessionReady, isSpeaking, connect, disconnect, startListening, stopListening]);
 
-  // Auto-start microphone when session is ready (NOT just when connected)
+  // Don't auto-start microphone - wait for user to click button
+  // This gives user time to prepare what they want to say
   useEffect(() => {
-    if (isConnected && sessionReady && !isListening && !isSpeaking) {
-      console.log('🚀 Session ready - starting microphone now!');
-      startListening(); // Only start after OpenAI session is configured
+    if (sessionReady) {
+      console.log('✅ Session ready - user can now click button to speak!');
     }
-  }, [isConnected, sessionReady, isListening, isSpeaking, startListening]);
+  }, [sessionReady]);
 
   // Determine button state and appearance
   const getButtonVariant = () => {
