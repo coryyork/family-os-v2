@@ -36,7 +36,7 @@ async function prepareKnowledgeBaseContext(companyId: string, userId: string): P
       storage.getUserTodos(userId),
       storage.getGoalsByUser(userId),
       storage.getUserAssignedIssues(userId, companyId),
-      storage.getKnowledgeItems(companyId, userId),
+      storage.listKnowledgeItems({ companyId, userId }),
       storage.getUserTeams(userId)
     ]);
     
