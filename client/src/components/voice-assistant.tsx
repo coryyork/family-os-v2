@@ -77,12 +77,42 @@ export function VoiceAssistant() {
       console.log("🎵 Audio context created with sample rate:", audioContextRef.current.sampleRate);
       
       sourceRef.current = audioContextRef.current.createMediaStreamSource(stream);
-      processorRef.current = audioContextRef.current.createScriptProcessor(4096, 1, 1);
+      // Reduced buffer size from 4096 to 1024 for ~40ms latency instead of ~170ms
+      processorRef.current = audioContextRef.current.createScriptProcessor(1024, 1, 1);
       
       let audioChunksSent = 0;
+      let lastInterruptTime = 0;
+      const INTERRUPT_COOLDOWN = 200; // ms
+      
       processorRef.current.onaudioprocess = (e) => {
         if (wsRef.current?.readyState === WebSocket.OPEN && !isMuted) {
           const inputData = e.inputBuffer.getChannelData(0);
+          
+          // Client-side voice activity detection (VAD) for instant interruption
+          // Calculate RMS (Root Mean Square) to detect voice energy
+          let sumSquares = 0;
+          for (let i = 0; i < inputData.length; i++) {
+            sumSquares += inputData[i] * inputData[i];
+          }
+          const rms = Math.sqrt(sumSquares / inputData.length);
+          
+          // If user is speaking (RMS above threshold) AND AI is currently speaking
+          // Immediately stop playback and cancel response
+          const now = Date.now();
+          const RMS_THRESHOLD = 0.02; // Adjust if too sensitive/insensitive
+          if (rms > RMS_THRESHOLD && 
+              (isSpeaking || activeAudioSourcesRef.current.length > 0) &&
+              (now - lastInterruptTime) > INTERRUPT_COOLDOWN) {
+            console.log(`🚫 CLIENT INTERRUPT: User speaking (RMS: ${rms.toFixed(4)}) - stopping AI immediately`);
+            stopAllAudio();
+            setIsSpeaking(false);
+            // Send cancel directly to OpenAI via server
+            wsRef.current.send(JSON.stringify({
+              type: "response.cancel"
+            }));
+            lastInterruptTime = now;
+          }
+          
           const pcm16 = convertFloat32ToPCM16(inputData);
           const uint8Array = new Uint8Array(pcm16.buffer);
           
