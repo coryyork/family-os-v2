@@ -4974,11 +4974,12 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       console.log('🎤 Upgrading voice WebSocket');
       
       // Helper to send proper HTTP error response before destroying socket
-      const rejectWithError = (statusCode: number, message: string) => {
-        console.error(`❌ Voice WebSocket rejected: ${message}`);
+      const rejectWithError = (statusCode: number, statusText: string, message: string) => {
+        console.error(`❌ Voice WebSocket rejected (${statusCode}): ${message}`);
         socket.write(
-          `HTTP/1.1 ${statusCode} ${message}\r\n` +
+          `HTTP/1.1 ${statusCode} ${statusText}\r\n` +
           `Content-Type: text/plain\r\n` +
+          `Content-Length: ${message.length}\r\n` +
           `Connection: close\r\n` +
           `\r\n` +
           message
@@ -4987,7 +4988,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       };
       
       if (!request.headers.origin) {
-        rejectWithError(403, 'Missing Origin header');
+        rejectWithError(403, 'Forbidden', 'Missing Origin header');
         return;
       }
       
@@ -4995,7 +4996,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       const expectedHost = request.headers.host;
       
       if (originHost !== expectedHost) {
-        rejectWithError(403, 'Origin mismatch');
+        rejectWithError(403, 'Forbidden', 'Origin mismatch');
         return;
       }
       
@@ -5011,8 +5012,17 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       sessionMiddleware(request as any, mockRes as any, async () => {
         const req = request as any;
         
+        // Detailed session debugging for iOS issues
+        console.log('🔍 Voice WS Session Check:', {
+          hasSession: !!req.session,
+          hasPassport: !!req.session?.passport,
+          hasUser: !!req.session?.passport?.user,
+          cookies: req.headers.cookie,
+          userAgent: req.headers['user-agent']
+        });
+        
         if (!req.session || !req.session.passport || !req.session.passport.user) {
-          rejectWithError(401, 'Authentication required. Please sign in again.');
+          rejectWithError(401, 'Unauthorized', 'Authentication required. Please sign in again.');
           return;
         }
         
@@ -5021,14 +5031,14 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           : req.session.passport.user.id;
         
         if (!userId) {
-          rejectWithError(401, 'Invalid session. Please sign in again.');
+          rejectWithError(401, 'Unauthorized', 'Invalid session. Please sign in again.');
           return;
         }
         
         try {
           const user = await storage.getUser(userId);
           if (!user || !user.companyId) {
-            rejectWithError(401, 'User not found. Please sign in again.');
+            rejectWithError(401, 'Unauthorized', 'User not found. Please sign in again.');
             return;
           }
           
@@ -5037,7 +5047,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           });
         } catch (error) {
           console.error('❌ Error fetching user for voice WebSocket:', error);
-          rejectWithError(500, 'Internal server error');
+          rejectWithError(500, 'Internal Server Error', 'Internal server error');
         }
       });
     } else {
