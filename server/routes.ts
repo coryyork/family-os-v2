@@ -19,6 +19,8 @@ import { ObjectPermission } from "./objectAcl";
 import OpenAI from "openai";
 import { getToolDefinitions, executeTool } from "./ai-tools";
 import { googleCalendarService } from "./google-calendar-service";
+import { handleVoiceWebSocket } from "./voice-proxy";
+import { sessionMiddleware } from "./auth";
 import { 
   parseSendGridInboundParse, 
   extractTokenFromEmail, 
@@ -4952,8 +4954,11 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   });
 
 
+  // Create WebSocket server for voice
+  const voiceWss = new WebSocketServer({ noServer: true });
+  
   // Handle WebSocket upgrade requests
-  httpServer.on('upgrade', (request, socket, head) => {
+  httpServer.on('upgrade', async (request, socket, head) => {
     const pathname = request.url?.split('?')[0] || '';
     const url = new URL(request.url || '', `http://${request.headers.host}`);
     const hasVoiceParams = url.searchParams.has('userId') && url.searchParams.has('companyId');
@@ -4964,6 +4969,68 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       console.log('🚀 Upgrading presence WebSocket');
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
+      });
+    } else if (pathname === '/api/voice/realtime') {
+      console.log('🎤 Upgrading voice WebSocket');
+      
+      if (!request.headers.origin) {
+        console.error('❌ Missing Origin header for voice WebSocket');
+        socket.destroy();
+        return;
+      }
+      
+      const originHost = new URL(request.headers.origin).host;
+      const expectedHost = request.headers.host;
+      
+      if (originHost !== expectedHost) {
+        console.error('❌ Origin mismatch for voice WebSocket');
+        socket.destroy();
+        return;
+      }
+      
+      const mockRes = {
+        getHeader: () => undefined,
+        setHeader: () => {},
+        removeHeader: () => {},
+        writeHead: () => {},
+        end: () => {},
+        headersSent: false
+      };
+      
+      sessionMiddleware(request as any, mockRes as any, async () => {
+        const req = request as any;
+        
+        if (!req.session || !req.session.passport || !req.session.passport.user) {
+          console.error('❌ Unauthenticated voice WebSocket request');
+          socket.destroy();
+          return;
+        }
+        
+        const userId = typeof req.session.passport.user === 'string' 
+          ? req.session.passport.user 
+          : req.session.passport.user.id;
+        
+        if (!userId) {
+          console.error('❌ No userId in voice WebSocket session');
+          socket.destroy();
+          return;
+        }
+        
+        try {
+          const user = await storage.getUser(userId);
+          if (!user || !user.companyId) {
+            console.error('❌ User not found or missing companyId for voice WebSocket');
+            socket.destroy();
+            return;
+          }
+          
+          voiceWss.handleUpgrade(request, socket, head, (ws) => {
+            handleVoiceWebSocket(ws, request, user.id, user.companyId);
+          });
+        } catch (error) {
+          console.error('❌ Error fetching user for voice WebSocket:', error);
+          socket.destroy();
+        }
       });
     } else {
       // Silently reject HMR and other development connections to reduce log noise

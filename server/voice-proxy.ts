@@ -1,0 +1,330 @@
+import { WebSocket } from 'ws';
+import OpenAI from 'openai';
+import { storage } from './storage';
+import { aiToolFunctions, executeTool } from './ai-tools';
+import { webSocketBroadcaster } from './websocket-broadcaster';
+
+const openai = new OpenAI({
+  apiKey: process.env.OPENAI_API_KEY!,
+});
+
+interface VoiceSession {
+  userId: string;
+  companyId: string;
+  userTimezone: string;
+  clientWs: WebSocket;
+  openaiWs: WebSocket | null;
+}
+
+const activeSessions = new Map<string, VoiceSession>();
+
+async function prepareKnowledgeBaseContext(companyId: string, userId: string): Promise<string> {
+  try {
+    console.log(`📚 Preparing knowledge base for user ${userId} in company ${companyId}`);
+    
+    const [
+      company,
+      aiSettings,
+      userTodos,
+      userGoals,
+      userIssues,
+      knowledgeItems,
+      userTeams
+    ] = await Promise.all([
+      storage.getCompany(companyId),
+      storage.getAISettings(companyId),
+      storage.getUserTodos(userId),
+      storage.getGoalsByUser(userId),
+      storage.getUserIssues(userId, companyId),
+      storage.getKnowledgeItems(companyId, userId),
+      storage.getUserTeams(userId)
+    ]);
+    
+    const todosContext = userTodos
+      .map(todo => `- ${todo.title} (${todo.status}${todo.dueDate ? `, due: ${todo.dueDate}` : ''})`)
+      .join('\n');
+    
+    const goalsContext = userGoals
+      .map(goal => `- ${goal.title} (${goal.status}${goal.dueDate ? `, due: ${goal.dueDate}` : ''})`)
+      .join('\n');
+    
+    const issuesContext = userIssues
+      .map(issue => `- ${issue.title} (${issue.status}${issue.priority ? `, priority: ${issue.priority}` : ''})`)
+      .join('\n');
+    
+    const knowledgeContext = knowledgeItems
+      .map((item, index) => `
+KNOWLEDGE ITEM ${index + 1}: ${item.title}
+CONTENT: ${item.content}
+`)
+      .join('\n');
+    
+    const teamsContext = userTeams
+      .map(team => `- ${team.name}`)
+      .join('\n');
+    
+    return `
+ORGANIZATION: ${company?.name || 'Unknown'}
+AI IDENTITY: ${aiSettings?.aiName || 'Assistant'}
+
+USER'S TEAMS:
+${teamsContext || 'No teams'}
+
+USER'S CURRENT TODOS:
+${todosContext || 'No todos'}
+
+USER'S GOALS:
+${goalsContext || 'No goals'}
+
+USER'S ISSUES:
+${issuesContext || 'No issues'}
+
+KNOWLEDGE BASE:
+${knowledgeContext || 'No knowledge items'}
+
+INSTRUCTIONS:
+- You have complete access to the user's current work context
+- When user asks about their todos, goals, or issues, reference the data above
+- Use the appropriate tool functions to create, update, or manage items
+- Always include the user's timezone when creating time-sensitive items
+`.trim();
+  } catch (error) {
+    console.error('Error preparing knowledge base:', error);
+    return 'Knowledge base unavailable';
+  }
+}
+
+function convertToolsToRealtimeFormat() {
+  return aiToolFunctions.map(tool => ({
+    type: "function" as const,
+    name: tool.name,
+    description: tool.description,
+    parameters: tool.parameters
+  }));
+}
+
+export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, userId: string, companyId: string) {
+  console.log(`🎤 Voice WebSocket connected for user ${userId}`);
+  
+  const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const sessionId = `${userId}-${Date.now()}`;
+  
+  const session: VoiceSession = {
+    userId,
+    companyId,
+    userTimezone,
+    clientWs,
+    openaiWs: null
+  };
+  
+  activeSessions.set(sessionId, session);
+  
+  try {
+    const knowledgeBaseContext = await prepareKnowledgeBaseContext(companyId, userId);
+    
+    const openaiWs = new WebSocket(
+      'wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-12-17',
+      {
+        headers: {
+          'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+          'OpenAI-Beta': 'realtime=v1'
+        }
+      }
+    );
+    
+    session.openaiWs = openaiWs;
+    
+    openaiWs.on('open', () => {
+      console.log('✅ Connected to OpenAI Realtime API');
+      
+      const sessionConfig = {
+        type: 'session.update',
+        session: {
+          tools: convertToolsToRealtimeFormat(),
+          instructions: `${knowledgeBaseContext}
+
+User's timezone: ${userTimezone}
+
+When user requests to create, update, or manage todos, goals, or issues, use the appropriate tool functions.
+Be conversational and helpful. Acknowledge actions with natural responses.`,
+          input_audio_format: "pcm16",
+          output_audio_format: "pcm16",
+          turn_detection: {
+            type: "server_vad",
+            threshold: 0.5,
+            silence_duration_ms: 500,
+            prefix_padding_ms: 300,
+            create_response: true
+          },
+          modalities: ["text", "audio"]
+        }
+      };
+      
+      openaiWs.send(JSON.stringify(sessionConfig));
+    });
+    
+    openaiWs.on('message', async (data: Buffer) => {
+      try {
+        const message = JSON.parse(data.toString());
+        
+        if (message.type === 'response.audio.delta') {
+          clientWs.send(JSON.stringify({
+            type: 'audio',
+            audio: message.delta
+          }));
+        } else if (message.type === 'response.audio.done') {
+          clientWs.send(JSON.stringify({
+            type: 'speech_stopped'
+          }));
+        } else if (message.type === 'conversation.item.input_audio_transcription.completed') {
+          clientWs.send(JSON.stringify({
+            type: 'transcript_user',
+            text: message.transcript
+          }));
+        } else if (message.type === 'response.audio_transcript.delta') {
+          // Stream assistant transcript as it's generated
+          clientWs.send(JSON.stringify({
+            type: 'transcript_assistant',
+            text: message.delta
+          }));
+        } else if (message.type === 'response.function_call_arguments.done') {
+          console.log(`🔧 Function call: ${message.name}`);
+          const args = JSON.parse(message.arguments);
+          
+          try {
+            const result = await executeTool(
+              message.name,
+              args,
+              { userId, companyId }
+            );
+            
+            openaiWs.send(JSON.stringify({
+              type: 'conversation.item.create',
+              item: {
+                type: 'function_call_output',
+                call_id: message.call_id,
+                output: JSON.stringify(result)
+              }
+            }));
+            
+            openaiWs.send(JSON.stringify({
+              type: 'response.create'
+            }));
+            
+            clientWs.send(JSON.stringify({
+              type: 'tool_executed',
+              toolName: message.name,
+              result
+            }));
+            
+            broadcastCacheInvalidation(message.name, companyId);
+          } catch (error: any) {
+            console.error(`Error executing tool ${message.name}:`, error);
+            openaiWs.send(JSON.stringify({
+              type: 'conversation.item.create',
+              item: {
+                type: 'function_call_output',
+                call_id: message.call_id,
+                output: JSON.stringify({ error: error.message || 'Tool execution failed' })
+              }
+            }));
+            
+            openaiWs.send(JSON.stringify({
+              type: 'response.create'
+            }));
+          }
+        } else if (message.type === 'input_audio_buffer.speech_started') {
+          clientWs.send(JSON.stringify({
+            type: 'speech_started'
+          }));
+        } else if (message.type === 'input_audio_buffer.speech_stopped') {
+          openaiWs.send(JSON.stringify({
+            type: 'input_audio_buffer.commit'
+          }));
+          
+          openaiWs.send(JSON.stringify({
+            type: 'response.create'
+          }));
+        } else if (message.type === 'error') {
+          console.error('OpenAI error:', message.error);
+          clientWs.send(JSON.stringify({
+            type: 'error',
+            error: message.error.message || 'Unknown error'
+          }));
+        }
+      } catch (error) {
+        console.error('Error processing OpenAI message:', error);
+      }
+    });
+    
+    openaiWs.on('error', (error) => {
+      console.error('OpenAI WebSocket error:', error);
+      clientWs.send(JSON.stringify({
+        type: 'error',
+        error: 'Connection to AI service failed'
+      }));
+    });
+    
+    openaiWs.on('close', () => {
+      console.log('OpenAI WebSocket closed');
+      clientWs.close();
+    });
+    
+    clientWs.on('message', (data: Buffer) => {
+      try {
+        const message = JSON.parse(data.toString());
+        
+        if (openaiWs.readyState === WebSocket.OPEN) {
+          openaiWs.send(JSON.stringify(message));
+        }
+      } catch (error) {
+        console.error('Error processing client message:', error);
+      }
+    });
+    
+    clientWs.on('close', () => {
+      console.log(`🔌 Voice WebSocket disconnected for user ${userId}`);
+      if (openaiWs.readyState === WebSocket.OPEN) {
+        openaiWs.close();
+      }
+      activeSessions.delete(sessionId);
+    });
+    
+    clientWs.on('error', (error) => {
+      console.error('Client WebSocket error:', error);
+      if (openaiWs.readyState === WebSocket.OPEN) {
+        openaiWs.close();
+      }
+    });
+    
+  } catch (error) {
+    console.error('Error setting up voice session:', error);
+    clientWs.send(JSON.stringify({
+      type: 'error',
+      error: 'Failed to initialize voice session'
+    }));
+    clientWs.close();
+    activeSessions.delete(sessionId);
+  }
+}
+
+function broadcastCacheInvalidation(toolName: string, companyId: string) {
+  const queryKeys: string[] = [];
+  
+  if (toolName.includes('todo')) {
+    queryKeys.push('/api/users', '/api/dashboard/team-todos', '/api/dashboard');
+  } else if (toolName.includes('goal')) {
+    queryKeys.push('/api/goals', '/api/dashboard');
+  } else if (toolName.includes('issue')) {
+    queryKeys.push('/api/issues', '/api/dashboard');
+  } else if (toolName.includes('knowledge')) {
+    queryKeys.push('/api/ai/knowledge', '/api/dashboard');
+  }
+  
+  if (queryKeys.length > 0) {
+    webSocketBroadcaster.broadcastCacheInvalidation(companyId, queryKeys, {
+      action: 'voice_assistant_update',
+      entityType: toolName
+    });
+  }
+}

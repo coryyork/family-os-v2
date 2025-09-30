@@ -36,31 +36,28 @@ async function comparePasswords(supplied: string, stored: string) {
   return timingSafeEqual(hashedBuf, suppliedBuf);
 }
 
-export function setupAuth(app: Express) {
-  // Only treat as production if NODE_ENV is explicitly set to production
-  // Don't use REPLIT_DEV_DOMAIN for cookie security decisions in development
-  const isProduction = process.env.NODE_ENV === "production";
-  
-  // Special handling for Replit preview environments to support Safari
-  const isReplitPreview = Boolean(process.env.REPLIT_DEV_DOMAIN);
-  
-  const sessionSettings: session.SessionOptions = {
-    secret: process.env.SESSION_SECRET!,
-    resave: false,
-    saveUninitialized: false,
-    store: storage.sessionStore,
-    cookie: {
-      // For Safari in Replit iframe: must use secure cookies with sameSite: "none"
-      secure: isProduction || isReplitPreview, 
-      httpOnly: true, // Prevent XSS attacks
-      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-      // Safari in iframe requires sameSite: "none" with secure: true
-      sameSite: (isProduction || isReplitPreview) ? "none" : "lax" as const
-    }
-  };
+// Session middleware export for WebSocket authentication
+const isProduction = process.env.NODE_ENV === "production";
+const isReplitPreview = Boolean(process.env.REPLIT_DEV_DOMAIN);
 
+const sessionSettings: session.SessionOptions = {
+  secret: process.env.SESSION_SECRET!,
+  resave: false,
+  saveUninitialized: false,
+  store: storage.sessionStore,
+  cookie: {
+    secure: isProduction || isReplitPreview, 
+    httpOnly: true,
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+    sameSite: (isProduction || isReplitPreview) ? "none" : "lax" as const
+  }
+};
+
+export const sessionMiddleware = session(sessionSettings);
+
+export function setupAuth(app: Express) {
   app.set("trust proxy", 1);
-  app.use(session(sessionSettings));
+  app.use(sessionMiddleware);
   app.use(passport.initialize());
   app.use(passport.session());
 
