@@ -99,7 +99,7 @@ export function VoiceAssistant() {
           // If user is speaking (RMS above threshold) AND AI is currently speaking
           // Immediately stop local playback (don't wait for server)
           const now = Date.now();
-          const RMS_THRESHOLD = 0.02; // Adjust if too sensitive/insensitive
+          const RMS_THRESHOLD = 0.03; // Adjust if too sensitive/insensitive
           if (rms > RMS_THRESHOLD && 
               (isSpeaking || activeAudioSourcesRef.current.length > 0) &&
               (now - lastInterruptTime) > INTERRUPT_COOLDOWN) {
