@@ -352,11 +352,11 @@ export default function AuthPage() {
                             </FormControl>
                             <FormMessage />
                             {/* Forgot Password Link */}
-                            <div className="text-right pt-1">
+                            <div className="text-right pt-2">
                               <button 
                                 type="button"
                                 onClick={() => setShowForgotPassword(true)}
-                                className="text-xs text-muted-foreground hover:text-foreground transition-colors underline-offset-4 hover:underline"
+                                className="text-sm text-blue-600 hover:text-blue-700 underline font-medium"
                                 data-testid="link-forgot-password"
                               >
                                 Forgot password?
