@@ -5013,16 +5013,26 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       sessionMiddleware(request as any, mockRes as any, async () => {
         const req = request as any;
         
-        // Detailed session debugging for iOS issues
+        // Detailed session debugging for iOS/Safari issues
+        const isSafari = req.headers['user-agent']?.includes('Safari') && !req.headers['user-agent']?.includes('Chrome');
         console.log('🔍 Voice WS Session Check:', {
           hasSession: !!req.session,
           hasPassport: !!req.session?.passport,
           hasUser: !!req.session?.passport?.user,
-          cookies: req.headers.cookie,
-          userAgent: req.headers['user-agent']
+          hasCookie: !!req.headers.cookie,
+          cookieLength: req.headers.cookie?.length || 0,
+          isSafari,
+          origin: req.headers.origin,
+          userAgent: req.headers['user-agent']?.substring(0, 100)
         });
         
         if (!req.session || !req.session.passport || !req.session.passport.user) {
+          console.error('❌ Voice WS: No valid session found', {
+            sessionExists: !!req.session,
+            passportExists: !!req.session?.passport,
+            userExists: !!req.session?.passport?.user,
+            isSafari
+          });
           rejectWithError(401, 'Unauthorized', 'Authentication required. Please sign in again.');
           return;
         }
