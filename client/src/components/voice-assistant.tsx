@@ -58,6 +58,7 @@ export function VoiceAssistant() {
   
   const setupMicrophone = async () => {
     try {
+      console.log("📱 Requesting microphone access...");
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
@@ -67,14 +68,17 @@ export function VoiceAssistant() {
         }
       });
       
+      console.log("✅ Microphone access granted, audio tracks:", stream.getAudioTracks().length);
       streamRef.current = stream;
       
       const AudioContextClass = (window.AudioContext || (window as any).webkitAudioContext) as typeof AudioContext;
       audioContextRef.current = new AudioContextClass({ sampleRate: 24000 });
+      console.log("🎵 Audio context created with sample rate:", audioContextRef.current.sampleRate);
       
       sourceRef.current = audioContextRef.current.createMediaStreamSource(stream);
       processorRef.current = audioContextRef.current.createScriptProcessor(4096, 1, 1);
       
+      let audioChunksSent = 0;
       processorRef.current.onaudioprocess = (e) => {
         if (wsRef.current?.readyState === WebSocket.OPEN && !isMuted) {
           const inputData = e.inputBuffer.getChannelData(0);
@@ -91,12 +95,17 @@ export function VoiceAssistant() {
             audio: btoa(binaryString)
           }));
           
+          audioChunksSent++;
+          if (audioChunksSent % 50 === 0) {
+            console.log(`🎤 Sent ${audioChunksSent} audio chunks (${uint8Array.length} bytes each)`);
+          }
+          
           setIsListening(true);
         }
       };
       
       sourceRef.current.connect(processorRef.current);
-      processorRef.current.connect(audioContextRef.current.destination);
+      // Don't connect to destination - we're only capturing, not playing back input
       
     } catch (err: any) {
       throw new Error(`Microphone access denied: ${err.message}`);
