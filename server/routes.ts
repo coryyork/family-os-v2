@@ -4973,9 +4973,21 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     } else if (pathname === '/api/voice/realtime') {
       console.log('🎤 Upgrading voice WebSocket');
       
-      if (!request.headers.origin) {
-        console.error('❌ Missing Origin header for voice WebSocket');
+      // Helper to send proper HTTP error response before destroying socket
+      const rejectWithError = (statusCode: number, message: string) => {
+        console.error(`❌ Voice WebSocket rejected: ${message}`);
+        socket.write(
+          `HTTP/1.1 ${statusCode} ${message}\r\n` +
+          `Content-Type: text/plain\r\n` +
+          `Connection: close\r\n` +
+          `\r\n` +
+          message
+        );
         socket.destroy();
+      };
+      
+      if (!request.headers.origin) {
+        rejectWithError(403, 'Missing Origin header');
         return;
       }
       
@@ -4983,8 +4995,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       const expectedHost = request.headers.host;
       
       if (originHost !== expectedHost) {
-        console.error('❌ Origin mismatch for voice WebSocket');
-        socket.destroy();
+        rejectWithError(403, 'Origin mismatch');
         return;
       }
       
@@ -5001,8 +5012,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
         const req = request as any;
         
         if (!req.session || !req.session.passport || !req.session.passport.user) {
-          console.error('❌ Unauthenticated voice WebSocket request');
-          socket.destroy();
+          rejectWithError(401, 'Authentication required. Please sign in again.');
           return;
         }
         
@@ -5011,16 +5021,14 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           : req.session.passport.user.id;
         
         if (!userId) {
-          console.error('❌ No userId in voice WebSocket session');
-          socket.destroy();
+          rejectWithError(401, 'Invalid session. Please sign in again.');
           return;
         }
         
         try {
           const user = await storage.getUser(userId);
           if (!user || !user.companyId) {
-            console.error('❌ User not found or missing companyId for voice WebSocket');
-            socket.destroy();
+            rejectWithError(401, 'User not found. Please sign in again.');
             return;
           }
           
@@ -5029,7 +5037,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           });
         } catch (error) {
           console.error('❌ Error fetching user for voice WebSocket:', error);
-          socket.destroy();
+          rejectWithError(500, 'Internal server error');
         }
       });
     } else {

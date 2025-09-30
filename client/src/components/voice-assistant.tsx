@@ -175,9 +175,13 @@ export function VoiceAssistant() {
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${wsProtocol}//${window.location.host}/api/voice/realtime`);
     
+    let connectionSucceeded = false;
+    
     ws.onopen = () => {
       console.log("Voice WebSocket connected");
+      connectionSucceeded = true;
       setVoiceConnected(true);
+      setError(null);
       // Server handles all session configuration
     };
     
@@ -217,14 +221,27 @@ export function VoiceAssistant() {
     
     ws.onerror = (error) => {
       console.error("WebSocket error:", error);
-      setError("Connection error occurred");
+      // Don't set error here if connection never succeeded - let onclose handle it
+      if (connectionSucceeded) {
+        setError("Connection interrupted. Please try again.");
+      }
     };
     
-    ws.onclose = () => {
-      console.log("Voice WebSocket disconnected");
+    ws.onclose = (event) => {
+      console.log("Voice WebSocket disconnected", event.code, event.reason);
       setVoiceConnected(false);
       setIsListening(false);
       setIsSpeaking(false);
+      
+      // If connection never succeeded, it's likely an auth issue
+      if (!connectionSucceeded) {
+        // Check if it's an authentication error (401)
+        if (event.code === 1006 || event.code === 1002) {
+          setError("Session expired. Please refresh the page and try again.");
+        } else {
+          setError("Could not connect. Please refresh the page and try again.");
+        }
+      }
     };
     
     wsRef.current = ws;
