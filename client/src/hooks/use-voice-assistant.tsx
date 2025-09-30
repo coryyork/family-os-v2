@@ -222,13 +222,13 @@ export function useVoiceAssistant() {
 
     console.log('🎙️ Requesting microphone access...');
     try {
-      // Get microphone access
+      // Get microphone access - let browser use native sample rate
       const stream = await navigator.mediaDevices.getUserMedia({ 
         audio: {
-          sampleRate: 24000,
           channelCount: 1,
           echoCancellation: true,
-          noiseSuppression: true
+          noiseSuppression: true,
+          autoGainControl: true
         } 
       });
       
@@ -251,7 +251,10 @@ export function useVoiceAssistant() {
       const audioContext = new AudioContext({ sampleRate: 24000 });
       audioContextRef.current = audioContext;
       
-      console.log('🔊 AudioContext created - state:', audioContext.state, 'sampleRate:', audioContext.sampleRate);
+      // DEBUG: Log sample rates to diagnose mismatch
+      const streamTrack = stream.getAudioTracks()[0];
+      const streamSettings = streamTrack.getSettings();
+      console.log('🔊 AudioContext created - state:', audioContext.state, 'contextRate:', audioContext.sampleRate, 'streamRate:', streamSettings.sampleRate);
       
       const source = audioContext.createMediaStreamSource(stream);
       console.log('🎙️ MediaStreamSource created from stream');
