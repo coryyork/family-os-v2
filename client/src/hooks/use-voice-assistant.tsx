@@ -248,8 +248,9 @@ export function useVoiceAssistant() {
       console.log('✅ ScriptProcessorNode created with 4096 sample buffer');
       
       processor.onaudioprocess = (event) => {
-        // Only send audio if we have a WebSocket connection AND session is ready
-        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && sessionReadyRef.current) {
+        // ONLY check WebSocket state - no sessionReady check (matches working app)
+        // Let the backend handle buffering if OpenAI isn't ready yet
+        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
           const inputBuffer = event.inputBuffer;
           const channelData = inputBuffer.getChannelData(0);  // Float32 samples
           
@@ -275,9 +276,6 @@ export function useVoiceAssistant() {
             type: 'input_audio_buffer.append',
             audio: base64Audio
           }));
-        } else if (!sessionReadyRef.current) {
-          // Silently buffer/drop audio until session is ready
-          console.log('📦 Buffering audio - session not ready yet');
         }
       };
       
