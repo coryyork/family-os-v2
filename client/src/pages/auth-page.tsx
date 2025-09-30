@@ -351,20 +351,20 @@ export default function AuthPage() {
                               />
                             </FormControl>
                             <FormMessage />
-                            {/* Forgot Password Link */}
-                            <div className="text-right pt-2">
-                              <button 
-                                type="button"
-                                onClick={() => setShowForgotPassword(true)}
-                                className="text-sm text-blue-600 hover:text-blue-700 underline font-medium"
-                                data-testid="link-forgot-password"
-                              >
-                                Forgot password?
-                              </button>
-                            </div>
                           </FormItem>
                         )}
                       />
+                      {/* Forgot Password Link - moved outside FormItem */}
+                      <div className="text-right -mt-3">
+                        <button 
+                          type="button"
+                          onClick={() => setShowForgotPassword(true)}
+                          className="text-sm text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 underline font-medium"
+                          data-testid="link-forgot-password"
+                        >
+                          Forgot password?
+                        </button>
+                      </div>
                       <Button 
                         type="submit" 
                         className="w-full h-11 text-base font-medium touch-manipulation" 
