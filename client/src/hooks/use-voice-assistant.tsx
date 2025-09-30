@@ -262,6 +262,12 @@ export function useVoiceAssistant() {
       processorRef.current = processor;
       console.log('✅ ScriptProcessorNode created with 4096 sample buffer');
       
+      // CRITICAL: Connect nodes BEFORE defining callback (ensures audio graph is ready)
+      source.connect(processor);
+      processor.connect(audioContext.destination);
+      console.log('🔗 Audio nodes connected: source -> processor -> destination');
+      
+      // NOW define the audio processing callback (after graph is connected)
       processor.onaudioprocess = (event) => {
         // ONLY check WebSocket state - no sessionReady check (matches working app)
         // Let the backend handle buffering if OpenAI isn't ready yet
@@ -302,9 +308,6 @@ export function useVoiceAssistant() {
           }));
         }
       };
-      
-      source.connect(processor);
-      processor.connect(audioContext.destination);
       
       // CRITICAL: Prevent garbage collection by storing global references
       // Without this, browser GC kills the processor after first chunk!
