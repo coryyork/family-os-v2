@@ -4964,7 +4964,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
     const url = new URL(request.url || '', `http://${request.headers.host}`);
     const hasVoiceParams = url.searchParams.has('userId') && url.searchParams.has('companyId');
     
-    console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams);
+    console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams, 'User-Agent:', request.headers['user-agent']?.substring(0, 50));
     
     if (pathname === '/ws') {
       console.log('🚀 Upgrading presence WebSocket');
