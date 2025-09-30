@@ -185,6 +185,29 @@ export function setupAuth(app: Express) {
     }
   });
 
+  // Session diagnostics endpoint for debugging production WebSocket issues
+  app.get("/api/session-diagnostics", async (req, res) => {
+    const diagnostics = {
+      authenticated: req.isAuthenticated(),
+      hasSession: !!req.session,
+      hasPassport: !!req.session?.passport,
+      hasUser: !!req.session?.passport?.user,
+      userId: req.session?.passport?.user || null,
+      hasCookie: !!req.headers.cookie,
+      cookieHeader: req.headers.cookie?.substring(0, 50) + '...', // Truncate for safety
+      protocol: req.protocol,
+      secure: req.secure,
+      hostname: req.hostname,
+      headers: {
+        'x-forwarded-proto': req.headers['x-forwarded-proto'],
+        'x-forwarded-host': req.headers['x-forwarded-host'],
+        origin: req.headers.origin,
+        userAgent: req.headers['user-agent']
+      }
+    };
+    res.json(diagnostics);
+  });
+
   // Password reset endpoints
   app.post("/api/auth/forgot-password", async (req, res, next) => {
     try {

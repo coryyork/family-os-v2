@@ -97,6 +97,10 @@ export function VoiceAssistant() {
       try {
         const response = await fetch('/api/user');
         if (!response.ok) {
+          // Get detailed diagnostics to help debug production issues
+          const diagResponse = await fetch('/api/session-diagnostics');
+          const diagnostics = await diagResponse.json();
+          console.error('❌ [VOICE] Session validation failed. Diagnostics:', diagnostics);
           throw new Error('Session not valid');
         }
         console.log('✅ [VOICE] Session is valid, proceeding with connection');
