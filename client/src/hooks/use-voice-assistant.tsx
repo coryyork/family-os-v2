@@ -292,26 +292,25 @@ export function useVoiceAssistant() {
           const inputBuffer = event.inputBuffer;
           let channelData = inputBuffer.getChannelData(0);  // Float32 samples
           
-          // DEBUG: Check if we're getting real audio data
-          const hasAudio = channelData.some(sample => Math.abs(sample) > 0.01);
+          // Calculate audio metrics
           const maxAmplitude = Math.max(...Array.from(channelData).map(Math.abs));
           const nonZeroCount = Array.from(channelData).filter(s => s !== 0).length;
           
-          if (!hasAudio) {
-            console.warn('⚠️ Audio data is all zeros/silence!', {
-              length: channelData.length,
-              first20: Array.from(channelData.slice(0, 20)),
+          // CRITICAL: Skip sending silent chunks to prevent OpenAI errors
+          // Mic takes a moment to warm up, first chunk is often zeros
+          if (maxAmplitude < 0.001) {
+            console.warn('⚠️ Skipping silent chunk (mic warming up)', {
               maxAmplitude,
-              nonZeroCount,
-              sampleRate: inputBuffer.sampleRate
+              nonZeroCount: `${nonZeroCount}/${channelData.length}`
             });
-          } else {
-            console.log('✅ Got real audio data!', {
-              maxAmplitude,
-              nonZeroCount: `${nonZeroCount}/${channelData.length}`,
-              sampleRate: inputBuffer.sampleRate
-            });
+            return; // Don't send zeros to OpenAI
           }
+          
+          console.log('✅ Got audio data!', {
+            maxAmplitude,
+            nonZeroCount: `${nonZeroCount}/${channelData.length}`,
+            sampleRate: inputBuffer.sampleRate
+          });
           
           // CRITICAL FIX: Boost audio gain if too quiet (microphone level too low)
           // If max amplitude is below 0.1, boost by 3x to make it audible to OpenAI
