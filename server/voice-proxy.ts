@@ -142,6 +142,12 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     
     session.openaiWs = openaiWs;
     
+    // Track audio buffer duration to prevent empty commits
+    // PCM16 at 24kHz: 2 bytes per sample, 24000 samples/sec = 48000 bytes/sec
+    // 100ms minimum = 4800 bytes
+    let audioBufferBytes = 0;
+    let speechStartTime = 0;
+    
     openaiWs.on('open', () => {
       console.log(`✅ Connected to OpenAI Realtime API with voice: ${selectedVoice}`);
       
@@ -233,6 +239,11 @@ CONVERSATION GUIDELINES:
         }
         
         if (message.type === 'input_audio_buffer.speech_started') {
+          // Reset buffer tracking when new speech starts
+          audioBufferBytes = 0;
+          speechStartTime = Date.now();
+          console.log('🎤 Speech started - resetting buffer tracker');
+          
           // User started speaking while AI is responding - cancel the response
           console.log('🚫 User interrupted - cancelling AI response');
           
@@ -241,9 +252,13 @@ CONVERSATION GUIDELINES:
             type: 'response.cancel'
           }));
           
-          // Notify client to stop audio playback
+          // Notify client to stop audio playback and that speech started
           clientWs.send(JSON.stringify({
             type: 'interrupted'
+          }));
+          
+          clientWs.send(JSON.stringify({
+            type: 'speech_started'
           }));
         } else if (message.type === 'response.cancelled') {
           // Response was cancelled due to interruption
@@ -317,18 +332,34 @@ CONVERSATION GUIDELINES:
               type: 'response.create'
             }));
           }
-        } else if (message.type === 'input_audio_buffer.speech_started') {
-          clientWs.send(JSON.stringify({
-            type: 'speech_started'
-          }));
         } else if (message.type === 'input_audio_buffer.speech_stopped') {
-          openaiWs.send(JSON.stringify({
-            type: 'input_audio_buffer.commit'
-          }));
+          // Calculate buffer duration (PCM16 @ 24kHz: 48000 bytes/sec)
+          const bufferDurationMs = (audioBufferBytes / 48000) * 1000;
+          const MIN_BUFFER_MS = 100;
           
-          openaiWs.send(JSON.stringify({
-            type: 'response.create'
-          }));
+          console.log(`🔍 Speech stopped - Buffer: ${audioBufferBytes} bytes (${bufferDurationMs.toFixed(1)}ms)`);
+          
+          if (bufferDurationMs >= MIN_BUFFER_MS) {
+            console.log(`✅ Buffer sufficient (>=${MIN_BUFFER_MS}ms) - committing and creating response`);
+            
+            openaiWs.send(JSON.stringify({
+              type: 'input_audio_buffer.commit'
+            }));
+            
+            openaiWs.send(JSON.stringify({
+              type: 'response.create'
+            }));
+            
+            // Reset buffer tracker after commit
+            audioBufferBytes = 0;
+          } else {
+            console.log(`⚠️ Buffer too small (${bufferDurationMs.toFixed(1)}ms < ${MIN_BUFFER_MS}ms) - discarding to prevent empty commit error`);
+            // Clear the buffer without committing to prevent the "buffer too small" error
+            openaiWs.send(JSON.stringify({
+              type: 'input_audio_buffer.clear'
+            }));
+            audioBufferBytes = 0;
+          }
         } else if (message.type === 'error') {
           console.error('📨 OpenAI event: error');
           console.error('OpenAI error:', message.error);
@@ -379,6 +410,13 @@ CONVERSATION GUIDELINES:
     clientWs.on('message', (data: Buffer) => {
       try {
         const message = JSON.parse(data.toString());
+        
+        // Track audio bytes for buffer duration calculation
+        if (message.type === 'input_audio_buffer.append' && message.audio) {
+          // Audio is base64 encoded, decode to get actual byte length
+          const audioBytes = Buffer.from(message.audio, 'base64').length;
+          audioBufferBytes += audioBytes;
+        }
         
         if (openaiWs.readyState === WebSocket.OPEN) {
           openaiWs.send(JSON.stringify(message));
