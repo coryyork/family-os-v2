@@ -10,7 +10,9 @@ import { TeamProvider } from "@/contexts/team-context";
 import { AIProvider } from "@/contexts/ai-context";
 import { UIInteractionProvider } from "@/contexts/ui-interaction-context";
 import { AIChatWidget } from "@/components/ai-chat-widget";
+import { VoiceAssistant } from "@/components/voice-assistant";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
+import { useAI } from "@/contexts/ai-context";
 import { useEffect } from "react";
 import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth-page";
@@ -42,6 +44,7 @@ import InstallPage from "@/pages/install-page";
 
 function Router() {
   const { user } = useAuth();
+  const { isVoiceEnabled } = useAI();
   
   return (
     <>
@@ -77,6 +80,8 @@ function Router() {
       </Switch>
       {/* AI Chat Widget - only show when authenticated */}
       {user && <AIChatWidget />}
+      {/* Voice Assistant - only when enabled and authenticated */}
+      {user && isVoiceEnabled && <VoiceAssistant />}
       {/* PWA Install Prompt - show globally when needed */}
       <PWAInstallPrompt />
     </>
