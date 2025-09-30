@@ -174,8 +174,7 @@ CONVERSATION GUIDELINES:
             type: "server_vad",
             threshold: 0.5,
             silence_duration_ms: 500,
-            prefix_padding_ms: 300,
-            create_response: true
+            prefix_padding_ms: 300
           },
           modalities: ["audio"]
         }
@@ -188,7 +187,18 @@ CONVERSATION GUIDELINES:
       try {
         const message = JSON.parse(data.toString());
         
-        if (message.type === 'response.audio.delta') {
+        if (message.type === 'input_audio_buffer.speech_started') {
+          // User started speaking - send interruption signal to client
+          clientWs.send(JSON.stringify({
+            type: 'interrupted'
+          }));
+        } else if (message.type === 'response.cancelled') {
+          // Response was cancelled due to interruption
+          console.log('🚫 Response cancelled (interrupted)');
+          clientWs.send(JSON.stringify({
+            type: 'response_cancelled'
+          }));
+        } else if (message.type === 'response.audio.delta') {
           clientWs.send(JSON.stringify({
             type: 'audio',
             audio: message.delta

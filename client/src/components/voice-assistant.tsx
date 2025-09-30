@@ -30,6 +30,7 @@ export function VoiceAssistant() {
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const nextPlayTimeRef = useRef<number>(0);
+  const activeAudioSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   
   useEffect(() => {
     if (!isVoiceEnabled || !user) {
@@ -126,6 +127,23 @@ export function VoiceAssistant() {
     return int16Array;
   };
   
+  const stopAllAudio = () => {
+    // Stop all currently playing audio sources
+    activeAudioSourcesRef.current.forEach(source => {
+      try {
+        source.stop();
+      } catch (e) {
+        // Source might already be stopped
+      }
+    });
+    activeAudioSourcesRef.current = [];
+    
+    // Reset the playback queue
+    if (audioContextRef.current) {
+      nextPlayTimeRef.current = audioContextRef.current.currentTime;
+    }
+  };
+  
   const connectWebSocket = () => {
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${wsProtocol}//${window.location.host}/api/voice/realtime`);
@@ -133,34 +151,20 @@ export function VoiceAssistant() {
     ws.onopen = () => {
       console.log("Voice WebSocket connected");
       setVoiceConnected(true);
-      
-      const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      
-      const sessionUpdate = {
-        type: "session.update",
-        session: {
-          voice: settings?.voiceId || "alloy",
-          instructions: `You are ${settings?.aiName || "a helpful assistant"}. ${settings?.introLine || ""} User's timezone: ${userTimezone}. ${settings?.personalityKeywords ? `Personality traits: ${settings.personalityKeywords.join(", ")}` : ""}`,
-          input_audio_format: "pcm16",
-          output_audio_format: "pcm16",
-          turn_detection: {
-            type: "server_vad",
-            threshold: 0.5,
-            silence_duration_ms: 500,
-            interrupt_response: true
-          },
-          modalities: ["text", "audio"]
-        }
-      };
-      
-      ws.send(JSON.stringify(sessionUpdate));
+      // Server handles all session configuration
     };
     
     ws.onmessage = async (event) => {
       try {
         const data = JSON.parse(event.data);
         
-        if (data.type === 'audio') {
+        if (data.type === 'interrupted' || data.type === 'response_cancelled') {
+          // User interrupted - stop all audio immediately
+          console.log('🚫 Interruption detected - stopping audio playback');
+          stopAllAudio();
+          setIsSpeaking(false);
+          setIsListening(true);
+        } else if (data.type === 'audio') {
           await playAudioChunk(data.audio);
           setIsSpeaking(true);
         } else if (data.type === 'transcript_user') {
@@ -222,11 +226,17 @@ export function VoiceAssistant() {
       source.buffer = audioBuffer;
       source.connect(audioContextRef.current.destination);
       
+      // Track this audio source so we can stop it if interrupted
+      activeAudioSourcesRef.current.push(source);
+      
       const playTime = Math.max(nextPlayTimeRef.current, audioContextRef.current.currentTime);
       source.start(playTime);
       nextPlayTimeRef.current = playTime + audioBuffer.duration;
       
       source.onended = () => {
+        // Remove from active sources list
+        activeAudioSourcesRef.current = activeAudioSourcesRef.current.filter(s => s !== source);
+        
         if (nextPlayTimeRef.current <= audioContextRef.current!.currentTime) {
           setIsSpeaking(false);
         }
