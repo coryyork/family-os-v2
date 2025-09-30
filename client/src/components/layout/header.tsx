@@ -1,11 +1,12 @@
 import { Button } from "@/components/ui/button";
-import { Plus, Download } from "lucide-react";
+import { Plus, Download, Mic, MicOff } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePWAInstall } from "@/hooks/use-pwa-install";
 import { Link } from "wouter";
 import { SuperSearch } from "@/components/search/super-search";
+import { useAI } from "@/contexts/ai-context";
 import type { User, Team } from "@shared/schema";
 
 interface HeaderProps {
@@ -18,6 +19,7 @@ interface HeaderProps {
 
 export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamChange, user }: HeaderProps) {
   const pwa = usePWAInstall();
+  const { isVoiceEnabled, isVoiceConnected, setVoiceEnabled } = useAI();
 
   return (
     <header className="sticky top-0 z-50 bg-card border-b border-border">
@@ -45,6 +47,28 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
         {/* Right section - Actions */}
         <div className="flex items-center space-x-1 sm:space-x-3 flex-shrink-0">
           <ThemeToggle />
+          
+          {/* Voice Assistant Toggle */}
+          <Button
+            onClick={() => setVoiceEnabled(!isVoiceEnabled)}
+            variant={isVoiceEnabled ? "default" : "outline"}
+            size="sm"
+            className={`relative ${
+              isVoiceEnabled 
+                ? 'bg-primary text-primary-foreground hover:opacity-90' 
+                : 'border-primary/20 hover:border-primary/40'
+            }`}
+            data-testid="button-voice-toggle"
+          >
+            {isVoiceEnabled ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+            {isVoiceEnabled && isVoiceConnected && (
+              <span 
+                className="absolute -top-1 -right-1 w-2 h-2 bg-green-500 rounded-full animate-pulse" 
+                data-testid="status-voice-connected"
+              />
+            )}
+          </Button>
+          
           {/* Install App Button - only show when PWA can be installed */}
           {pwa.canInstall && pwa.showPrompt && (
             <Button
