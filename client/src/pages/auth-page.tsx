@@ -10,6 +10,9 @@ import { insertUserSchema } from "@shared/schema";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { z } from "zod";
 import { Loader2 } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 const loginSchema = z.object({
   username: z.string().email("Please enter a valid email"),
@@ -23,12 +26,19 @@ const registerSchema = insertUserSchema.extend({
   path: ["confirmPassword"],
 });
 
+const forgotPasswordSchema = z.object({
+  email: z.string().email("Please enter a valid email"),
+});
+
 type LoginFormData = z.infer<typeof loginSchema>;
 type RegisterFormData = z.infer<typeof registerSchema>;
+type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>;
 
 export default function AuthPage() {
   const { user, loginMutation, registerMutation } = useAuth();
   const [showRegister, setShowRegister] = useState(false);
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const { toast } = useToast();
 
   const loginForm = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
@@ -50,6 +60,35 @@ export default function AuthPage() {
     },
   });
 
+  const forgotPasswordForm = useForm<ForgotPasswordFormData>({
+    resolver: zodResolver(forgotPasswordSchema),
+    defaultValues: {
+      email: "",
+    },
+  });
+
+  const forgotPasswordMutation = useMutation({
+    mutationFn: async (data: ForgotPasswordFormData) => {
+      const res = await apiRequest("POST", "/api/auth/forgot-password", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Reset link sent",
+        description: "Check your email for a password reset link",
+      });
+      forgotPasswordForm.reset();
+      setShowForgotPassword(false);
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to send reset link",
+        variant: "destructive",
+      });
+    },
+  });
+
   const onLoginSubmit = (data: LoginFormData) => {
     loginMutation.mutate(data);
   };
@@ -57,6 +96,10 @@ export default function AuthPage() {
   const onRegisterSubmit = (data: RegisterFormData) => {
     const { confirmPassword, ...registerData } = data;
     registerMutation.mutate(registerData);
+  };
+
+  const onForgotPasswordSubmit = (data: ForgotPasswordFormData) => {
+    forgotPasswordMutation.mutate(data);
   };
 
   // Redirect if already authenticated (after all hooks are defined)
@@ -79,7 +122,67 @@ export default function AuthPage() {
             </div>
           </div>
 
-          {!showRegister ? (
+          {showForgotPassword ? (
+            <Card>
+              <CardHeader className="pb-4">
+                <CardTitle className="text-xl sm:text-2xl">Reset Password</CardTitle>
+                <CardDescription className="text-sm">
+                  Enter your email address and we'll send you a reset link
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Form {...forgotPasswordForm}>
+                  <form onSubmit={forgotPasswordForm.handleSubmit(onForgotPasswordSubmit)} className="space-y-5">
+                    <FormField
+                      control={forgotPasswordForm.control}
+                      name="email"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Email</FormLabel>
+                          <FormControl>
+                            <Input 
+                              type="email" 
+                              placeholder="Enter your email" 
+                              data-testid="input-email-forgot-password"
+                              className="h-11 text-base"
+                              {...field} 
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <Button 
+                      type="submit" 
+                      className="w-full h-11 text-base font-medium touch-manipulation" 
+                      disabled={forgotPasswordMutation.isPending}
+                      data-testid="button-send-reset-link"
+                    >
+                      {forgotPasswordMutation.isPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                      ) : null}
+                      Send Reset Link
+                    </Button>
+                  </form>
+                </Form>
+                
+                {/* Back to Sign In Link */}
+                <div className="text-center mt-4">
+                  <p className="text-sm text-muted-foreground">
+                    Remember your password?{" "}
+                    <button
+                      type="button"
+                      onClick={() => setShowForgotPassword(false)}
+                      className="text-foreground hover:underline font-medium"
+                      data-testid="link-back-to-signin"
+                    >
+                      Back to sign in
+                    </button>
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          ) : !showRegister ? (
               <Card>
                 <CardHeader className="pb-4">
                   <CardTitle className="text-xl sm:text-2xl">Welcome back</CardTitle>
@@ -127,13 +230,14 @@ export default function AuthPage() {
                             <FormMessage />
                             {/* Forgot Password Link */}
                             <div className="text-right pt-1">
-                              <a 
-                                href="mailto:support@dayzero.team?subject=Password Reset Request" 
+                              <button 
+                                type="button"
+                                onClick={() => setShowForgotPassword(true)}
                                 className="text-xs text-muted-foreground hover:text-foreground transition-colors underline-offset-4 hover:underline"
                                 data-testid="link-forgot-password"
                               >
                                 Forgot password?
-                              </a>
+                              </button>
                             </div>
                           </FormItem>
                         )}
