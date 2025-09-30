@@ -254,6 +254,17 @@ export default function AuthPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
+                {/* Test input - temporary debugging */}
+                <div className="mb-4 p-2 border border-yellow-500 bg-yellow-50 dark:bg-yellow-900/10">
+                  <p className="text-xs text-yellow-700 dark:text-yellow-400 mb-1">Test Input (for debugging):</p>
+                  <input 
+                    type="text" 
+                    placeholder="Can you type here?" 
+                    className="w-full p-2 border rounded"
+                    onChange={(e) => console.log('Test input:', e.target.value)}
+                  />
+                </div>
+                
                 <Form {...forgotPasswordForm}>
                   <form onSubmit={forgotPasswordForm.handleSubmit(onForgotPasswordSubmit)} className="space-y-5">
                     <FormField
@@ -268,6 +279,8 @@ export default function AuthPage() {
                               placeholder="Enter your email" 
                               data-testid="input-email-forgot-password"
                               className="h-11 text-base"
+                              disabled={false}
+                              readOnly={false}
                               {...field} 
                             />
                           </FormControl>
