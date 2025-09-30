@@ -358,32 +358,15 @@ CONVERSATION GUIDELINES:
             type: 'response.create'
           }));
         } else if (message.type === 'error') {
+          console.error('📨 OpenAI event: error');
           console.error('OpenAI error:', message.error);
           
-          // Handle specific error types that indicate stale session issues
-          const errorCode = message.error?.code;
-          const errorMessage = message.error?.message || 'Unknown error';
+          // These are normal operation errors - don't close the connection!
+          // - input_audio_buffer_commit_empty: happens when buffer is empty (normal)
+          // - conversation_already_has_active_response: happens during overlapping responses (normal)
+          // - response_cancel_not_active: happens when trying to cancel non-existent response (normal)
           
-          if (errorCode === 'conversation_already_has_active_response' || 
-              errorCode === 'input_audio_buffer_commit_empty' ||
-              errorMessage.includes('Conversation already has an active response')) {
-            console.error(`❌ [VOICE] Stale session error detected: ${errorCode}. Closing connection to force fresh reconnect.`);
-            // Force close both connections to trigger a clean reconnection
-            if (openaiWs.readyState === WebSocket.OPEN) {
-              openaiWs.close(1000, 'Stale session - forcing reconnect');
-            }
-            clientWs.send(JSON.stringify({
-              type: 'error',
-              error: 'Session issue detected. Please reconnect.'
-            }));
-            clientWs.close(1000, 'Stale session detected');
-            return;
-          }
-          
-          clientWs.send(JSON.stringify({
-            type: 'error',
-            error: errorMessage
-          }));
+          // Just log them, don't forward to client or close connection
         }
       } catch (error) {
         console.error('Error processing OpenAI message:', error);
