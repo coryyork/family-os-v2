@@ -1193,6 +1193,9 @@ export const aiKnowledgeFiles = pgTable("ai_knowledge_files", {
   uploadedAt: timestamp("uploaded_at").defaultNow(),
 });
 
+// AI voice enum for voice assistant
+export const aiVoiceEnum = pgEnum("ai_voice", ["alloy", "echo", "fable", "onyx", "nova", "shimmer"]);
+
 // AI Settings table
 export const aiSettings = pgTable("ai_settings", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -1202,6 +1205,7 @@ export const aiSettings = pgTable("ai_settings", {
   customIntro: text("custom_intro"),
   allowZeroWrite: boolean("allow_zero_write").default(true),
   defaultTeamId: varchar("default_team_id").references(() => teams.id), // nullable
+  voice: aiVoiceEnum("voice").default("alloy"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });

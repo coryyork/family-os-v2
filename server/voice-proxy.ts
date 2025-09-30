@@ -65,7 +65,7 @@ CONTENT: ${item.content}
     
     return `
 ORGANIZATION: ${company?.name || 'Unknown'}
-AI IDENTITY: ${aiSettings?.aiName || 'Assistant'}
+AI IDENTITY: ${aiSettings?.customName || 'Assistant'}
 
 USER'S TEAMS:
 ${teamsContext || 'No teams'}
@@ -120,7 +120,12 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
   activeSessions.set(sessionId, session);
   
   try {
-    const knowledgeBaseContext = await prepareKnowledgeBaseContext(companyId, userId);
+    const [knowledgeBaseContext, aiSettings] = await Promise.all([
+      prepareKnowledgeBaseContext(companyId, userId),
+      storage.getAISettings(userId)
+    ]);
+    
+    const selectedVoice = aiSettings?.voice || 'alloy';
     
     const openaiWs = new WebSocket(
       'wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-12-17',
@@ -135,7 +140,7 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     session.openaiWs = openaiWs;
     
     openaiWs.on('open', () => {
-      console.log('✅ Connected to OpenAI Realtime API');
+      console.log(`✅ Connected to OpenAI Realtime API with voice: ${selectedVoice}`);
       
       const sessionConfig = {
         type: 'session.update',
@@ -147,6 +152,7 @@ User's timezone: ${userTimezone}
 
 When user requests to create, update, or manage todos, goals, or issues, use the appropriate tool functions.
 Be conversational and helpful. Acknowledge actions with natural responses.`,
+          voice: selectedVoice,
           input_audio_format: "pcm16",
           output_audio_format: "pcm16",
           turn_detection: {

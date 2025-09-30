@@ -17,7 +17,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { 
   Bot, 
   MessageSquare,
-  Settings
+  Settings,
+  Mic
 } from "lucide-react";
 import type { AISettings } from "@shared/schema";
 
@@ -145,6 +146,34 @@ export default function AISettingsPage() {
                 />
                 <p className="text-xs text-muted-foreground">
                   These instructions will be included in every conversation with Zero
+                </p>
+              </div>
+              
+              <div className="space-y-2">
+                <Label htmlFor="voice" className="flex items-center gap-2">
+                  <Mic className="h-4 w-4" />
+                  Voice Selection
+                </Label>
+                <Select
+                  value={(settings as AISettings | null)?.voice || "alloy"}
+                  onValueChange={(value) =>
+                    updateSettingsMutation.mutate({ voice: value })
+                  }
+                >
+                  <SelectTrigger id="voice" data-testid="select-voice">
+                    <SelectValue placeholder="Select a voice" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="alloy">Alloy (Neutral)</SelectItem>
+                    <SelectItem value="echo">Echo (Professional)</SelectItem>
+                    <SelectItem value="fable">Fable (Warm)</SelectItem>
+                    <SelectItem value="onyx">Onyx (Deep)</SelectItem>
+                    <SelectItem value="nova">Nova (Energetic)</SelectItem>
+                    <SelectItem value="shimmer">Shimmer (Bright)</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Choose the voice for your AI assistant when using voice mode
                 </p>
               </div>
             </div>
