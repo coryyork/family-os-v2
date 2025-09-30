@@ -284,8 +284,19 @@ export function useVoiceAssistant() {
       // Store the sample rate for downsampling
       const contextSampleRate = audioContext.sampleRate;
       
+      // Skip the first few chunks to avoid initialization artifacts
+      let chunksProcessed = 0;
+      const CHUNKS_TO_SKIP = 3; // Skip first 3 chunks (~500ms) to let mic stabilize
+      
       // NOW define the audio processing callback (after graph is connected)
       processor.onaudioprocess = (event) => {
+        // Skip the first few chunks to avoid initialization noise
+        if (chunksProcessed < CHUNKS_TO_SKIP) {
+          chunksProcessed++;
+          console.log(`⏩ Skipping initialization chunk ${chunksProcessed}/${CHUNKS_TO_SKIP}`);
+          return;
+        }
+        
         // CRITICAL: Only send audio after OpenAI session is fully configured
         if (!sessionReadyRef.current) {
           return; // Silently drop frames until session is ready
