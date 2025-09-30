@@ -342,17 +342,18 @@ export function useVoiceAssistant() {
             });
           }
           
-          // Convert Float32 to PCM16 with explicit little-endian encoding (OpenAI requirement)
-          const pcm16Buffer = new ArrayBuffer(audioData.length * 2);
-          const dataView = new DataView(pcm16Buffer);
+          // Convert Float32 to PCM16 - EXACT method from OpenAI official examples
+          const pcm16Array = new Int16Array(audioData.length);
           
           for (let i = 0; i < audioData.length; i++) {
-            const sample = Math.max(-1, Math.min(1, audioData[i]));  // Clamp to [-1, 1]
-            // OpenAI spec: multiply by 32767 (0x7FFF) for both positive and negative
-            const pcm16Sample = Math.floor(sample * 32767);
-            // Write as little-endian 16-bit signed integer
-            dataView.setInt16(i * 2, pcm16Sample, true);
+            // Clamp to [-1, 1] and convert to 16-bit signed integer
+            const clampedValue = Math.max(-1, Math.min(1, audioData[i]));
+            // Multiply by 0x7FFF (32767) - Int16Array automatically handles rounding
+            pcm16Array[i] = clampedValue * 0x7FFF;
           }
+          
+          // Convert Int16Array to ArrayBuffer for base64 encoding
+          const pcm16Buffer = pcm16Array.buffer;
           
           // Convert to base64 - same method as user's app
           const uint8Array = new Uint8Array(pcm16Buffer);
