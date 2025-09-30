@@ -59,22 +59,6 @@ export function VoiceAssistant() {
     };
   }, [isVoiceEnabled, user]);
   
-  // Handle tab visibility changes - clean up when hidden
-  useEffect(() => {
-    const handleVisibilityChange = async () => {
-      if (document.visibilityState === 'hidden' && isVoiceEnabled) {
-        console.log('🙈 [VOICE] Tab hidden - cleaning up resources to save battery');
-        await cleanup();
-      }
-      // Don't auto-reconnect on visible - let user manually restart if needed
-    };
-    
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [isVoiceEnabled]);
   
   const initializeVoiceChat = async () => {
     try {
