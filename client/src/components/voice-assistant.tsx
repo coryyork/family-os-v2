@@ -59,20 +59,21 @@ export function VoiceAssistant() {
     };
   }, [isVoiceEnabled, user]);
   
-  // Handle tab visibility changes - always reconnect when tab becomes visible
+  // Handle tab visibility changes - only reconnect if disconnected
   useEffect(() => {
     const handleVisibilityChange = async () => {
       if (document.visibilityState === 'visible' && isVoiceEnabled && user) {
-        console.log('👁️ [VOICE] Tab became visible - reconnecting with fresh token');
+        console.log('👁️ [VOICE] Tab became visible');
         
-        // Always cleanup and reconnect to get fresh token
-        await cleanup();
-        
-        // Wait a moment to ensure cleanup is complete
-        await new Promise(resolve => setTimeout(resolve, 200));
-        
-        // Reinitialize with fresh connection
-        await initializeVoiceChat();
+        // Only reconnect if we're NOT already connected
+        if (!isVoiceConnected) {
+          console.log('🔄 [VOICE] Tab visible and not connected - reconnecting with fresh token');
+          await cleanup();
+          await new Promise(resolve => setTimeout(resolve, 200));
+          await initializeVoiceChat();
+        } else {
+          console.log('✅ [VOICE] Tab visible but already connected - no action needed');
+        }
       } else if (document.visibilityState === 'hidden' && isVoiceEnabled) {
         console.log('🙈 [VOICE] Tab hidden - cleaning up resources');
         await cleanup();
@@ -84,7 +85,7 @@ export function VoiceAssistant() {
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [isVoiceEnabled, user]);
+  }, [isVoiceEnabled, user, isVoiceConnected]);
   
   const initializeVoiceChat = async () => {
     try {
