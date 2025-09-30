@@ -235,42 +235,45 @@ export function useVoiceAssistant() {
       mediaStreamRef.current = stream;
       console.log('✅ Microphone access granted');
       
-      // Create audio context
+      // Create audio context - EXACTLY matching user's working app configuration
       const audioContext = new AudioContext({ sampleRate: 24000 });
       audioContextRef.current = audioContext;
       
       const source = audioContext.createMediaStreamSource(stream);
       
-      // Create AudioWorkletNode (modern replacement for ScriptProcessorNode)
-      let processor: AudioWorkletNode;
-      try {
-        await audioContext.audioWorklet.addModule('/audio-processor.js?v=' + Date.now());
-        processor = new AudioWorkletNode(audioContext, 'audio-processor');
-        processorRef.current = processor as any; // Type compatibility
-        console.log('✅ AudioWorkletNode loaded successfully');
-      } catch (workletError) {
-        console.error('❌ AudioWorkletNode failed to load:', workletError);
-        throw new Error('AudioWorkletNode not supported');
-      }
+      // Use ScriptProcessorNode (deprecated but proven to work in user's app)
+      // 4096 samples @ 24kHz = ~170ms per chunk = ~6 messages/sec
+      const processor = audioContext.createScriptProcessor(4096, 1, 1);
+      processorRef.current = processor;
+      console.log('✅ ScriptProcessorNode created with 4096 sample buffer');
       
-      processor.port.onmessage = (event) => {
+      processor.onaudioprocess = (event) => {
         // Only send audio if we have a WebSocket connection AND session is ready
         if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && sessionReadyRef.current) {
-          // Convert raw PCM16 buffer to base64 (btoa is available in main thread)
-          const uint8Array = new Uint8Array(event.data);
+          const inputBuffer = event.inputBuffer;
+          const channelData = inputBuffer.getChannelData(0);  // Float32 samples
           
-          // Use reduce to avoid spread operator issues with large arrays
-          let binary = '';
-          const len = uint8Array.byteLength;
-          for (let i = 0; i < len; i++) {
-            binary += String.fromCharCode(uint8Array[i]);
+          // Convert Float32 to PCM16 - EXACT same conversion as user's working app
+          const pcm16Buffer = new ArrayBuffer(channelData.length * 2);
+          const pcm16View = new Int16Array(pcm16Buffer);
+          
+          for (let i = 0; i < channelData.length; i++) {
+            const sample = Math.max(-1, Math.min(1, channelData[i]));  // Clamp
+            pcm16View[i] = sample * 0x7FFF;  // Scale to 16-bit range
           }
-          const base64 = btoa(binary);
+          
+          // Convert to base64 - same method as user's app
+          const uint8Array = new Uint8Array(pcm16Buffer);
+          let binaryString = '';
+          for (let i = 0; i < uint8Array.length; i++) {
+            binaryString += String.fromCharCode(uint8Array[i]);
+          }
+          const base64Audio = btoa(binaryString);
           
           // Send PCM16 audio data to OpenAI
           wsRef.current.send(JSON.stringify({
             type: 'input_audio_buffer.append',
-            audio: base64
+            audio: base64Audio
           }));
         } else if (!sessionReadyRef.current) {
           // Silently buffer/drop audio until session is ready

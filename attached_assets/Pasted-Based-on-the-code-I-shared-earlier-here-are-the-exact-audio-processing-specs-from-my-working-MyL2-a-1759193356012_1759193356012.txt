@@ -1,0 +1,81 @@
+Based on the code I shared earlier, here are the exact audio processing specs from my working MyL2.ai app:
+
+Audio Worklet Configuration
+Actually Uses ScriptProcessorNode (Legacy API):
+// Line 432-434 in dashboard.tsx
+const audioContext = new AudioContext({ sampleRate: 24000 });
+const source = audioContext.createMediaStreamSource(stream);
+const processor = audioContext.createScriptProcessor(4096, 1, 1);
+//                                                   ^^^^ chunk size
+Configuration:
+
+Sample Rate: 24000 Hz (24 kHz)
+Chunk Size: 4096 samples
+Channels: 1 (mono)
+Bit Depth: 16-bit PCM
+Note: My app uses the deprecated ScriptProcessorNode, NOT AudioWorkletNode. This might be why it works - it's simpler but less efficient.
+
+Audio Format Encoding
+PCM16 Conversion + Base64:
+// Lines 436-460 in dashboard.tsx
+processor.onaudioprocess = (event) => {
+  const inputBuffer = event.inputBuffer;
+  const channelData = inputBuffer.getChannelData(0);  // Float32 samples
+  
+  // Convert float32 to 16-bit PCM
+  const pcm16Buffer = new ArrayBuffer(channelData.length * 2);
+  const pcm16View = new Int16Array(pcm16Buffer);
+  
+  for (let i = 0; i < channelData.length; i++) {
+    const sample = Math.max(-1, Math.min(1, channelData[i]));  // Clamp
+    pcm16View[i] = sample * 0x7FFF;  // Scale to 16-bit range
+  }
+  
+  // Convert to base64
+  const uint8Array = new Uint8Array(pcm16Buffer);
+  let binaryString = '';
+  for (let i = 0; i < uint8Array.length; i++) {
+    binaryString += String.fromCharCode(uint8Array[i]);
+  }
+  const base64Audio = btoa(binaryString);
+  
+  ws.send(JSON.stringify({
+    type: 'audio_chunk',
+    audio: base64Audio
+  }));
+}
+Encoding Steps:
+
+Float32 samples from microphone → Clamp to [-1, 1]
+Convert to Int16 (PCM16) → Scale by 0x7FFF (32767)
+Convert to Uint8Array
+Convert to base64 string
+Send as JSON with type: 'audio_chunk'
+Message Batching
+NO BATCHING - Immediate Send:
+// Every audio process event sends immediately
+ws.send(JSON.stringify({
+  type: 'audio_chunk',
+  audio: base64Audio
+}));
+Characteristics:
+
+Sends every chunk immediately (no buffering)
+With 4096 samples @ 24kHz = ~170ms per chunk
+~6 messages per second during recording
+Each message is ~10-12 KB base64-encoded
+Key Differences for Your DayZero App:
+If your app uses AudioWorkletNode instead:
+
+More modern and efficient
+But requires separate processor file
+Might have timing/initialization issues
+Your screenshots show "AudioWorkletNode loaded successfully" - this is DIFFERENT from my app. Your app is more modern but might have configuration issues.
+
+Try switching to ScriptProcessorNode like my app (despite being deprecated, it's simpler and might work better in Replit's environment):
+
+// Instead of AudioWorklet, use ScriptProcessor
+const audioContext = new AudioContext({ sampleRate: 24000 });
+const processor = audioContext.createScriptProcessor(4096, 1, 1);
+// Same PCM16 conversion and immediate sending
+This could be why your app fails - AudioWorkletNode might have stricter security requirements or initialization timing that conflicts with the iframe environment.
