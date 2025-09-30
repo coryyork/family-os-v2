@@ -33,14 +33,26 @@ export function VoiceAssistant() {
   const activeAudioSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   
   useEffect(() => {
-    if (!isVoiceEnabled || !user) {
-      cleanup();
-      return;
-    }
+    let isActive = true;
     
-    initializeVoiceChat();
+    const initialize = async () => {
+      if (!isVoiceEnabled || !user) {
+        await cleanup();
+        return;
+      }
+      
+      // Wait a brief moment after cleanup to ensure resources are fully released (iOS needs this)
+      await new Promise(resolve => setTimeout(resolve, 100));
+      
+      if (isActive) {
+        await initializeVoiceChat();
+      }
+    };
+    
+    initialize();
     
     return () => {
+      isActive = false;
       cleanup();
     };
   }, [isVoiceEnabled, user]);
@@ -59,6 +71,15 @@ export function VoiceAssistant() {
   
   const setupMicrophone = async () => {
     try {
+      // CRITICAL: Ensure no existing AudioContext before creating a new one (iOS limit)
+      if (audioContextRef.current) {
+        console.log('⚠️ AudioContext already exists, cleaning up first...');
+        if (audioContextRef.current.state !== 'closed') {
+          await audioContextRef.current.close();
+        }
+        audioContextRef.current = null;
+      }
+      
       console.log("📱 Requesting microphone access...");
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -290,7 +311,12 @@ export function VoiceAssistant() {
     }
   };
   
-  const cleanup = () => {
+  const cleanup = async () => {
+    console.log('🧹 Starting voice assistant cleanup...');
+    
+    // Stop all active audio sources first
+    stopAllAudio();
+    
     if (processorRef.current) {
       processorRef.current.disconnect();
       processorRef.current = null;
@@ -306,19 +332,32 @@ export function VoiceAssistant() {
       streamRef.current = null;
     }
     
+    // CRITICAL: Wait for AudioContext to fully close on iOS
     if (audioContextRef.current) {
-      audioContextRef.current.close();
+      try {
+        if (audioContextRef.current.state !== 'closed') {
+          console.log('🎵 Closing AudioContext, current state:', audioContextRef.current.state);
+          await audioContextRef.current.close();
+          console.log('✅ AudioContext closed successfully');
+        }
+      } catch (err) {
+        console.error('Error closing AudioContext:', err);
+      }
       audioContextRef.current = null;
     }
     
+    // Ensure WebSocket is fully closed
     if (wsRef.current) {
-      wsRef.current.close();
+      if (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING) {
+        wsRef.current.close();
+      }
       wsRef.current = null;
     }
     
     setVoiceConnected(false);
     setIsListening(false);
     setIsSpeaking(false);
+    console.log('✅ Voice assistant cleanup complete');
   };
   
   const toggleMute = () => {
