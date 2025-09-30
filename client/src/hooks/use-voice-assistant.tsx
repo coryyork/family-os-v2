@@ -313,6 +313,16 @@ export function useVoiceAssistant() {
             });
           }
           
+          // CRITICAL FIX: Boost audio gain if too quiet (microphone level too low)
+          // If max amplitude is below 0.1, boost by 3x to make it audible to OpenAI
+          if (maxAmplitude > 0 && maxAmplitude < 0.1) {
+            const gainBoost = 3.0;
+            for (let i = 0; i < channelData.length; i++) {
+              channelData[i] *= gainBoost;
+            }
+            console.log('🔊 Boosted audio gain by', gainBoost, 'x - new max:', maxAmplitude * gainBoost);
+          }
+          
           // Downsample to 24kHz if needed (OpenAI expects 24kHz)
           if (contextSampleRate === 48000) {
             // Simple 2:1 downsampling (48kHz → 24kHz)
