@@ -147,6 +147,7 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     // 100ms minimum = 4800 bytes
     let audioBufferBytes = 0;
     let speechStartTime = 0;
+    let isResponseActive = false;
     
     openaiWs.on('open', () => {
       console.log(`✅ Connected to OpenAI Realtime API with voice: ${selectedVoice}`);
@@ -238,31 +239,41 @@ CONVERSATION GUIDELINES:
           console.log(`📨 OpenAI event: ${message.type}`);
         }
         
+        // Detailed logging for response events
+        if (message.type === 'response.created') {
+          console.log('📋 Response created:', JSON.stringify(message.response, null, 2));
+          isResponseActive = true;
+        }
+        if (message.type === 'response.done') {
+          console.log('🏁 Response done:', JSON.stringify(message.response, null, 2));
+          isResponseActive = false;
+        }
+        
         if (message.type === 'input_audio_buffer.speech_started') {
           // Reset buffer tracking when new speech starts
           audioBufferBytes = 0;
           speechStartTime = Date.now();
           console.log('🎤 Speech started - resetting buffer tracker');
           
-          // User started speaking while AI is responding - cancel the response
-          console.log('🚫 User interrupted - cancelling AI response');
+          // If AI is actively responding, cancel it
+          if (isResponseActive) {
+            console.log('🚫 User interrupted - cancelling AI response');
+            openaiWs.send(JSON.stringify({
+              type: 'response.cancel'
+            }));
+            clientWs.send(JSON.stringify({
+              type: 'interrupted'
+            }));
+          }
           
-          // Send cancel command to OpenAI
-          openaiWs.send(JSON.stringify({
-            type: 'response.cancel'
-          }));
-          
-          // Notify client to stop audio playback and that speech started
-          clientWs.send(JSON.stringify({
-            type: 'interrupted'
-          }));
-          
+          // Notify client that speech started
           clientWs.send(JSON.stringify({
             type: 'speech_started'
           }));
         } else if (message.type === 'response.cancelled') {
           // Response was cancelled due to interruption
           console.log('✅ Response cancelled successfully');
+          isResponseActive = false;
           clientWs.send(JSON.stringify({
             type: 'response_cancelled'
           }));
