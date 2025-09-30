@@ -176,7 +176,7 @@ CONVERSATION GUIDELINES:
             silence_duration_ms: 500,
             prefix_padding_ms: 300
           },
-          modalities: ["audio"]
+          modalities: ["text", "audio"]
         }
       };
       
