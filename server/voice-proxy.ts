@@ -358,6 +358,24 @@ CONVERSATION GUIDELINES:
       clientWs.close();
     });
     
+    // Keepalive: Send ping every 30 seconds to keep connection alive
+    const pingInterval = setInterval(() => {
+      if (clientWs.readyState === WebSocket.OPEN) {
+        try {
+          clientWs.ping();
+          console.log('📡 Sent keepalive ping to client');
+        } catch (error) {
+          console.error('Error sending ping:', error);
+        }
+      } else {
+        clearInterval(pingInterval);
+      }
+    }, 30000);
+    
+    clientWs.on('pong', () => {
+      console.log('✅ Received pong from client');
+    });
+    
     clientWs.on('message', (data: Buffer) => {
       try {
         const message = JSON.parse(data.toString());
@@ -372,6 +390,7 @@ CONVERSATION GUIDELINES:
     
     clientWs.on('close', () => {
       console.log(`🔌 Voice WebSocket disconnected for user ${userId}`);
+      clearInterval(pingInterval);
       if (openaiWs.readyState === WebSocket.OPEN) {
         openaiWs.close();
       }
