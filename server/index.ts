@@ -3,7 +3,6 @@ import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { recurringTodoScheduler } from "./recurring-todo-scheduler";
-import { setupVoiceProxy } from "./voice-proxy";
 
 // Validate required environment variables before starting
 function validateEnvironment() {
@@ -186,10 +185,9 @@ async function startServer() {
           log(`✅ Server successfully started on port ${port}`);
           log(`🌐 Application ready at http://0.0.0.0:${port}`);
           
-          // Setup serving, voice proxy, and schedulers asynchronously after server is ready
+          // Setup serving and schedulers asynchronously after server is ready
           setImmediate(async () => {
             await setupServingAsync(app, server, environment);
-            setupVoiceProxy(server);
             await initializeSchedulersAsync();
           });
           

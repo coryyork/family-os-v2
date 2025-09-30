@@ -1202,12 +1202,6 @@ export const aiSettings = pgTable("ai_settings", {
   customIntro: text("custom_intro"),
   allowZeroWrite: boolean("allow_zero_write").default(true),
   defaultTeamId: varchar("default_team_id").references(() => teams.id), // nullable
-  // Voice assistant settings
-  voiceEnabled: boolean("voice_enabled").default(false),
-  voiceSelection: text("voice_selection").default("alloy"), // alloy, echo, fable, onyx, nova, shimmer
-  voiceInstructions: text("voice_instructions"),
-  voicePersonality: text("voice_personality").array(), // array of personality keywords
-  voiceIntroLine: text("voice_intro_line"), // custom intro line for voice assistant
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
