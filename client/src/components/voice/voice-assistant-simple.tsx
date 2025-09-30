@@ -49,13 +49,13 @@ export function VoiceAssistantSimple({ className }: VoiceAssistantSimpleProps) {
     }
   }, [isConnected, isListening, connect, disconnect, stopListening]);
 
-  // Auto-start microphone immediately when connected
+  // Auto-start microphone when session is ready (NOT just when connected)
   useEffect(() => {
-    if (isConnected && !isListening && !isSpeaking) {
-      console.log('🚀 Starting microphone immediately after connection!');
-      startListening(); // Start mic right away, don't wait for session
+    if (isConnected && sessionReady && !isListening && !isSpeaking) {
+      console.log('🚀 Session ready - starting microphone now!');
+      startListening(); // Only start after OpenAI session is configured
     }
-  }, [isConnected, isListening, isSpeaking, startListening]);
+  }, [isConnected, sessionReady, isListening, isSpeaking, startListening]);
 
   // Determine button state and appearance
   const getButtonVariant = () => {

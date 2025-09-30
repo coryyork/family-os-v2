@@ -286,8 +286,11 @@ export function useVoiceAssistant() {
       
       // NOW define the audio processing callback (after graph is connected)
       processor.onaudioprocess = (event) => {
-        // ONLY check WebSocket state - no sessionReady check (matches working app)
-        // Let the backend handle buffering if OpenAI isn't ready yet
+        // CRITICAL: Only send audio after OpenAI session is fully configured
+        if (!sessionReadyRef.current) {
+          return; // Silently drop frames until session is ready
+        }
+        
         if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
           const inputBuffer = event.inputBuffer;
           let channelData = inputBuffer.getChannelData(0);  // Float32 samples
