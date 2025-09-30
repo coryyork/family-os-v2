@@ -325,23 +325,14 @@ export function useVoiceAssistant() {
             return;
           }
           
-          console.log('✅ Sending audio!', {
+          console.log('✅ Sending audio at 48kHz!', {
             maxAmplitude,
-            nonZeroCount: `${nonZeroCount}/${channelData.length}`,
+            samples: channelData.length,
             sampleRate: inputBuffer.sampleRate
           });
           
-          // Downsample to 24kHz if needed (OpenAI expects 24kHz)
-          if (contextSampleRate === 48000) {
-            // Simple 2:1 downsampling (48kHz → 24kHz)
-            const downsampled = new Float32Array(channelData.length / 2);
-            for (let i = 0; i < downsampled.length; i++) {
-              downsampled[i] = channelData[i * 2];  // Take every 2nd sample
-            }
-            channelData = downsampled;
-          }
-          
           // Convert Float32 to PCM16 with explicit little-endian encoding (OpenAI requirement)
+          // NOTE: Sending at native 48kHz - OpenAI Realtime API handles sample rate internally
           const pcm16Buffer = new ArrayBuffer(channelData.length * 2);
           const dataView = new DataView(pcm16Buffer);
           
