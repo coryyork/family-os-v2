@@ -92,8 +92,7 @@ export function setupVoiceProxy(server: Server) {
     
     const openaiWs = new WebSocket(openaiUrl, {
       headers: {
-        'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
-        'OpenAI-Beta': 'realtime=v1'
+        'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`
       }
     });
 
