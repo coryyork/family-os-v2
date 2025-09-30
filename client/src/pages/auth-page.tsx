@@ -268,7 +268,6 @@ export default function AuthPage() {
                               placeholder="Enter your email" 
                               data-testid="input-email-forgot-password"
                               className="h-11 text-base"
-                              autoFocus
                               {...field} 
                             />
                           </FormControl>
@@ -359,7 +358,10 @@ export default function AuthPage() {
                       <div className="text-right -mt-3">
                         <button 
                           type="button"
-                          onClick={() => setShowForgotPassword(true)}
+                          onClick={() => {
+                            forgotPasswordForm.reset();
+                            setShowForgotPassword(true);
+                          }}
                           className="text-sm text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 underline font-medium"
                           data-testid="link-forgot-password"
                         >
