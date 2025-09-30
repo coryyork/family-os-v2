@@ -74,16 +74,16 @@ export function useVoiceAssistant() {
 
           switch (message.type) {
             case 'session.created':
-              console.log('✅ Session created and ready for audio');
-              setSessionReady(true);
-              sessionReadyRef.current = true;
-              console.log('💡 Session ready - user can now click button to start microphone');
+              console.log('✅ Session created - waiting for session.updated');
+              // Don't mark ready yet - wait for session.updated from server
               break;
 
             case 'session.updated':
-              console.log('✅ Session updated');
+              console.log('✅ Session updated - NOW ready for audio!');
               setSessionReady(true);
               sessionReadyRef.current = true; // Update ref immediately
+              console.log('💡 Session ready - user can now click button to start microphone');
+              console.log('✅ Session ready - user can now click button to speak!');
               break;
 
             case 'response.audio_transcript.delta':
@@ -326,16 +326,36 @@ export function useVoiceAssistant() {
           }
           
           // CRITICAL: OpenAI Realtime API requires EXACTLY 24kHz PCM16 audio
-          // Downsample from 48kHz to 24kHz (2:1 ratio)
+          // Resample from ANY sample rate to 24kHz
+          const targetSampleRate = 24000;
+          const sourceSampleRate = inputBuffer.sampleRate;
+          
           let audioData = channelData;
-          if (inputBuffer.sampleRate === 48000) {
-            const downsampled = new Float32Array(channelData.length / 2);
-            for (let i = 0; i < downsampled.length; i++) {
-              // Simple decimation: take every 2nd sample
-              downsampled[i] = channelData[i * 2];
+          if (sourceSampleRate !== targetSampleRate) {
+            // Calculate the number of output samples
+            const outputLength = Math.floor(channelData.length * targetSampleRate / sourceSampleRate);
+            const downsampled = new Float32Array(outputLength);
+            
+            // Linear interpolation resampling for any sample rate
+            const step = sourceSampleRate / targetSampleRate;
+            
+            for (let i = 0; i < outputLength; i++) {
+              const srcIndex = i * step;
+              const srcIndexInt = Math.floor(srcIndex);
+              const fraction = srcIndex - srcIndexInt;
+              
+              // Linear interpolation between samples
+              if (srcIndexInt + 1 < channelData.length) {
+                downsampled[i] = channelData[srcIndexInt] * (1 - fraction) + 
+                                channelData[srcIndexInt + 1] * fraction;
+              } else {
+                downsampled[i] = channelData[srcIndexInt];
+              }
             }
+            
             audioData = downsampled;
-            console.log('✅ Downsampled to 24kHz:', {
+            console.log(`✅ Resampled ${sourceSampleRate}Hz → 24kHz:`, {
+              sourceSampleRate,
               originalSamples: channelData.length,
               downsampledSamples: downsampled.length,
               maxAmplitude
@@ -364,10 +384,16 @@ export function useVoiceAssistant() {
           const base64Audio = btoa(binaryString);
           
           // Send PCM16 audio data to OpenAI
-          wsRef.current.send(JSON.stringify({
-            type: 'input_audio_buffer.append',
-            audio: base64Audio
-          }));
+          // Only append audio here, commit happens when user stops speaking
+          try {
+            const message = {
+              type: 'input_audio_buffer.append',
+              audio: base64Audio
+            };
+            wsRef.current.send(JSON.stringify(message));
+          } catch (sendError) {
+            console.error('Failed to send audio:', sendError);
+          }
         }
       };
       

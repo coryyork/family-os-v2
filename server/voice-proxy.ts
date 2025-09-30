@@ -115,12 +115,20 @@ export function setupVoiceProxy(server: Server) {
         if (message.type === 'session.created') {
           console.log('OpenAI session created - sending session.update to disable tools');
           
-          // MUST disable tool_choice AND override instructions to remove function calling references
+          // MUST disable tool_choice AND explicitly set audio format
           const sessionUpdate = {
             type: 'session.update',
             session: {
               tool_choice: 'none',  // Explicitly disable tool calling
-              instructions: 'You are a helpful AI assistant. Be conversational and natural.'  // Remove function calling instruction
+              instructions: 'You are a helpful AI assistant. Be conversational and natural.',  // Remove function calling instruction
+              input_audio_format: 'pcm16',  // Explicitly set format
+              output_audio_format: 'pcm16',  // Explicitly set format
+              turn_detection: {
+                type: 'server_vad',
+                threshold: 0.5,
+                prefix_padding_ms: 300,
+                silence_duration_ms: 200
+              }
             }
           };
           
