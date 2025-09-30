@@ -49,13 +49,8 @@ export function VoiceAssistantSimple({ className }: VoiceAssistantSimpleProps) {
   useEffect(() => {
     console.log('🔄 Auto-start effect:', { isConnected, sessionReady, isListening, isSpeaking });
     if (isConnected && sessionReady && !isListening && !isSpeaking) {
-      console.log('⏰ Setting timer to start listening in 1500ms (longer delay for OpenAI backend to stabilize)');
-      // Give a longer delay for OpenAI's backend to fully initialize after session.updated
-      const timer = setTimeout(() => {
-        console.log('🚀 Timer fired - calling startListening()');
-        startListening();
-      }, 1500);
-      return () => clearTimeout(timer);
+      console.log('🚀 Starting microphone immediately - no delay!');
+      startListening();
     }
   }, [isConnected, sessionReady, isListening, isSpeaking, startListening]);
 
