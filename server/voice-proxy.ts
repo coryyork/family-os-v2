@@ -115,22 +115,13 @@ export function setupVoiceProxy(server: Server) {
         if (message.type === 'session.created') {
           console.log('OpenAI session created - sending minimal session.update configuration');
           
-          // Send MINIMAL configuration first to test
+          // Send ABSOLUTE MINIMAL configuration - just audio formats
           const sessionConfig = {
             type: 'session.update',
             session: {
-              modalities: ['text', 'audio'],
-              instructions: "You are a helpful assistant.", // Simple and short!
-              voice: 'alloy',
               input_audio_format: 'pcm16',
-              output_audio_format: 'pcm16',
-              turn_detection: { 
-                type: 'server_vad',
-                threshold: 0.5,
-                prefix_padding_ms: 300,
-                silence_duration_ms: 1000
-              }
-              // NO tools initially - add them after we confirm basic audio works
+              output_audio_format: 'pcm16'
+              // Stripped everything else - use OpenAI's defaults
             }
           };
           
