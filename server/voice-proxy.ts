@@ -199,9 +199,9 @@ CONVERSATION GUIDELINES:
           output_audio_format: "pcm16",
           turn_detection: {
             type: "server_vad",
-            threshold: 0.3,  // Lower = more sensitive to voice detection
-            silence_duration_ms: 200,  // Faster speech end detection (was 500ms)
-            prefix_padding_ms: 100  // Quicker response to interruptions (was 300ms)
+            threshold: 0.2,  // Very sensitive to any voice input
+            silence_duration_ms: 100,  // Minimal silence before considering speech ended
+            prefix_padding_ms: 50  // Near-instant interruption detection
           },
           modalities: ["text", "audio"]
         }
