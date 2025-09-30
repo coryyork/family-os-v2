@@ -8,10 +8,13 @@ Preferred communication style: Simple, everyday language.
 
 # Recent Changes
 
-## September 30, 2025 - Voice Assistant Safari iOS Force-Close Fix
+## September 30, 2025 - Voice Assistant Safari iOS Force-Close Fix & Turn Detection Improvements
 - **FIXED**: "Session expired" error on Safari iOS after force-closing tab and reopening the app
-- **ROOT CAUSE**: Safari force-close doesn't trigger proper WebSocket cleanup on backend, leaving stale OpenAI sessions active. When app reopens, backend tries to reuse the stale session causing "conversation_already_has_active_response" and "input_audio_buffer_commit_empty" errors
-- **SOLUTION**: Implemented aggressive stale session cleanup that checks for and forcefully closes any existing sessions for the same user before creating new connections
+- **FIXED**: AI voice assistant interrupting users mid-speech, cutting them off before they finish talking
+- **ROOT CAUSES**:
+  - Safari force-close doesn't trigger proper WebSocket cleanup on backend, leaving stale OpenAI sessions active
+  - Turn detection settings were extremely aggressive (100ms silence threshold), causing AI to interrupt during natural breathing pauses
+- **SOLUTION**: Implemented aggressive stale session cleanup + adjusted turn detection for natural conversation flow
 - **FRONTEND FIXES**:
   - Added visibilitychange event listener to detect tab reactivation and trigger fresh reconnections
   - Always close and recreate WebSocket connections (never reuse)
@@ -21,8 +24,12 @@ Preferred communication style: Simple, everyday language.
 - **BACKEND FIXES**:
   - Before creating new voice session, scan for and force-close any existing sessions for that userId
   - Handle specific OpenAI errors (conversation_already_has_active_response, input_audio_buffer_commit_empty) by forcing connection closure to trigger fresh reconnect
+  - **TURN DETECTION IMPROVEMENTS**:
+    - Increased silence_duration_ms from 100ms to 700ms (allows natural breathing pauses without interruption)
+    - Adjusted threshold from 0.2 to 0.5 for balanced sensitivity
+    - Increased prefix_padding_ms from 50ms to 300ms for better speech context capture
   - Added detailed logging for session creation, cleanup, and error handling
-- **RESULT**: Voice assistant now reliably reconnects after Safari force-close with completely fresh OpenAI sessions, no stale session errors, and proper audio playback
+- **RESULT**: Voice assistant now reliably reconnects after Safari force-close with completely fresh OpenAI sessions, no stale session errors, proper audio playback, and natural conversation flow without cutting off users mid-speech
 
 ## September 27, 2025 - Voice AI Goals Integration Fix
 - **FIXED**: Critical voice AI consistency issue where "what are my goals" requests would sometimes say no goals existed and sometimes find them, unlike "what are my todos" which worked perfectly

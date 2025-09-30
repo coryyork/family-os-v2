@@ -89,6 +89,23 @@ export function VoiceAssistant() {
   const initializeVoiceChat = async () => {
     try {
       setError(null);
+      
+      // CRITICAL: Verify session is valid before attempting WebSocket connection
+      // This prevents "session expired" errors on Safari iOS after force-close
+      console.log('🔍 [VOICE] Verifying session validity before connecting...');
+      try {
+        const response = await fetch('/api/user');
+        if (!response.ok) {
+          throw new Error('Session not valid');
+        }
+        console.log('✅ [VOICE] Session is valid, proceeding with connection');
+      } catch (sessionErr) {
+        console.error('❌ [VOICE] Session validation failed:', sessionErr);
+        setError("Session expired. Please refresh the page and try again.");
+        setVoiceEnabled(false);
+        return;
+      }
+      
       await setupMicrophone();
       connectWebSocket();
     } catch (err: any) {
