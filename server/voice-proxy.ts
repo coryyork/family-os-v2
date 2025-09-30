@@ -340,21 +340,13 @@ CONVERSATION GUIDELINES:
           console.log(`🔍 Speech stopped - Buffer: ${audioBufferBytes} bytes (${bufferDurationMs.toFixed(1)}ms)`);
           
           if (bufferDurationMs >= MIN_BUFFER_MS) {
-            console.log(`✅ Buffer sufficient (>=${MIN_BUFFER_MS}ms) - committing and creating response`);
-            
-            openaiWs.send(JSON.stringify({
-              type: 'input_audio_buffer.commit'
-            }));
-            
-            openaiWs.send(JSON.stringify({
-              type: 'response.create'
-            }));
-            
-            // Reset buffer tracker after commit
+            console.log(`✅ Buffer sufficient (>=${MIN_BUFFER_MS}ms) - allowing automatic commit by server_vad`);
+            // With server_vad turn detection, OpenAI automatically commits and creates response
+            // We don't need to manually commit - just reset our tracker
             audioBufferBytes = 0;
           } else {
-            console.log(`⚠️ Buffer too small (${bufferDurationMs.toFixed(1)}ms < ${MIN_BUFFER_MS}ms) - discarding to prevent empty commit error`);
-            // Clear the buffer without committing to prevent the "buffer too small" error
+            console.log(`⚠️ Buffer too small (${bufferDurationMs.toFixed(1)}ms < ${MIN_BUFFER_MS}ms) - clearing to prevent auto-commit error`);
+            // Clear the buffer to prevent OpenAI from auto-committing an empty buffer
             openaiWs.send(JSON.stringify({
               type: 'input_audio_buffer.clear'
             }));
