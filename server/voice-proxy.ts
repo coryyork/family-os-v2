@@ -115,11 +115,12 @@ export function setupVoiceProxy(server: Server) {
         if (message.type === 'session.created') {
           console.log('OpenAI session created - sending session.update to disable tools');
           
-          // MUST disable tool_choice explicitly - OpenAI defaults to 'auto' which causes errors
+          // MUST disable tool_choice AND override instructions to remove function calling references
           const sessionUpdate = {
             type: 'session.update',
             session: {
-              tool_choice: 'none'  // Explicitly disable tool calling
+              tool_choice: 'none',  // Explicitly disable tool calling
+              instructions: 'You are a helpful AI assistant. Be conversational and natural.'  // Remove function calling instruction
             }
           };
           
