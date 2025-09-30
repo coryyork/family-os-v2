@@ -113,23 +113,11 @@ export function setupVoiceProxy(server: Server) {
         
         // Handle initial session creation
         if (message.type === 'session.created') {
-          console.log('OpenAI session created - sending minimal session.update configuration');
+          console.log('OpenAI session created - NOT sending session.update, using OpenAI defaults!');
+          console.log('✅ Using OpenAI default configuration - ready for audio');
           
-          // Send ABSOLUTE MINIMAL configuration - explicitly set no tools
-          const sessionConfig = {
-            type: 'session.update',
-            session: {
-              input_audio_format: 'pcm16',
-              output_audio_format: 'pcm16',
-              tools: [],  // Explicitly empty - no tools
-              tool_choice: 'none'  // Disable tool calling completely
-            }
-          };
-          
-          console.log('📤 Sending session.update with minimal config:', JSON.stringify(sessionConfig, null, 2));
-          openaiWs.send(JSON.stringify(sessionConfig));
-          console.log('✅ Session configured and ready for audio');
-          
+          // DON'T send session.update at all - just use OpenAI's defaults
+          // The session.created already has everything configured
           // Forward to client - will happen below in general forwarding
         }
         
