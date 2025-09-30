@@ -29,10 +29,11 @@ Preferred communication style: Simple, everyday language.
 - **Data Relationships**: Hierarchical structure with companies containing teams, and teams containing members and projects.
 
 ## Authentication & Authorization
-- **Strategy**: Session-based authentication with encrypted password storage (Node.js crypto, bcrypt-style hashing).
+- **Strategy**: Session-based authentication with encrypted password storage (Node.js crypto, scrypt-based hashing with salt).
 - **Security**: Secure cookies for session management.
 - **Authorization**: Role-based access control (company admin, team leader, team member).
 - **Session Management**: PostgreSQL-backed session store.
+- **Password Reset**: Email-based password reset flow with cryptographically secure tokens, hashed token storage, 1-hour expiration, and auto-login after successful reset.
 
 ## UI/UX Decisions
 - Consistent UI design using shadcn/ui components.
@@ -86,5 +87,5 @@ Preferred communication style: Simple, everyday language.
 - **multer**: Multipart form data handling for inbound email webhooks.
 
 ## Third-Party Integrations
-- **SendGrid**: For inbound email processing (creating todos from emails) and outbound emails.
+- **SendGrid**: For inbound email processing (creating todos from emails), outbound emails, and password reset email delivery.
 - **Google Calendar**: Read-only integration for displaying calendar events.
