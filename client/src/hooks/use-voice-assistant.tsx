@@ -325,22 +325,32 @@ export function useVoiceAssistant() {
             return;
           }
           
-          console.log('✅ Sending audio at 48kHz!', {
-            maxAmplitude,
-            samples: channelData.length,
-            sampleRate: inputBuffer.sampleRate
-          });
+          // CRITICAL: OpenAI Realtime API requires EXACTLY 24kHz PCM16 audio
+          // Downsample from 48kHz to 24kHz (2:1 ratio)
+          let audioData = channelData;
+          if (inputBuffer.sampleRate === 48000) {
+            const downsampled = new Float32Array(channelData.length / 2);
+            for (let i = 0; i < downsampled.length; i++) {
+              // Simple decimation: take every 2nd sample
+              downsampled[i] = channelData[i * 2];
+            }
+            audioData = downsampled;
+            console.log('✅ Downsampled to 24kHz:', {
+              originalSamples: channelData.length,
+              downsampledSamples: downsampled.length,
+              maxAmplitude
+            });
+          }
           
           // Convert Float32 to PCM16 with explicit little-endian encoding (OpenAI requirement)
-          // NOTE: Sending at native 48kHz - OpenAI Realtime API handles sample rate internally
-          const pcm16Buffer = new ArrayBuffer(channelData.length * 2);
+          const pcm16Buffer = new ArrayBuffer(audioData.length * 2);
           const dataView = new DataView(pcm16Buffer);
           
-          for (let i = 0; i < channelData.length; i++) {
-            const sample = Math.max(-1, Math.min(1, channelData[i]));  // Clamp to [-1, 1]
-            // Correct negative sample scaling: multiply by 0x8000 for negative values
-            const pcm16Sample = sample < 0 ? sample * 0x8000 : sample * 0x7FFF;
-            // Write as little-endian 16-bit signed integer (true = little-endian)
+          for (let i = 0; i < audioData.length; i++) {
+            const sample = Math.max(-1, Math.min(1, audioData[i]));  // Clamp to [-1, 1]
+            // OpenAI spec: multiply by 32767 (0x7FFF) for both positive and negative
+            const pcm16Sample = Math.floor(sample * 32767);
+            // Write as little-endian 16-bit signed integer
             dataView.setInt16(i * 2, pcm16Sample, true);
           }
           
