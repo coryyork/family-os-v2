@@ -141,8 +141,10 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     openaiWs.on('open', () => {
       console.log(`✅ Connected to OpenAI Realtime API with voice: ${selectedVoice}`);
       
-      const aiName = aiSettings?.customName || 'Assistant';
+      const aiName = aiSettings?.customName || 'Zero';
       const aiIntro = aiSettings?.customIntro || '';
+      
+      console.log(`📝 AI Settings: customName="${aiSettings?.customName}", using name="${aiName}"`);
       
       const instructions = `YOUR IDENTITY: You are ${aiName}. This is your name. When someone asks "what is your name" or "who are you", you must say "I am ${aiName}" or "My name is ${aiName}".
 
