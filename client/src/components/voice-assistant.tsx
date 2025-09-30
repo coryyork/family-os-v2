@@ -104,8 +104,13 @@ export function VoiceAssistant() {
         }
       };
       
+      // Create a gain node set to 0 to prevent audio feedback while still processing
+      const gainNode = audioContextRef.current.createGain();
+      gainNode.gain.value = 0; // Mute the input so we don't hear ourselves
+      
       sourceRef.current.connect(processorRef.current);
-      // Don't connect to destination - we're only capturing, not playing back input
+      processorRef.current.connect(gainNode);
+      gainNode.connect(audioContextRef.current.destination);
       
     } catch (err: any) {
       throw new Error(`Microphone access denied: ${err.message}`);
@@ -330,25 +335,6 @@ export function VoiceAssistant() {
         {error && (
           <div className="mt-3 text-sm text-destructive">
             {error}
-          </div>
-        )}
-        
-        {voiceTranscripts.length > 0 && (
-          <div className="mt-4 max-h-32 overflow-y-auto space-y-2">
-            {voiceTranscripts.slice(-3).map((transcript, idx) => (
-              <div
-                key={idx}
-                className={cn(
-                  "text-sm p-2 rounded",
-                  transcript.type === "user" ? "bg-primary/10" : "bg-muted"
-                )}
-              >
-                <span className="font-medium">
-                  {transcript.type === "user" ? "You: " : "AI: "}
-                </span>
-                {transcript.text}
-              </div>
-            ))}
           </div>
         )}
       </Card>
