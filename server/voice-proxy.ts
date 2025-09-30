@@ -86,7 +86,7 @@ export function setupVoiceProxy(server: Server) {
     }
 
     // Connect to OpenAI Realtime API
-    const openaiUrl = 'wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-10-01';
+    const openaiUrl = 'wss://api.openai.com/v1/realtime?model=gpt-realtime';
     console.log('🔗 Attempting to connect to OpenAI Realtime API...');
     console.log('Using API key:', process.env.OPENAI_API_KEY ? `${process.env.OPENAI_API_KEY.substring(0, 10)}...` : 'NOT SET');
     
