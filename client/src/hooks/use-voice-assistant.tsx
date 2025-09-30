@@ -259,7 +259,16 @@ export function useVoiceAssistant() {
       console.log('🔊 AudioContext created - state:', audioContext.state, 'sampleRate:', audioContext.sampleRate, '(matched to stream)');
       
       const source = audioContext.createMediaStreamSource(stream);
+      
+      // DEBUG: Detailed audio stream analysis
       console.log('🎙️ MediaStreamSource created from stream');
+      console.log('📊 Stream analysis:', {
+        streamActive: stream.active,
+        trackCount: stream.getTracks().length,
+        audioTrackSettings: streamSettings,
+        contextSampleRate: audioContext.sampleRate,
+        contextState: audioContext.state
+      });
       
       // Use ScriptProcessorNode (deprecated but proven to work in user's app)
       // 4096 samples @ 24kHz = ~170ms per chunk = ~6 messages/sec
@@ -285,10 +294,22 @@ export function useVoiceAssistant() {
           
           // DEBUG: Check if we're getting real audio data
           const hasAudio = channelData.some(sample => Math.abs(sample) > 0.01);
+          const maxAmplitude = Math.max(...Array.from(channelData).map(Math.abs));
+          const nonZeroCount = Array.from(channelData).filter(s => s !== 0).length;
+          
           if (!hasAudio) {
             console.warn('⚠️ Audio data is all zeros/silence!', {
               length: channelData.length,
-              first10: Array.from(channelData.slice(0, 10))
+              first20: Array.from(channelData.slice(0, 20)),
+              maxAmplitude,
+              nonZeroCount,
+              sampleRate: inputBuffer.sampleRate
+            });
+          } else {
+            console.log('✅ Got real audio data!', {
+              maxAmplitude,
+              nonZeroCount: `${nonZeroCount}/${channelData.length}`,
+              sampleRate: inputBuffer.sampleRate
             });
           }
           
