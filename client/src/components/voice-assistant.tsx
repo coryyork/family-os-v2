@@ -59,21 +59,40 @@ export function VoiceAssistant() {
     };
   }, [isVoiceEnabled, user]);
   
-  // Handle screen wake / tab visibility changes
+  // Handle screen wake / tab visibility changes / Safari force-close recovery
   useEffect(() => {
     if (!isVoiceEnabled || !user) return;
     
+    let reconnectAttempts = 0;
+    const MAX_RECONNECT_ATTEMPTS = 2;
+    
     const handleVisibilityChange = async () => {
       if (document.visibilityState === 'visible') {
-        console.log('👁️ [VOICE] Screen woke up / tab became visible');
+        console.log('👁️ [VOICE] Screen woke up / tab became visible / Safari reopened');
         
-        // Check if WebSocket is dead (common after screen sleep)
-        if (wsRef.current && wsRef.current.readyState !== WebSocket.OPEN) {
-          console.log('🔄 [VOICE] WebSocket connection lost during sleep, reconnecting...');
-          setError(null); // Clear any error message
-          await cleanup();
-          await new Promise(resolve => setTimeout(resolve, 100));
-          await initializeVoiceChat();
+        // Check if WebSocket is dead (common after screen sleep or Safari force-close)
+        if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+          console.log('🔄 [VOICE] WebSocket connection lost, attempting reconnection...');
+          
+          // Clear any existing error
+          setError(null);
+          
+          try {
+            await cleanup();
+            await new Promise(resolve => setTimeout(resolve, 200));
+            await initializeVoiceChat();
+            reconnectAttempts = 0; // Reset on successful reconnect
+          } catch (err: any) {
+            reconnectAttempts++;
+            console.error(`❌ [VOICE] Reconnection attempt ${reconnectAttempts} failed:`, err);
+            
+            // If session is invalid after Safari force-close, turn off voice and show friendly message
+            if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+              console.log('⚠️ [VOICE] Max reconnection attempts reached - session may be invalid after Safari restart');
+              setVoiceEnabled(false);
+              setError('Voice assistant disconnected. Please tap the microphone to reconnect.');
+            }
+          }
         }
       }
     };
@@ -305,11 +324,13 @@ export function VoiceAssistant() {
       if (!connectionSucceeded) {
         // Check if it's an authentication error (401) or abnormal close
         if (event.code === 1006 || event.code === 1002) {
-          console.error('❌ [VOICE] Connection failed - likely auth/session issue');
-          setError("Session expired. Please refresh the page and try again.");
+          console.error('❌ [VOICE] Connection failed - likely auth/session issue (Safari force-close or session expired)');
+          // Turn off voice and show user-friendly message instead of alarming "session expired"
+          setVoiceEnabled(false);
+          setError("Voice disconnected. Tap the microphone to reconnect.");
         } else {
           console.error('❌ [VOICE] Connection failed - connectivity issue');
-          setError("Could not connect. Please refresh the page and try again.");
+          setError("Could not connect. Please try again.");
         }
       } else if (event.code !== 1000) {
         // Unexpected disconnect after successful connection - fully clean up all resources
