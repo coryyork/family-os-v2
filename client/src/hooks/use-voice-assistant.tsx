@@ -368,18 +368,21 @@ export function useVoiceAssistant() {
           for (let i = 0; i < audioData.length; i++) {
             // Clamp to [-1, 1] and convert to 16-bit signed integer
             const clampedValue = Math.max(-1, Math.min(1, audioData[i]));
-            // Multiply by 0x7FFF (32767) - Int16Array automatically handles rounding
-            pcm16Array[i] = clampedValue * 0x7FFF;
+            // Convert to 16-bit PCM (multiply by 32767)
+            pcm16Array[i] = Math.max(-32768, Math.min(32767, Math.floor(clampedValue * 32767)));
           }
           
           // CRITICAL FIX: Create Uint8Array from the SAME buffer as Int16Array
           // This ensures correct byte alignment for base64 encoding
           const uint8Array = new Uint8Array(pcm16Array.buffer, pcm16Array.byteOffset, pcm16Array.byteLength);
           
-          // Convert to base64 using proper method from OpenAI examples
+          // Convert to base64 - handle large arrays properly
+          // Split into chunks to avoid "Maximum call stack size exceeded" with spread operator
+          const CHUNK_SIZE = 8192;
           let binaryString = '';
-          for (let i = 0; i < uint8Array.length; i++) {
-            binaryString += String.fromCharCode(uint8Array[i]);
+          for (let i = 0; i < uint8Array.length; i += CHUNK_SIZE) {
+            const chunk = uint8Array.slice(i, Math.min(i + CHUNK_SIZE, uint8Array.length));
+            binaryString += String.fromCharCode.apply(null, Array.from(chunk));
           }
           const base64Audio = btoa(binaryString);
           
