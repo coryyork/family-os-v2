@@ -242,7 +242,7 @@ export function setupAuth(app: Express) {
 
         const msg = {
           to: email,
-          from: process.env.SENDGRID_FROM_EMAIL || 'noreply@day0.team',
+          from: 'team@webware.io',
           subject: 'Password Reset - DayZero.TEAM',
           html: `
             <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
