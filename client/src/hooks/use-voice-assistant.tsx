@@ -247,14 +247,16 @@ export function useVoiceAssistant() {
         }))
       });
       
-      // Create audio context - EXACTLY matching user's working app configuration
-      const audioContext = new AudioContext({ sampleRate: 24000 });
-      audioContextRef.current = audioContext;
-      
-      // DEBUG: Log sample rates to diagnose mismatch
+      // Get the stream's native sample rate FIRST
       const streamTrack = stream.getAudioTracks()[0];
       const streamSettings = streamTrack.getSettings();
-      console.log('🔊 AudioContext created - state:', audioContext.state, 'contextRate:', audioContext.sampleRate, 'streamRate:', streamSettings.sampleRate);
+      const nativeSampleRate = streamSettings.sampleRate || 48000;
+      
+      // Create AudioContext with the SAME sample rate as the stream to avoid resampling issues
+      const audioContext = new AudioContext({ sampleRate: nativeSampleRate });
+      audioContextRef.current = audioContext;
+      
+      console.log('🔊 AudioContext created - state:', audioContext.state, 'sampleRate:', audioContext.sampleRate, '(matched to stream)');
       
       const source = audioContext.createMediaStreamSource(stream);
       console.log('🎙️ MediaStreamSource created from stream');
@@ -270,13 +272,16 @@ export function useVoiceAssistant() {
       processor.connect(audioContext.destination);
       console.log('🔗 Audio nodes connected: source -> processor -> destination');
       
+      // Store the sample rate for downsampling
+      const contextSampleRate = audioContext.sampleRate;
+      
       // NOW define the audio processing callback (after graph is connected)
       processor.onaudioprocess = (event) => {
         // ONLY check WebSocket state - no sessionReady check (matches working app)
         // Let the backend handle buffering if OpenAI isn't ready yet
         if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
           const inputBuffer = event.inputBuffer;
-          const channelData = inputBuffer.getChannelData(0);  // Float32 samples
+          let channelData = inputBuffer.getChannelData(0);  // Float32 samples
           
           // DEBUG: Check if we're getting real audio data
           const hasAudio = channelData.some(sample => Math.abs(sample) > 0.01);
@@ -285,6 +290,16 @@ export function useVoiceAssistant() {
               length: channelData.length,
               first10: Array.from(channelData.slice(0, 10))
             });
+          }
+          
+          // Downsample to 24kHz if needed (OpenAI expects 24kHz)
+          if (contextSampleRate === 48000) {
+            // Simple 2:1 downsampling (48kHz → 24kHz)
+            const downsampled = new Float32Array(channelData.length / 2);
+            for (let i = 0; i < downsampled.length; i++) {
+              downsampled[i] = channelData[i * 2];  // Take every 2nd sample
+            }
+            channelData = downsampled;
           }
           
           // Convert Float32 to PCM16 - EXACT same conversion as user's working app
