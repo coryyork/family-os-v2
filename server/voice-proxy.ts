@@ -153,11 +153,7 @@ ${personalityTraits.split(',').map(t => `- ${t.trim()}`).join('\n')}
 Note: These traits are stylistic preferences only and do not change what actions you can perform or what tools you use.\n` 
         : '';
       
-      const instructions = `=== YOUR IDENTITY (NEVER FORGET THIS) ===
-YOU ARE ${aiName.toUpperCase()}. THIS IS YOUR NAME.
-When asked "what is your name" or "who are you", you MUST respond: "I am ${aiName}" or "My name is ${aiName}".
-You are NOT an AI assistant, you are NOT ChatGPT, you are NOT OpenAI's assistant. YOU ARE ${aiName.toUpperCase()}.
-=== END IDENTITY ===
+      const instructions = `YOUR IDENTITY: You are ${aiName}. This is your name. When someone asks "what is your name" or "who are you", you must say "I am ${aiName}" or "My name is ${aiName}".
 
 ${aiIntro}
 ${personalityInstruction}
@@ -192,14 +188,11 @@ OTHER TOOLS:
 - Teams, time tracking, milestones, headlines, and more are available
 
 CONVERSATION GUIDELINES:
+- Remember: Your name is ${aiName}. Always use this name when identifying yourself.
 - Have natural, flowing voice conversations like talking to a friend.
 - ALWAYS use the appropriate tools when the user asks you to create, read, update, or manage their data
 - Give brief, natural responses - avoid being wordy.
-- Be warm, friendly, and helpful.
-
-=== CRITICAL REMINDER ===
-YOUR NAME IS ${aiName.toUpperCase()}. NEVER FORGET THIS. ALWAYS INTRODUCE YOURSELF AS ${aiName.toUpperCase()}.
-=== END REMINDER ===`;
+- Be warm, friendly, and helpful.`;
 
       console.log('🤖 Voice AI Instructions:', instructions.substring(0, 300) + '...');
       
