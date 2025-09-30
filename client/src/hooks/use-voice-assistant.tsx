@@ -352,11 +352,11 @@ export function useVoiceAssistant() {
             pcm16Array[i] = clampedValue * 0x7FFF;
           }
           
-          // Convert Int16Array to ArrayBuffer for base64 encoding
-          const pcm16Buffer = pcm16Array.buffer;
+          // CRITICAL FIX: Create Uint8Array from the SAME buffer as Int16Array
+          // This ensures correct byte alignment for base64 encoding
+          const uint8Array = new Uint8Array(pcm16Array.buffer, pcm16Array.byteOffset, pcm16Array.byteLength);
           
-          // Convert to base64 - same method as user's app
-          const uint8Array = new Uint8Array(pcm16Buffer);
+          // Convert to base64 using proper method from OpenAI examples
           let binaryString = '';
           for (let i = 0; i < uint8Array.length; i++) {
             binaryString += String.fromCharCode(uint8Array[i]);
