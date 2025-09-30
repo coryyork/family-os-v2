@@ -162,7 +162,7 @@ Be conversational and helpful. Acknowledge actions with natural responses.`,
             prefix_padding_ms: 300,
             create_response: true
           },
-          modalities: ["text", "audio"]
+          modalities: ["audio"]
         }
       };
       
