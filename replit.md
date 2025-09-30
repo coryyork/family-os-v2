@@ -43,6 +43,7 @@ Preferred communication style: Simple, everyday language.
 - **WebSocket Keepalive**: Implemented ping/pong mechanism for stable voice assistant connections.
 - **Stale Session Cleanup**: Aggressive cleanup of stale OpenAI sessions, especially for Safari iOS.
 - **Turn Detection**: Adjusted silence thresholds for natural conversation flow in the voice assistant.
+- **Voice AI Buffer Duration Guard**: Implemented minimum buffer duration check (100ms) before committing audio to OpenAI Realtime API. Tracks PCM16 audio bytes (48000 bytes/sec @ 24kHz), calculates duration on speech_stopped events, and only commits buffers with sufficient audio to prevent "buffer too small" errors that block AI responses.
 - **Data Structure Simplification**: Voice AI functions work best with simple, flat data structures.
 - **Goal Teams Migration**: Secure, multi-tenant migration system for legacy goal data.
 - **Isolated Components**: Decoupled UI components from global contexts to prevent rendering issues.
