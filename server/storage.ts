@@ -379,6 +379,8 @@ export interface IStorage {
   setPasswordResetToken(userId: string, token: string, expiresAt: Date): Promise<void>;
   getUserByPasswordResetToken(token: string): Promise<User | undefined>;
   clearPasswordResetToken(userId: string): Promise<void>;
+  updatePasswordResetToken(userId: string, tokenHash: string, expiresAt: Date): Promise<void>;
+  updatePassword(userId: string, hashedPassword: string): Promise<void>;
 
   // Inbound Email Event Logging methods
   createInboundEmailEvent(event: InsertInboundEmailEvent): Promise<InboundEmailEvent>;
@@ -4162,6 +4164,21 @@ export class DatabaseStorage implements IStorage {
         passwordResetToken: null,
         passwordResetExpiresAt: null,
       })
+      .where(eq(users.id, userId));
+  }
+
+  async updatePasswordResetToken(userId: string, tokenHash: string, expiresAt: Date): Promise<void> {
+    await db.update(users)
+      .set({
+        passwordResetToken: tokenHash,
+        passwordResetExpiresAt: expiresAt,
+      })
+      .where(eq(users.id, userId));
+  }
+
+  async updatePassword(userId: string, hashedPassword: string): Promise<void> {
+    await db.update(users)
+      .set({ password: hashedPassword })
       .where(eq(users.id, userId));
   }
 

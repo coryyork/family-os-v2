@@ -174,6 +174,116 @@ export function setupAuth(app: Express) {
     }
   });
 
+  app.post("/api/auth/forgot-password", async (req, res) => {
+    try {
+      const { email } = req.body;
+      
+      if (!email) {
+        return res.status(400).json({ message: "Email is required" });
+      }
+
+      const user = await storage.getUserByUsername(email);
+      
+      // Always return success for security (don't reveal if email exists)
+      if (!user) {
+        return res.status(200).json({ message: "If the email exists, a reset link has been sent" });
+      }
+
+      // Generate reset token
+      const resetToken = randomBytes(32).toString("hex");
+      const resetTokenHash = await hashPassword(resetToken);
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour from now
+
+      // Save reset token to database
+      await storage.updatePasswordResetToken(user.id, resetTokenHash, expiresAt);
+
+      // Get SendGrid client and send email
+      const { getUncachableSendGridClient } = await import("./sendgrid");
+      const { client, fromEmail } = await getUncachableSendGridClient();
+      
+      const resetUrl = `${process.env.NODE_ENV === 'production' ? 'https://' : 'http://'}${req.get('host')}/reset-password?token=${resetToken}&email=${encodeURIComponent(email)}`;
+      
+      const msg = {
+        to: email,
+        from: fromEmail,
+        subject: "Password Reset - DayZero.TEAM",
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h2>Reset Your Password</h2>
+            <p>You requested to reset your password for DayZero.TEAM.</p>
+            <p>Click the link below to reset your password. This link will expire in 1 hour.</p>
+            <p style="margin: 30px 0;">
+              <a href="${resetUrl}" style="background-color: #4F46E5; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">
+                Reset Password
+              </a>
+            </p>
+            <p>Or copy and paste this link in your browser:</p>
+            <p style="word-break: break-all; color: #6B7280;">${resetUrl}</p>
+            <p style="margin-top: 30px; color: #6B7280; font-size: 14px;">
+              If you didn't request this, please ignore this email.
+            </p>
+          </div>
+        `
+      };
+
+      await client.send(msg);
+
+      res.status(200).json({ message: "If the email exists, a reset link has been sent" });
+    } catch (error) {
+      console.error('Error in forgot password:', error);
+      res.status(500).json({ message: "Failed to process password reset request" });
+    }
+  });
+
+  app.post("/api/auth/reset-password", async (req, res) => {
+    try {
+      const { email, token, password } = req.body;
+      
+      if (!email || !token || !password) {
+        return res.status(400).json({ message: "Email, token, and password are required" });
+      }
+
+      const user = await storage.getUserByUsername(email);
+      
+      if (!user || !user.passwordResetToken || !user.passwordResetExpiresAt) {
+        return res.status(400).json({ message: "Invalid or expired reset token" });
+      }
+
+      // Check if token is expired
+      if (new Date() > user.passwordResetExpiresAt) {
+        return res.status(400).json({ message: "Reset token has expired" });
+      }
+
+      // Verify token
+      const isValidToken = await comparePasswords(token, user.passwordResetToken);
+      if (!isValidToken) {
+        return res.status(400).json({ message: "Invalid reset token" });
+      }
+
+      // Hash new password and update user
+      const hashedPassword = await hashPassword(password);
+      await storage.updatePassword(user.id, hashedPassword);
+      
+      // Clear reset token
+      await storage.clearPasswordResetToken(user.id);
+
+      // Auto-login the user after successful password reset
+      req.login(user, async (err) => {
+        if (err) {
+          console.error('Error auto-logging in after password reset:', err);
+          return res.status(200).json({ message: "Password reset successful. Please login." });
+        }
+        
+        // Update last login
+        await storage.updateUserLastLogin(user.id);
+        res.status(200).json({ message: "Password reset successful", user });
+      });
+    } catch (error) {
+      console.error('Error in reset password:', error);
+      res.status(500).json({ message: "Failed to reset password" });
+    }
+  });
+
   app.get("/api/user", async (req, res, next) => {
     if (!req.isAuthenticated()) return res.sendStatus(401);
     try {
