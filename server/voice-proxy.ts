@@ -142,16 +142,28 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     openaiWs.on('open', () => {
       console.log(`✅ Connected to OpenAI Realtime API with voice: ${selectedVoice}`);
       
+      const aiName = aiSettings?.customName || 'Assistant';
+      const aiIntro = aiSettings?.introLine || '';
+      const personality = aiSettings?.personalityKeywords?.join(', ') || 'helpful, friendly';
+      
       const sessionConfig = {
         type: 'session.update',
         session: {
           tools: convertToolsToRealtimeFormat(),
-          instructions: `${knowledgeBaseContext}
+          instructions: `You are ${aiName}, a voice-based AI assistant. ${aiIntro}
+
+Your personality: ${personality}
+
+${knowledgeBaseContext}
 
 User's timezone: ${userTimezone}
 
-When user requests to create, update, or manage todos, goals, or issues, use the appropriate tool functions.
-Be conversational and helpful. Acknowledge actions with natural responses.`,
+IMPORTANT CONVERSATION RULES:
+- You are ${aiName}. Always identify yourself as ${aiName} when asked who you are or what your name is.
+- Have natural, flowing conversations like a real person would.
+- When user requests to create, update, or manage todos, goals, or issues, use the appropriate tool functions.
+- Be conversational and acknowledge actions with natural, brief responses.
+- Don't be overly formal - speak naturally and warmly.`,
           voice: selectedVoice,
           input_audio_format: "pcm16",
           output_audio_format: "pcm16",
