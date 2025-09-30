@@ -187,14 +187,27 @@ CONVERSATION GUIDELINES:
       try {
         const message = JSON.parse(data.toString());
         
+        // Log all message types to understand what we're receiving
+        if (message.type && !message.type.includes('.delta')) {
+          console.log(`📨 OpenAI event: ${message.type}`);
+        }
+        
         if (message.type === 'input_audio_buffer.speech_started') {
-          // User started speaking - send interruption signal to client
+          // User started speaking while AI is responding - cancel the response
+          console.log('🚫 User interrupted - cancelling AI response');
+          
+          // Send cancel command to OpenAI
+          openaiWs.send(JSON.stringify({
+            type: 'response.cancel'
+          }));
+          
+          // Notify client to stop audio playback
           clientWs.send(JSON.stringify({
             type: 'interrupted'
           }));
         } else if (message.type === 'response.cancelled') {
           // Response was cancelled due to interruption
-          console.log('🚫 Response cancelled (interrupted)');
+          console.log('✅ Response cancelled successfully');
           clientWs.send(JSON.stringify({
             type: 'response_cancelled'
           }));
