@@ -44,12 +44,14 @@ export default function AISettingsPage() {
   // Sync tags when settings load
   useEffect(() => {
     if (settings) {
-      const traitsValue = (settings as AISettings)?.personalityTraits;
-      if (typeof traitsValue === 'string' && traitsValue) {
-        // Parse comma-separated string into array
-        setTags(traitsValue.split(',').map(t => t.trim()).filter(t => t.length > 0));
-      } else if (Array.isArray(traitsValue)) {
+      const traitsValue = (settings as any)?.personalityTraits;
+      if (Array.isArray(traitsValue)) {
         setTags(traitsValue);
+      } else if (typeof traitsValue === 'string' && traitsValue) {
+        // Fallback for legacy string format
+        setTags(traitsValue.split(',').map(t => t.trim()).filter(t => t.length > 0));
+      } else {
+        setTags([]);
       }
     }
   }, [settings]);
@@ -151,7 +153,10 @@ export default function AISettingsPage() {
       return { previousSettings, silent };
     },
     onSuccess: (result, variables, context) => {
-      // Only invalidate for non-silent updates to ensure fresh server data
+      // Always apply server-normalized response to cache
+      queryClient.setQueryData(["/api/ai/settings"], result.data);
+      
+      // Show toast and refetch for non-silent updates
       if (!context?.silent) {
         queryClient.invalidateQueries({ queryKey: ["/api/ai/settings"] });
         toast({

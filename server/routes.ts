@@ -4278,7 +4278,15 @@ export function registerRoutes(app: Express): Server {
         });
       }
       
-      res.json(settings);
+      // Normalize personalityTraits to array for client
+      const normalizedSettings = {
+        ...settings,
+        personalityTraits: settings.personalityTraits 
+          ? settings.personalityTraits.split(',').map(t => t.trim()).filter(t => t.length > 0)
+          : []
+      };
+      
+      res.json(normalizedSettings);
     } catch (error) {
       next(error);
     }
@@ -4290,7 +4298,16 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       const validatedSettings = insertAISettingsSchema.partial().parse(req.body);
       const updatedSettings = await storage.updateAISettings(userId, validatedSettings);
-      res.json(updatedSettings);
+      
+      // Normalize personalityTraits to array for client response
+      const normalizedResponse = {
+        ...updatedSettings,
+        personalityTraits: updatedSettings.personalityTraits 
+          ? updatedSettings.personalityTraits.split(',').map(t => t.trim()).filter(t => t.length > 0)
+          : []
+      };
+      
+      res.json(normalizedResponse);
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: "Invalid settings data", errors: error.errors });

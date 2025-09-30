@@ -1335,26 +1335,67 @@ export const insertAISettingsSchema = createInsertSchema(aiSettings).omit({
   createdAt: true,
   updatedAt: true,
 }).extend({
-  personalityTraits: z.string().max(300, "Personality traits must be 300 characters or less").optional()
+  personalityTraits: z.union([z.string(), z.array(z.string())])
+    .optional()
     .transform((val) => {
       if (!val) return val;
-      // Sanitize: split by comma, trim, lowercase, filter valid tokens
-      const tokens = val.split(',')
-        .map(t => t.trim().toLowerCase())
-        .filter(t => {
-          // Only allow letters, spaces, hyphens (20 char max per token)
-          if (t.length === 0 || t.length > 20) return false;
-          return /^[a-z\s-]+$/.test(t);
-        })
-        .slice(0, 10); // Max 10 traits
       
-      // Reject if empty after sanitization
-      if (tokens.length === 0 && val.trim().length > 0) {
-        throw new Error("Personality traits must contain only letters, spaces, and hyphens");
-      }
+      // Normalize to array
+      const traits = Array.isArray(val) 
+        ? val 
+        : val.split(',').map(t => t.trim()).filter(t => t.length > 0);
       
-      return tokens.join(', ');
+      return traits;
     })
+    .pipe(
+      z.array(z.string()).superRefine((traits, ctx) => {
+        // Validate each trait
+        const validTokens: string[] = [];
+        const seen = new Set<string>();
+        
+        for (let i = 0; i < traits.length && validTokens.length < 10; i++) {
+          const trait = traits[i].trim();
+          
+          // Skip empty
+          if (!trait) continue;
+          
+          // Check length
+          if (trait.length > 20) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: `Trait "${trait}" is too long (max 20 characters)`,
+              path: [i],
+            });
+            continue;
+          }
+          
+          // Check allowed characters
+          if (!/^[a-z0-9\s-]+$/i.test(trait)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: `Trait "${trait}" contains invalid characters (only letters, numbers, spaces, and hyphens allowed)`,
+              path: [i],
+            });
+            continue;
+          }
+          
+          // Check for duplicates (case-insensitive)
+          const lower = trait.toLowerCase();
+          if (seen.has(lower)) {
+            continue; // Skip duplicates silently
+          }
+          
+          seen.add(lower);
+          validTokens.push(trait);
+        }
+        
+        return validTokens;
+      })
+      .transform((validTokens) => {
+        // Store as comma-separated string in DB
+        return validTokens.join(', ');
+      })
+    )
 });
 
 export type AISettings = typeof aiSettings.$inferSelect;
