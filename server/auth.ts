@@ -187,12 +187,13 @@ export function setupAuth(app: Express) {
 
   // Session diagnostics endpoint for debugging production WebSocket issues
   app.get("/api/session-diagnostics", async (req, res) => {
+    const session = req.session as any;
     const diagnostics = {
       authenticated: req.isAuthenticated(),
       hasSession: !!req.session,
-      hasPassport: !!req.session?.passport,
-      hasUser: !!req.session?.passport?.user,
-      userId: req.session?.passport?.user || null,
+      hasPassport: !!session?.passport,
+      hasUser: !!session?.passport?.user,
+      userId: session?.passport?.user || null,
       hasCookie: !!req.headers.cookie,
       cookieHeader: req.headers.cookie?.substring(0, 50) + '...', // Truncate for safety
       protocol: req.protocol,
