@@ -31,11 +31,14 @@ export function VoiceAssistantSimple({ className }: VoiceAssistantSimpleProps) {
   });
 
   const handleToggle = useCallback(async () => {
+    // ALWAYS stop listening first if mic is active, regardless of connection state
+    if (isListening) {
+      stopListening();
+      return; // Don't reconnect if we were just stopping
+    }
+    
     if (isConnected) {
       // Disconnect
-      if (isListening) {
-        stopListening();
-      }
       disconnect();
     } else {
       // Connect first
