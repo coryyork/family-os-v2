@@ -145,11 +145,7 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
       const aiName = aiSettings?.customName || 'Assistant';
       const aiIntro = aiSettings?.customIntro || '';
       
-      const sessionConfig = {
-        type: 'session.update',
-        session: {
-          tools: convertToolsToRealtimeFormat(),
-          instructions: `YOUR IDENTITY: You are ${aiName}. This is your name. When someone asks "what is your name" or "who are you", you must say "I am ${aiName}" or "My name is ${aiName}".
+      const instructions = `YOUR IDENTITY: You are ${aiName}. This is your name. When someone asks "what is your name" or "who are you", you must say "I am ${aiName}" or "My name is ${aiName}".
 
 ${aiIntro}
 
@@ -162,7 +158,15 @@ CONVERSATION GUIDELINES:
 - Have natural, flowing voice conversations like talking to a friend.
 - When user requests to create, update, or manage todos, goals, or issues, use the appropriate tool functions.
 - Give brief, natural responses - avoid being wordy.
-- Be warm, friendly, and helpful.`,
+- Be warm, friendly, and helpful.`;
+
+      console.log('🤖 Voice AI Instructions:', instructions.substring(0, 300) + '...');
+      
+      const sessionConfig = {
+        type: 'session.update',
+        session: {
+          tools: convertToolsToRealtimeFormat(),
+          instructions,
           voice: selectedVoice,
           input_audio_format: "pcm16",
           output_audio_format: "pcm16",
