@@ -38,21 +38,21 @@ export function VoiceAssistantSimple({ className }: VoiceAssistantSimpleProps) {
       }
       disconnect();
     } else {
-      // Connect and auto-start listening
+      // Connect first
       setIsConnecting(true);
       await connect();
       setIsConnecting(false);
+      // Microphone will start immediately when connected
     }
   }, [isConnected, isListening, connect, disconnect, stopListening]);
 
-  // Auto-start listening when connected AND session is ready
+  // Auto-start microphone immediately when connected
   useEffect(() => {
-    console.log('🔄 Auto-start effect:', { isConnected, sessionReady, isListening, isSpeaking });
-    if (isConnected && sessionReady && !isListening && !isSpeaking) {
-      console.log('🚀 Starting microphone immediately - no delay!');
-      startListening();
+    if (isConnected && !isListening && !isSpeaking) {
+      console.log('🚀 Starting microphone immediately after connection!');
+      startListening(); // Start mic right away, don't wait for session
     }
-  }, [isConnected, sessionReady, isListening, isSpeaking, startListening]);
+  }, [isConnected, isListening, isSpeaking, startListening]);
 
   // Determine button state and appearance
   const getButtonVariant = () => {

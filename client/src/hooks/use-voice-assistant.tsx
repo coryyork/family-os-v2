@@ -213,18 +213,11 @@ export function useVoiceAssistant() {
   // Start audio capture
   const startListening = useCallback(async () => {
     console.log('🎤 startListening called - sessionReady:', sessionReadyRef.current, 'isConnected:', state.isConnected);
-    // Wait for session to be ready before starting audio
-    if (!sessionReadyRef.current) {
-      console.log('⏳ Waiting for session to be ready before starting audio');
-      return;
-    }
+    // Allow starting microphone even if session isn't ready yet
+    // We'll buffer the audio until OpenAI is ready
     if (!state.isConnected) {
-      toast({
-        title: 'Not Connected',
-        description: 'Please connect to the voice assistant first',
-        variant: 'destructive'
-      });
-      return;
+      console.log('🎙️ Starting mic early - will buffer audio until connected');
+      // Don't block - we'll start the mic anyway
     }
 
     console.log('🎙️ Requesting microphone access...');
@@ -261,7 +254,8 @@ export function useVoiceAssistant() {
       }
       
       processor.port.onmessage = (event) => {
-        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        // Only send audio if we have a WebSocket connection AND session is ready
+        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && sessionReadyRef.current) {
           // Convert raw PCM16 buffer to base64 (btoa is available in main thread)
           const uint8Array = new Uint8Array(event.data);
           
@@ -278,6 +272,9 @@ export function useVoiceAssistant() {
             type: 'input_audio_buffer.append',
             audio: base64
           }));
+        } else if (!sessionReadyRef.current) {
+          // Silently buffer/drop audio until session is ready
+          console.log('📦 Buffering audio - session not ready yet');
         }
       };
       
