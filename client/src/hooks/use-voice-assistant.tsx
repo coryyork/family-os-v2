@@ -293,34 +293,40 @@ export function useVoiceAssistant() {
           let channelData = inputBuffer.getChannelData(0);  // Float32 samples
           
           // Calculate audio metrics
-          const maxAmplitude = Math.max(...Array.from(channelData).map(Math.abs));
+          let maxAmplitude = Math.max(...Array.from(channelData).map(Math.abs));
           const nonZeroCount = Array.from(channelData).filter(s => s !== 0).length;
           
-          // CRITICAL: Skip sending silent chunks to prevent OpenAI errors
-          // Mic takes a moment to warm up, first chunk is often zeros
+          // Skip completely silent chunks (zeros from mic startup)
           if (maxAmplitude < 0.001) {
-            console.warn('⚠️ Skipping silent chunk (mic warming up)', {
-              maxAmplitude,
-              nonZeroCount: `${nonZeroCount}/${channelData.length}`
-            });
-            return; // Don't send zeros to OpenAI
+            console.warn('⚠️ Skipping zero chunk (mic starting)', { maxAmplitude });
+            return;
           }
-          
-          console.log('✅ Got audio data!', {
-            maxAmplitude,
-            nonZeroCount: `${nonZeroCount}/${channelData.length}`,
-            sampleRate: inputBuffer.sampleRate
-          });
           
           // CRITICAL FIX: Boost audio gain if too quiet (microphone level too low)
           // If max amplitude is below 0.1, boost by 3x to make it audible to OpenAI
-          if (maxAmplitude > 0 && maxAmplitude < 0.1) {
+          if (maxAmplitude < 0.1) {
             const gainBoost = 3.0;
             for (let i = 0; i < channelData.length; i++) {
               channelData[i] *= gainBoost;
             }
-            console.log('🔊 Boosted audio gain by', gainBoost, 'x - new max:', maxAmplitude * gainBoost);
+            maxAmplitude = maxAmplitude * gainBoost; // Update max amplitude after boost
+            console.log('🔊 Boosted audio by', gainBoost, 'x - new max:', maxAmplitude);
           }
+          
+          // After boost, check if audio is loud enough for OpenAI
+          if (maxAmplitude < 0.01) {
+            console.warn('⚠️ Skipping quiet chunk after boost', { 
+              maxAmplitude,
+              nonZeroCount: `${nonZeroCount}/${channelData.length}`
+            });
+            return;
+          }
+          
+          console.log('✅ Sending audio!', {
+            maxAmplitude,
+            nonZeroCount: `${nonZeroCount}/${channelData.length}`,
+            sampleRate: inputBuffer.sampleRate
+          });
           
           // Downsample to 24kHz if needed (OpenAI expects 24kHz)
           if (contextSampleRate === 48000) {
