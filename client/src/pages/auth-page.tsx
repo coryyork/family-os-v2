@@ -125,6 +125,16 @@ export default function AuthPage() {
                               />
                             </FormControl>
                             <FormMessage />
+                            {/* Forgot Password Link */}
+                            <div className="text-right pt-1">
+                              <a 
+                                href="mailto:support@dayzero.team?subject=Password Reset Request" 
+                                className="text-xs text-muted-foreground hover:text-foreground transition-colors underline-offset-4 hover:underline"
+                                data-testid="link-forgot-password"
+                              >
+                                Forgot password?
+                              </a>
+                            </div>
                           </FormItem>
                         )}
                       />
