@@ -97,19 +97,16 @@ export function VoiceAssistant() {
           const rms = Math.sqrt(sumSquares / inputData.length);
           
           // If user is speaking (RMS above threshold) AND AI is currently speaking
-          // Immediately stop playback and cancel response
+          // Immediately stop local playback (don't wait for server)
           const now = Date.now();
           const RMS_THRESHOLD = 0.02; // Adjust if too sensitive/insensitive
           if (rms > RMS_THRESHOLD && 
               (isSpeaking || activeAudioSourcesRef.current.length > 0) &&
               (now - lastInterruptTime) > INTERRUPT_COOLDOWN) {
-            console.log(`🚫 CLIENT INTERRUPT: User speaking (RMS: ${rms.toFixed(4)}) - stopping AI immediately`);
+            console.log(`🚫 CLIENT INTERRUPT: User speaking (RMS: ${rms.toFixed(4)}) - stopping audio locally`);
             stopAllAudio();
             setIsSpeaking(false);
-            // Send cancel directly to OpenAI via server
-            wsRef.current.send(JSON.stringify({
-              type: "response.cancel"
-            }));
+            // Let server-side VAD handle response cancellation naturally after collecting enough audio
             lastInterruptTime = now;
           }
           
