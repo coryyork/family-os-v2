@@ -14,6 +14,9 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
+import { useTeam } from "@/contexts/team-context";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
 import { 
   Bot, 
   MessageSquare,
@@ -24,6 +27,7 @@ import type { AISettings } from "@shared/schema";
 
 export default function AISettingsPage() {
   const { user } = useAuth();
+  const { teams, selectedTeamId, setSelectedTeamId } = useTeam();
   const { toast } = useToast();
   
   // Fetch AI settings
@@ -47,30 +51,53 @@ export default function AISettingsPage() {
   });
   
   
+  const handleTeamChange = (teamId: string) => {
+    setSelectedTeamId(teamId);
+  };
+
   return (
-    <div className="container max-w-6xl mx-auto py-8 px-4">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold flex items-center gap-2">
-          <Bot className="h-8 w-8" />
-          AI Assistant Settings
-        </h1>
-        <p className="text-muted-foreground mt-2">
-          Configure Zero, your AI assistant, and manage the knowledge base.
-        </p>
-      </div>
+    <div className="flex min-h-screen bg-background">
+      <Sidebar 
+        user={user} 
+        teams={teams || []} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={handleTeamChange}
+      />
       
-      {/* Settings Card */}
-      <Card className="mb-8">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Settings className="h-5 w-5" />
-            Assistant Configuration
-          </CardTitle>
-          <CardDescription>
-            Customize how Zero works for you
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
+      <div className="flex-1 flex flex-col">
+        <Header 
+          onNewItem={() => {
+            console.log("New item clicked from AI settings page");
+          }} 
+          teams={teams}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={handleTeamChange}
+          user={user || undefined}
+        />
+        
+        <main className="flex-1 container max-w-6xl mx-auto py-8 px-4">
+          <div className="mb-8">
+            <h1 className="text-3xl font-bold flex items-center gap-2">
+              <Bot className="h-8 w-8" />
+              AI Assistant Settings
+            </h1>
+            <p className="text-muted-foreground mt-2">
+              Configure Zero, your AI assistant, and manage the knowledge base.
+            </p>
+          </div>
+          
+          {/* Settings Card */}
+          <Card className="mb-8">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Settings className="h-5 w-5" />
+                Assistant Configuration
+              </CardTitle>
+              <CardDescription>
+                Customize how Zero works for you
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
           {settingsLoading ? (
             <div className="space-y-4">
               <Skeleton className="h-10 w-full" />
@@ -157,7 +184,7 @@ export default function AISettingsPage() {
                 <Select
                   value={(settings as AISettings | null)?.voice || "alloy"}
                   onValueChange={(value) =>
-                    updateSettingsMutation.mutate({ voice: value })
+                    updateSettingsMutation.mutate({ voice: value as "alloy" | "echo" | "fable" | "onyx" | "nova" | "shimmer" })
                   }
                 >
                   <SelectTrigger id="voice" data-testid="select-voice">
@@ -180,6 +207,8 @@ export default function AISettingsPage() {
           )}
         </CardContent>
       </Card>
+        </main>
+      </div>
     </div>
   );
   
