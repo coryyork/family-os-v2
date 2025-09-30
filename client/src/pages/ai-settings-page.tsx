@@ -39,6 +39,10 @@ export default function AISettingsPage() {
   const updateSettingsMutation = useMutation({
     mutationFn: async (updates: Partial<AISettings>) => {
       const res = await apiRequest("PUT", "/api/ai/settings", updates);
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.message || "Failed to update settings");
+      }
       return await res.json();
     },
     onSuccess: () => {
@@ -46,6 +50,13 @@ export default function AISettingsPage() {
       toast({
         title: "Settings updated",
         description: "Your AI settings have been saved.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Failed to update settings",
+        description: error.message || "Please check your input and try again.",
+        variant: "destructive",
       });
     },
   });

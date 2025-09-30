@@ -1334,6 +1334,27 @@ export const insertAISettingsSchema = createInsertSchema(aiSettings).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
+}).extend({
+  personalityTraits: z.string().max(300, "Personality traits must be 300 characters or less").optional()
+    .transform((val) => {
+      if (!val) return val;
+      // Sanitize: split by comma, trim, lowercase, filter valid tokens
+      const tokens = val.split(',')
+        .map(t => t.trim().toLowerCase())
+        .filter(t => {
+          // Only allow letters, spaces, hyphens (20 char max per token)
+          if (t.length === 0 || t.length > 20) return false;
+          return /^[a-z\s-]+$/.test(t);
+        })
+        .slice(0, 10); // Max 10 traits
+      
+      // Reject if empty after sanitization
+      if (tokens.length === 0 && val.trim().length > 0) {
+        throw new Error("Personality traits must contain only letters, spaces, and hyphens");
+      }
+      
+      return tokens.join(', ');
+    })
 });
 
 export type AISettings = typeof aiSettings.$inferSelect;
