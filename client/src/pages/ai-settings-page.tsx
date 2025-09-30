@@ -177,6 +177,22 @@ export default function AISettingsPage() {
               </div>
               
               <div className="space-y-2">
+                <Label htmlFor="personality-traits">Personality Traits</Label>
+                <Input
+                  id="personality-traits"
+                  placeholder="e.g., friendly, professional, concise, humorous, empathetic..."
+                  value={(settings as AISettings | null)?.personalityTraits || ""}
+                  onChange={(e) =>
+                    updateSettingsMutation.mutate({ personalityTraits: e.target.value })
+                  }
+                  data-testid="input-personality-traits"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Enter keywords that describe how you want your AI assistant to behave (comma-separated)
+                </p>
+              </div>
+              
+              <div className="space-y-2">
                 <Label htmlFor="voice" className="flex items-center gap-2">
                   <Mic className="h-4 w-4" />
                   Voice Selection
