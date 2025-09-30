@@ -239,6 +239,8 @@ export function useVoiceAssistant() {
       const audioContext = new AudioContext({ sampleRate: 24000 });
       audioContextRef.current = audioContext;
       
+      console.log('🔊 AudioContext created - state:', audioContext.state, 'sampleRate:', audioContext.sampleRate);
+      
       const source = audioContext.createMediaStreamSource(stream);
       
       // Use ScriptProcessorNode (deprecated but proven to work in user's app)
@@ -253,6 +255,15 @@ export function useVoiceAssistant() {
         if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
           const inputBuffer = event.inputBuffer;
           const channelData = inputBuffer.getChannelData(0);  // Float32 samples
+          
+          // DEBUG: Check if we're getting real audio data
+          const hasAudio = channelData.some(sample => Math.abs(sample) > 0.01);
+          if (!hasAudio) {
+            console.warn('⚠️ Audio data is all zeros/silence!', {
+              length: channelData.length,
+              first10: Array.from(channelData.slice(0, 10))
+            });
+          }
           
           // Convert Float32 to PCM16 - EXACT same conversion as user's working app
           const pcm16Buffer = new ArrayBuffer(channelData.length * 2);
