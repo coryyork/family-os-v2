@@ -143,27 +143,26 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
       console.log(`✅ Connected to OpenAI Realtime API with voice: ${selectedVoice}`);
       
       const aiName = aiSettings?.customName || 'Assistant';
-      const aiIntro = aiSettings?.introLine || '';
-      const personality = aiSettings?.personalityKeywords?.join(', ') || 'helpful, friendly';
+      const aiIntro = aiSettings?.customIntro || '';
       
       const sessionConfig = {
         type: 'session.update',
         session: {
           tools: convertToolsToRealtimeFormat(),
-          instructions: `You are ${aiName}, a voice-based AI assistant. ${aiIntro}
+          instructions: `YOUR IDENTITY: You are ${aiName}. This is your name. When someone asks "what is your name" or "who are you", you must say "I am ${aiName}" or "My name is ${aiName}".
 
-Your personality: ${personality}
+${aiIntro}
 
 ${knowledgeBaseContext}
 
 User's timezone: ${userTimezone}
 
-IMPORTANT CONVERSATION RULES:
-- You are ${aiName}. Always identify yourself as ${aiName} when asked who you are or what your name is.
-- Have natural, flowing conversations like a real person would.
+CONVERSATION GUIDELINES:
+- Remember: Your name is ${aiName}. Always use this name when identifying yourself.
+- Have natural, flowing voice conversations like talking to a friend.
 - When user requests to create, update, or manage todos, goals, or issues, use the appropriate tool functions.
-- Be conversational and acknowledge actions with natural, brief responses.
-- Don't be overly formal - speak naturally and warmly.`,
+- Give brief, natural responses - avoid being wordy.
+- Be warm, friendly, and helpful.`,
           voice: selectedVoice,
           input_audio_format: "pcm16",
           output_audio_format: "pcm16",
