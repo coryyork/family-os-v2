@@ -143,13 +143,19 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
       
       const aiName = aiSettings?.customName || 'Zero';
       const aiIntro = aiSettings?.customIntro || '';
+      const personalityTraits = aiSettings?.personalityTraits || '';
       
-      console.log(`📝 AI Settings: customName="${aiSettings?.customName}", using name="${aiName}"`);
+      console.log(`📝 AI Settings: customName="${aiSettings?.customName}", using name="${aiName}", personality="${personalityTraits}"`);
+      
+      // Build personality instruction from traits
+      const personalityInstruction = personalityTraits 
+        ? `\nPERSONALITY TRAITS: Embody these characteristics in all your interactions: ${personalityTraits}\n` 
+        : '';
       
       const instructions = `YOUR IDENTITY: You are ${aiName}. This is your name. When someone asks "what is your name" or "who are you", you must say "I am ${aiName}" or "My name is ${aiName}".
 
 ${aiIntro}
-
+${personalityInstruction}
 ${knowledgeBaseContext}
 
 User's timezone: ${userTimezone}
