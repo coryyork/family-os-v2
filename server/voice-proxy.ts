@@ -113,12 +113,19 @@ export function setupVoiceProxy(server: Server) {
         
         // Handle initial session creation
         if (message.type === 'session.created') {
-          console.log('OpenAI session created - NOT sending session.update, using OpenAI defaults!');
-          console.log('✅ Using OpenAI default configuration - ready for audio');
+          console.log('OpenAI session created - sending session.update to disable tools');
           
-          // DON'T send session.update at all - just use OpenAI's defaults
-          // The session.created already has everything configured
-          // Forward to client - will happen below in general forwarding
+          // MUST disable tool_choice explicitly - OpenAI defaults to 'auto' which causes errors
+          const sessionUpdate = {
+            type: 'session.update',
+            session: {
+              tool_choice: 'none'  // Explicitly disable tool calling
+            }
+          };
+          
+          console.log('📤 Sending session.update to disable tools:', JSON.stringify(sessionUpdate));
+          openaiWs.send(JSON.stringify(sessionUpdate));
+          console.log('✅ Session configured with tools disabled - ready for audio');
         }
         
         // Handle tool calls
