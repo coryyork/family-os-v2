@@ -9,7 +9,6 @@ import signature from 'cookie-signature';
 interface AuthenticatedWebSocket extends WebSocket {
   userId?: string;
   openaiWs?: WebSocket;
-  audioReady?: boolean;
 }
 
 // Create the WebSocket server instance
@@ -137,9 +136,6 @@ export function setupVoiceProxy(server: Server) {
           
           console.log('📤 Sending session.update with minimal config:', JSON.stringify(sessionConfig, null, 2));
           openaiWs.send(JSON.stringify(sessionConfig));
-          
-          // Mark audio as ready immediately - no delay needed
-          ws.audioReady = true;
           console.log('✅ Session configured and ready for audio');
           
           // Forward to client - will happen below in general forwarding
@@ -254,25 +250,16 @@ export function setupVoiceProxy(server: Server) {
           openaiWs.send(JSON.stringify({
             type: 'response.create'
           }));
-        } else if (message.type === 'input_audio_buffer.append') {
-          // Audio data - only forward if OpenAI backend is ready
-          if (ws.audioReady && openaiWs.readyState === WebSocket.OPEN) {
-            openaiWs.send(data);
-          } else if (!ws.audioReady) {
-            console.log('⏳ Buffering audio - OpenAI backend not ready yet');
-          }
         } else {
-          // Forward other messages directly to OpenAI
+          // Forward all other messages directly to OpenAI
           if (openaiWs.readyState === WebSocket.OPEN) {
             openaiWs.send(data);
           }
         }
       } catch (error) {
-        // If it's not JSON, it might be binary audio data
-        if (ws.audioReady && openaiWs.readyState === WebSocket.OPEN) {
+        // If it's not JSON, it might be binary audio data - forward it
+        if (openaiWs.readyState === WebSocket.OPEN) {
           openaiWs.send(data);
-        } else if (!ws.audioReady) {
-          console.log('⏳ Buffering binary audio - OpenAI backend not ready yet');
         }
       }
     });
