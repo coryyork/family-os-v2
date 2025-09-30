@@ -1194,7 +1194,7 @@ export const aiKnowledgeFiles = pgTable("ai_knowledge_files", {
 });
 
 // AI voice enum for voice assistant
-export const aiVoiceEnum = pgEnum("ai_voice", ["alloy", "echo", "fable", "onyx", "nova", "shimmer"]);
+export const aiVoiceEnum = pgEnum("ai_voice", ["alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse", "marin", "cedar"]);
 
 // AI Settings table
 export const aiSettings = pgTable("ai_settings", {

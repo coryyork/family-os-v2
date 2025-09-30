@@ -122,7 +122,11 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
       storage.getAISettings(userId)
     ]);
     
-    const selectedVoice = aiSettings?.voice || 'alloy';
+    // Validate voice selection - fallback to alloy if invalid (handles old voice options like nova, fable, onyx)
+    const validVoices = ['alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse', 'marin', 'cedar'];
+    const selectedVoice = aiSettings?.voice && validVoices.includes(aiSettings.voice) 
+      ? aiSettings.voice 
+      : 'alloy';
     
     const openaiWs = new WebSocket(
       'wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-12-17',

@@ -364,7 +364,7 @@ export default function AISettingsPage() {
                 <Select
                   value={(settings as AISettings | null)?.voice || "alloy"}
                   onValueChange={(value) =>
-                    updateSettingsMutation.mutate({ updates: { voice: value as "alloy" | "echo" | "fable" | "onyx" | "nova" | "shimmer" } })
+                    updateSettingsMutation.mutate({ updates: { voice: value as "alloy" | "ash" | "ballad" | "coral" | "echo" | "sage" | "shimmer" | "verse" | "marin" | "cedar" } })
                   }
                 >
                   <SelectTrigger id="voice" data-testid="select-voice">
@@ -372,11 +372,15 @@ export default function AISettingsPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="alloy">Alloy (Neutral)</SelectItem>
+                    <SelectItem value="ash">Ash (Smooth)</SelectItem>
+                    <SelectItem value="ballad">Ballad (Melodic)</SelectItem>
+                    <SelectItem value="coral">Coral (Warm)</SelectItem>
                     <SelectItem value="echo">Echo (Professional)</SelectItem>
-                    <SelectItem value="fable">Fable (Warm)</SelectItem>
-                    <SelectItem value="onyx">Onyx (Deep)</SelectItem>
-                    <SelectItem value="nova">Nova (Energetic)</SelectItem>
+                    <SelectItem value="sage">Sage (Wise)</SelectItem>
                     <SelectItem value="shimmer">Shimmer (Bright)</SelectItem>
+                    <SelectItem value="verse">Verse (Poetic)</SelectItem>
+                    <SelectItem value="marin">Marin (Fresh)</SelectItem>
+                    <SelectItem value="cedar">Cedar (Grounded)</SelectItem>
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
