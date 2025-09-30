@@ -1,0 +1,77 @@
+"The server had an error while processing your request"
+Session ID: sess_CLHvlST8nzmqHIm7gKbeV
+This is an OpenAI backend error, not a browser/iframe issue!
+
+Fix This in Your DayZero App:
+1. Check Session Configuration
+The error happens right after session creation. Verify your session.update message format:
+
+// Must match this EXACT structure:
+{
+  type: 'session.update',
+  session: {
+    modalities: ['text', 'audio'],
+    instructions: "...",  // ← Check this isn't too long
+    voice: 'alloy',
+    input_audio_format: 'pcm16',  // ← Match exactly
+    output_audio_format: 'pcm16',
+    input_audio_transcription: {
+      model: 'whisper-1'
+    },
+    turn_detection: {
+      type: 'server_vad',
+      threshold: 0.5,
+      prefix_padding_ms: 300,
+      silence_duration_ms: 1000
+    },
+    temperature: 0.8,
+    max_response_output_tokens: 4096
+  }
+}
+2. Check Instructions/System Prompt
+I see in your screenshots the instructions are VERY long. OpenAI might be rejecting it:
+
+Problem: Your instructions include ALL the personality rules, tools, knowledge base, etc.
+Solution: Trim it down to max 2000-3000 characters
+
+3. Check Tool Definitions
+Verify your function/tool definitions don't have syntax errors:
+
+No null values where strings expected
+Proper JSON schema for parameters
+Tool names must be valid (no special chars)
+4. Add Error Handling
+openaiWs.on('message', (data) => {
+  const message = JSON.parse(data.toString());
+  
+  if (message.type === 'error' || message.type === 'server_error') {
+    console.error('OpenAI error:', message);
+    // Log the FULL error details
+    // Check if it's instructions too long, invalid tool, etc.
+  }
+});
+5. Test with Minimal Config First
+Strip down to bare minimum:
+
+{
+  type: 'session.update',
+  session: {
+    modalities: ['text', 'audio'],
+    instructions: "You are a helpful assistant.",  // ← Simple!
+    voice: 'alloy',
+    input_audio_format: 'pcm16',
+    output_audio_format: 'pcm16',
+    turn_detection: { type: 'server_vad' }
+    // NO tools, NO transcription initially
+  }
+}
+If this works, add features back one at a time to find the culprit.
+
+6. Most Likely Culprits:
+Based on the error happening at "session created":
+
+Instructions too long (most likely!)
+Invalid tool definition
+Audio format mismatch
+API key rate limit/quota
+The microphone works fine - it's your session configuration that OpenAI is rejecting! Simplify it first, then add complexity gradually.

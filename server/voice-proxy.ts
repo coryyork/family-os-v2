@@ -114,20 +114,35 @@ export function setupVoiceProxy(server: Server) {
         
         // Handle initial session creation
         if (message.type === 'session.created') {
-          console.log('OpenAI session created - using default configuration (NO session.update)');
+          console.log('OpenAI session created - sending minimal session.update configuration');
           
-          // DON'T send session.update - just use OpenAI's defaults
-          // The default session already has everything we need configured properly
-          console.log('✅ Using OpenAI default session configuration');
+          // Send MINIMAL configuration first to test
+          const sessionConfig = {
+            type: 'session.update',
+            session: {
+              modalities: ['text', 'audio'],
+              instructions: "You are a helpful assistant.", // Simple and short!
+              voice: 'alloy',
+              input_audio_format: 'pcm16',
+              output_audio_format: 'pcm16',
+              turn_detection: { 
+                type: 'server_vad',
+                threshold: 0.5,
+                prefix_padding_ms: 300,
+                silence_duration_ms: 1000
+              }
+              // NO tools initially - add them after we confirm basic audio works
+            }
+          };
           
-          // Wait 2 seconds for OpenAI backend to fully stabilize before accepting audio
-          setTimeout(() => {
-            ws.audioReady = true;
-            console.log('🎤 Audio forwarding enabled - OpenAI backend should be ready');
-          }, 2000);
+          console.log('📤 Sending session.update with minimal config:', JSON.stringify(sessionConfig, null, 2));
+          openaiWs.send(JSON.stringify(sessionConfig));
+          
+          // Mark audio as ready immediately - no delay needed
+          ws.audioReady = true;
+          console.log('✅ Session configured and ready for audio');
           
           // Forward to client - will happen below in general forwarding
-          // Don't forward twice or send any config - just use defaults
         }
         
         // Handle tool calls
