@@ -65,7 +65,6 @@ CONTENT: ${item.content}
     
     return `
 ORGANIZATION: ${company?.name || 'Unknown'}
-AI IDENTITY: ${aiSettings?.customName || 'Assistant'}
 
 USER'S TEAMS:
 ${teamsContext || 'No teams'}
