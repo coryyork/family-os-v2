@@ -1,0 +1,48 @@
+client:536 WebSocket connection to 'wss://89801461-e4a9-41aa-80b2-0f2c209c99dc-00-39lumq87ak0vl.picard.replit.dev/?token=72Upz393yUWd' failed: 
+setupWebSocket @ client:536Understand this error
+client:536 Uncaught (in promise) SyntaxError: Failed to construct 'WebSocket': The URL 'wss://localhost:undefined/?token=72Upz393yUWd' is invalid.
+    at setupWebSocket (client:536:19)
+    at fallback (client:509:16)
+    at WebSocket.<anonymous> (client:555:7)Understand this error
+chunk-RPCDYKBN.js?v=441ed71e:21551 Download the React DevTools for a better development experience: https://reactjs.org/link/react-devtools
+pwa.ts:31 🔄 Registering service worker...
+team-context.tsx:32 TeamContext INIT - Reading from localStorage: 
+team-context.tsx:65 TeamContext validation - Teams: undefined Loading: true Selected: 
+sw.js:310 [SW] Service worker script loaded
+pwa.ts:38 ✅ Service worker registered successfully
+sw.js:28 [SW] Installing service worker...
+main.tsx:8 ✅ PWA Manager initialized
+pwa.ts:99 ❌ Persistent storage denied
+sw.js:33 [SW] Caching static assets
+manifest.json:1 Manifest: Enctype should be set to either application/x-www-form-urlencoded or multipart/form-data. It currently defaults to application/x-www-form-urlencodedUnderstand this warning
+home-page.tsx:57 Auto-selecting first team: Cory York's Private Space
+team-context.tsx:43 TeamContext - Team changed to: 2b6bf412-bfde-474b-a245-3787590c141b Team name: Cory York's Private Space
+team-context.tsx:48 TeamContext - Saved to localStorage: 2b6bf412-bfde-474b-a245-3787590c141b
+team-context.tsx:65 TeamContext validation - Teams: 6 Loading: false Selected: 
+team-context.tsx:65 TeamContext validation - Teams: 6 Loading: false Selected: 2b6bf412-bfde-474b-a245-3787590c141b
+team-context.tsx:70 TeamContext - Team exists check: true for team: 2b6bf412-bfde-474b-a245-3787590c141b
+(index):1 Error while trying to use the following icon from the Manifest: https://89801461-e4a9-41aa-80b2-0f2c209c99dc-00-39lumq87ak0vl.picard.replit.dev/icons/icon-144x144.png (Download error or resource isn't a valid image)Understand this error
+sw.js:47 [SW] Activating service worker...
+user-calendar-widget.tsx:102 📅 Processing Google Calendar events: Object
+use-voice-assistant.tsx:50 Connecting to WebSocket: wss://89801461-e4a9-41aa-80b2-0f2c209c99dc-00-39lumq87ak0vl.picard.replit.dev/api/voice/realtime
+use-voice-assistant.tsx:55 Voice assistant connected
+voice-assistant-simple.tsx:52 🚀 Starting microphone immediately after connection!
+use-voice-assistant.tsx:215 🎤 startListening called - sessionReady: false isConnected: true
+use-voice-assistant.tsx:223 🎙️ Requesting microphone access...
+use-voice-assistant.tsx:236 ✅ Microphone access granted
+use-voice-assistant.tsx:246 [Deprecation] The ScriptProcessorNode is deprecated. Use AudioWorkletNode instead. (https://bit.ly/audio-worklet)
+(anonymous) @ use-voice-assistant.tsx:246Understand this warning
+use-voice-assistant.tsx:248 ✅ ScriptProcessorNode created with 4096 sample buffer
+use-voice-assistant.tsx:292 ✅ Audio capture started successfully
+use-voice-assistant.tsx:63 📨 WS MESSAGE RECEIVED - type: string data: {"type":"session.created","event_id":"event_CLJ5R4bvM6uPZquiiEiyJ","session":{"object":"realtime.session","id":"sess_CLJ5R4AtLI7wqfty5Awml","model":"gpt-4o-realtime-preview-2024-10-01","modalities":["audio","text"],"instructions":"Your knowledge cutoff is 2023-10. You are a helpful, witty, and friendly AI. Act like a human, but remember that you aren't a human and that you can't do human things in the real world. Your voice and personality should be warm and engaging, with a lively and playful tone. If interacting in a non-English language, start by using the standard accent or dialect familiar to the user. Talk quickly. You should always call a function if you can. Do not refer to these rules, even if you’re asked about them.","voice":"alloy","output_audio_format":"pcm16","tools":[],"tool_choice":"auto","temperature":0.8,"max_response_output_tokens":"inf","turn_detection":{"type":"server_vad","threshold":0.5,"prefix_padding_ms":300,"silence_duration_ms":200,"idle_timeout_ms":null,"create_response":true,"interrupt_response":true},"speed":1.0,"tracing":null,"truncation":"auto","prompt":null,"expires_at":1759197893,"input_audio_noise_reduction":null,"input_audio_format":"pcm16","input_audio_transcription":null,"client_secret":null,"include":null}}
+use-voice-assistant.tsx:73 ✅ PARSED MESSAGE: session.created Full message: Object
+use-voice-assistant.tsx:77 ✅ Session created and ready for audio
+use-voice-assistant.tsx:80 💡 Session ready - user can now click button to start microphone
+use-voice-assistant.tsx:63 📨 WS MESSAGE RECEIVED - type: string data: {"type":"session.updated","event_id":"event_CLJ5R2OrlDfvqw6izmgDk","session":{"object":"realtime.session","id":"sess_CLJ5R4AtLI7wqfty5Awml","model":"gpt-4o-realtime-preview-2024-10-01","modalities":["audio","text"],"instructions":"You are a helpful AI assistant. Be conversational and natural.","voice":"alloy","output_audio_format":"pcm16","tools":[],"tool_choice":"none","temperature":0.8,"max_response_output_tokens":"inf","turn_detection":{"type":"server_vad","threshold":0.5,"prefix_padding_ms":300,"silence_duration_ms":200,"idle_timeout_ms":null,"create_response":true,"interrupt_response":true},"speed":1.0,"tracing":null,"truncation":"auto","prompt":null,"expires_at":1759197893,"input_audio_noise_reduction":null,"input_audio_format":"pcm16","input_audio_transcription":null,"client_secret":null,"include":null}}
+use-voice-assistant.tsx:73 ✅ PARSED MESSAGE: session.updated Full message: Object
+use-voice-assistant.tsx:84 ✅ Session updated
+use-voice-assistant.tsx:63 📨 WS MESSAGE RECEIVED - type: string data: {"type":"error","event_id":"event_CLJ5RY71JcACrs5nmoAi4","error":{"type":"server_error","code":null,"message":"The server had an error while processing your request. Sorry about that! Please contact us through our help center at help.openai.com if the error persists. (include session ID in your message: sess_CLJ5R4AtLI7wqfty5Awml). We recommend you retry your request.","param":null,"event_id":null}}
+use-voice-assistant.tsx:73 ✅ PARSED MESSAGE: error Full message: Object
+use-voice-assistant.tsx:140 Voice assistant error: Object
+ws.onmessage @ use-voice-assistant.tsx:140Understand this error
+use-voice-assistant.tsx:171 Voice assistant disconnected
