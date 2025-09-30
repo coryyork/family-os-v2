@@ -59,6 +59,32 @@ export function VoiceAssistant() {
     };
   }, [isVoiceEnabled, user]);
   
+  // Handle screen wake / tab visibility changes
+  useEffect(() => {
+    if (!isVoiceEnabled || !user) return;
+    
+    const handleVisibilityChange = async () => {
+      if (document.visibilityState === 'visible') {
+        console.log('👁️ [VOICE] Screen woke up / tab became visible');
+        
+        // Check if WebSocket is dead (common after screen sleep)
+        if (wsRef.current && wsRef.current.readyState !== WebSocket.OPEN) {
+          console.log('🔄 [VOICE] WebSocket connection lost during sleep, reconnecting...');
+          setError(null); // Clear any error message
+          await cleanup();
+          await new Promise(resolve => setTimeout(resolve, 100));
+          await initializeVoiceChat();
+        }
+      }
+    };
+    
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [isVoiceEnabled, user]);
+  
   
   const initializeVoiceChat = async () => {
     try {
