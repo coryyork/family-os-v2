@@ -115,6 +115,25 @@ const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
+// CRITICAL: Mount health check endpoints FIRST before any auth/session middleware
+// These must respond instantly for deployment readiness verification
+app.get("/health", (_req, res) => {
+  res.status(200).json({ 
+    status: "healthy", 
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+    environment: process.env.NODE_ENV || "development"
+  });
+});
+
+app.get("/ready", (_req, res) => {
+  res.status(200).json({ 
+    status: "ready",
+    timestamp: new Date().toISOString(),
+    server: "ready"
+  });
+});
+
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
@@ -145,15 +164,15 @@ app.use((req, res, next) => {
   next();
 });
 
-async function startServer() {
+function startServer() {
   try {
     log('🚀 Starting server initialization...');
     
-    // Start environment validation and route registration in parallel
+    // Validate environment synchronously
     validateEnvironment();
     
     log('📡 Registering routes...');
-    const server = await registerRoutes(app);
+    const server = registerRoutes(app);
     log('✓ Routes registered successfully');
 
     // Global error handler middleware (lightweight, no blocking operations)
@@ -172,33 +191,36 @@ async function startServer() {
     log(`🌍 Environment: ${environment}`);
     log(`🔌 Starting HTTP server on port ${port}...`);
     
-    // Start server immediately and configure serving asynchronously
-    await new Promise<void>((resolve, reject) => {
-      const serverInstance = server.listen({
-        port,
-        host: "0.0.0.0",
-        reusePort: true,
-      }, (err?: Error) => {
-        if (err) {
-          reject(err);
-        } else {
-          log(`✅ Server successfully started on port ${port}`);
-          log(`🌐 Application ready at http://0.0.0.0:${port}`);
-          
-          // Setup serving and schedulers asynchronously after server is ready
-          setImmediate(async () => {
-            await setupServingAsync(app, server, environment);
-            await initializeSchedulersAsync();
-          });
-          
-          resolve();
-        }
-      });
+    // Start server synchronously - DO NOT await or wrap in Promise
+    // This allows deployment health checks to pass immediately
+    const serverInstance = server.listen({
+      port,
+      host: "0.0.0.0",
+      reusePort: true,
+    });
+    
+    // Handle listening event
+    serverInstance.on('listening', () => {
+      log(`✅ Server successfully started on port ${port}`);
+      log(`🌐 Application ready at http://0.0.0.0:${port}`);
+      log(`🏥 Health check available at http://0.0.0.0:${port}/health`);
+      log(`✅ Readiness check available at http://0.0.0.0:${port}/ready`);
       
-      serverInstance.on('error', (error) => {
-        console.error('Server error:', error);
-        reject(error);
+      // Setup serving and schedulers asynchronously in background
+      // These run independently and don't block server readiness
+      setImmediate(() => {
+        setupServingAsync(app, server, environment)
+          .catch(err => console.error('❌ Serving setup failed:', err));
+        
+        initializeSchedulersAsync()
+          .catch(err => console.error('❌ Scheduler initialization failed:', err));
       });
+    });
+    
+    // Handle server errors
+    serverInstance.on('error', (error) => {
+      console.error('❌ Server startup failed:', error);
+      process.exit(1);
     });
     
   } catch (error) {

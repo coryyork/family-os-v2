@@ -60,24 +60,8 @@ export function registerRoutes(app: Express): Server {
   // Setup authentication routes
   setupAuth(app);
 
-  // Health check endpoint for deployment readiness verification
-  app.get("/health", (req, res) => {
-    res.status(200).json({ 
-      status: "healthy", 
-      timestamp: new Date().toISOString(),
-      uptime: process.uptime(),
-      environment: process.env.NODE_ENV || "development"
-    });
-  });
-
-  // Dedicated readiness endpoint for deployment systems
-  app.get("/ready", (req, res) => {
-    res.status(200).json({ 
-      status: "ready",
-      timestamp: new Date().toISOString(),
-      server: "ready"
-    });
-  });
+  // NOTE: /health and /ready endpoints are mounted in server/index.ts BEFORE this function
+  // to ensure they respond immediately without auth/session middleware
 
   // Middleware to ensure user is authenticated
   const requireAuth = (req: any, res: any, next: any) => {
