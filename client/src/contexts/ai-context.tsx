@@ -11,12 +11,27 @@ interface Message {
   timestamp?: string;
 }
 
+interface VoiceTranscript {
+  type: "user" | "assistant";
+  text: string;
+  timestamp: string;
+}
+
 interface AIContextType {
   // Chat state
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
   isMinimized: boolean;
   setIsMinimized: (minimized: boolean) => void;
+  
+  // Voice state
+  isVoiceEnabled: boolean;
+  setVoiceEnabled: (enabled: boolean) => void;
+  isVoiceConnected: boolean;
+  setVoiceConnected: (connected: boolean) => void;
+  voiceTranscripts: VoiceTranscript[];
+  addVoiceTranscript: (transcript: VoiceTranscript) => void;
+  clearVoiceTranscripts: () => void;
   
   // Settings
   settings: AISettings | null;
@@ -43,6 +58,11 @@ export function AIProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  
+  // Voice state
+  const [isVoiceEnabled, setIsVoiceEnabled] = useState(false);
+  const [isVoiceConnected, setIsVoiceConnected] = useState(false);
+  const [voiceTranscripts, setVoiceTranscripts] = useState<VoiceTranscript[]>([]);
   
   // Chat state
   const [messages, setMessages] = useState<Message[]>([]);
@@ -234,12 +254,27 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
   };
   
+  // Voice transcript functions
+  const addVoiceTranscript = (transcript: VoiceTranscript) => {
+    setVoiceTranscripts(prev => [...prev, transcript]);
+  };
+  
+  const clearVoiceTranscripts = () => {
+    setVoiceTranscripts([]);
+  };
   
   const contextValue: AIContextType = {
     isOpen,
     setIsOpen,
     isMinimized,
     setIsMinimized,
+    isVoiceEnabled,
+    setVoiceEnabled,
+    isVoiceConnected,
+    setVoiceConnected,
+    voiceTranscripts,
+    addVoiceTranscript,
+    clearVoiceTranscripts,
     settings: (settings as AISettings) || null,
     updateSettings: async (updates: Partial<AISettings>) => {
       await updateSettingsMutation.mutateAsync(updates);
