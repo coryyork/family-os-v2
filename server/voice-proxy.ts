@@ -219,10 +219,12 @@ export function setupVoiceProxy(server: Server) {
     ws.on('message', (data: Buffer) => {
       try {
         const message = JSON.parse(data.toString());
+        console.log('📤 CLIENT MESSAGE:', message.type, message);
         
         // Special handling for text messages
         if (message.type === 'conversation.item.create' && message.item?.type === 'message') {
           // Text message from user - forward to OpenAI
+          console.log('📤 Forwarding text message to OpenAI');
           openaiWs.send(JSON.stringify(message));
           
           // Trigger response generation
@@ -231,12 +233,14 @@ export function setupVoiceProxy(server: Server) {
           }));
         } else {
           // Forward all other messages directly to OpenAI
+          console.log('📤 Forwarding JSON message to OpenAI:', message.type);
           if (openaiWs.readyState === WebSocket.OPEN) {
             openaiWs.send(data);
           }
         }
       } catch (error) {
         // If it's not JSON, it might be binary audio data - forward it
+        console.log('📤 Forwarding BINARY audio data to OpenAI, size:', data.length);
         if (openaiWs.readyState === WebSocket.OPEN) {
           openaiWs.send(data);
         }
