@@ -268,6 +268,7 @@ export default function AuthPage() {
                               placeholder="Enter your email" 
                               data-testid="input-email-forgot-password"
                               className="h-11 text-base"
+                              autoFocus
                               {...field} 
                             />
                           </FormControl>
