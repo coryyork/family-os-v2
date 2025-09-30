@@ -103,8 +103,38 @@ function convertToolsToRealtimeFormat() {
 export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, userId: string, companyId: string) {
   console.log(`🎤 Voice WebSocket connected for user ${userId}`);
   
+  // CRITICAL: Clean up any existing sessions for this user before creating a new one
+  // This handles Safari iOS force-close scenarios where the old session doesn't clean up properly
+  const existingSessions = Array.from(activeSessions.entries()).filter(([_, session]) => session.userId === userId);
+  if (existingSessions.length > 0) {
+    console.log(`⚠️ [VOICE] Found ${existingSessions.length} existing session(s) for user ${userId}. Cleaning up stale sessions...`);
+    for (const [oldSessionId, oldSession] of existingSessions) {
+      try {
+        // Force close the old OpenAI WebSocket if it exists
+        if (oldSession.openaiWs && oldSession.openaiWs.readyState === WebSocket.OPEN) {
+          console.log(`🔄 [VOICE] Closing stale OpenAI WebSocket for session ${oldSessionId}`);
+          oldSession.openaiWs.close(1000, 'New session created - closing stale connection');
+        }
+        // Close the old client WebSocket if it exists
+        if (oldSession.clientWs && oldSession.clientWs.readyState === WebSocket.OPEN) {
+          console.log(`🔄 [VOICE] Closing stale client WebSocket for session ${oldSessionId}`);
+          oldSession.clientWs.close(1000, 'New session created');
+        }
+        // Remove from active sessions
+        activeSessions.delete(oldSessionId);
+        console.log(`✅ [VOICE] Cleaned up stale session ${oldSessionId}`);
+      } catch (error) {
+        console.error(`❌ [VOICE] Error cleaning up session ${oldSessionId}:`, error);
+        // Still remove it from active sessions even if cleanup fails
+        activeSessions.delete(oldSessionId);
+      }
+    }
+  }
+  
   const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const sessionId = `${userId}-${Date.now()}`;
+  
+  console.log(`🆕 [VOICE] Creating fresh session ${sessionId} for user ${userId}`);
   
   const session: VoiceSession = {
     userId,
@@ -329,9 +359,30 @@ CONVERSATION GUIDELINES:
           }));
         } else if (message.type === 'error') {
           console.error('OpenAI error:', message.error);
+          
+          // Handle specific error types that indicate stale session issues
+          const errorCode = message.error?.code;
+          const errorMessage = message.error?.message || 'Unknown error';
+          
+          if (errorCode === 'conversation_already_has_active_response' || 
+              errorCode === 'input_audio_buffer_commit_empty' ||
+              errorMessage.includes('Conversation already has an active response')) {
+            console.error(`❌ [VOICE] Stale session error detected: ${errorCode}. Closing connection to force fresh reconnect.`);
+            // Force close both connections to trigger a clean reconnection
+            if (openaiWs.readyState === WebSocket.OPEN) {
+              openaiWs.close(1000, 'Stale session - forcing reconnect');
+            }
+            clientWs.send(JSON.stringify({
+              type: 'error',
+              error: 'Session issue detected. Please reconnect.'
+            }));
+            clientWs.close(1000, 'Stale session detected');
+            return;
+          }
+          
           clientWs.send(JSON.stringify({
             type: 'error',
-            error: message.error.message || 'Unknown error'
+            error: errorMessage
           }));
         }
       } catch (error) {
