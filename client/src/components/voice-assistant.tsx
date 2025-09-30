@@ -41,6 +41,8 @@ export function VoiceAssistant() {
         return;
       }
       
+      console.log('🎙️ [VOICE] Initializing voice assistant (Page load or reconnection)');
+      
       // Wait a brief moment after cleanup to ensure resources are fully released (iOS needs this)
       await new Promise(resolve => setTimeout(resolve, 100));
       
@@ -54,6 +56,33 @@ export function VoiceAssistant() {
     return () => {
       isActive = false;
       cleanup();
+    };
+  }, [isVoiceEnabled, user]);
+  
+  // Handle tab visibility changes - always reconnect when tab becomes visible
+  useEffect(() => {
+    const handleVisibilityChange = async () => {
+      if (document.visibilityState === 'visible' && isVoiceEnabled && user) {
+        console.log('👁️ [VOICE] Tab became visible - reconnecting with fresh token');
+        
+        // Always cleanup and reconnect to get fresh token
+        await cleanup();
+        
+        // Wait a moment to ensure cleanup is complete
+        await new Promise(resolve => setTimeout(resolve, 200));
+        
+        // Reinitialize with fresh connection
+        await initializeVoiceChat();
+      } else if (document.visibilityState === 'hidden' && isVoiceEnabled) {
+        console.log('🙈 [VOICE] Tab hidden - cleaning up resources');
+        await cleanup();
+      }
+    };
+    
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [isVoiceEnabled, user]);
   
@@ -96,6 +125,9 @@ export function VoiceAssistant() {
       const AudioContextClass = (window.AudioContext || (window as any).webkitAudioContext) as typeof AudioContext;
       audioContextRef.current = new AudioContextClass({ sampleRate: 24000 });
       console.log("🎵 Audio context created with sample rate:", audioContextRef.current.sampleRate);
+      
+      // CRITICAL: Initialize playback time reference for new AudioContext
+      nextPlayTimeRef.current = audioContextRef.current.currentTime;
       
       sourceRef.current = audioContextRef.current.createMediaStreamSource(stream);
       // Reduced buffer size from 4096 to 1024 for ~40ms latency instead of ~170ms
@@ -186,24 +218,34 @@ export function VoiceAssistant() {
     });
     activeAudioSourcesRef.current = [];
     
-    // Reset the playback queue
-    if (audioContextRef.current) {
-      nextPlayTimeRef.current = audioContextRef.current.currentTime;
-    }
+    // CRITICAL: Reset playback time to 0 to prevent scheduling issues after reconnect
+    nextPlayTimeRef.current = 0;
   };
   
   const connectWebSocket = () => {
+    // CRITICAL: Always close existing WebSocket before creating a new one
+    if (wsRef.current) {
+      console.log('🔄 [VOICE] Closing existing WebSocket before creating new connection');
+      if (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING) {
+        wsRef.current.close(1000, 'Reconnecting with fresh token');
+      }
+      wsRef.current = null;
+    }
+    
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${wsProtocol}//${window.location.host}/api/voice/realtime`);
+    const wsUrl = `${wsProtocol}//${window.location.host}/api/voice/realtime`;
+    console.log('🔌 [VOICE] Creating fresh WebSocket connection to:', wsUrl);
+    
+    const ws = new WebSocket(wsUrl);
     
     let connectionSucceeded = false;
     
     ws.onopen = () => {
-      console.log("Voice WebSocket connected");
+      console.log("✅ [VOICE] WebSocket connected - fresh token obtained from backend");
       connectionSucceeded = true;
       setVoiceConnected(true);
       setError(null);
-      // Server handles all session configuration
+      // Server handles all session configuration and provides fresh OpenAI token
     };
     
     ws.onmessage = async (event) => {
@@ -249,19 +291,32 @@ export function VoiceAssistant() {
     };
     
     ws.onclose = (event) => {
-      console.log("Voice WebSocket disconnected", event.code, event.reason);
+      console.log(`🔌 [VOICE] WebSocket disconnected - Code: ${event.code}, Reason: ${event.reason || 'No reason provided'}`);
+      console.log(`🔌 [VOICE] Connection state - Succeeded: ${connectionSucceeded}, Was clean close: ${event.wasClean}`);
+      
+      // Clean up WebSocket reference
+      wsRef.current = null;
+      
       setVoiceConnected(false);
       setIsListening(false);
       setIsSpeaking(false);
       
-      // If connection never succeeded, it's likely an auth issue
+      // If connection never succeeded, it's likely an auth or connectivity issue
       if (!connectionSucceeded) {
-        // Check if it's an authentication error (401)
+        // Check if it's an authentication error (401) or abnormal close
         if (event.code === 1006 || event.code === 1002) {
+          console.error('❌ [VOICE] Connection failed - likely auth/session issue');
           setError("Session expired. Please refresh the page and try again.");
         } else {
+          console.error('❌ [VOICE] Connection failed - connectivity issue');
           setError("Could not connect. Please refresh the page and try again.");
         }
+      } else if (event.code !== 1000) {
+        // Unexpected disconnect after successful connection - fully clean up all resources
+        console.warn('⚠️ [VOICE] Unexpected disconnect - cleaning up all resources. Will reconnect on tab visibility change.');
+        cleanup();
+      } else {
+        console.log('✅ [VOICE] Clean disconnect (normal closure)');
       }
     };
     
