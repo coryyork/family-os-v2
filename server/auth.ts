@@ -228,7 +228,7 @@ export function setupAuth(app: Express) {
 
       const emailSent = await sendEmail({
         to: email,
-        from: process.env.SENDGRID_FROM_EMAIL || 'noreply@day0.team',
+        from: 'cory@webware.io',
         subject: 'Password Reset - DayZero.TEAM',
         html: emailHtml,
       });
