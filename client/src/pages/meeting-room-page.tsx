@@ -348,30 +348,34 @@ export default function MeetingRoomPage() {
   const handleSectionChange = useCallback((newViewSection: string) => {
     const previousViewSection = currentViewSection;
     
-    // Check if this is an overview with specific content (format: "overview:contentType")
-    let actualViewSection = newViewSection;
-    let contentType: string | null = null;
+    // For agenda items (scorecard, goals, headlines, todos, issues), 
+    // stay in overview mode but track what content to show
+    let actualViewSection = "overview";
+    let contentToShow: string | null = null;
     
-    if (newViewSection.startsWith("overview:")) {
-      const parts = newViewSection.split(":");
+    if (newViewSection === "overview") {
+      // Plain overview, no specific content
       actualViewSection = "overview";
-      contentType = parts[1];
-      setActiveAgendaItem(contentType);
-    } else if (newViewSection === "overview") {
+      contentToShow = null;
+    } else if (["scorecard", "goals", "headlines", "todos", "issues"].includes(newViewSection)) {
+      // Show this content within the overview
       actualViewSection = "overview";
-      setActiveAgendaItem(null);
+      contentToShow = newViewSection;
     } else {
+      // Some other view
       actualViewSection = newViewSection;
-      setActiveAgendaItem(newViewSection);
+      contentToShow = null;
     }
     
-    const newSectionKey = viewSectionToTimingKey[contentType || actualViewSection] || actualViewSection;
+    setActiveAgendaItem(contentToShow);
+    
+    const newSectionKey = viewSectionToTimingKey[contentToShow || actualViewSection] || actualViewSection;
     const previousSectionKey = viewSectionToTimingKey[previousViewSection] || previousViewSection;
     
     console.log("🐛 DEBUG: Section change", {
       newViewSection,
       actualViewSection,
-      contentType,
+      contentToShow,
       newSectionKey,
       meetingStatus: meeting?.status,
       isInitialLoad,
@@ -766,7 +770,7 @@ export default function MeetingRoomPage() {
             <AgendaSidebar 
               meeting={meeting} 
               sectionTimings={sectionTimings}
-              currentViewSection={currentViewSection}
+              currentViewSection={activeAgendaItem || currentViewSection}
               onSectionChange={handleSectionChange}
               isMobileOpen={isMobileAgendaOpen}
               onMobileClose={() => setIsMobileAgendaOpen(false)}
