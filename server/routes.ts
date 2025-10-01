@@ -19,6 +19,8 @@ import { ObjectPermission } from "./objectAcl";
 import OpenAI from "openai";
 import { getToolDefinitions, executeTool } from "./ai-tools";
 import { googleCalendarService } from "./google-calendar-service";
+import { handleVoiceWebSocket } from "./voice-proxy";
+import { sessionMiddleware } from "./auth";
 import { 
   parseSendGridInboundParse, 
   extractTokenFromEmail, 
@@ -4276,7 +4278,15 @@ export function registerRoutes(app: Express): Server {
         });
       }
       
-      res.json(settings);
+      // Normalize personalityTraits to array for client
+      const normalizedSettings = {
+        ...settings,
+        personalityTraits: settings.personalityTraits 
+          ? settings.personalityTraits.split(',').map(t => t.trim()).filter(t => t.length > 0)
+          : []
+      };
+      
+      res.json(normalizedSettings);
     } catch (error) {
       next(error);
     }
@@ -4288,7 +4298,16 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       const validatedSettings = insertAISettingsSchema.partial().parse(req.body);
       const updatedSettings = await storage.updateAISettings(userId, validatedSettings);
-      res.json(updatedSettings);
+      
+      // Normalize personalityTraits to array for client response
+      const normalizedResponse = {
+        ...updatedSettings,
+        personalityTraits: updatedSettings.personalityTraits 
+          ? updatedSettings.personalityTraits.split(',').map(t => t.trim()).filter(t => t.length > 0)
+          : []
+      };
+      
+      res.json(normalizedResponse);
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: "Invalid settings data", errors: error.errors });
@@ -4952,8 +4971,11 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   });
 
 
+  // Create WebSocket server for voice
+  const voiceWss = new WebSocketServer({ noServer: true });
+  
   // Handle WebSocket upgrade requests
-  httpServer.on('upgrade', (request, socket, head) => {
+  httpServer.on('upgrade', async (request, socket, head) => {
     const pathname = request.url?.split('?')[0] || '';
     const url = new URL(request.url || '', `http://${request.headers.host}`);
     const hasVoiceParams = url.searchParams.has('userId') && url.searchParams.has('companyId');
@@ -4964,6 +4986,86 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       console.log('🚀 Upgrading presence WebSocket');
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
+      });
+    } else if (pathname === '/api/voice/realtime') {
+      console.log('🎤 Upgrading voice WebSocket');
+      
+      // Helper to send proper HTTP error response before destroying socket
+      const rejectWithError = (statusCode: number, statusText: string, message: string) => {
+        console.error(`❌ Voice WebSocket rejected (${statusCode}): ${message}`);
+        socket.write(
+          `HTTP/1.1 ${statusCode} ${statusText}\r\n` +
+          `Content-Type: text/plain\r\n` +
+          `Content-Length: ${message.length}\r\n` +
+          `Connection: close\r\n` +
+          `\r\n` +
+          message
+        );
+        socket.destroy();
+      };
+      
+      if (!request.headers.origin) {
+        rejectWithError(403, 'Forbidden', 'Missing Origin header');
+        return;
+      }
+      
+      const originHost = new URL(request.headers.origin).host;
+      const expectedHost = request.headers.host;
+      
+      if (originHost !== expectedHost) {
+        rejectWithError(403, 'Forbidden', 'Origin mismatch');
+        return;
+      }
+      
+      const mockRes = {
+        getHeader: () => undefined,
+        setHeader: () => {},
+        removeHeader: () => {},
+        writeHead: () => {},
+        end: () => {},
+        headersSent: false
+      };
+      
+      sessionMiddleware(request as any, mockRes as any, async () => {
+        const req = request as any;
+        
+        // Detailed session debugging for iOS issues
+        console.log('🔍 Voice WS Session Check:', {
+          hasSession: !!req.session,
+          hasPassport: !!req.session?.passport,
+          hasUser: !!req.session?.passport?.user,
+          cookies: req.headers.cookie,
+          userAgent: req.headers['user-agent']
+        });
+        
+        if (!req.session || !req.session.passport || !req.session.passport.user) {
+          rejectWithError(401, 'Unauthorized', 'Authentication required. Please sign in again.');
+          return;
+        }
+        
+        const userId = typeof req.session.passport.user === 'string' 
+          ? req.session.passport.user 
+          : req.session.passport.user.id;
+        
+        if (!userId) {
+          rejectWithError(401, 'Unauthorized', 'Invalid session. Please sign in again.');
+          return;
+        }
+        
+        try {
+          const user = await storage.getUser(userId);
+          if (!user || !user.companyId) {
+            rejectWithError(401, 'Unauthorized', 'User not found. Please sign in again.');
+            return;
+          }
+          
+          voiceWss.handleUpgrade(request, socket, head, (ws) => {
+            handleVoiceWebSocket(ws, request, user.id, user.companyId);
+          });
+        } catch (error) {
+          console.error('❌ Error fetching user for voice WebSocket:', error);
+          rejectWithError(500, 'Internal Server Error', 'Internal server error');
+        }
       });
     } else {
       // Silently reject HMR and other development connections to reduce log noise
