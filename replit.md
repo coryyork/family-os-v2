@@ -8,6 +8,13 @@ Preferred communication style: Simple, everyday language.
 
 # Recent Changes
 
+## October 1, 2025 - Password Reset Email Fix
+- **FIXED**: Password reset emails not being sent due to SendGrid configuration issues
+- **ROOT CAUSE**: Two issues prevented emails from sending: 1) Password reset code was using separate SendGrid setup instead of centralized email service, 2) SendGrid requires non-empty text or HTML content but only HTML was provided with empty text field
+- **SOLUTION**: Updated password reset to use centralized sendEmail() function and added plain text version alongside HTML content
+- **TECHNICAL DETAILS**: Changed from direct sgMail usage to sendEmail() function, ensured both text and HTML fields are populated, using verified sender address (cory@webware.io)
+- **RESULT**: Password reset emails now send successfully with proper error handling and logging
+
 ## September 27, 2025 - Voice AI Goals Integration Fix
 - **FIXED**: Critical voice AI consistency issue where "what are my goals" requests would sometimes say no goals existed and sometimes find them, unlike "what are my todos" which worked perfectly
 - **ROOT CAUSE**: Goals data structure returned complex nested objects with `milestones[]` and `teams[]` arrays, while todos returned simple flat objects. The OpenAI voice model was getting confused by the nested structures and hallucinating fake goal names instead of reading the actual goal titles

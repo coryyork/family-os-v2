@@ -226,10 +226,25 @@ export function setupAuth(app: Express) {
         </div>
       `;
 
+      const emailText = `Hello ${user.name},
+
+You requested a password reset for your DayZero.TEAM account.
+
+Click the link below to reset your password:
+${resetUrl}
+
+This link will expire in 1 hour.
+
+If you didn't request this password reset, please ignore this email.
+
+Best regards,
+The DayZero.TEAM Team`;
+
       const emailSent = await sendEmail({
         to: email,
         from: 'cory@webware.io',
         subject: 'Password Reset - DayZero.TEAM',
+        text: emailText,
         html: emailHtml,
       });
 
