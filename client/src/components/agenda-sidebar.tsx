@@ -475,7 +475,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
         "goals": "goals",
         "headlines": "headlines", 
         "todos": "todos",
-        "ids": "todos",
+        "ids": "issues",
         "conclude": "overview"
       };
       const viewSection = sectionMap[section.id] || "overview";
@@ -545,7 +545,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
           "goals": "goals",
           "headlines": "headlines",
           "todos": "todos",
-          "ids": "todos", // Issues/Discussions -> Action Items
+          "ids": "issues", // Issues/Discussions -> Action Items
           "conclude": "overview"
         };
         
@@ -630,7 +630,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                             "goals": "goals",
                             "headlines": "headlines",
                             "todos": "todos",
-                            "ids": "todos", // Issues/Discussions -> Action Items
+                            "ids": "issues", // Issues/Discussions -> Action Items
                             "conclude": "overview"
                           };
                           const viewSection = sectionMap[section.id] || "overview";
@@ -646,7 +646,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                             "goals": "goals",
                             "headlines": "headlines",
                             "todos": "todos",
-                            "ids": "todos", // Issues/Discussions -> Action Items
+                            "ids": "issues", // Issues/Discussions -> Action Items
                             "conclude": "overview"
                           };
                           const mappedSection = sectionMap[section.id] || "overview";
@@ -885,7 +885,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                                   "goals": "goals",
                                   "headlines": "headlines",
                                   "todos": "todos",
-                                  "ids": "todos", // Issues/Discussions -> Action Items
+                                  "ids": "issues", // Issues/Discussions -> Action Items
                                   "conclude": "overview"
                                 };
                                 const viewSection = sectionMap[section.id] || "overview";

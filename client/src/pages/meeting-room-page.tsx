@@ -339,6 +339,7 @@ export default function MeetingRoomPage() {
     "goals": "goals",
     "headlines": "headlines",
     "todos": "todos",
+    "issues": "ids",  // Map issues view to ids timing key
     "ids": "ids",
     "conclude": "conclude"
   };
@@ -726,6 +727,10 @@ export default function MeetingRoomPage() {
 
                     {currentViewSection === "todos" && (
                       <TeamDataSections meeting={meeting} section="todos" />
+                    )}
+
+                    {currentViewSection === "issues" && (
+                      <TeamDataSections meeting={meeting} section="issues" />
                     )}
                   </div>
                 </div>
