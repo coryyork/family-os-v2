@@ -8,6 +8,14 @@ Preferred communication style: Simple, everyday language.
 
 # Recent Changes
 
+## October 1, 2025 - Dynamic Meeting Content Display
+- **ADDED**: Dynamic content display in meetings based on active agenda item
+- **FEATURE**: When viewing the meeting overview, the appropriate team data (goals, scorecard, headlines, todos, or issues) now displays between Attendees and Meeting Notes based on which agenda item is currently being discussed
+- **IMPLEMENTATION**: Added IssuesSection component to TeamDataSections for displaying team issues during meetings
+- **ENHANCEMENT**: Meeting room page now tracks the active agenda item separately from the view section to enable dynamic content injection
+- **MAPPING FIX**: Updated AgendaSidebar to properly map IDS (Issues/Discussions/Solutions) agenda item to "issues" section for correct content display
+- **RESULT**: Meeting participants can now see relevant team data automatically displayed as they progress through different agenda items while staying in the overview mode
+
 ## October 1, 2025 - Password Reset Email Fix
 - **FIXED**: Password reset emails not being sent due to SendGrid configuration issues
 - **ROOT CAUSE**: Two issues prevented emails from sending: 1) Password reset code was using separate SendGrid setup instead of centralized email service, 2) SendGrid requires non-empty text or HTML content but only HTML was provided with empty text field
