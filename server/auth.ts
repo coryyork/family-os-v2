@@ -45,6 +45,7 @@ const sessionSettings: session.SessionOptions = {
   resave: false,
   saveUninitialized: false,
   store: storage.sessionStore,
+  name: "dayzero.sid.v2", // Force new cookie for Safari iOS WebSocket fix
   cookie: {
     secure: isProduction || isReplitPreview, 
     httpOnly: true,
