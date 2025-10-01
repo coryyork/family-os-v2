@@ -49,7 +49,9 @@ const sessionSettings: session.SessionOptions = {
     secure: isProduction || isReplitPreview, 
     httpOnly: true,
     maxAge: 7 * 24 * 60 * 60 * 1000,
-    sameSite: (isProduction || isReplitPreview) ? "none" : "lax" as const
+    // Use "lax" for better Safari iOS WebSocket compatibility
+    // "lax" works for same-site WebSocket connections and is more reliable on Safari
+    sameSite: "lax" as const
   }
 };
 
