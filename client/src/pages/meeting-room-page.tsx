@@ -740,27 +740,6 @@ export default function MeetingRoomPage() {
                         </Card>
                       </div>
                     )}
-
-                    {/* Team Data Sections */}
-                    {currentViewSection === "goals" && (
-                      <TeamDataSections meeting={meeting} section="goals" />
-                    )}
-
-                    {currentViewSection === "scorecard" && (
-                      <TeamDataSections meeting={meeting} section="scorecard" />
-                    )}
-
-                    {currentViewSection === "headlines" && (
-                      <TeamDataSections meeting={meeting} section="headlines" />
-                    )}
-
-                    {currentViewSection === "todos" && (
-                      <TeamDataSections meeting={meeting} section="todos" />
-                    )}
-
-                    {currentViewSection === "issues" && (
-                      <TeamDataSections meeting={meeting} section="issues" />
-                    )}
                   </div>
                 </div>
               </div>
