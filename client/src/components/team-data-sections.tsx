@@ -19,11 +19,11 @@ import {
   Calendar
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
-import type { Goal, Todo, Scorecard, Headline, Meeting } from "@shared/schema";
+import type { Goal, Todo, Scorecard, Headline, Meeting, Issue } from "@shared/schema";
 
 interface TeamDataSectionsProps {
   meeting: Meeting;
-  section: "goals" | "scorecard" | "headlines" | "todos";
+  section: "goals" | "scorecard" | "headlines" | "todos" | "issues";
 }
 
 interface TeamMeetingData {
@@ -31,6 +31,7 @@ interface TeamMeetingData {
   todos: Todo[];
   scorecards: Scorecard[];
   headlines: Headline[];
+  issues: Issue[];
   stats: {
     totalGoals: number;
     completedGoals: number;
@@ -76,6 +77,8 @@ export function TeamDataSections({ meeting, section }: TeamDataSectionsProps) {
       return <HeadlinesSection headlines={teamData.headlines} />;
     case "todos":
       return <TodosSection todos={teamData.todos} stats={teamData.stats} />;
+    case "issues":
+      return <IssuesSection issues={teamData.issues} stats={teamData.stats} />;
     default:
       return <div>Section not found</div>;
   }
@@ -503,6 +506,179 @@ function TodosSection({ todos, stats }: { todos: Todo[]; stats: TeamMeetingData[
               )}
             </div>
           </ScrollArea>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// Issues Section
+function IssuesSection({ issues, stats }: { issues: Issue[]; stats: TeamMeetingData["stats"] }) {
+  // DEFENSIVE: Add error boundaries and debugging
+  console.log("IssuesSection rendered with:", { issues: issues?.length, stats });
+  
+  if (!issues) {
+    console.error("IssuesSection: issues is undefined");
+    return (
+      <div className="text-center py-8 text-red-600">
+        Error: Issues data is missing
+      </div>
+    );
+  }
+
+  if (!stats) {
+    console.error("IssuesSection: stats is undefined");
+    return (
+      <div className="text-center py-8 text-red-600">
+        Error: Stats data is missing
+      </div>
+    );
+  }
+
+  const openIssues = issues.filter(issue => issue.status === "open" || issue.status === "in_progress");
+  const criticalIssues = issues.filter(issue => 
+    (issue.status === "open" || issue.status === "in_progress") && issue.priority === "1"
+  );
+
+  const getPriorityColor = (priority: string) => {
+    switch (priority) {
+      case "1": return "text-red-600 dark:text-red-400";
+      case "2": return "text-orange-600 dark:text-orange-400";
+      case "3": return "text-yellow-600 dark:text-yellow-400";
+      case "4": return "text-blue-600 dark:text-blue-400";
+      case "5": return "text-green-600 dark:text-green-400";
+      default: return "text-muted-foreground";
+    }
+  };
+
+  const getPriorityLabel = (priority: string) => {
+    switch (priority) {
+      case "1": return "Critical";
+      case "2": return "High";
+      case "3": return "Medium";
+      case "4": return "Low";
+      case "5": return "Info";
+      default: return "Unknown";
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Issues Overview */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-red-100 dark:bg-red-900 rounded-lg">
+                <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400" />
+              </div>
+              <div>
+                <div className="text-2xl font-bold">{openIssues.length}</div>
+                <div className="text-sm text-muted-foreground">Open Issues</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-orange-100 dark:bg-orange-900 rounded-lg">
+                <AlertCircle className="h-5 w-5 text-orange-600 dark:text-orange-400" />
+              </div>
+              <div>
+                <div className="text-2xl font-bold">{criticalIssues.length}</div>
+                <div className="text-sm text-muted-foreground">Critical</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-green-100 dark:bg-green-900 rounded-lg">
+                <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
+              </div>
+              <div>
+                <div className="text-2xl font-bold">{stats.completedIssues}</div>
+                <div className="text-sm text-muted-foreground">Resolved</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Issues List */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <AlertCircle className="h-5 w-5" />
+            Team Issues
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {openIssues.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              No open issues for this team
+            </div>
+          ) : (
+            <ScrollArea className="h-[400px]">
+              <div className="space-y-4">
+                {openIssues.map((issue) => (
+                  <div key={issue.id} className="border rounded-lg p-4" data-testid={`issue-${issue.id}`}>
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex-1">
+                        <h4 className="font-medium text-foreground mb-1">{issue.title}</h4>
+                        {issue.description && (
+                          <p className="text-sm text-muted-foreground line-clamp-2">
+                            {issue.description}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge 
+                          className={`text-xs ${getPriorityColor(issue.priority || "3")}`}
+                          variant="outline"
+                        >
+                          {getPriorityLabel(issue.priority || "3")}
+                        </Badge>
+                        {issue.status === "in_progress" && (
+                          <Badge variant="secondary" className="text-xs">
+                            In Progress
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                    
+                    <div className="flex items-center justify-between text-sm">
+                      <div className="flex items-center gap-4">
+                        {issue.assigneeId && (
+                          <div className="flex items-center gap-2">
+                            <User className="h-4 w-4 text-muted-foreground" />
+                            <span className="text-muted-foreground">Assigned</span>
+                          </div>
+                        )}
+                        {issue.createdAt && (
+                          <div className="flex items-center gap-2">
+                            <Clock className="h-4 w-4 text-muted-foreground" />
+                            <span className="text-muted-foreground">
+                              {formatDistanceToNow(new Date(issue.createdAt))} ago
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                      {issue.issueType && (
+                        <Badge variant="outline" className="text-xs">
+                          {issue.issueType === "short_term" ? "Short Term" : "Long Term"}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </ScrollArea>
+          )}
         </CardContent>
       </Card>
     </div>
