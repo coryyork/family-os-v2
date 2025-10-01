@@ -108,6 +108,7 @@ export default function MeetingRoomPage() {
   const [currentActiveSection, setCurrentActiveSection] = useState<string | null>("overview"); // Initialize to default tab
   const [isInitialLoad, setIsInitialLoad] = useState(true);
   const [currentViewSection, setCurrentViewSection] = useState<string>("overview");
+  const [activeAgendaItem, setActiveAgendaItem] = useState<string | null>(null); // Track active agenda item
   
   // Mobile agenda sidebar state
   const [isMobileAgendaOpen, setIsMobileAgendaOpen] = useState(false);
@@ -361,6 +362,12 @@ export default function MeetingRoomPage() {
     setCurrentViewSection(newViewSection);
     setCurrentActiveSection(newViewSection);
     
+    // Track active agenda item for dynamic content in overview
+    if (newViewSection !== "overview") {
+      // When navigating to a specific section (goals, scorecard, etc.), track it as active
+      setActiveAgendaItem(newViewSection);
+    }
+    
     // Handle initial load: don't trigger timing APIs on first render
     if (isInitialLoad) {
       console.log("🐛 DEBUG: Skipping due to initial load");
@@ -393,7 +400,8 @@ export default function MeetingRoomPage() {
     isInitialLoad, 
     meeting?.status,
     leaveSectionMutation,
-    enterSectionMutation
+    enterSectionMutation,
+    activeAgendaItem
   ]);
 
   // Handle meeting status transitions to "in_progress"
@@ -632,6 +640,15 @@ export default function MeetingRoomPage() {
                           </CardContent>
                         </Card>
 
+                        {/* Dynamic Team Data Section based on active agenda item */}
+                        {activeAgendaItem && ["goals", "scorecard", "headlines", "todos", "issues"].includes(activeAgendaItem) && (
+                          <div className="mb-4">
+                            <TeamDataSections 
+                              meeting={meeting} 
+                              section={activeAgendaItem as "goals" | "scorecard" | "headlines" | "todos" | "issues"} 
+                            />
+                          </div>
+                        )}
 
                         {/* Meeting Notes */}
                         <Card className="flex-1">
