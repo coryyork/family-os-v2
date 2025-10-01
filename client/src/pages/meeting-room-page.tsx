@@ -656,14 +656,25 @@ export default function MeetingRoomPage() {
                         </Card>
 
                         {/* Dynamic Team Data Section based on active agenda item */}
-                        {activeAgendaItem && ["goals", "scorecard", "headlines", "todos", "issues"].includes(activeAgendaItem) && (
-                          <div className="mb-4">
-                            <TeamDataSections 
-                              meeting={meeting} 
-                              section={activeAgendaItem as "goals" | "scorecard" | "headlines" | "todos" | "issues"} 
-                            />
-                          </div>
-                        )}
+                        {(() => {
+                          console.log("🔍 Active Agenda Check:", {
+                            activeAgendaItem,
+                            currentViewSection,
+                            shouldShow: activeAgendaItem && ["goals", "scorecard", "headlines", "todos", "issues"].includes(activeAgendaItem)
+                          });
+                          
+                          if (activeAgendaItem && ["goals", "scorecard", "headlines", "todos", "issues"].includes(activeAgendaItem)) {
+                            return (
+                              <div className="mb-4">
+                                <TeamDataSections 
+                                  meeting={meeting} 
+                                  section={activeAgendaItem as "goals" | "scorecard" | "headlines" | "todos" | "issues"} 
+                                />
+                              </div>
+                            );
+                          }
+                          return null;
+                        })()}
 
                         {/* Meeting Notes */}
                         <Card className="flex-1">
