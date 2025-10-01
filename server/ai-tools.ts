@@ -328,7 +328,7 @@ export const aiToolFunctions: ToolFunction[] = [
       }
 
       try {
-        const validatedAssigneeId = await validateAssigneeId(params.assigneeId, context.userId, context.companyId, storage);
+        const validatedAssigneeId = await validateAssigneeId(params.assigneeId, context.userId, storage);
         const todo = await storage.createTodo({
           title: params.title,
           description: params.description,
@@ -573,7 +573,7 @@ export const aiToolFunctions: ToolFunction[] = [
         description: params.description,
         teamId: teamId,
         priority: params.priority || "3",
-        assigneeId: await validateAssigneeId(params.assigneeId, context.userId, context.companyId, storage),
+        assigneeId: await validateAssigneeId(params.assigneeId, context.userId, storage),
         reporterId: context.userId,
         issueType: params.issueType || "short_term"
       });
@@ -1101,7 +1101,7 @@ export const aiToolFunctions: ToolFunction[] = [
       
       // Get goal details to verify access
       const goal = await storage.getGoalWithDetails(milestone.goalId);
-      if (!goal) {
+      if (!goal || goal.companyId !== context.companyId) {
         throw new Error("Access denied - goal not found");
       }
       
@@ -1198,7 +1198,7 @@ export const aiToolFunctions: ToolFunction[] = [
       
       // Get goal details to verify access
       const goal = await storage.getGoalWithDetails(milestone.goalId);
-      if (!goal) {
+      if (!goal || goal.companyId !== context.companyId) {
         throw new Error("Access denied - goal not found");
       }
       

@@ -11,27 +11,12 @@ interface Message {
   timestamp?: string;
 }
 
-interface VoiceTranscript {
-  type: "user" | "assistant";
-  text: string;
-  timestamp: string;
-}
-
 interface AIContextType {
   // Chat state
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
   isMinimized: boolean;
   setIsMinimized: (minimized: boolean) => void;
-  
-  // Voice state
-  isVoiceEnabled: boolean;
-  setVoiceEnabled: (enabled: boolean) => void;
-  isVoiceConnected: boolean;
-  setVoiceConnected: (connected: boolean) => void;
-  voiceTranscripts: VoiceTranscript[];
-  addVoiceTranscript: (transcript: VoiceTranscript) => void;
-  clearVoiceTranscripts: () => void;
   
   // Settings
   settings: AISettings | null;
@@ -59,18 +44,13 @@ export function AIProvider({ children }: { children: ReactNode }) {
   const [isMinimized, setIsMinimized] = useState(false);
   const [isSending, setIsSending] = useState(false);
   
-  // Voice state
-  const [isVoiceEnabled, setIsVoiceEnabled] = useState(false);
-  const [isVoiceConnected, setIsVoiceConnected] = useState(false);
-  const [voiceTranscripts, setVoiceTranscripts] = useState<VoiceTranscript[]>([]);
-  
   // Chat state
   const [messages, setMessages] = useState<Message[]>([]);
   
   // Fetch AI settings with authentication error handling
   const { data: settings, isLoading: settingsLoading, error: settingsError } = useQuery({
     queryKey: ["/api/ai/settings"],
-    enabled: !!user,
+    enabled: true,
     retry: (failureCount, error: any) => {
       // Don't retry on authentication errors (401)
       if (error?.status === 401) {
@@ -254,27 +234,12 @@ export function AIProvider({ children }: { children: ReactNode }) {
     }
   };
   
-  // Voice transcript functions
-  const addVoiceTranscript = (transcript: VoiceTranscript) => {
-    setVoiceTranscripts(prev => [...prev, transcript]);
-  };
-  
-  const clearVoiceTranscripts = () => {
-    setVoiceTranscripts([]);
-  };
   
   const contextValue: AIContextType = {
     isOpen,
     setIsOpen,
     isMinimized,
     setIsMinimized,
-    isVoiceEnabled,
-    setVoiceEnabled: setIsVoiceEnabled,
-    isVoiceConnected,
-    setVoiceConnected: setIsVoiceConnected,
-    voiceTranscripts,
-    addVoiceTranscript,
-    clearVoiceTranscripts,
     settings: (settings as AISettings) || null,
     updateSettings: async (updates: Partial<AISettings>) => {
       await updateSettingsMutation.mutateAsync(updates);

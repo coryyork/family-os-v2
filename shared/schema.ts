@@ -1193,9 +1193,6 @@ export const aiKnowledgeFiles = pgTable("ai_knowledge_files", {
   uploadedAt: timestamp("uploaded_at").defaultNow(),
 });
 
-// AI voice enum for voice assistant
-export const aiVoiceEnum = pgEnum("ai_voice", ["alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse", "marin", "cedar"]);
-
 // AI Settings table
 export const aiSettings = pgTable("ai_settings", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -1203,10 +1200,8 @@ export const aiSettings = pgTable("ai_settings", {
   customName: text("custom_name").default("Zero"),
   systemPrompt: text("system_prompt"),
   customIntro: text("custom_intro"),
-  personalityTraits: text("personality_traits"), // comma-separated keywords for AI personality
   allowZeroWrite: boolean("allow_zero_write").default(true),
   defaultTeamId: varchar("default_team_id").references(() => teams.id), // nullable
-  voice: aiVoiceEnum("voice").default("alloy"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -1334,75 +1329,6 @@ export const insertAISettingsSchema = createInsertSchema(aiSettings).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
-}).extend({
-  personalityTraits: z.union([z.string(), z.array(z.string())])
-    .optional()
-    .transform((val) => {
-      // Handle empty/null/undefined
-      if (!val || val === '') return '';
-      
-      // Normalize to array
-      const traits = Array.isArray(val) 
-        ? val 
-        : val.split(',').map(t => t.trim()).filter(t => t.length > 0);
-      
-      // If empty array, return empty string immediately
-      if (traits.length === 0) return '';
-      
-      return traits;
-    })
-    .pipe(
-      z.union([
-        z.string().transform(s => s), // Pass empty string through
-        z.array(z.string()).superRefine((traits, ctx) => {
-          // Validate each trait
-          const validTokens: string[] = [];
-          const seen = new Set<string>();
-          
-          for (let i = 0; i < traits.length && validTokens.length < 10; i++) {
-            const trait = traits[i].trim();
-            
-            // Skip empty
-            if (!trait) continue;
-            
-            // Check length
-            if (trait.length > 20) {
-              ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                message: `Trait "${trait}" is too long (max 20 characters)`,
-                path: [i],
-              });
-              continue;
-            }
-            
-            // Check allowed characters
-            if (!/^[a-z0-9\s-]+$/i.test(trait)) {
-              ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                message: `Trait "${trait}" contains invalid characters (only letters, numbers, spaces, and hyphens allowed)`,
-                path: [i],
-              });
-              continue;
-            }
-            
-            // Check for duplicates (case-insensitive)
-            const lower = trait.toLowerCase();
-            if (seen.has(lower)) {
-              continue; // Skip duplicates silently
-            }
-            
-            seen.add(lower);
-            validTokens.push(trait);
-          }
-          
-          return validTokens;
-        })
-        .transform((validTokens) => {
-          // Store as comma-separated string in DB
-          return validTokens.join(', ');
-        })
-      ])
-    )
 });
 
 export type AISettings = typeof aiSettings.$inferSelect;

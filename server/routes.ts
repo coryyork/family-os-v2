@@ -19,8 +19,6 @@ import { ObjectPermission } from "./objectAcl";
 import OpenAI from "openai";
 import { getToolDefinitions, executeTool } from "./ai-tools";
 import { googleCalendarService } from "./google-calendar-service";
-import { handleVoiceWebSocket } from "./voice-proxy";
-import { sessionMiddleware } from "./auth";
 import { 
   parseSendGridInboundParse, 
   extractTokenFromEmail, 
@@ -60,8 +58,24 @@ export function registerRoutes(app: Express): Server {
   // Setup authentication routes
   setupAuth(app);
 
-  // NOTE: /health and /ready endpoints are mounted in server/index.ts BEFORE this function
-  // to ensure they respond immediately without auth/session middleware
+  // Health check endpoint for deployment readiness verification
+  app.get("/health", (req, res) => {
+    res.status(200).json({ 
+      status: "healthy", 
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+      environment: process.env.NODE_ENV || "development"
+    });
+  });
+
+  // Dedicated readiness endpoint for deployment systems
+  app.get("/ready", (req, res) => {
+    res.status(200).json({ 
+      status: "ready",
+      timestamp: new Date().toISOString(),
+      server: "ready"
+    });
+  });
 
   // Middleware to ensure user is authenticated
   const requireAuth = (req: any, res: any, next: any) => {
@@ -4262,15 +4276,7 @@ export function registerRoutes(app: Express): Server {
         });
       }
       
-      // Normalize personalityTraits to array for client
-      const normalizedSettings = {
-        ...settings,
-        personalityTraits: settings.personalityTraits 
-          ? settings.personalityTraits.split(',').map(t => t.trim()).filter(t => t.length > 0)
-          : []
-      };
-      
-      res.json(normalizedSettings);
+      res.json(settings);
     } catch (error) {
       next(error);
     }
@@ -4282,16 +4288,7 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       const validatedSettings = insertAISettingsSchema.partial().parse(req.body);
       const updatedSettings = await storage.updateAISettings(userId, validatedSettings);
-      
-      // Normalize personalityTraits to array for client response
-      const normalizedResponse = {
-        ...updatedSettings,
-        personalityTraits: updatedSettings.personalityTraits 
-          ? updatedSettings.personalityTraits.split(',').map(t => t.trim()).filter(t => t.length > 0)
-          : []
-      };
-      
-      res.json(normalizedResponse);
+      res.json(updatedSettings);
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: "Invalid settings data", errors: error.errors });
@@ -4955,145 +4952,18 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   });
 
 
-  // Create WebSocket server for voice
-  const voiceWss = new WebSocketServer({ noServer: true });
-  
   // Handle WebSocket upgrade requests
-  httpServer.on('upgrade', async (request, socket, head) => {
+  httpServer.on('upgrade', (request, socket, head) => {
     const pathname = request.url?.split('?')[0] || '';
     const url = new URL(request.url || '', `http://${request.headers.host}`);
     const hasVoiceParams = url.searchParams.has('userId') && url.searchParams.has('companyId');
     
-    console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams, 'User-Agent:', request.headers['user-agent']?.substring(0, 50));
+    console.log('🔌 Processing upgrade for path:', pathname, 'hasVoiceParams:', hasVoiceParams);
     
     if (pathname === '/ws') {
       console.log('🚀 Upgrading presence WebSocket');
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
-      });
-    } else if (pathname === '/api/voice/realtime') {
-      console.log('🎤 Upgrading voice WebSocket');
-      
-      // Helper to send proper HTTP error response before destroying socket
-      const rejectWithError = (statusCode: number, statusText: string, message: string) => {
-        console.error(`❌ Voice WebSocket rejected (${statusCode}): ${message}`);
-        socket.write(
-          `HTTP/1.1 ${statusCode} ${statusText}\r\n` +
-          `Content-Type: text/plain\r\n` +
-          `Content-Length: ${message.length}\r\n` +
-          `Connection: close\r\n` +
-          `\r\n` +
-          message
-        );
-        socket.destroy();
-      };
-      
-      // Check for token-based auth (Safari iOS fallback)
-      const urlParts = new URL(request.url || '', `http://${request.headers.host}`);
-      const token = urlParts.searchParams.get('token');
-      
-      if (token) {
-        console.log('🔑 Token-based authentication detected');
-        try {
-          const tokenData = JSON.parse(Buffer.from(token, 'base64').toString());
-          
-          // Validate token expiry
-          if (Date.now() > tokenData.expires) {
-            rejectWithError(401, 'Unauthorized', 'Token expired');
-            return;
-          }
-          
-          const user = await storage.getUser(tokenData.userId);
-          if (!user || user.companyId !== tokenData.companyId) {
-            rejectWithError(401, 'Unauthorized', 'Invalid token');
-            return;
-          }
-          
-          // Successfully authenticated via token
-          voiceWss.handleUpgrade(request, socket, head, (ws) => {
-            handleVoiceWebSocket(ws, request, user.id, user.companyId);
-          });
-          return;
-        } catch (error) {
-          console.error('Token validation error:', error);
-          rejectWithError(401, 'Unauthorized', 'Invalid token');
-          return;
-        }
-      }
-      
-      // Fallback to session-based auth for non-Safari browsers
-      if (!request.headers.origin) {
-        rejectWithError(403, 'Forbidden', 'Missing Origin header');
-        return;
-      }
-      
-      const originHost = new URL(request.headers.origin).host;
-      const expectedHost = request.headers.host;
-      
-      if (originHost !== expectedHost) {
-        rejectWithError(403, 'Forbidden', 'Origin mismatch');
-        return;
-      }
-      
-      const mockRes = {
-        getHeader: () => undefined,
-        setHeader: () => {},
-        removeHeader: () => {},
-        writeHead: () => {},
-        end: () => {},
-        headersSent: false
-      };
-      
-      sessionMiddleware(request as any, mockRes as any, async () => {
-        const req = request as any;
-        
-        // Detailed session debugging for iOS/Safari issues
-        const isSafari = req.headers['user-agent']?.includes('Safari') && !req.headers['user-agent']?.includes('Chrome');
-        console.log('🔍 Voice WS Session Check:', {
-          hasSession: !!req.session,
-          hasPassport: !!req.session?.passport,
-          hasUser: !!req.session?.passport?.user,
-          hasCookie: !!req.headers.cookie,
-          cookieLength: req.headers.cookie?.length || 0,
-          isSafari,
-          origin: req.headers.origin,
-          userAgent: req.headers['user-agent']?.substring(0, 100)
-        });
-        
-        if (!req.session || !req.session.passport || !req.session.passport.user) {
-          console.error('❌ Voice WS: No valid session found', {
-            sessionExists: !!req.session,
-            passportExists: !!req.session?.passport,
-            userExists: !!req.session?.passport?.user,
-            isSafari
-          });
-          rejectWithError(401, 'Unauthorized', 'Authentication required. Please sign in again.');
-          return;
-        }
-        
-        const userId = typeof req.session.passport.user === 'string' 
-          ? req.session.passport.user 
-          : req.session.passport.user.id;
-        
-        if (!userId) {
-          rejectWithError(401, 'Unauthorized', 'Invalid session. Please sign in again.');
-          return;
-        }
-        
-        try {
-          const user = await storage.getUser(userId);
-          if (!user || !user.companyId) {
-            rejectWithError(401, 'Unauthorized', 'User not found. Please sign in again.');
-            return;
-          }
-          
-          voiceWss.handleUpgrade(request, socket, head, (ws) => {
-            handleVoiceWebSocket(ws, request, user.id, user.companyId);
-          });
-        } catch (error) {
-          console.error('❌ Error fetching user for voice WebSocket:', error);
-          rejectWithError(500, 'Internal Server Error', 'Internal server error');
-        }
       });
     } else {
       // Silently reject HMR and other development connections to reduce log noise
@@ -5104,34 +4974,6 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
         console.log('❌ Unknown WebSocket path, rejecting:', pathname, 'URL:', request.url);
         socket.destroy();
       }
-    }
-  });
-  
-  // Voice WebSocket authentication endpoint for Safari iOS
-  app.get("/api/voice/token", requireAuth, async (req, res) => {
-    try {
-      const userId = req.user!.id;
-      const companyId = req.user!.companyId;
-      
-      // Create a secure token that includes user info
-      const tokenData = {
-        userId,
-        companyId,
-        timestamp: Date.now(),
-        expires: Date.now() + (60 * 1000) // 1 minute expiry
-      };
-      
-      // Sign the token with a secret
-      const tokenString = Buffer.from(JSON.stringify(tokenData)).toString('base64');
-      
-      res.json({ 
-        token: tokenString,
-        userId,
-        companyId 
-      });
-    } catch (error) {
-      console.error('Error generating voice token:', error);
-      res.status(500).json({ error: 'Failed to generate token' });
     }
   });
   

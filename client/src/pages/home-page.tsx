@@ -72,8 +72,8 @@ export default function HomePage() {
 
   // ALL HOOKS MUST BE CALLED BEFORE ANY CONDITIONAL RETURNS
   
-  // Show loading while teams are being fetched OR if teams data is not available
-  if (teamsLoading || !teams) {
+  // Show loading while teams are being fetched OR if teams data is undefined
+  if (teamsLoading || teams === undefined) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
