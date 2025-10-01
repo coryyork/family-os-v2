@@ -6,7 +6,7 @@ import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
 import { storage } from "./storage";
 import { User as SelectUser } from "@shared/schema";
-import sgMail from "@sendgrid/mail";
+import { sendEmail } from "./email";
 
 declare global {
   namespace Express {
@@ -209,42 +209,35 @@ export function setupAuth(app: Express) {
       // Store the token in database
       await storage.setPasswordResetToken(user.id, resetToken, expiresAt);
 
-      // Configure SendGrid if not already configured
-      if (process.env.SENDGRID_API_KEY) {
-        sgMail.setApiKey(process.env.SENDGRID_API_KEY);
+      // Send password reset email using centralized email service
+      // Construct reset URL
+      const resetUrl = `${req.protocol}://${req.get('host')}/auth?reset=${resetToken}`;
 
-        // Construct reset URL
-        const resetUrl = `${req.protocol}://${req.get('host')}/auth?reset=${resetToken}`;
+      const emailHtml = `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <h2>Password Reset Request</h2>
+          <p>Hello ${user.name},</p>
+          <p>You requested a password reset for your DayZero.TEAM account.</p>
+          <p>Click the link below to reset your password:</p>
+          <p><a href="${resetUrl}" style="background: #0066cc; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">Reset Password</a></p>
+          <p>This link will expire in 1 hour.</p>
+          <p>If you didn't request this password reset, please ignore this email.</p>
+          <p>Best regards,<br>The DayZero.TEAM Team</p>
+        </div>
+      `;
 
-        const msg = {
-          to: email,
-          from: process.env.SENDGRID_FROM_EMAIL || 'noreply@day0.team',
-          subject: 'Password Reset - DayZero.TEAM',
-          html: `
-            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-              <h2>Password Reset Request</h2>
-              <p>Hello ${user.name},</p>
-              <p>You requested a password reset for your DayZero.TEAM account.</p>
-              <p>Click the link below to reset your password:</p>
-              <p><a href="${resetUrl}" style="background: #0066cc; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">Reset Password</a></p>
-              <p>This link will expire in 1 hour.</p>
-              <p>If you didn't request this password reset, please ignore this email.</p>
-              <p>Best regards,<br>The DayZero.TEAM Team</p>
-            </div>
-          `,
-        };
+      const emailSent = await sendEmail({
+        to: email,
+        from: process.env.SENDGRID_FROM_EMAIL || 'noreply@day0.team',
+        subject: 'Password Reset - DayZero.TEAM',
+        html: emailHtml,
+      });
 
-        try {
-          await sgMail.send(msg);
-          console.log('✅ Password reset email sent successfully to:', email);
-        } catch (emailError: any) {
-          console.error('❌ Error sending password reset email:', emailError);
-          console.error('📧 Email details:', JSON.stringify(msg, null, 2));
-          if (emailError?.response?.body?.errors) {
-            console.error('🔍 SendGrid specific errors:', emailError.response.body.errors);
-          }
-          // Continue without failing - token is still valid
-        }
+      if (emailSent) {
+        console.log('✅ Password reset email sent successfully to:', email);
+      } else {
+        console.error('❌ Failed to send password reset email to:', email);
+        // Continue without failing - token is still valid in database
       }
 
       res.status(200).json({ message: "If an account with that email exists, a password reset link has been sent." });
