@@ -347,11 +347,31 @@ export default function MeetingRoomPage() {
   // Section change handler that manages both view and timing
   const handleSectionChange = useCallback((newViewSection: string) => {
     const previousViewSection = currentViewSection;
-    const newSectionKey = viewSectionToTimingKey[newViewSection] || newViewSection;
+    
+    // Check if this is an overview with specific content (format: "overview:contentType")
+    let actualViewSection = newViewSection;
+    let contentType: string | null = null;
+    
+    if (newViewSection.startsWith("overview:")) {
+      const parts = newViewSection.split(":");
+      actualViewSection = "overview";
+      contentType = parts[1];
+      setActiveAgendaItem(contentType);
+    } else if (newViewSection === "overview") {
+      actualViewSection = "overview";
+      setActiveAgendaItem(null);
+    } else {
+      actualViewSection = newViewSection;
+      setActiveAgendaItem(newViewSection);
+    }
+    
+    const newSectionKey = viewSectionToTimingKey[contentType || actualViewSection] || actualViewSection;
     const previousSectionKey = viewSectionToTimingKey[previousViewSection] || previousViewSection;
     
     console.log("🐛 DEBUG: Section change", {
       newViewSection,
+      actualViewSection,
+      contentType,
       newSectionKey,
       meetingStatus: meeting?.status,
       isInitialLoad,
@@ -360,14 +380,8 @@ export default function MeetingRoomPage() {
     });
     
     // Update view section immediately for UI responsiveness
-    setCurrentViewSection(newViewSection);
-    setCurrentActiveSection(newViewSection);
-    
-    // Track active agenda item for dynamic content in overview
-    if (newViewSection !== "overview") {
-      // When navigating to a specific section (goals, scorecard, etc.), track it as active
-      setActiveAgendaItem(newViewSection);
-    }
+    setCurrentViewSection(actualViewSection);
+    setCurrentActiveSection(actualViewSection);
     
     // Handle initial load: don't trigger timing APIs on first render
     if (isInitialLoad) {

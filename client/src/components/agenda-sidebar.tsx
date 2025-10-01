@@ -469,7 +469,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
   const handleStartSection = (section: AgendaSection) => {
     // Let the meeting room page handle section timing to avoid conflicts
     if (onSectionChange) {
-      const sectionMap: Record<string, string> = {
+      const contentMap: Record<string, string> = {
         "segue": "overview",
         "scorecard": "scorecard",
         "goals": "goals",
@@ -478,8 +478,9 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
         "ids": "issues",
         "conclude": "overview"
       };
-      const viewSection = sectionMap[section.id] || "overview";
-      onSectionChange(viewSection);
+      const contentType = contentMap[section.id] || "overview";
+      // Always stay in overview, just pass the content type
+      onSectionChange(contentType === "overview" ? "overview" : `overview:${contentType}`);
     }
   };
 
@@ -538,18 +539,19 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
           console.warn("❌ Could not find session data for next section:", nextSection);
         }
         
-        // Map the next section to the appropriate view section
-        const sectionMap: Record<string, string> = {
+        // Map the next section to the appropriate content type
+        const contentMap: Record<string, string> = {
           "segue": "overview",
           "scorecard": "scorecard",
           "goals": "goals",
           "headlines": "headlines",
           "todos": "todos",
-          "ids": "issues", // Issues/Discussions -> Action Items
+          "ids": "issues",
           "conclude": "overview"
         };
         
-        const nextViewSection = sectionMap[nextSection.id] || "overview";
+        const contentType = contentMap[nextSection.id] || "overview";
+        const nextViewSection = contentType === "overview" ? "overview" : `overview:${contentType}`;
         
         // Navigate to the next section
         onSectionChange(nextViewSection);
@@ -623,34 +625,39 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                     <button
                       onClick={() => {
                         if (onSectionChange) {
-                          // Map agenda sections to view sections
-                          const sectionMap: Record<string, string> = {
+                          // Map agenda sections to content types for dynamic display in overview
+                          const contentMap: Record<string, string> = {
                             "segue": "overview",
                             "scorecard": "scorecard",
                             "goals": "goals",
                             "headlines": "headlines",
                             "todos": "todos",
-                            "ids": "issues", // Issues/Discussions -> Action Items
+                            "ids": "issues",
                             "conclude": "overview"
                           };
-                          const viewSection = sectionMap[section.id] || "overview";
-                          onSectionChange(viewSection);
+                          const contentType = contentMap[section.id] || "overview";
+                          // Always stay in overview, just pass the content type
+                          onSectionChange(contentType === "overview" ? "overview" : `overview:${contentType}`);
                         }
                       }}
                       className={`flex items-center gap-3 text-left hover:bg-muted/50 rounded-md p-3 transition-all duration-200 cursor-pointer w-full min-w-0 ${
                         (() => {
                           // Determine if this section is currently active
-                          const sectionMap: Record<string, string> = {
+                          const contentMap: Record<string, string> = {
                             "segue": "overview",
                             "scorecard": "scorecard",
                             "goals": "goals",
                             "headlines": "headlines",
                             "todos": "todos",
-                            "ids": "issues", // Issues/Discussions -> Action Items
+                            "ids": "issues",
                             "conclude": "overview"
                           };
-                          const mappedSection = sectionMap[section.id] || "overview";
-                          return currentViewSection === mappedSection ? "bg-primary/10 border border-primary/20" : "hover:bg-muted/30";
+                          const contentType = contentMap[section.id] || "overview";
+                          // Check if current view matches this section (either direct match or overview:contentType)
+                          const isActive = currentViewSection === contentType || 
+                                          currentViewSection === `overview:${contentType}` ||
+                                          (contentType === "overview" && currentViewSection === "overview");
+                          return isActive ? "bg-primary/10 border border-primary/20" : "hover:bg-muted/30";
                         })()
                       }`}
                       data-testid={`button-section-${section.id}`}
@@ -878,26 +885,40 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                           <button
                             onClick={() => {
                               if (onSectionChange) {
-                                // Map agenda sections to view sections
-                                const sectionMap: Record<string, string> = {
+                                // Map agenda sections to content types for dynamic display in overview
+                                const contentMap: Record<string, string> = {
                                   "segue": "overview",
                                   "scorecard": "scorecard",
                                   "goals": "goals",
                                   "headlines": "headlines",
                                   "todos": "todos",
-                                  "ids": "issues", // Issues/Discussions -> Action Items
+                                  "ids": "issues",
                                   "conclude": "overview"
                                 };
-                                const viewSection = sectionMap[section.id] || "overview";
-                                onSectionChange(viewSection);
+                                const contentType = contentMap[section.id] || "overview";
+                                // Always stay in overview, just pass the content type
+                                onSectionChange(contentType === "overview" ? "overview" : `overview:${contentType}`);
                                 // Close mobile agenda when navigating
                                 onMobileClose?.();
                               }
                             }}
                             className={`flex items-center gap-3 text-left hover:bg-muted/50 rounded p-2 transition-colors ${
-                              currentViewSection === (section.id === "segue" || section.id === "conclude" ? "overview" : 
-                                                      section.id === "ids" ? "todos" : section.id) 
-                              ? "bg-primary/10" : ""
+                              (() => {
+                                const contentMap: Record<string, string> = {
+                                  "segue": "overview",
+                                  "scorecard": "scorecard",
+                                  "goals": "goals",
+                                  "headlines": "headlines",
+                                  "todos": "todos",
+                                  "ids": "issues",
+                                  "conclude": "overview"
+                                };
+                                const contentType = contentMap[section.id] || "overview";
+                                const isActive = currentViewSection === contentType || 
+                                                currentViewSection === `overview:${contentType}` ||
+                                                (contentType === "overview" && currentViewSection === "overview");
+                                return isActive ? "bg-primary/10" : "";
+                              })()
                             }`}
                             data-testid={`button-mobile-section-${section.id}`}
                           >
