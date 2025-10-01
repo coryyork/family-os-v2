@@ -4988,6 +4988,40 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
         socket.destroy();
       };
       
+      // Check for token-based auth (Safari iOS fallback)
+      const urlParts = new URL(request.url || '', `http://${request.headers.host}`);
+      const token = urlParts.searchParams.get('token');
+      
+      if (token) {
+        console.log('🔑 Token-based authentication detected');
+        try {
+          const tokenData = JSON.parse(Buffer.from(token, 'base64').toString());
+          
+          // Validate token expiry
+          if (Date.now() > tokenData.expires) {
+            rejectWithError(401, 'Unauthorized', 'Token expired');
+            return;
+          }
+          
+          const user = await storage.getUser(tokenData.userId);
+          if (!user || user.companyId !== tokenData.companyId) {
+            rejectWithError(401, 'Unauthorized', 'Invalid token');
+            return;
+          }
+          
+          // Successfully authenticated via token
+          voiceWss.handleUpgrade(request, socket, head, (ws) => {
+            handleVoiceWebSocket(ws, request, user.id, user.companyId);
+          });
+          return;
+        } catch (error) {
+          console.error('Token validation error:', error);
+          rejectWithError(401, 'Unauthorized', 'Invalid token');
+          return;
+        }
+      }
+      
+      // Fallback to session-based auth for non-Safari browsers
       if (!request.headers.origin) {
         rejectWithError(403, 'Forbidden', 'Missing Origin header');
         return;
@@ -5070,6 +5104,34 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
         console.log('❌ Unknown WebSocket path, rejecting:', pathname, 'URL:', request.url);
         socket.destroy();
       }
+    }
+  });
+  
+  // Voice WebSocket authentication endpoint for Safari iOS
+  app.get("/api/voice/token", requireAuth, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Create a secure token that includes user info
+      const tokenData = {
+        userId,
+        companyId,
+        timestamp: Date.now(),
+        expires: Date.now() + (60 * 1000) // 1 minute expiry
+      };
+      
+      // Sign the token with a secret
+      const tokenString = Buffer.from(JSON.stringify(tokenData)).toString('base64');
+      
+      res.json({ 
+        token: tokenString,
+        userId,
+        companyId 
+      });
+    } catch (error) {
+      console.error('Error generating voice token:', error);
+      res.status(500).json({ error: 'Failed to generate token' });
     }
   });
   

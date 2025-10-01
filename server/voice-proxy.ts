@@ -239,13 +239,11 @@ CONVERSATION GUIDELINES:
           console.log(`📨 OpenAI event: ${message.type}`);
         }
         
-        // Detailed logging for response events
+        // Track response state for interruption handling
         if (message.type === 'response.created') {
-          console.log('📋 Response created:', JSON.stringify(message.response, null, 2));
           isResponseActive = true;
         }
         if (message.type === 'response.done') {
-          console.log('🏁 Response done:', JSON.stringify(message.response, null, 2));
           isResponseActive = false;
         }
         

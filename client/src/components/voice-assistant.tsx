@@ -241,7 +241,7 @@ export function VoiceAssistant() {
     nextPlayTimeRef.current = 0;
   };
   
-  const connectWebSocket = () => {
+  const connectWebSocket = async () => {
     // CRITICAL: Always close existing WebSocket before creating a new one
     if (wsRef.current) {
       console.log('🔄 [VOICE] Closing existing WebSocket before creating new connection');
@@ -252,9 +252,23 @@ export function VoiceAssistant() {
     }
     
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${wsProtocol}//${window.location.host}/api/voice/realtime`;
-    console.log('🔌 [VOICE] Creating fresh WebSocket connection to:', wsUrl);
+    let wsUrl = `${wsProtocol}//${window.location.host}/api/voice/realtime`;
     
+    // Try to get a token first (for production auth issues)
+    try {
+      const tokenResponse = await fetch('/api/voice/token', { credentials: 'include' });
+      if (tokenResponse.ok) {
+        const { token } = await tokenResponse.json();
+        wsUrl = `${wsUrl}?token=${encodeURIComponent(token)}`;
+        console.log('🔑 [VOICE] Using token-based authentication');
+      } else {
+        console.log('🍪 [VOICE] Using cookie-based authentication (token request failed)');
+      }
+    } catch (error) {
+      console.warn('⚠️ [VOICE] Could not get token, using cookie auth:', error);
+    }
+    
+    console.log('🔌 [VOICE] Creating WebSocket connection');
     const ws = new WebSocket(wsUrl);
     
     let connectionSucceeded = false;
