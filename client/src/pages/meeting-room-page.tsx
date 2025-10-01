@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
@@ -109,6 +109,7 @@ export default function MeetingRoomPage() {
   const [isInitialLoad, setIsInitialLoad] = useState(true);
   const [currentViewSection, setCurrentViewSection] = useState<string>("overview");
   const [activeAgendaItem, setActiveAgendaItem] = useState<string | null>(null); // Track active agenda item
+  const previousAgendaItemRef = useRef<string | null>(null); // Track previous agenda item for timing
   
   // Mobile agenda sidebar state
   const [isMobileAgendaOpen, setIsMobileAgendaOpen] = useState(false);
@@ -346,81 +347,94 @@ export default function MeetingRoomPage() {
 
   // Section change handler that manages both view and timing
   const handleSectionChange = useCallback((newViewSection: string) => {
-    const previousViewSection = currentViewSection;
-    
     // For agenda items (scorecard, goals, headlines, todos, issues), 
     // stay in overview mode but track what content to show
-    let actualViewSection = "overview";
     let contentToShow: string | null = null;
     
     if (newViewSection === "overview") {
       // Plain overview, no specific content
-      actualViewSection = "overview";
       contentToShow = null;
     } else if (["scorecard", "goals", "headlines", "todos", "issues"].includes(newViewSection)) {
       // Show this content within the overview
-      actualViewSection = "overview";
       contentToShow = newViewSection;
     } else {
-      // Some other view
-      actualViewSection = newViewSection;
-      contentToShow = null;
+      // Some other view - shouldn't happen but handle it
+      contentToShow = newViewSection;
     }
-    
-    setActiveAgendaItem(contentToShow);
-    
-    const newSectionKey = viewSectionToTimingKey[contentToShow || actualViewSection] || actualViewSection;
-    const previousSectionKey = viewSectionToTimingKey[previousViewSection] || previousViewSection;
     
     console.log("🐛 DEBUG: Section change", {
       newViewSection,
-      actualViewSection,
       contentToShow,
-      newSectionKey,
       meetingStatus: meeting?.status,
-      isInitialLoad,
-      previousViewSection,
-      previousSectionKey
+      isInitialLoad
     });
     
-    // Update view section immediately for UI responsiveness
-    setCurrentViewSection(actualViewSection);
-    setCurrentActiveSection(actualViewSection);
+    // Update active agenda item (this triggers the useEffect for timing)
+    setActiveAgendaItem(contentToShow);
     
+    // Always stay in overview mode
+    setCurrentViewSection("overview");
+    setCurrentActiveSection("overview");
+  }, [
+    isInitialLoad,
+    meeting?.status
+  ]);
+
+  // Handle section timing when activeAgendaItem changes
+  useEffect(() => {
     // Handle initial load: don't trigger timing APIs on first render
     if (isInitialLoad) {
-      console.log("🐛 DEBUG: Skipping due to initial load");
+      console.log("🐛 DEBUG: Skipping timing due to initial load");
       return;
     }
 
     // Only trigger timing when meeting is in progress
     if (meeting?.status !== "in_progress") {
-      console.log("🐛 DEBUG: Skipping timing APIs - meeting not in progress:", meeting?.status);
+      console.log("🐛 DEBUG: Skipping timing - meeting not in progress:", meeting?.status);
       return;
     }
 
+    // Get the current and previous section keys
+    const currentSectionKey = activeAgendaItem 
+      ? (viewSectionToTimingKey[activeAgendaItem] || activeAgendaItem)
+      : (viewSectionToTimingKey["overview"] || "overview");
+    
+    const previousSectionKey = previousAgendaItemRef.current
+      ? (viewSectionToTimingKey[previousAgendaItemRef.current] || previousAgendaItemRef.current)
+      : null;
+
+    console.log("🐛 DEBUG: Timing check", {
+      activeAgendaItem,
+      currentSectionKey,
+      previousAgendaItem: previousAgendaItemRef.current,
+      previousSectionKey
+    });
+
     // Prevent duplicate calls for the same section
-    if (previousSectionKey === newSectionKey) {
+    if (previousSectionKey === currentSectionKey) {
       console.log("🐛 DEBUG: Skipping - same section");
       return;
     }
 
     console.log("🐛 DEBUG: Making timing API calls");
-    // Handle API calls for section timing
-    if (previousSectionKey && previousSectionKey !== newSectionKey) {
-      // Leave previous section
+    
+    // Leave previous section
+    if (previousSectionKey) {
       leaveSectionMutation.mutate(previousSectionKey);
     }
     
     // Enter new section
-    enterSectionMutation.mutate(newSectionKey);
+    enterSectionMutation.mutate(currentSectionKey);
+
+    // Update the ref for next time
+    previousAgendaItemRef.current = activeAgendaItem;
   }, [
-    currentViewSection,
+    activeAgendaItem,
     isInitialLoad, 
     meeting?.status,
     leaveSectionMutation,
     enterSectionMutation,
-    activeAgendaItem
+    viewSectionToTimingKey
   ]);
 
   // Handle meeting status transitions to "in_progress"
