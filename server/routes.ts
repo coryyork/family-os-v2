@@ -4574,26 +4574,6 @@ CRITICAL TODO CLOSE RULE: When user asks to close, complete, or mark done a todo
 
 CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from list_todos response. NEVER make up or generate IDs. The exact UUID must be copied character-for-character from the list_todos result.`;
       
-      // Get conversation
-      let conversation = conversationId ? await storage.getConversation(conversationId) : null;
-      if (!conversation) {
-        conversation = await storage.createConversation({
-          userId,
-          title: message.substring(0, 50),
-          messages: [],
-          isActive: true
-        });
-      }
-      
-      // Prepare conversation messages, filtering out any with null/undefined content
-      const validConversationMessages = (conversation.messages as any[])
-        .filter(msg => msg && msg.content !== null && msg.content !== undefined && msg.content !== "");
-      const conversationMessages = [...validConversationMessages, { role: "user", content: message }];
-      
-      // Prepare system message and messages for OpenAI
-      const systemMessage = { role: "system", content: systemPrompt };
-      const openaiMessages = [systemMessage, ...conversationMessages];
-      
       // Get available tools
       const availableTools = getToolDefinitions();
       
