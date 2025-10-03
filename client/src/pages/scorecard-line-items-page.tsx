@@ -126,6 +126,13 @@ export default function ScorecardLineItemsPage() {
         description: "Measurable deleted successfully",
       });
     },
+    onError: () => {
+      toast({
+        title: "Cannot Delete",
+        description: "This line item is still assigned to one or more scorecards. Please remove it from all scorecards first.",
+        variant: "destructive",
+      });
+    },
   });
 
   // Create pulse metric mutation
