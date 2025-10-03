@@ -1,188 +1,92 @@
 # Overview
 
-This is a full-stack team management and project coordination application built with React, Express, and PostgreSQL. The application provides comprehensive project management features including team organization, goal setting, project tracking, todo management, and issue tracking. It's designed to help teams collaborate effectively with features like dashboard analytics, multi-company support, and role-based access control.
+This full-stack application provides comprehensive team management and project coordination features. Built with React, Express, and PostgreSQL, it enables effective collaboration through team organization, goal setting, project tracking, todo management, and issue tracking. Key capabilities include dashboard analytics, multi-company support, and role-based access control, aiming to streamline team workflows and enhance productivity. The project seeks to offer a robust and intuitive platform for modern teams to achieve their objectives.
 
 # User Preferences
 
 Preferred communication style: Simple, everyday language.
 
-# Recent Changes
-
-## October 1, 2025 - Dynamic Meeting Content Display
-- **ADDED**: Dynamic content display in meetings based on active agenda item
-- **FEATURE**: When viewing the meeting overview, the appropriate team data (goals, scorecard, headlines, todos, or issues) now displays between Attendees and Meeting Notes based on which agenda item is currently being discussed
-- **IMPLEMENTATION**: 
-  - Added IssuesSection component to TeamDataSections for displaying team issues during meetings
-  - Meeting room page now uses `overview:contentType` format to stay in overview while showing dynamic content
-  - Updated all agenda navigation handlers to keep users in overview mode while dynamically injecting relevant content
-- **NAVIGATION FIX**: Changed agenda sidebar behavior so clicking agenda items keeps you in overview mode instead of navigating to separate views
-- **MAPPING FIX**: Updated AgendaSidebar to properly map IDS (Issues/Discussions/Solutions) agenda item to "issues" section for correct content display
-- **RESULT**: Meeting participants can now see relevant team data automatically displayed between Attendees and Notes as they progress through different agenda items, all while staying in the overview mode for a seamless meeting experience
-
-## October 1, 2025 - Password Reset Email Fix
-- **FIXED**: Password reset emails not being sent due to SendGrid configuration issues
-- **ROOT CAUSE**: Two issues prevented emails from sending: 1) Password reset code was using separate SendGrid setup instead of centralized email service, 2) SendGrid requires non-empty text or HTML content but only HTML was provided with empty text field
-- **SOLUTION**: Updated password reset to use centralized sendEmail() function and added plain text version alongside HTML content
-- **TECHNICAL DETAILS**: Changed from direct sgMail usage to sendEmail() function, ensured both text and HTML fields are populated, using verified sender address (cory@webware.io)
-- **RESULT**: Password reset emails now send successfully with proper error handling and logging
-
-## September 27, 2025 - Voice AI Goals Integration Fix
-- **FIXED**: Critical voice AI consistency issue where "what are my goals" requests would sometimes say no goals existed and sometimes find them, unlike "what are my todos" which worked perfectly
-- **ROOT CAUSE**: Goals data structure returned complex nested objects with `milestones[]` and `teams[]` arrays, while todos returned simple flat objects. The OpenAI voice model was getting confused by the nested structures and hallucinating fake goal names instead of reading the actual goal titles
-- **SOLUTION**: Simplified `getGoalsByUser()` function to return flat, simple objects exactly like `getUserTodos()` to ensure consistent voice AI processing
-- **TECHNICAL DETAILS**: Removed complex nested arrays from goals data and matched the proven flat structure pattern that works perfectly for todos
-- **RESULT**: Voice AI now consistently recognizes and lists real goal names like "Sign Contract", "Make my wife happy", "Win the Stanley Cup" instead of making up fake goals
-- **PATTERN ESTABLISHED**: Voice AI functions work best with simple, flat data structures rather than complex nested objects
-
-## September 26, 2025 - Google Calendar Events Title Fix
-- **FIXED**: Google Calendar events displaying as "Untitled Event" instead of actual titles
-- **ROOT CAUSE**: API returns events with `title` field but frontend only checked for `summary` field
-- **SOLUTION**: Updated both calendar page and dashboard widget to check `googleEvent.title` first, then fallback to `googleEvent.summary`
-- **AFFECTED COMPONENTS**: Calendar page week/month views and "My DayZero" dashboard widget
-- **RESULT**: Events now display proper titles like "Cory and Grant Daily Alignment", "Board Meeting Prep", etc.
-
-## September 17, 2025 - Critical Security and Data Fixes
-
-### Goal Teams Display Issue Fixed (Production)
-- **FIXED**: Goals showing "no team affiliated" on details pages despite appearing correctly when filtering by teams
-- **ROOT CAUSE**: Goals with legacy team_id field not migrated to goalTeams junction table
-- **SOLUTION**: Comprehensive multi-tenant secure migration system with fallback mechanism
-- **IMPLEMENTATION**:
-  - Added secure admin migration endpoint `/api/admin/migrate-goal-teams` (company-scoped)
-  - Implemented auto-migration fallback in getGoalWithDetails() with company verification
-  - Added complete data filtering to prevent cross-company data leakage
-  - Fixed critical security vulnerabilities in multi-tenant data access
-- **SECURITY FIXES**:
-  - Enforced company-scoped data access for all goal-related data
-  - Fixed SQL query issues (isNotNull vs ne for null checks)
-  - Added comprehensive filtering for teams, todos, and issues
-  - Prevented orphaned items from leaking across companies
-  - Added authentication requirement to previously unprotected endpoints
-
-### Goal Description Typing Interruption Bug Fix
-- **FIXED**: Critical typing interruption issue in goal description fields where users' text would get "cut off mid-word"
-- **ROOT CAUSE**: Multiple components using `useEditingGuard()` hooks triggered global UIInteractionContext updates on every keystroke, causing goal description textarea to re-render and lose focus during typing
-- **SOLUTION**: Created isolated `IsolatedGoalDescription` component completely decoupled from the complex UIInteractionContext system while preserving all functionality
-- **TECHNICAL DETAILS**: Component uses React.memo, local state management, and focused PATCH mutations to prevent interference from background processes
-- **FUNCTIONALITY PRESERVED**: All editing, saving, canceling, API calls, and UI/UX features maintained
-- **DEBUGGING IMPACT**: Resolved after extensive systematic debugging including context isolation, polling investigation, and component comparison testing
-
-## September 14, 2025 - SendGrid Email Integration Setup
-- **ADDED**: Complete SendGrid integration for inbound email processing to create todos automatically
-- **IMPLEMENTED**: Webhook endpoint `/api/email/inbound` with comprehensive email parsing and validation
-- **ADDED**: Support for SendGrid Inbound Parse with multipart/form-data payload processing
-- **IMPLEMENTED**: Security features including IP allowlist verification and token-based authentication
-- **ADDED**: Idempotency handling to prevent duplicate email processing using message IDs
-- **ADDED**: Automatic todo creation from emails with timezone-aware due date setting
-- **CONFIGURED**: Environment variables for SendGrid API key, IP verification, and token security
-
-## September 12, 2025 - Google Calendar Integration Implementation
-- **IMPLEMENTED**: Complete Google Calendar read-only integration allowing users to view calendar events alongside todos/goals
-- **ADDED**: Secure OAuth2 flow with state/CSRF protection and AES-256-GCM token encryption for production security
-- **ADDED**: Google Calendar settings UI in settings page with connect/disconnect functionality and connection status display
-- **ADDED**: Calendar events display in blue styling on calendar page with read-only access and proper filtering
-- **ADDED**: Auto-selection of primary calendar and seamless integration with existing calendar views
-- **FIXED**: Critical concurrency bug preventing multi-tenant safe calendar access
-- **ADDED**: Complete backend API endpoints for calendar connection management and event retrieval
-
-## September 12, 2025 - Recurring Todo Scheduler Implementation
-- **FIXED**: Critical issue where recurring todos with 'spawn_at_due_date' strategy were not being created on time
-- **ADDED**: RecurringTodoScheduler that runs every 5 minutes to create new recurring todo instances when they are due
-- **ADDED**: Database unique constraint on (parentTodoId, dueDate) to prevent duplicate instances
-- **IMPROVED**: Recurring todo advancement logic to only progress schedule after successful instance creation
-- **ENHANCED**: Weekly recurrence calculation to properly respect custom intervals > 1
-- **RESOLVED**: Authentication session persistence issues that were preventing recurring management features from working
-- **REMOVED**: 5 card display restriction from my-todos dashboard component per user request
-
 # System Architecture
 
-## Frontend Architecture
-- **Framework**: React 18 with TypeScript using Vite for development and bundling
-- **Styling**: Tailwind CSS with shadcn/ui component library for consistent UI design
-- **State Management**: TanStack Query (React Query) for server state management and caching
-- **Routing**: Wouter for lightweight client-side routing
-- **Forms**: React Hook Form with Zod validation for type-safe form handling
-- **Authentication**: Context-based authentication system with protected routes
+## Frontend
+- **Framework**: React 18 with TypeScript and Vite.
+- **Styling**: Tailwind CSS with shadcn/ui components.
+- **State Management**: TanStack Query for server state.
+- **Routing**: Wouter for client-side routing.
+- **Forms**: React Hook Form with Zod validation.
+- **Authentication**: Context-based system with protected routes.
 
-## Backend Architecture  
-- **Runtime**: Node.js with Express.js framework
-- **Language**: TypeScript with ES modules
-- **Authentication**: Passport.js with local strategy using session-based authentication
-- **Session Storage**: PostgreSQL-backed sessions using connect-pg-simple
-- **API Design**: RESTful API structure with middleware for authentication and error handling
-- **Request Logging**: Custom middleware for API request/response logging
+## Backend
+- **Runtime**: Node.js with Express.js.
+- **Language**: TypeScript with ES modules.
+- **Authentication**: Passport.js local strategy with session-based authentication.
+- **Session Storage**: PostgreSQL-backed sessions using `connect-pg-simple`.
+- **API Design**: RESTful API with middleware for authentication and error handling.
+- **Request Logging**: Custom middleware.
 
-## Data Storage Architecture
-- **Database**: PostgreSQL using Neon serverless database
-- **ORM**: Drizzle ORM for type-safe database operations and migrations
-- **Schema Design**: Multi-tenant architecture with companies, teams, users, goals, projects, todos, and issues
-- **Data Relationships**: Hierarchical structure with companies containing teams, teams containing members and projects
+## Data Storage
+- **Database**: PostgreSQL (Neon serverless).
+- **ORM**: Drizzle ORM for type-safe operations.
+- **Schema Design**: Multi-tenant architecture supporting companies, teams, users, goals, projects, todos, and issues.
+- **Data Relationships**: Hierarchical structure with clear relationships between entities.
 
 ## Authentication & Authorization
-- **Strategy**: Session-based authentication with encrypted password storage using Node.js crypto
-- **Security**: bcrypt-style password hashing with salt, session management with secure cookies
-- **Authorization**: Role-based access control with company admin, team leader, and team member roles
-- **Session Management**: PostgreSQL-backed session store for scalability
+- **Strategy**: Session-based with encrypted password storage (bcrypt-style hashing).
+- **Authorization**: Role-based access control (company admin, team leader, team member).
+- **Session Management**: PostgreSQL-backed session store.
+
+## UI/UX Decisions
+- Consistent UI design leveraging shadcn/ui.
+- Dynamic content display in meetings based on active agenda items.
+- Read-only interfaces for non-editable pulse metrics and Google Calendar events.
+
+## Technical Implementations
+- **Pulse Metric Feature**: Automatic generation and rollup of daily, weekly, monthly, quarterly, and annual metric versions from daily entries.
+- **Dynamic Meeting Content**: Displays relevant team data (goals, scorecard, headlines, todos, issues) based on the active agenda item during meetings.
+- **Recurring Todo Scheduler**: Background task for creating recurring todo instances.
+- **Google Calendar Integration**: Read-only display of user's Google Calendar events.
+- **SendGrid Inbound Email**: Webhook for parsing inbound emails to create todos.
 
 # External Dependencies
 
-## Core Framework Dependencies
-- **@neondatabase/serverless**: Neon PostgreSQL serverless database client
-- **drizzle-orm**: Type-safe ORM for database operations
-- **express**: Web application framework for Node.js
-- **passport**: Authentication middleware with local strategy
-- **@tanstack/react-query**: Server state management for React
-- **node-cron**: Background task scheduling for recurring todos and milestone reminders
+## Core Framework & Database
+- **@neondatabase/serverless**: Neon PostgreSQL client.
+- **drizzle-orm**: Type-safe ORM.
+- **express**: Node.js web framework.
+- **passport**: Authentication middleware.
+- **@tanstack/react-query**: Server state management.
+- **node-cron**: Background task scheduling.
 
-## UI Component Libraries
-- **@radix-ui/react-***: Comprehensive set of headless UI primitives (accordion, dialog, dropdown, etc.)
-- **tailwindcss**: Utility-first CSS framework
-- **class-variance-authority**: Component variant management
-- **lucide-react**: Icon library
+## UI Components & Styling
+- **@radix-ui/react-***: Headless UI primitives.
+- **tailwindcss**: Utility-first CSS framework.
+- **class-variance-authority**: Component variant management.
+- **lucide-react**: Icon library.
+- **cmdk**: Command palette component.
+- **embla-carousel-react**: Carousel component.
 
 ## Development & Build Tools
-- **vite**: Frontend build tool and development server
-- **typescript**: Type checking and compilation
-- **drizzle-kit**: Database migration and schema management tool
-- **tsx**: TypeScript execution for development server
+- **vite**: Frontend build tool.
+- **typescript**: Type checking.
+- **drizzle-kit**: Database migration and schema management.
+- **tsx**: TypeScript execution for development.
 
 ## Form & Validation
-- **react-hook-form**: Form state management and validation
-- **@hookform/resolvers**: Form validation resolvers
-- **zod**: Schema validation library
-- **drizzle-zod**: Integration between Drizzle and Zod for schema validation
+- **react-hook-form**: Form state management.
+- **@hookform/resolvers**: Form validation resolvers.
+- **zod**: Schema validation library.
+- **drizzle-zod**: Drizzle-Zod integration.
 
-## Additional Utilities
-- **date-fns**: Date manipulation and formatting
-- **wouter**: Lightweight routing library
-- **cmdk**: Command palette component
-- **embla-carousel-react**: Carousel component
+## Utilities
+- **date-fns**: Date manipulation.
+- **wouter**: Lightweight routing library.
 
 ## Email Integration
-- **@sendgrid/mail**: SendGrid email service integration for outbound emails
-- **multer**: Multipart form data handling for inbound email webhooks
+- **@sendgrid/mail**: SendGrid email service.
+- **multer**: Multipart form data handling for inbound emails.
 
-# Environment Configuration
-
-## Required Environment Variables
-- `DATABASE_URL`: PostgreSQL database connection string (automatically configured in Replit)
-
-## SendGrid Email Integration (Optional)
-Configure these environment variables to enable email-to-todo functionality:
-
-- `SENDGRID_API_KEY`: Your SendGrid API key for sending emails (already configured)
-- `SENDGRID_INBOUND_IP_VERIFICATION`: Set to 'true' to enable IP allowlist verification (recommended for production)
-- `INBOUND_EMAIL_SECRET`: Secret key for HMAC token hashing (recommended for production)
-
-### SendGrid Inbound Parse Setup
-To enable email-to-todo functionality, configure SendGrid Inbound Parse:
-
-1. **Domain Setup**: Configure a subdomain (e.g., `inbound.day0.team`) with MX records pointing to SendGrid
-2. **Webhook URL**: Set the webhook URL to `https://your-repl-domain.replit.dev/api/email/inbound`
-3. **Email Format**: Users send emails to `u-{userId}-{token}@inbound.day0.team` to create todos
-
-### Security Features
-- **IP Allowlist**: Webhook endpoint verifies SendGrid IP ranges when `SENDGRID_INBOUND_IP_VERIFICATION=true`
-- **Token Authentication**: Each user has a unique inbound email token for security
-- **Message ID Tracking**: Prevents duplicate processing of the same email
-- **Content Sanitization**: Email content is sanitized to prevent XSS attacks
+## Environment Configuration
+- `DATABASE_URL`: PostgreSQL connection.
+- `SENDGRID_API_KEY`: SendGrid API key for outbound emails.
+- `SENDGRID_INBOUND_IP_VERIFICATION`: Toggle for SendGrid IP allowlist.
+- `INBOUND_EMAIL_SECRET`: Secret for inbound email token hashing.
