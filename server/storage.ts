@@ -57,6 +57,7 @@ import connectPg from "connect-pg-simple";
 import { encryptToken, decryptToken } from "./token-encryption";
 import { hashInboundEmailToken, generateInboundEmailTokenAndHash, verifyInboundEmailToken } from "./token-hashing";
 import { randomBytes } from "crypto";
+import { startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, startOfYear, endOfYear } from "date-fns";
 
 const PostgresSessionStore = connectPg(session);
 
@@ -304,10 +305,16 @@ export interface IStorage {
   
   // Scorecard Line Item methods
   getScorecardLineItemsByOwner(ownerId: string): Promise<ScorecardLineItem[]>;
+  getScorecardLineItemById(id: string): Promise<ScorecardLineItem | undefined>;
   getScorecardLineItemsWithLatestEntries(ownerId: string): Promise<(ScorecardLineItem & { latestEntry?: ScorecardEntry })[]>;
   createScorecardLineItem(lineItem: InsertScorecardLineItem, ownerId: string): Promise<ScorecardLineItem>;
   updateScorecardLineItem(id: string, updates: Partial<ScorecardLineItem>): Promise<ScorecardLineItem>;
   deleteScorecardLineItem(id: string): Promise<void>;
+  
+  // Pulse Metric methods
+  createPulseMetric(baseData: { title: string; description?: string; unitType?: string; goalValue?: string; orientationRule?: string }, ownerId: string): Promise<ScorecardLineItem[]>;
+  getPulseMetricGroup(pulseGroupId: string): Promise<ScorecardLineItem[]>;
+  updatePulseRollups(pulseGroupId: string, date: Date): Promise<void>;
   
   // Scorecard Entry methods
   getScorecardEntries(scorecardId: string, lineItemId?: string, startDate?: Date, endDate?: Date): Promise<ScorecardEntry[]>;
@@ -467,6 +474,42 @@ export interface IStorage {
   updateVisionQuarterlyGoalSlot(id: string, goalId: string | null, companyId: string): Promise<VisionQuarterlyGoalSlot>;
   createVisionQuarterlyGoalSlot(data: InsertVisionQuarterlyGoalSlot): Promise<VisionQuarterlyGoalSlot>;
   deleteVisionQuarterlyGoalSlot(id: string, companyId: string): Promise<void>;
+}
+
+// Helper function to calculate period bounds for scorecard entries
+function getPeriodBounds(date: Date, periodInterval: 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'annual'): { periodStart: Date; periodEnd: Date } {
+  switch (periodInterval) {
+    case 'daily':
+      return {
+        periodStart: startOfDay(date),
+        periodEnd: endOfDay(date)
+      };
+    case 'weekly':
+      return {
+        periodStart: startOfWeek(date),
+        periodEnd: endOfWeek(date)
+      };
+    case 'monthly':
+      return {
+        periodStart: startOfMonth(date),
+        periodEnd: endOfMonth(date)
+      };
+    case 'quarterly':
+      return {
+        periodStart: startOfQuarter(date),
+        periodEnd: endOfQuarter(date)
+      };
+    case 'annual':
+      return {
+        periodStart: startOfYear(date),
+        periodEnd: endOfYear(date)
+      };
+    default:
+      return {
+        periodStart: startOfDay(date),
+        periodEnd: endOfDay(date)
+      };
+  }
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3285,6 +3328,15 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(scorecardLineItems.createdAt));
   }
 
+  async getScorecardLineItemById(id: string): Promise<ScorecardLineItem | undefined> {
+    const [lineItem] = await db
+      .select()
+      .from(scorecardLineItems)
+      .where(eq(scorecardLineItems.id, id))
+      .limit(1);
+    return lineItem;
+  }
+
   async getScorecardLineItemsWithLatestEntries(ownerId: string): Promise<(ScorecardLineItem & { latestEntry?: ScorecardEntry })[]> {
     // Get all line items for the owner
     const lineItems = await this.getScorecardLineItemsByOwner(ownerId);
@@ -3329,6 +3381,146 @@ export class DatabaseStorage implements IStorage {
 
   async deleteScorecardLineItem(id: string): Promise<void> {
     await db.delete(scorecardLineItems).where(eq(scorecardLineItems.id, id));
+  }
+
+  // Pulse Metric methods
+  async createPulseMetric(
+    baseData: { 
+      title: string; 
+      description?: string; 
+      unitType?: string; 
+      goalValue?: string; 
+      orientationRule?: string 
+    }, 
+    ownerId: string
+  ): Promise<ScorecardLineItem[]> {
+    const pulseGroupId = crypto.randomUUID();
+    const periods: ('daily' | 'weekly' | 'monthly' | 'quarterly' | 'annual')[] = 
+      ['daily', 'weekly', 'monthly', 'quarterly', 'annual'];
+    
+    const lineItemsToCreate = periods.map(period => ({
+      title: `${baseData.title} (${period.charAt(0).toUpperCase() + period.slice(1)})`,
+      description: baseData.description,
+      ownerId,
+      periodInterval: period,
+      unitType: (baseData.unitType as any) || 'number',
+      orientationRule: (baseData.orientationRule as any) || 'greater_than_or_equal',
+      goalValue: baseData.goalValue,
+      showTotal: true,
+      showAverage: true,
+      showGoal: !!baseData.goalValue,
+      isActive: true,
+      pulseGroupId,
+      isPulse: true,
+      isEditable: period === 'daily', // Only daily is editable
+    }));
+
+    const createdLineItems = await db
+      .insert(scorecardLineItems)
+      .values(lineItemsToCreate)
+      .returning();
+
+    return createdLineItems;
+  }
+
+  async getPulseMetricGroup(pulseGroupId: string): Promise<ScorecardLineItem[]> {
+    return await db
+      .select()
+      .from(scorecardLineItems)
+      .where(eq(scorecardLineItems.pulseGroupId, pulseGroupId))
+      .orderBy(
+        sql`CASE ${scorecardLineItems.periodInterval}
+          WHEN 'daily' THEN 1
+          WHEN 'weekly' THEN 2
+          WHEN 'monthly' THEN 3
+          WHEN 'quarterly' THEN 4
+          WHEN 'annual' THEN 5
+        END`
+      );
+  }
+
+  async updatePulseRollups(pulseGroupId: string, date: Date): Promise<void> {
+    // Get all line items in the pulse group
+    const pulseLineItems = await this.getPulseMetricGroup(pulseGroupId);
+    
+    if (pulseLineItems.length === 0) {
+      return;
+    }
+
+    // Find the daily line item
+    const dailyLineItem = pulseLineItems.find(item => item.periodInterval === 'daily');
+    if (!dailyLineItem) {
+      return;
+    }
+
+    // For each non-daily period, calculate the rollup
+    for (const lineItem of pulseLineItems) {
+      if (lineItem.periodInterval === 'daily') continue;
+
+      const { periodStart, periodEnd } = getPeriodBounds(date, lineItem.periodInterval);
+      
+      // Get all daily entries within this period
+      const dailyEntries = await db
+        .select()
+        .from(scorecardEntries)
+        .where(
+          and(
+            eq(scorecardEntries.lineItemId, dailyLineItem.id),
+            gte(scorecardEntries.periodStart, periodStart),
+            lte(scorecardEntries.periodEnd, periodEnd)
+          )
+        );
+
+      // Calculate the sum of daily values
+      const totalValue = dailyEntries.reduce((sum, entry) => {
+        const value = parseFloat(entry.value || '0');
+        return sum + (isNaN(value) ? 0 : value);
+      }, 0);
+
+      // Check if an entry already exists for this period
+      const existingEntry = await db
+        .select()
+        .from(scorecardEntries)
+        .where(
+          and(
+            eq(scorecardEntries.lineItemId, lineItem.id),
+            eq(scorecardEntries.periodStart, periodStart)
+          )
+        )
+        .limit(1);
+
+      const entryData = {
+        value: totalValue.toString(),
+        periodStart,
+        periodEnd,
+      };
+
+      if (existingEntry.length > 0) {
+        // Update existing entry
+        await db
+          .update(scorecardEntries)
+          .set(entryData)
+          .where(eq(scorecardEntries.id, existingEntry[0].id));
+      } else {
+        // Create new entry - we need to find a scorecard assignment for this line item
+        const assignments = await db
+          .select()
+          .from(scorecardLineItemAssignments)
+          .where(eq(scorecardLineItemAssignments.lineItemId, lineItem.id))
+          .limit(1);
+
+        if (assignments.length > 0) {
+          await db
+            .insert(scorecardEntries)
+            .values({
+              scorecardId: assignments[0].scorecardId,
+              lineItemId: lineItem.id,
+              createdBy: lineItem.ownerId,
+              ...entryData,
+            });
+        }
+      }
+    }
   }
 
   // Scorecard Entry methods

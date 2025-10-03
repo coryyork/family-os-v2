@@ -23,6 +23,7 @@ export default function ScorecardLineItemsPage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, handleTeamChange } = useTeam();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showPulseDialog, setShowPulseDialog] = useState(false);
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [formData, setFormData] = useState({
@@ -34,6 +35,14 @@ export default function ScorecardLineItemsPage() {
     showTotal: true,
     showAverage: true,
     showGoal: true,
+  });
+
+  const [pulseFormData, setPulseFormData] = useState({
+    title: "",
+    description: "",
+    unitType: "number",
+    orientationRule: "greater_than_or_equal",
+    goalValue: "",
   });
 
   const unitTypeOptions = [
@@ -118,6 +127,35 @@ export default function ScorecardLineItemsPage() {
       });
     },
   });
+
+  // Create pulse metric mutation
+  const createPulseMetricMutation = useMutation({
+    mutationFn: async (data: any) => {
+      return await apiRequest("POST", "/api/pulse-metrics", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      toast({
+        title: "Success",
+        description: "Pulse metric created successfully with all time periods",
+      });
+      setPulseFormData({
+        title: "",
+        description: "",
+        unitType: "number",
+        orientationRule: "greater_than_or_equal",
+        goalValue: "",
+      });
+      setShowPulseDialog(false);
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to create pulse metric",
+        variant: "destructive",
+      });
+    },
+  });
   
   const handleCreate = () => {
     if (!formData.title.trim()) {
@@ -130,6 +168,19 @@ export default function ScorecardLineItemsPage() {
     }
     
     createLineItemMutation.mutate(formData);
+  };
+
+  const handleCreatePulse = () => {
+    if (!pulseFormData.title.trim()) {
+      toast({
+        title: "Error",
+        description: "Please enter a title for the pulse metric",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    createPulseMetricMutation.mutate(pulseFormData);
   };
 
   return (
@@ -171,13 +222,124 @@ export default function ScorecardLineItemsPage() {
                   <p className="text-muted-foreground">Manage reusable measurables for your scorecards</p>
                 </div>
               </div>
-              <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
-                <DialogTrigger asChild>
-                  <Button data-testid="button-create-line-item">
-                    <Plus className="h-4 w-4 mr-2" />
-                    Create Measurable
-                  </Button>
-                </DialogTrigger>
+              <div className="flex gap-2">
+                <Dialog open={showPulseDialog} onOpenChange={setShowPulseDialog}>
+                  <DialogTrigger asChild>
+                    <Button variant="outline" data-testid="button-create-pulse-metric">
+                      <Target className="h-4 w-4 mr-2" />
+                      Create Pulse Metric
+                    </Button>
+                  </DialogTrigger>
+                  {/* Pulse Metric Dialog Content */}
+                  <DialogContent className="max-w-2xl">
+                    <DialogHeader>
+                      <DialogTitle>Create Pulse Metric</DialogTitle>
+                      <DialogDescription>
+                        Create a pulse metric that automatically tracks daily, weekly, monthly, quarterly, and annual values. You'll only need to update the daily value, and the other periods will roll up automatically.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-6">
+                      <div className="space-y-2">
+                        <Label htmlFor="pulse-title">Title</Label>
+                        <Input
+                          id="pulse-title"
+                          placeholder="Enter pulse metric title..."
+                          value={pulseFormData.title}
+                          onChange={(e) => setPulseFormData({ ...pulseFormData, title: e.target.value })}
+                          data-testid="input-pulse-title"
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="pulse-description">Description (Optional)</Label>
+                        <Textarea
+                          id="pulse-description"
+                          placeholder="Add a description..."
+                          value={pulseFormData.description}
+                          onChange={(e) => setPulseFormData({ ...pulseFormData, description: e.target.value })}
+                          data-testid="textarea-pulse-description"
+                          rows={3}
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="pulse-unitType">Unit</Label>
+                        <Select value={pulseFormData.unitType} onValueChange={(value) => setPulseFormData({ ...pulseFormData, unitType: value })}>
+                          <SelectTrigger data-testid="select-pulse-unit-type">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {unitTypeOptions.map(option => (
+                              <SelectItem key={option.value} value={option.value}>
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="pulse-orientationRule">Orientation rule</Label>
+                        <Select value={pulseFormData.orientationRule} onValueChange={(value) => setPulseFormData({ ...pulseFormData, orientationRule: value })}>
+                          <SelectTrigger data-testid="select-pulse-orientation-rule">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {orientationRuleOptions.map(option => (
+                              <SelectItem key={option.value} value={option.value}>
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="pulse-goalValue">Goal Value (Optional)</Label>
+                        <Input
+                          id="pulse-goalValue"
+                          placeholder="Enter goal value..."
+                          value={pulseFormData.goalValue}
+                          onChange={(e) => setPulseFormData({ ...pulseFormData, goalValue: e.target.value })}
+                          data-testid="input-pulse-goal-value"
+                        />
+                      </div>
+
+                      <div className="flex justify-end space-x-2 pt-4">
+                        <Button
+                          variant="outline"
+                          onClick={() => {
+                            setPulseFormData({
+                              title: "",
+                              description: "",
+                              unitType: "number",
+                              orientationRule: "greater_than_or_equal",
+                              goalValue: "",
+                            });
+                            setShowPulseDialog(false);
+                          }}
+                          data-testid="button-cancel-pulse"
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          onClick={handleCreatePulse}
+                          disabled={!pulseFormData.title.trim()}
+                          data-testid="button-save-pulse"
+                        >
+                          Create Pulse Metric
+                        </Button>
+                      </div>
+                    </div>
+                  </DialogContent>
+                </Dialog>
+                <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+                  <DialogTrigger asChild>
+                    <Button data-testid="button-create-line-item">
+                      <Plus className="h-4 w-4 mr-2" />
+                      Create Measurable
+                    </Button>
+                  </DialogTrigger>
                 <DialogContent className="max-w-2xl">
                   <DialogHeader>
                     <DialogTitle>Create Measurable</DialogTitle>
@@ -334,6 +496,7 @@ export default function ScorecardLineItemsPage() {
                   </div>
                 </DialogContent>
               </Dialog>
+            </div>
             </div>
 
             {/* Line Items List */}

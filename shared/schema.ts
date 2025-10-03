@@ -342,6 +342,9 @@ export const scorecardLineItems = pgTable("scorecard_line_items", {
   showAverage: boolean("show_average").default(true),
   showGoal: boolean("show_goal").default(true),
   isActive: boolean("is_active").default(true),
+  pulseGroupId: varchar("pulse_group_id"), // Links related pulse metrics (daily, weekly, monthly, quarterly, annual)
+  isPulse: boolean("is_pulse").default(false), // Identifies if this is part of a pulse metric group
+  isEditable: boolean("is_editable").default(true), // Only daily pulse metrics are editable; others auto-calculate
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });

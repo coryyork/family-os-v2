@@ -311,6 +311,8 @@ export default function ScorecardMetricsDashboard() {
                           className="w-full h-8 text-center text-sm"
                           placeholder="0"
                           data-testid={`input-${metric.id}-${period.dateKey}`}
+                          disabled={metric.isEditable === false}
+                          readOnly={metric.isEditable === false}
                         />
                       </td>
                     );
@@ -397,6 +399,8 @@ export default function ScorecardMetricsDashboard() {
                           className="w-full h-8 text-center text-sm"
                           placeholder="0"
                           data-testid={`input-mobile-${metric.id}-${period.dateKey}`}
+                          disabled={metric.isEditable === false}
+                          readOnly={metric.isEditable === false}
                         />
                       </div>
                     );

@@ -3104,6 +3104,38 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Pulse Metric Routes
+  app.post("/api/pulse-metrics", requireAuth, async (req, res, next) => {
+    try {
+      const { title, description, unitType, goalValue, orientationRule } = req.body;
+      
+      const pulseLineItems = await storage.createPulseMetric(
+        {
+          title,
+          description,
+          unitType,
+          goalValue,
+          orientationRule
+        },
+        req.user!.id
+      );
+      
+      res.status(201).json(pulseLineItems);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/pulse-metrics/:pulseGroupId", requireAuth, async (req, res, next) => {
+    try {
+      const { pulseGroupId } = req.params;
+      const pulseLineItems = await storage.getPulseMetricGroup(pulseGroupId);
+      res.json(pulseLineItems);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Scorecard Entries routes
   app.get("/api/scorecards/:scorecardId/entries", requireAuth, async (req, res, next) => {
     try {
@@ -3126,6 +3158,15 @@ export function registerRoutes(app: Express): Server {
     try {
       const validatedData = insertScorecardEntrySchema.parse(req.body);
       const entry = await storage.upsertScorecardEntry(validatedData, req.user!.id);
+      
+      // Check if this is a pulse metric and trigger rollups
+      const lineItem = await storage.getScorecardLineItemById(entry.lineItemId);
+      
+      if (lineItem && lineItem.isPulse && lineItem.pulseGroupId && lineItem.periodInterval === 'daily') {
+        // Trigger rollup calculations for all periods in this pulse group
+        await storage.updatePulseRollups(lineItem.pulseGroupId, new Date(entry.periodStart));
+      }
+      
       res.status(201).json(entry);
     } catch (error) {
       next(error);
@@ -3137,6 +3178,15 @@ export function registerRoutes(app: Express): Server {
       const { id } = req.params;
       const updates = req.body;
       const entry = await storage.updateScorecardEntry(id, updates, req.user!.id);
+      
+      // Check if this is a pulse metric and trigger rollups
+      const lineItem = await storage.getScorecardLineItemById(entry.lineItemId);
+      
+      if (lineItem && lineItem.isPulse && lineItem.pulseGroupId && lineItem.periodInterval === 'daily') {
+        // Trigger rollup calculations for all periods in this pulse group
+        await storage.updatePulseRollups(lineItem.pulseGroupId, new Date(entry.periodStart));
+      }
+      
       res.json(entry);
     } catch (error) {
       next(error);
