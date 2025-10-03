@@ -104,7 +104,7 @@ export default function ScorecardLineItemsPage() {
   // Fetch company users for owner dropdown
   const { data: companyUsers = [] } = useQuery<Array<{ id: string; name: string; email: string }>>({
     queryKey: ["/api/companies/users"],
-    enabled: !!user?.companyId,
+    enabled: !!user,
   });
   
   // Create line item mutation
