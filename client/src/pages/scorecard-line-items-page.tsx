@@ -139,13 +139,13 @@ export default function ScorecardLineItemsPage() {
       queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
       toast({
         title: "Success",
-        description: "Measurable deleted successfully",
+        description: "Measurable deleted successfully (removed from all scorecards)",
       });
     },
     onError: () => {
       toast({
-        title: "Cannot Delete",
-        description: "This line item is still assigned to one or more scorecards. Please remove it from all scorecards first.",
+        title: "Error",
+        description: "Failed to delete measurable",
         variant: "destructive",
       });
     },
