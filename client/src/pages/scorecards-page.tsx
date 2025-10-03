@@ -341,6 +341,46 @@ export default function ScorecardsPage() {
     }
   };
 
+  // Goal comparison helper - checks if value meets goal based on orientation rule
+  const isOnGoal = (value: string | number, goalValue: string | null, orientationRule: string | null): boolean | null => {
+    if (!goalValue || !orientationRule || value === '' || value === null || value === undefined) {
+      return null; // No goal set or no value, so no color
+    }
+    
+    const numValue = typeof value === 'string' ? parseFloat(value) : value;
+    const numGoal = parseFloat(goalValue);
+    
+    if (isNaN(numValue) || isNaN(numGoal)) {
+      return null;
+    }
+    
+    switch (orientationRule) {
+      case 'greater_than_or_equal':
+        return numValue >= numGoal;
+      case 'less_than_or_equal':
+        return numValue <= numGoal;
+      case 'equal_to':
+        return numValue === numGoal;
+      default:
+        return null;
+    }
+  };
+
+  // Get input class based on goal achievement
+  const getInputClass = (value: string, goalValue: string | null, orientationRule: string | null): string => {
+    const onGoal = isOnGoal(value, goalValue, orientationRule);
+    
+    if (onGoal === null) {
+      return "h-9 text-center text-sm";
+    }
+    
+    if (onGoal) {
+      return "h-9 text-center text-sm bg-green-100 dark:bg-green-900/30 border-green-500 dark:border-green-600 text-green-900 dark:text-green-100 font-medium";
+    } else {
+      return "h-9 text-center text-sm bg-red-100 dark:bg-red-900/30 border-red-500 dark:border-red-600 text-red-900 dark:text-red-100 font-medium";
+    }
+  };
+
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
   };
@@ -1031,8 +1071,10 @@ export default function ScorecardsPage() {
                                                 scorecard.period
                                               );
                                             }}
-                                            className="h-9 text-center text-sm"
+                                            className={getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule)}
                                             placeholder="0"
+                                            disabled={assignment.lineItem.isEditable === false}
+                                            readOnly={assignment.lineItem.isEditable === false}
                                           />
                                         </div>
                                       );
@@ -1330,8 +1372,10 @@ export default function ScorecardsPage() {
                                                 scorecard.period
                                               );
                                             }}
-                                            className="w-full h-8 text-center text-sm"
+                                            className={getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule).replace('h-9', 'w-full h-8')}
                                             placeholder="0"
+                                            disabled={assignment.lineItem.isEditable === false}
+                                            readOnly={assignment.lineItem.isEditable === false}
                                           />
                                         </td>
                                       );
