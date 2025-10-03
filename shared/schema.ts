@@ -333,6 +333,7 @@ export const scorecardLineItems = pgTable("scorecard_line_items", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   title: text("title").notNull(),
   description: text("description"),
+  teamId: varchar("team_id").references(() => teams.id),
   ownerId: varchar("owner_id").references(() => users.id).notNull(),
   periodInterval: scorecardPeriodEnum("period_interval").notNull(),
   unitType: unitTypeEnum("unit_type").default("number"),
@@ -709,6 +710,10 @@ export const timeEntriesRelations = relations(timeEntries, ({ one }) => ({
 
 // Scorecard relations
 export const scorecardLineItemsRelations = relations(scorecardLineItems, ({ one, many }) => ({
+  team: one(teams, {
+    fields: [scorecardLineItems.teamId],
+    references: [teams.id],
+  }),
   owner: one(users, {
     fields: [scorecardLineItems.ownerId],
     references: [users.id],
@@ -1087,7 +1092,6 @@ export type InsertTimeEntry = z.infer<typeof insertTimeEntrySchema>;
 // Scorecard schemas and types
 export const insertScorecardLineItemSchema = createInsertSchema(scorecardLineItems).omit({
   id: true,
-  ownerId: true,
   createdAt: true,
   updatedAt: true,
 });

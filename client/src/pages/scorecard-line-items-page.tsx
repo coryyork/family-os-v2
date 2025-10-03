@@ -29,6 +29,8 @@ export default function ScorecardLineItemsPage() {
   const [formData, setFormData] = useState({
     title: "",
     description: "",
+    teamId: "",
+    ownerId: "",
     unitType: "number",
     periodInterval: "weekly",
     orientationRule: "greater_than_or_equal",
@@ -85,6 +87,8 @@ export default function ScorecardLineItemsPage() {
     setFormData({
       title: "",
       description: "",
+      teamId: "",
+      ownerId: "",
       unitType: "number",
       periodInterval: "weekly",
       orientationRule: "greater_than_or_equal",
@@ -172,6 +176,27 @@ export default function ScorecardLineItemsPage() {
     },
   });
 
+  // Update line item team mutation
+  const updateTeamMutation = useMutation({
+    mutationFn: async ({ id, teamId }: { id: string; teamId: string | null }) => {
+      return await apiRequest("PATCH", `/api/scorecard-line-items/${id}`, { teamId });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      toast({
+        title: "Success",
+        description: "Team changed successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to change team",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Create pulse metric mutation
   const createPulseMetricMutation = useMutation({
     mutationFn: async (data: any) => {
@@ -206,6 +231,15 @@ export default function ScorecardLineItemsPage() {
       toast({
         title: "Error",
         description: "Please enter a title",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    if (!formData.ownerId) {
+      toast({
+        title: "Error",
+        description: "Please select an owner",
         variant: "destructive",
       });
       return;
@@ -417,6 +451,40 @@ export default function ScorecardLineItemsPage() {
                       />
                     </div>
 
+                    {/* Team */}
+                    <div className="space-y-2">
+                      <Label htmlFor="teamId">Team (Optional)</Label>
+                      <Select value={formData.teamId} onValueChange={(value) => setFormData({ ...formData, teamId: value })}>
+                        <SelectTrigger data-testid="select-line-item-team">
+                          <SelectValue placeholder="Select a team..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {teams?.map(team => (
+                            <SelectItem key={team.id} value={team.id}>
+                              {team.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Owner */}
+                    <div className="space-y-2">
+                      <Label htmlFor="ownerId">Owner</Label>
+                      <Select value={formData.ownerId} onValueChange={(value) => setFormData({ ...formData, ownerId: value })}>
+                        <SelectTrigger data-testid="select-line-item-owner">
+                          <SelectValue placeholder="Select an owner..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {companyUsers.map(user => (
+                            <SelectItem key={user.id} value={user.id}>
+                              {user.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
                     {/* Unit Type */}
                     <div className="space-y-2">
                       <Label htmlFor="unitType">Unit</Label>
@@ -612,6 +680,30 @@ export default function ScorecardLineItemsPage() {
                     </CardHeader>
                     <CardContent>
                       <div className="space-y-4">
+                        {/* Team Section */}
+                        <div className="flex items-center gap-3">
+                          <Label className="text-sm font-medium text-muted-foreground min-w-[60px]">Team:</Label>
+                          <Select
+                            value={item.teamId || "none"}
+                            onValueChange={(newTeamId) => updateTeamMutation.mutate({ id: item.id, teamId: newTeamId === "none" ? null : newTeamId })}
+                            disabled={updateTeamMutation.isPending}
+                          >
+                            <SelectTrigger className="w-[250px]" data-testid={`select-team-${item.id}`}>
+                              <SelectValue>
+                                {item.teamId ? teams?.find(t => t.id === item.teamId)?.name || 'Unknown' : 'No team'}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">No team</SelectItem>
+                              {teams?.map(team => (
+                                <SelectItem key={team.id} value={team.id}>
+                                  {team.name} {team.id === item.teamId && '(Current)'}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
                         {/* Owner Section */}
                         <div className="flex items-center gap-3">
                           <Label className="text-sm font-medium text-muted-foreground min-w-[60px]">Owner:</Label>

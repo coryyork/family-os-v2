@@ -3075,7 +3075,7 @@ export function registerRoutes(app: Express): Server {
       const validatedData = insertScorecardLineItemSchema.parse(req.body);
       const lineItem = await storage.createScorecardLineItem({
         ...validatedData,
-        ownerId: req.user!.id
+        ownerId: validatedData.ownerId || req.user!.id
       } as any, req.user!.id);
       res.status(201).json(lineItem);
     } catch (error) {
