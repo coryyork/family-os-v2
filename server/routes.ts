@@ -4774,6 +4774,207 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
         res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
         res.end();
       }
+      
+      // Get conversation
+      let conversation = conversationId ? await storage.getConversation(conversationId) : null;
+      if (!conversation) {
+        conversation = await storage.createConversation({
+          userId,
+          title: message.substring(0, 50),
+          messages: [],
+          isActive: true
+        });
+      }
+      
+      // Prepare conversation messages, filtering out any with null/undefined content
+      const validConversationMessages = (conversation.messages as any[])
+        .filter(msg => msg && msg.content !== null && msg.content !== undefined && msg.content !== "");
+      const conversationMessages = [...validConversationMessages, { role: "user", content: message }];
+      
+      // Prepare system message and messages for OpenAI
+      const systemMessage = { role: "system", content: systemPrompt };
+      const openaiMessages = [systemMessage, ...conversationMessages];
+      
+      // Get available tools
+      const availableTools = getToolDefinitions();
+      
+      let fullResponse = "";
+      let toolCalls: any[] = [];
+      
+      try {
+        console.log(`🤖 AI Chat Request from ${userName}:`, message);
+        console.log(`🔧 Available tools:`, availableTools.length);
+        
+        // Make streaming OpenAI API call
+        const stream = await openai.chat.completions.create({
+          model: "gpt-4o", // Using gpt-4o as it's the latest available model with tools support
+          messages: openaiMessages as any,
+          stream: true,
+          tools: availableTools.length > 0 ? availableTools : undefined,
+          temperature: 0.7,
+        });
+        
+        // Stream response to client
+        for await (const chunk of stream) {
+          const delta = chunk.choices[0]?.delta;
+          
+          if (delta?.content) {
+            const content = delta.content;
+            fullResponse += content;
+            res.write(`data: ${JSON.stringify({ type: "message", content })}\n\n`);
+          }
+          
+          // Handle tool calls
+          if (delta?.tool_calls) {
+            for (const toolCall of delta.tool_calls) {
+              // Initialize tool call object if it doesn't exist
+              if (!toolCalls[toolCall.index]) {
+                toolCalls[toolCall.index] = {
+                  id: toolCall.id || '',
+                  type: 'function',
+                  function: { name: '', arguments: '' }
+                };
+              }
+              
+              // Update tool call properties as they come in
+              if (toolCall.id) {
+                toolCalls[toolCall.index].id = toolCall.id;
+              }
+              if (toolCall.function?.name) {
+                toolCalls[toolCall.index].function.name = toolCall.function.name;
+              }
+              if (toolCall.function?.arguments) {
+                toolCalls[toolCall.index].function.arguments += toolCall.function.arguments;
+              }
+            }
+          }
+        }
+        
+        // Execute tool calls if any
+        const toolCallsArray = Object.values(toolCalls).filter(tc => tc && tc.function && tc.function.name);
+        console.log(`🔍 Final toolCalls check - Array length: ${toolCallsArray.length}`, toolCallsArray);
+        
+        // Debug: Show what the assistant actually said
+        if (fullResponse.length > 0) {
+          console.log(`🤖 Assistant response: "${fullResponse.substring(0, 200)}..."`);
+        }
+        if (toolCallsArray.length > 0) {
+          const toolMessages = [];
+          
+          for (const toolCall of toolCallsArray) {
+            if (toolCall?.function) {
+              try {
+                const functionArgs = JSON.parse(toolCall.function.arguments);
+                
+                let result;
+                try {
+                  result = await executeTool(
+                    toolCall.function.name,
+                    functionArgs,
+                    { userId, companyId: user.companyId }
+                  );
+                } catch (toolError) {
+                  console.error(`❌ Tool execution failed for ${toolCall.function.name}:`, toolError);
+                  result = { 
+                    error: true, 
+                    message: `Tool ${toolCall.function.name} failed: ${toolError instanceof Error ? toolError.message : 'Unknown error'}` 
+                  };
+                }
+                
+                toolMessages.push({
+                  role: "tool",
+                  tool_call_id: toolCall.id,
+                  content: JSON.stringify(result)
+                });
+                
+                // Send tool success event to frontend for cache invalidation
+                const toolSuccessEvent = {
+                  type: "tool_success", 
+                  toolName: toolCall.function.name,
+                  result: { title: result?.title || "Unknown" }
+                };
+                console.log(`📤 Sending tool_success event:`, toolSuccessEvent);
+                res.write(`data: ${JSON.stringify(toolSuccessEvent)}\n\n`);
+                
+                // Inform user about the action taken with more detail
+                let actionMessage = `\n\n✅ Done! I've successfully executed: ${toolCall.function.name}`;
+                if (toolCall.function.name === 'create_todo' && result?.title) {
+                  actionMessage += ` - Created todo: "${result.title}"`;
+                } else if (toolCall.function.name === 'update_todo' && result?.title) {
+                  actionMessage += ` - Updated todo: "${result.title}"`;
+                }
+                fullResponse += actionMessage;
+                res.write(`data: ${JSON.stringify({ type: "message", content: actionMessage })}\n\n`);
+              } catch (toolError: any) {
+                console.error(`❌ Tool execution error for ${toolCall.function.name}:`, toolError);
+                
+                // Still need to send a tool response to OpenAI even if it failed
+                const toolErrorMessage = toolError instanceof Error ? toolError.message : String(toolError);
+                toolMessages.push({
+                  role: "tool",
+                  tool_call_id: toolCall.id,
+                  content: JSON.stringify({ error: toolErrorMessage })
+                });
+                
+                const errorMessage = `\n\n❌ Failed to execute: ${toolCall.function.name} - ${toolErrorMessage}`;
+                fullResponse += errorMessage;
+                res.write(`data: ${JSON.stringify({ type: "message", content: errorMessage })}\n\n`);
+              }
+            }
+          }
+          
+          // If we had tool calls, get another response from OpenAI with tool results
+          if (toolMessages.length > 0) {
+            const followUpMessages = [
+              ...openaiMessages,
+              { role: "assistant", content: fullResponse || " ", tool_calls: toolCalls },
+              ...toolMessages
+            ].filter(msg => msg && msg.content !== null && msg.content !== undefined && msg.content !== "");
+            
+            const followUpStream = await openai.chat.completions.create({
+              model: "gpt-4o",
+              messages: followUpMessages as any,
+              stream: true,
+              temperature: 0.7,
+            });
+            
+            for await (const chunk of followUpStream) {
+              const content = chunk.choices[0]?.delta?.content || '';
+              if (content) {
+                fullResponse += content;
+                res.write(`data: ${JSON.stringify({ type: "message", content })}\n\n`);
+              }
+            }
+          }
+        }
+        
+        // Update conversation with both user message and assistant response
+        await storage.updateConversation(conversation.id, {
+          messages: [
+            ...conversationMessages,
+            { role: "assistant", content: fullResponse }
+          ]
+        });
+        
+        res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+        res.end();
+        
+      } catch (openaiError) {
+        console.error('OpenAI API error:', openaiError);
+        const errorMessage = "I apologize, but I'm experiencing some technical difficulties. Please try again in a moment.";
+        res.write(`data: ${JSON.stringify({ type: "message", content: errorMessage })}\n\n`);
+        
+        // Still save the user message and error response to conversation
+        await storage.updateConversation(conversation.id, {
+          messages: [
+            ...conversationMessages,
+            { role: "assistant", content: errorMessage }
+          ]
+        });
+        
+        res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+        res.end();
+      }
     } catch (error) {
       console.error('Chat error:', error);
       res.write(`data: ${JSON.stringify({ type: "error", message: "An error occurred" })}\n\n`);
