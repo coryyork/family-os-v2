@@ -30,6 +30,7 @@ export default function ScorecardLineItemsPage() {
     title: "",
     description: "",
     unitType: "number",
+    periodInterval: "weekly",
     orientationRule: "greater_than_or_equal",
     goalValue: "",
     showTotal: true,
@@ -60,6 +61,14 @@ export default function ScorecardLineItemsPage() {
     { value: "equal_to", label: "Equal to goal" },
   ];
 
+  const periodIntervalOptions = [
+    { value: "daily", label: "Daily" },
+    { value: "weekly", label: "Weekly" },
+    { value: "monthly", label: "Monthly" },
+    { value: "quarterly", label: "Quarterly" },
+    { value: "annual", label: "Annual" },
+  ];
+
   const getUnitTypeColor = (unitType: string) => {
     const colors = {
       number: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300",
@@ -77,6 +86,7 @@ export default function ScorecardLineItemsPage() {
       title: "",
       description: "",
       unitType: "number",
+      periodInterval: "weekly",
       orientationRule: "greater_than_or_equal",
       goalValue: "",
       showTotal: true,
@@ -389,6 +399,23 @@ export default function ScorecardLineItemsPage() {
                         </SelectTrigger>
                         <SelectContent>
                           {unitTypeOptions.map(option => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Period Interval */}
+                    <div className="space-y-2">
+                      <Label htmlFor="periodInterval">Period</Label>
+                      <Select value={formData.periodInterval} onValueChange={(value) => setFormData({ ...formData, periodInterval: value })}>
+                        <SelectTrigger data-testid="select-line-item-period-interval">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {periodIntervalOptions.map(option => (
                             <SelectItem key={option.value} value={option.value}>
                               {option.label}
                             </SelectItem>
