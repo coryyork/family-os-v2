@@ -41,7 +41,7 @@ Preferred communication style: Simple, everyday language.
 - Read-only interfaces for non-editable pulse metrics and Google Calendar events.
 
 ## Technical Implementations
-- **Pulse Metric Feature**: Automatic generation and rollup of daily, weekly, monthly, quarterly, and annual metric versions from daily entries.
+- **Pulse Metric Feature**: Automatic generation and rollup of daily, weekly, monthly, quarterly, and annual metric versions from daily entries. Each period displays green when meeting its goal and red when off goal, with period-specific comparison (e.g., weekly value vs weekly goal). Supports all orientation rules and works in both light/dark modes.
 - **Dynamic Meeting Content**: Displays relevant team data (goals, scorecard, headlines, todos, issues) based on the active agenda item during meetings.
 - **Recurring Todo Scheduler**: Background task for creating recurring todo instances.
 - **Google Calendar Integration**: Read-only display of user's Google Calendar events.
