@@ -96,9 +96,15 @@ export default function ScorecardLineItemsPage() {
   };
 
   // Fetch line items for the current user
-  const { data: lineItems = [], isLoading } = useQuery<ScorecardLineItem[]>({
+  const { data: lineItems = [], isLoading } = useQuery<Array<ScorecardLineItem & { owner?: { id: string; name: string; email: string } }>>({
     queryKey: [`/api/users/${user?.id}/scorecard-line-items`],
     enabled: !!user?.id,
+  });
+
+  // Fetch company users for owner dropdown
+  const { data: companyUsers = [] } = useQuery<Array<{ id: string; name: string; email: string }>>({
+    queryKey: ["/api/companies/users"],
+    enabled: !!user?.companyId,
   });
   
   // Create line item mutation
@@ -140,6 +146,27 @@ export default function ScorecardLineItemsPage() {
       toast({
         title: "Cannot Delete",
         description: "This line item is still assigned to one or more scorecards. Please remove it from all scorecards first.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update line item owner mutation
+  const updateOwnerMutation = useMutation({
+    mutationFn: async ({ id, ownerId }: { id: string; ownerId: string }) => {
+      return await apiRequest("PATCH", `/api/scorecard-line-items/${id}`, { ownerId });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      toast({
+        title: "Success",
+        description: "Owner changed successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to change owner",
         variant: "destructive",
       });
     },
@@ -584,15 +611,41 @@ export default function ScorecardLineItemsPage() {
                       </div>
                     </CardHeader>
                     <CardContent>
-                      <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                        <div className="flex items-center gap-1">
-                          Show Total: <Switch checked={item.showTotal || false} disabled className="h-4 w-8" />
+                      <div className="space-y-4">
+                        {/* Owner Section */}
+                        <div className="flex items-center gap-3">
+                          <Label className="text-sm font-medium text-muted-foreground min-w-[60px]">Owner:</Label>
+                          <Select
+                            value={item.ownerId}
+                            onValueChange={(newOwnerId) => updateOwnerMutation.mutate({ id: item.id, ownerId: newOwnerId })}
+                            disabled={updateOwnerMutation.isPending}
+                          >
+                            <SelectTrigger className="w-[250px]" data-testid={`select-owner-${item.id}`}>
+                              <SelectValue>
+                                {item.owner?.name || 'Unknown'}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              {companyUsers.map(user => (
+                                <SelectItem key={user.id} value={user.id}>
+                                  {user.name} {user.id === item.ownerId && '(Current)'}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                         </div>
-                        <div className="flex items-center gap-1">
-                          Show Average: <Switch checked={item.showAverage || false} disabled className="h-4 w-8" />
-                        </div>
-                        <div className="flex items-center gap-1">
-                          Show Goal: <Switch checked={item.showGoal || false} disabled className="h-4 w-8" />
+
+                        {/* Column Toggles */}
+                        <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                          <div className="flex items-center gap-1">
+                            Show Total: <Switch checked={item.showTotal || false} disabled className="h-4 w-8" />
+                          </div>
+                          <div className="flex items-center gap-1">
+                            Show Average: <Switch checked={item.showAverage || false} disabled className="h-4 w-8" />
+                          </div>
+                          <div className="flex items-center gap-1">
+                            Show Goal: <Switch checked={item.showGoal || false} disabled className="h-4 w-8" />
+                          </div>
                         </div>
                       </div>
                     </CardContent>

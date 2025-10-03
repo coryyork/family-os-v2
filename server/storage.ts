@@ -3337,13 +3337,25 @@ export class DatabaseStorage implements IStorage {
     return lineItem;
   }
 
-  async getScorecardLineItemsWithLatestEntries(ownerId: string): Promise<(ScorecardLineItem & { latestEntry?: ScorecardEntry })[]> {
-    // Get all line items for the owner
-    const lineItems = await this.getScorecardLineItemsByOwner(ownerId);
+  async getScorecardLineItemsWithLatestEntries(ownerId: string): Promise<(ScorecardLineItem & { latestEntry?: ScorecardEntry; owner?: { id: string; name: string; email: string } })[]> {
+    // Get all line items with owner information
+    const lineItemsWithOwner = await db
+      .select({
+        lineItem: scorecardLineItems,
+        owner: {
+          id: users.id,
+          name: users.name,
+          email: users.username,
+        },
+      })
+      .from(scorecardLineItems)
+      .leftJoin(users, eq(scorecardLineItems.ownerId, users.id))
+      .where(eq(scorecardLineItems.ownerId, ownerId))
+      .orderBy(desc(scorecardLineItems.createdAt));
     
     // For each line item, get the latest entry
     const lineItemsWithEntries = await Promise.all(
-      lineItems.map(async (lineItem) => {
+      lineItemsWithOwner.map(async ({ lineItem, owner }) => {
         const latestEntry = await db
           .select()
           .from(scorecardEntries)
@@ -3355,6 +3367,7 @@ export class DatabaseStorage implements IStorage {
         return {
           ...lineItem,
           latestEntry: latestEntry || undefined,
+          owner: owner || undefined,
         };
       })
     );
