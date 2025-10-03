@@ -4560,24 +4560,7 @@ export function registerRoutes(app: Express): Server {
       // Send initial connection confirmation
       res.write(`data: ${JSON.stringify({ type: 'connected', content: '' })}\n\n`);
       
-    } catch (error) {
-      console.error('❌ AI Chat error:', error);
-      
-      // If headers already sent (streaming started), send error via SSE
-      if (res.headersSent) {
-        res.write(`data: ${JSON.stringify({ 
-          type: 'error', 
-          content: error instanceof Error ? error.message : 'An unexpected error occurred' 
-        })}\n\n`);
-        res.end();
-      } else {
-        // Otherwise send regular error response
-        return res.status(500).json({ 
-          message: error instanceof Error ? error.message : "AI service error" 
-        });
-      }
-    }
-  });nst systemPrompt = `${baseSystemPrompt}
+      const systemPrompt = `${baseSystemPrompt}
 
 You are currently assisting ${userName}. Always address them by name when appropriate and provide personalized assistance based on their work context. Remember that you're helping them manage their productivity and collaborate with their team effectively.
 
