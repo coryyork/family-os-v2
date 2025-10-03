@@ -4533,6 +4533,14 @@ export function registerRoutes(app: Express): Server {
         return res.status(400).json({ message: "Message is required" });
       }
       
+      // Validate OpenAI API key
+      if (!process.env.OPENAI_API_KEY) {
+        console.error('❌ OPENAI_API_KEY not configured');
+        return res.status(500).json({ 
+          message: "AI service is not configured. Please contact support." 
+        });
+      }
+      
       // Set up SSE for streaming responses
       res.writeHead(200, {
         'Content-Type': 'text/event-stream',
@@ -4548,7 +4556,28 @@ export function registerRoutes(app: Express): Server {
       const userName = fullUser?.name || user.name || "there";
       const aiName = settings?.customName || "Zero";
       const baseSystemPrompt = settings?.systemPrompt || `You are ${aiName}, a helpful AI assistant for the DayZero productivity platform. You can help users manage their goals, todos, issues, time tracking, and team collaboration. When users ask you to perform actions, use the available tools to interact with their data.`;
-      const systemPrompt = `${baseSystemPrompt}
+      
+      // Send initial connection confirmation
+      res.write(`data: ${JSON.stringify({ type: 'connected', content: '' })}\n\n`);
+      
+    } catch (error) {
+      console.error('❌ AI Chat error:', error);
+      
+      // If headers already sent (streaming started), send error via SSE
+      if (res.headersSent) {
+        res.write(`data: ${JSON.stringify({ 
+          type: 'error', 
+          content: error instanceof Error ? error.message : 'An unexpected error occurred' 
+        })}\n\n`);
+        res.end();
+      } else {
+        // Otherwise send regular error response
+        return res.status(500).json({ 
+          message: error instanceof Error ? error.message : "AI service error" 
+        });
+      }
+    }
+  });nst systemPrompt = `${baseSystemPrompt}
 
 You are currently assisting ${userName}. Always address them by name when appropriate and provide personalized assistance based on their work context. Remember that you're helping them manage their productivity and collaborate with their team effectively.
 
