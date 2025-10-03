@@ -3393,10 +3393,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteScorecardLineItem(id: string): Promise<void> {
-    // First delete all assignments that reference this line item
+    // First delete all entries (actual data) that reference this line item
+    await db.delete(scorecardEntries).where(eq(scorecardEntries.lineItemId, id));
+    
+    // Then delete all assignments that reference this line item
     await db.delete(scorecardLineItemAssignments).where(eq(scorecardLineItemAssignments.lineItemId, id));
     
-    // Then delete the line item itself
+    // Finally delete the line item itself
     await db.delete(scorecardLineItems).where(eq(scorecardLineItems.id, id));
   }
 
