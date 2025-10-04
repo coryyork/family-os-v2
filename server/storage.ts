@@ -318,6 +318,7 @@ export interface IStorage {
   
   // Scorecard Entry methods
   getScorecardEntries(scorecardId: string, lineItemId?: string, startDate?: Date, endDate?: Date): Promise<ScorecardEntry[]>;
+  getEntriesByLineItem(lineItemId: string, startDate?: Date, endDate?: Date): Promise<ScorecardEntry[]>;
   createScorecardEntry(entry: InsertScorecardEntry, createdBy: string): Promise<ScorecardEntry>;
   updateScorecardEntry(id: string, updates: Partial<ScorecardEntry>): Promise<ScorecardEntry>;
   deleteScorecardEntry(id: string): Promise<void>;
@@ -3581,6 +3582,24 @@ export class DatabaseStorage implements IStorage {
     if (lineItemId) {
       conditions.push(eq(scorecardEntries.lineItemId, lineItemId));
     }
+    
+    if (startDate) {
+      conditions.push(gte(scorecardEntries.periodStart, startDate));
+    }
+    
+    if (endDate) {
+      conditions.push(lte(scorecardEntries.periodEnd, endDate));
+    }
+    
+    return await db
+      .select()
+      .from(scorecardEntries)
+      .where(and(...conditions))
+      .orderBy(desc(scorecardEntries.periodStart));
+  }
+
+  async getEntriesByLineItem(lineItemId: string, startDate?: Date, endDate?: Date): Promise<ScorecardEntry[]> {
+    const conditions = [eq(scorecardEntries.lineItemId, lineItemId)];
     
     if (startDate) {
       conditions.push(gte(scorecardEntries.periodStart, startDate));

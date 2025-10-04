@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfDay, endOfDay } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,11 +27,61 @@ export default function ScorecardMetricsDashboard() {
   // Debounced save timeout
   const [saveTimeout, setSaveTimeout] = useState<NodeJS.Timeout | null>(null);
 
-  // Fetch user's scorecard line items with latest entries
-  const { data: metrics = [], isLoading } = useQuery<ExtendedScorecardLineItem[]>({
+  // Fetch user's scorecard line items
+  const { data: metrics = [], isLoading: metricsLoading } = useQuery<ExtendedScorecardLineItem[]>({
     queryKey: [`/api/users/${user?.id}/scorecard-line-items`],
     enabled: !!user?.id,
   });
+
+  // Fetch all entries for all metrics
+  const metricIds = metrics.map(m => m.id);
+  const { data: allEntries, isLoading: entriesLoading } = useQuery<Record<string, ScorecardEntry[]>>({
+    queryKey: [`/api/scorecard-entries`, metricIds],
+    queryFn: async () => {
+      if (metricIds.length === 0) return {};
+      
+      const entriesByMetric: Record<string, ScorecardEntry[]> = {};
+      
+      // Fetch entries for each metric in parallel
+      await Promise.all(
+        metricIds.map(async (metricId) => {
+          try {
+            const entries = await apiRequest<ScorecardEntry[]>(
+              "GET",
+              `/api/scorecard-line-items/${metricId}/entries`
+            );
+            entriesByMetric[metricId] = entries;
+          } catch (error) {
+            console.error(`Failed to load entries for metric ${metricId}:`, error);
+            entriesByMetric[metricId] = [];
+          }
+        })
+      );
+      
+      return entriesByMetric;
+    },
+    enabled: metricIds.length > 0,
+  });
+
+  // Update dailyData when entries are loaded
+  useEffect(() => {
+    if (!allEntries) return;
+    
+    const newDailyData: {[key: string]: string} = {};
+    
+    Object.entries(allEntries).forEach(([metricId, entries]) => {
+      entries.forEach(entry => {
+        const periodStart = new Date(entry.periodStart);
+        const dateKey = format(periodStart, 'yyyy-MM-dd');
+        const entryKey = `${metricId}-${dateKey}`;
+        newDailyData[entryKey] = entry.value || '';
+      });
+    });
+    
+    setDailyData(newDailyData);
+  }, [allEntries]);
+
+  const isLoading = metricsLoading || entriesLoading;
 
   // Generate date periods based on line item type
   const generateDatePeriods = (period: string, count: number = 10) => {

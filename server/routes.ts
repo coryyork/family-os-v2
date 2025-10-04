@@ -3155,6 +3155,22 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  app.get("/api/scorecard-line-items/:lineItemId/entries", requireAuth, async (req, res, next) => {
+    try {
+      const { lineItemId } = req.params;
+      const { startDate, endDate } = req.query;
+      
+      const entries = await storage.getEntriesByLineItem(
+        lineItemId,
+        startDate ? new Date(startDate as string) : undefined,
+        endDate ? new Date(endDate as string) : undefined
+      );
+      res.json(entries);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post("/api/scorecard-entries", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardEntrySchema.parse(req.body);
