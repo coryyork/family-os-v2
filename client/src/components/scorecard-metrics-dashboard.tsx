@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfDay, endOfDay } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,10 +33,12 @@ export default function ScorecardMetricsDashboard() {
     enabled: !!user?.id,
   });
 
+  // Memoize metric IDs to prevent unnecessary re-renders
+  const metricIds = useMemo(() => metrics.map(m => m.id), [metrics]);
+
   // Fetch all entries for all metrics
-  const metricIds = metrics.map(m => m.id);
   const { data: allEntries, isLoading: entriesLoading } = useQuery<Record<string, ScorecardEntry[]>>({
-    queryKey: [`/api/scorecard-entries`, metricIds],
+    queryKey: [`/api/scorecard-entries`, ...metricIds],
     queryFn: async () => {
       if (metricIds.length === 0) return {};
       
