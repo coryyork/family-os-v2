@@ -46,6 +46,7 @@ Preferred communication style: Simple, everyday language.
 - **Recurring Todo Scheduler**: Background task for creating recurring todo instances.
 - **Google Calendar Integration**: Read-only display of user's Google Calendar events.
 - **SendGrid Inbound Email**: Webhook for parsing inbound emails to create todos.
+- **Voice AI Assistant**: Real-time voice interaction using OpenAI's Realtime API with WebSocket communication. Implements iOS-specific audio handling with AudioContext created before getUserMedia, AudioWorklet processing with ScriptProcessorNode fallback, proper cleanup to respect iOS's 4 AudioContext limit, and voice activity detection for natural interruptions.
 
 # External Dependencies
 
