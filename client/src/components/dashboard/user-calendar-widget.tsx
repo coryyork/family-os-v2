@@ -80,7 +80,7 @@ export default function UserCalendarWidget() {
 
   // Fetch Google Calendar connection status
   const { data: googleCalendarConnection } = useQuery<GoogleCalendarConnection>({
-    queryKey: ["/api/google-calendar/connection"],
+    queryKey: ["/api/google-calendar/connection", user?.id],
     enabled: !!user?.id,
   });
 
@@ -88,7 +88,7 @@ export default function UserCalendarWidget() {
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(currentDate);
   const { data: googleCalendarEventsData } = useQuery<{events: GoogleCalendarEvent[]}>({
-    queryKey: ["/api/google-calendar/events", monthStart.toISOString(), monthEnd.toISOString()],
+    queryKey: ["/api/google-calendar/events", user?.id, monthStart.toISOString(), monthEnd.toISOString()],
     queryFn: async () => {
       const params = new URLSearchParams({
         startDate: monthStart.toISOString(),

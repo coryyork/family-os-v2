@@ -470,7 +470,7 @@ export default function CalendarPage() {
     selectedCalendarId?: string;
     selectedCalendarName?: string;
   }>({
-    queryKey: ["/api/google-calendar/connection"],
+    queryKey: ["/api/google-calendar/connection", user?.id],
     enabled: !!user
   });
 
@@ -481,7 +481,7 @@ export default function CalendarPage() {
     primary?: boolean;
     accessRole?: string;
   }[]>({
-    queryKey: ["/api/google-calendar/calendars"],
+    queryKey: ["/api/google-calendar/calendars", user?.id],
     enabled: !!user && !!googleCalendarConnection?.connected && !googleCalendarConnection?.selectedCalendarId
   });
 
@@ -500,7 +500,7 @@ export default function CalendarPage() {
     },
     onSuccess: () => {
       // Invalidate connection query to refetch with new selection
-      queryClient.invalidateQueries({ queryKey: ["/api/google-calendar/connection"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/google-calendar/connection", user?.id] });
     }
   });
 
@@ -1448,7 +1448,7 @@ export default function CalendarPage() {
   // Fetch Google Calendar events based on current date range
   const dateRange = getDateRange();
   const { data: googleCalendarEventsData = { events: [] }, isLoading: googleEventsLoading } = useQuery<{events: any[]}>({
-    queryKey: ["/api/google-calendar/events", dateRange.start.toISOString(), dateRange.end.toISOString()],
+    queryKey: ["/api/google-calendar/events", user?.id, dateRange.start.toISOString(), dateRange.end.toISOString()],
     queryFn: async () => {
       const params = new URLSearchParams({
         startDate: dateRange.start.toISOString(),
