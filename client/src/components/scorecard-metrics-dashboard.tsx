@@ -189,7 +189,7 @@ export default function ScorecardMetricsDashboard() {
       // Invalidate queries in the background to sync any other changes
       if (user?.id) {
         queryClient.invalidateQueries({ queryKey: [`/api/users/${user.id}/scorecard-line-items`] });
-        queryClient.invalidateQueries({ queryKey: [`/api/scorecard-entries`] });
+        queryClient.invalidateQueries({ queryKey: [`/api/scorecard-entries`], exact: false });
       }
     },
     onError: (error) => {
