@@ -71,29 +71,22 @@ export default function ScorecardMetricsDashboard() {
     staleTime: 0,
   });
 
-  // Update dailyData when entries are loaded (initial load only)
+  // Update dailyData when entries are loaded
   useEffect(() => {
     if (!allEntries) return;
     
-    setDailyData(prev => {
-      // Only populate if dailyData is empty (initial load)
-      if (Object.keys(prev).length > 0) {
-        return prev;
-      }
-      
-      const newDailyData: {[key: string]: string} = {};
-      
-      Object.entries(allEntries).forEach(([metricId, entries]) => {
-        entries.forEach(entry => {
-          const periodStart = new Date(entry.periodStart);
-          const dateKey = format(periodStart, 'yyyy-MM-dd');
-          const entryKey = `${metricId}-${dateKey}`;
-          newDailyData[entryKey] = entry.value || '';
-        });
+    const newDailyData: {[key: string]: string} = {};
+    
+    Object.entries(allEntries).forEach(([metricId, entries]) => {
+      entries.forEach(entry => {
+        const periodStart = new Date(entry.periodStart);
+        const dateKey = format(periodStart, 'yyyy-MM-dd');
+        const entryKey = `${metricId}-${dateKey}`;
+        newDailyData[entryKey] = entry.value || '';
       });
-      
-      return newDailyData;
     });
+    
+    setDailyData(newDailyData);
   }, [allEntries]);
 
   const isLoading = metricsLoading || entriesLoading;
@@ -176,20 +169,12 @@ export default function ScorecardMetricsDashboard() {
       return await apiRequest("POST", `/api/scorecard-entries`, entryData);
     },
     onSuccess: (response, variables) => {
-      // Update local state immediately with the saved value
-      const periodStart = new Date(variables.periodStart);
-      const dateKey = format(periodStart, 'yyyy-MM-dd');
-      const entryKey = `${variables.lineItemId}-${dateKey}`;
-      
-      setDailyData(prev => ({
-        ...prev,
-        [entryKey]: variables.value
-      }));
-      
-      // Invalidate queries in the background to sync any other changes
+      // Invalidate queries to refetch the latest data
+      if (metricIds.length > 0) {
+        queryClient.invalidateQueries({ queryKey: ['/api/scorecard-entries', metricIds] });
+      }
       if (user?.id) {
         queryClient.invalidateQueries({ queryKey: [`/api/users/${user.id}/scorecard-line-items`] });
-        queryClient.invalidateQueries({ queryKey: [`/api/scorecard-entries`], exact: false });
       }
     },
     onError: (error) => {
