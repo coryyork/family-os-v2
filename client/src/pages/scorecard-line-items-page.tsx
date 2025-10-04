@@ -26,6 +26,7 @@ export default function ScorecardLineItemsPage() {
   const [showPulseDialog, setShowPulseDialog] = useState(false);
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [editingGoals, setEditingGoals] = useState<Record<string, string>>({});
   const [formData, setFormData] = useState({
     title: "",
     description: "",
@@ -202,6 +203,27 @@ export default function ScorecardLineItemsPage() {
       toast({
         title: "Error",
         description: "Failed to change team",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update line item goal mutation
+  const updateGoalMutation = useMutation({
+    mutationFn: async ({ id, goalValue }: { id: string; goalValue: string }) => {
+      return await apiRequest("PATCH", `/api/scorecard-line-items/${id}`, { goalValue });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      toast({
+        title: "Success",
+        description: "Goal updated successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update goal",
         variant: "destructive",
       });
     },
@@ -785,6 +807,33 @@ export default function ScorecardLineItemsPage() {
                               ))}
                             </SelectContent>
                           </Select>
+                        </div>
+
+                        {/* Goal Section */}
+                        <div className="flex items-center gap-3">
+                          <Label className="text-sm font-medium text-muted-foreground min-w-[60px]">Goal:</Label>
+                          <Input
+                            type="text"
+                            value={editingGoals[item.id] ?? item.goalValue ?? ''}
+                            onChange={(e) => {
+                              setEditingGoals(prev => ({ ...prev, [item.id]: e.target.value }));
+                            }}
+                            onBlur={(e) => {
+                              const newGoal = e.target.value;
+                              if (newGoal !== item.goalValue) {
+                                updateGoalMutation.mutate({ id: item.id, goalValue: newGoal });
+                              }
+                              setEditingGoals(prev => {
+                                const updated = { ...prev };
+                                delete updated[item.id];
+                                return updated;
+                              });
+                            }}
+                            disabled={updateGoalMutation.isPending}
+                            placeholder="Enter goal value..."
+                            className="w-[250px]"
+                            data-testid={`input-goal-${item.id}`}
+                          />
                         </div>
 
                         {/* Column Toggles */}
