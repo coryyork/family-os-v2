@@ -820,9 +820,8 @@ export default function ScorecardLineItemsPage() {
                             }}
                             onBlur={(e) => {
                               const newGoal = e.target.value;
-                              if (newGoal !== item.goalValue) {
-                                updateGoalMutation.mutate({ id: item.id, goalValue: newGoal });
-                              }
+                              console.log('Saving goal:', { id: item.id, oldValue: item.goalValue, newValue: newGoal });
+                              updateGoalMutation.mutate({ id: item.id, goalValue: newGoal });
                               setEditingGoals(prev => {
                                 const updated = { ...prev };
                                 delete updated[item.id];
