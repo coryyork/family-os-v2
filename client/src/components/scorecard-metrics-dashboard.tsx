@@ -7,6 +7,7 @@ import { BarChart3, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckC
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
+import { cn } from "@/lib/utils";
 import type { ScorecardLineItem, ScorecardEntry } from "@shared/schema";
 
 interface ExtendedScorecardLineItem extends ScorecardLineItem {
@@ -402,8 +403,15 @@ export default function ScorecardMetricsDashboard() {
                     <div className="flex items-center gap-2">
                       {getUnitIcon(metric.unitType || 'number')}
                       <div className="flex-1 min-w-0">
-                        <div className="font-medium text-sm truncate" title={metric.title}>
-                          {metric.title}
+                        <div className="flex items-center gap-1">
+                          <div className="font-medium text-sm truncate" title={metric.title}>
+                            {metric.title}
+                          </div>
+                          {metric.isPulse && metric.periodInterval !== 'daily' && (
+                            <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded">
+                              CALC
+                            </span>
+                          )}
                         </div>
                         {metric.description && (
                           <div className="text-xs text-muted-foreground truncate">
@@ -467,9 +475,10 @@ export default function ScorecardMetricsDashboard() {
                   {periods.map((period) => {
                     const entryKey = `${metric.id}-${period.dateKey}`;
                     const currentValue = dailyData[entryKey] || '';
+                    const isCalculated = metric.isPulse && metric.periodInterval !== 'daily';
                     
                     return (
-                      <td key={period.dateKey} className="p-1 border-b">
+                      <td key={period.dateKey} className="p-1 border-b relative">
                         <Input
                           type="text"
                           value={currentValue}
@@ -493,12 +502,20 @@ export default function ScorecardMetricsDashboard() {
                               periodType
                             );
                           }}
-                          className={getInputClass(currentValue, metric.goalValue, metric.orientationRule)}
-                          placeholder="0"
+                          className={cn(
+                            getInputClass(currentValue, metric.goalValue, metric.orientationRule),
+                            isCalculated && "bg-muted/50 cursor-not-allowed"
+                          )}
+                          placeholder={isCalculated ? "Auto" : "0"}
                           data-testid={`input-${metric.id}-${period.dateKey}`}
-                          disabled={metric.isEditable === false}
-                          readOnly={metric.isEditable === false}
+                          disabled={metric.isEditable === false || isCalculated}
+                          readOnly={metric.isEditable === false || isCalculated}
+                          title={isCalculated ? "Calculated from daily entries" : undefined}
                         />
+                        {isCalculated && currentValue && (
+                          <div className="absolute -top-1 -right-1 w-2 h-2 bg-blue-500 rounded-full" 
+                               title="Auto-calculated from daily entries" />
+                        )}
                       </td>
                     );
                   })}
@@ -519,8 +536,15 @@ export default function ScorecardMetricsDashboard() {
                 <div className="flex items-center gap-2">
                   {getUnitIcon(metric.unitType || 'number')}
                   <div className="flex-1 min-w-0">
-                    <div className="font-medium text-sm truncate">
-                      {metric.title}
+                    <div className="flex items-center gap-1">
+                      <div className="font-medium text-sm truncate">
+                        {metric.title}
+                      </div>
+                      {metric.isPulse && metric.periodInterval !== 'daily' && (
+                        <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded">
+                          CALC
+                        </span>
+                      )}
                     </div>
                     {metric.description && (
                       <div className="text-xs text-muted-foreground line-clamp-2">
@@ -570,9 +594,10 @@ export default function ScorecardMetricsDashboard() {
                   {mobilePeriods.map((period) => {
                     const entryKey = `${metric.id}-${period.dateKey}`;
                     const currentValue = dailyData[entryKey] || '';
+                    const isCalculated = metric.isPulse && metric.periodInterval !== 'daily';
                     
                     return (
-                      <div key={period.dateKey} className="space-y-1">
+                      <div key={period.dateKey} className="space-y-1 relative">
                         <label className="text-xs text-muted-foreground">
                           {period.displayDate}
                         </label>
@@ -598,12 +623,20 @@ export default function ScorecardMetricsDashboard() {
                               periodType
                             );
                           }}
-                          className={getInputClass(currentValue, metric.goalValue, metric.orientationRule)}
-                          placeholder="0"
+                          className={cn(
+                            getInputClass(currentValue, metric.goalValue, metric.orientationRule),
+                            isCalculated && "bg-muted/50 cursor-not-allowed"
+                          )}
+                          placeholder={isCalculated ? "Auto" : "0"}
                           data-testid={`input-mobile-${metric.id}-${period.dateKey}`}
-                          disabled={metric.isEditable === false}
-                          readOnly={metric.isEditable === false}
+                          disabled={metric.isEditable === false || isCalculated}
+                          readOnly={metric.isEditable === false || isCalculated}
+                          title={isCalculated ? "Calculated from daily entries" : undefined}
                         />
+                        {isCalculated && currentValue && (
+                          <div className="absolute top-6 right-1 w-2 h-2 bg-blue-500 rounded-full" 
+                               title="Auto-calculated from daily entries" />
+                        )}
                       </div>
                     );
                   })}
