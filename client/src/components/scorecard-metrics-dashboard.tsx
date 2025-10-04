@@ -55,7 +55,7 @@ export default function ScorecardMetricsDashboard() {
               "GET",
               `/api/scorecard-line-items/${metricId}/entries`
             );
-            const entries: ScorecardEntry[] = await response.json();
+            const entries = await response.json() as ScorecardEntry[];
             entriesByMetric[metricId] = entries;
           } catch (error) {
             console.error(`Failed to load entries for metric ${metricId}:`, error);
@@ -71,22 +71,29 @@ export default function ScorecardMetricsDashboard() {
     staleTime: 0,
   });
 
-  // Update dailyData when entries are loaded
+  // Update dailyData when entries are loaded (initial load only)
   useEffect(() => {
     if (!allEntries) return;
     
-    const newDailyData: {[key: string]: string} = {};
-    
-    Object.entries(allEntries).forEach(([metricId, entries]) => {
-      entries.forEach(entry => {
-        const periodStart = new Date(entry.periodStart);
-        const dateKey = format(periodStart, 'yyyy-MM-dd');
-        const entryKey = `${metricId}-${dateKey}`;
-        newDailyData[entryKey] = entry.value || '';
+    setDailyData(prev => {
+      // Only populate if dailyData is empty (initial load)
+      if (Object.keys(prev).length > 0) {
+        return prev;
+      }
+      
+      const newDailyData: {[key: string]: string} = {};
+      
+      Object.entries(allEntries).forEach(([metricId, entries]) => {
+        entries.forEach(entry => {
+          const periodStart = new Date(entry.periodStart);
+          const dateKey = format(periodStart, 'yyyy-MM-dd');
+          const entryKey = `${metricId}-${dateKey}`;
+          newDailyData[entryKey] = entry.value || '';
+        });
       });
+      
+      return newDailyData;
     });
-    
-    setDailyData(newDailyData);
   }, [allEntries]);
 
   const isLoading = metricsLoading || entriesLoading;
@@ -168,8 +175,18 @@ export default function ScorecardMetricsDashboard() {
     mutationFn: async (entryData: any) => {
       return await apiRequest("POST", `/api/scorecard-entries`, entryData);
     },
-    onSuccess: () => {
-      // Invalidate both line items and entries queries to ensure data is refreshed
+    onSuccess: (response, variables) => {
+      // Update local state immediately with the saved value
+      const periodStart = new Date(variables.periodStart);
+      const dateKey = format(periodStart, 'yyyy-MM-dd');
+      const entryKey = `${variables.lineItemId}-${dateKey}`;
+      
+      setDailyData(prev => ({
+        ...prev,
+        [entryKey]: variables.value
+      }));
+      
+      // Invalidate queries in the background to sync any other changes
       if (user?.id) {
         queryClient.invalidateQueries({ queryKey: [`/api/users/${user.id}/scorecard-line-items`] });
         queryClient.invalidateQueries({ queryKey: [`/api/scorecard-entries`] });
