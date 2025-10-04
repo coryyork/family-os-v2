@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -30,7 +30,7 @@ export default function ScorecardLineItemsPage() {
     title: "",
     description: "",
     teamId: "",
-    ownerId: user?.id || "",
+    ownerId: "",
     unitType: "number",
     periodInterval: "weekly",
     orientationRule: "greater_than_or_equal",
@@ -44,11 +44,19 @@ export default function ScorecardLineItemsPage() {
     title: "",
     description: "",
     teamId: "",
-    ownerId: user?.id || "",
+    ownerId: "",
     unitType: "number",
     orientationRule: "greater_than_or_equal",
     goalValue: "",
   });
+
+  // Set default owner when user is loaded
+  useEffect(() => {
+    if (user?.id) {
+      setFormData(prev => ({ ...prev, ownerId: prev.ownerId || user.id }));
+      setPulseFormData(prev => ({ ...prev, ownerId: prev.ownerId || user.id }));
+    }
+  }, [user?.id]);
 
   const unitTypeOptions = [
     { value: "number", label: "Number" },
@@ -90,7 +98,7 @@ export default function ScorecardLineItemsPage() {
       title: "",
       description: "",
       teamId: "",
-      ownerId: user?.id || "",
+      ownerId: user?.id ?? "",
       unitType: "number",
       periodInterval: "weekly",
       orientationRule: "greater_than_or_equal",
@@ -214,7 +222,7 @@ export default function ScorecardLineItemsPage() {
         title: "",
         description: "",
         teamId: "",
-        ownerId: user?.id || "",
+        ownerId: user?.id ?? "",
         unitType: "number",
         orientationRule: "greater_than_or_equal",
         goalValue: "",
