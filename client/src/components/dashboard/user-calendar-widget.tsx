@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, Calendar, CalendarDays } from "lucide-react";
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, isSameDay, isSameMonth, addMonths, subMonths, startOfDay, endOfDay, getHours, getMinutes, subDays } from "date-fns";
 import { cn } from "@/lib/utils";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 
 interface CalendarEvent {
   id: string;
@@ -66,6 +66,7 @@ interface GoogleCalendarEvent {
 export default function UserCalendarWidget() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
   const [currentDate, setCurrentDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<'month' | 'day'>('day');
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -464,7 +465,60 @@ export default function UserCalendarWidget() {
     return dueDateIsDateOnly || startDateIsDateOnly;
   };
 
+  // Helper function to extract the actual entity ID from event IDs with prefixes
+  const extractEntityId = (eventId: string): string => {
+    // The event IDs follow patterns like "todo-{id}", "todo-start-{id}", "todo-undated-{id}", "goal-{id}", etc.
+    // Check longer prefixes first to avoid partial matches
+    if (eventId.startsWith('todo-undated-')) {
+      return eventId.replace('todo-undated-', '');
+    } else if (eventId.startsWith('todo-start-')) {
+      return eventId.replace('todo-start-', '');
+    } else if (eventId.startsWith('todo-')) {
+      return eventId.replace('todo-', '');
+    } else if (eventId.startsWith('goal-start-')) {
+      return eventId.replace('goal-start-', '');
+    } else if (eventId.startsWith('goal-')) {
+      return eventId.replace('goal-', '');
+    } else if (eventId.startsWith('issue-created-')) {
+      return eventId.replace('issue-created-', '');
+    } else if (eventId.startsWith('issue-')) {
+      return eventId.replace('issue-', '');
+    } else if (eventId.startsWith('milestone-')) {
+      return eventId.replace('milestone-', '');
+    }
+    return eventId;
+  };
+
   // Drag and drop handlers
+  // Navigate to event detail page when clicked
+  const handleEventClick = (event: CalendarEvent, e: React.MouseEvent) => {
+    // Don't navigate if it's a read-only event or if we're in the middle of dragging
+    if (event.isReadOnly || draggedEvent) {
+      return;
+    }
+    
+    // Extract the original ID using the helper function
+    const originalId = extractEntityId(event.id);
+    
+    switch (event.type) {
+      case 'todo':
+        setLocation(`/todos/${originalId}`);
+        break;
+      case 'goal':
+        setLocation(`/goals/${originalId}`);
+        break;
+      case 'issue':
+        setLocation(`/issues/${originalId}`);
+        break;
+      case 'milestone':
+        // Milestones don't have their own detail page
+        // They're shown within their parent goal's page
+        // We would need the goalId to navigate, which we don't have here
+        // So we skip navigation for milestones
+        break;
+    }
+  };
+
   const handleDragStart = (e: React.DragEvent, event: CalendarEvent) => {
     // Only allow dragging todos that have actual due dates (not synthetic/undated events)
     if (event.type !== 'todo' || event.isUndated || !event.dueDate) {
@@ -523,7 +577,7 @@ export default function UserCalendarWidget() {
     }
 
     // Extract todo ID from the event ID (format: "todo-{id}")
-    const todoId = draggedEvent.id.replace('todo-', '');
+    const todoId = extractEntityId(draggedEvent.id);
     
     // Update the todo
     updateTodoMutation.mutate({
@@ -826,6 +880,7 @@ export default function UserCalendarWidget() {
                     {dayEvents.filter(event => !isAllDayEvent(event)).map((event) => {
                       const position = getEventPosition(event);
                       const isDraggable = event.type === 'todo' && !event.isUndated && !!event.dueDate;
+                      const isClickable = !event.isReadOnly && (event.type === 'todo' || event.type === 'goal' || event.type === 'issue');
                       
                       return (
                         <div
@@ -833,7 +888,7 @@ export default function UserCalendarWidget() {
                           className={cn(
                             "absolute left-1 right-1 rounded-md p-2 text-xs font-medium text-white border border-white/20",
                             getEventTypeColor(event.type),
-                            isDraggable ? "cursor-move hover:opacity-80" : "cursor-default"
+                            isDraggable ? "cursor-move hover:opacity-80" : isClickable ? "cursor-pointer hover:opacity-80" : "cursor-default"
                           )}
                           style={{
                             top: `${position.top}px`,
@@ -843,8 +898,9 @@ export default function UserCalendarWidget() {
                           draggable={isDraggable}
                           onDragStart={(e) => isDraggable && handleDragStart(e, event)}
                           onDragEnd={handleDragEnd}
+                          onClick={(e) => isClickable && handleEventClick(event, e)}
                           data-testid={`day-event-${event.id}`}
-                          title={isDraggable ? "Drag to reschedule" : "Cannot reschedule this item"}
+                          title={isDraggable ? "Drag to reschedule" : isClickable ? "Click to view details" : "Cannot reschedule this item"}
                         >
                           <div className="truncate font-medium">{event.title}</div>
                           {event.dueDate && (
