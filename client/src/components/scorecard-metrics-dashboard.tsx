@@ -24,6 +24,9 @@ export default function ScorecardMetricsDashboard() {
   // Daily data state for entries
   const [dailyData, setDailyData] = useState<{[key: string]: string}>({});
   
+  // Track which fields are being edited (dirty) - using object for immutable updates
+  const [dirtyFields, setDirtyFields] = useState<Record<string, boolean>>({});
+  
   // Debounced save timeout
   const [saveTimeout, setSaveTimeout] = useState<NodeJS.Timeout | null>(null);
 
@@ -71,23 +74,33 @@ export default function ScorecardMetricsDashboard() {
     staleTime: 0,
   });
 
-  // Update dailyData when entries are loaded
+  // Update dailyData when entries are loaded, preserving dirty fields
   useEffect(() => {
     if (!allEntries) return;
     
-    const newDailyData: {[key: string]: string} = {};
-    
-    Object.entries(allEntries).forEach(([metricId, entries]) => {
-      entries.forEach(entry => {
-        const periodStart = new Date(entry.periodStart);
-        const dateKey = format(periodStart, 'yyyy-MM-dd');
-        const entryKey = `${metricId}-${dateKey}`;
-        newDailyData[entryKey] = entry.value || '';
+    setDailyData(prev => {
+      const newDailyData: {[key: string]: string} = {};
+      
+      // First, populate with fetched data
+      Object.entries(allEntries).forEach(([metricId, entries]) => {
+        entries.forEach(entry => {
+          const periodStart = new Date(entry.periodStart);
+          const dateKey = format(periodStart, 'yyyy-MM-dd');
+          const entryKey = `${metricId}-${dateKey}`;
+          newDailyData[entryKey] = entry.value || '';
+        });
       });
+      
+      // Then, preserve dirty fields from previous state
+      Object.keys(dirtyFields).forEach(fieldKey => {
+        if (dirtyFields[fieldKey] && prev[fieldKey] !== undefined) {
+          newDailyData[fieldKey] = prev[fieldKey];
+        }
+      });
+      
+      return newDailyData;
     });
-    
-    setDailyData(newDailyData);
-  }, [allEntries]);
+  }, [allEntries, dirtyFields]);
 
   const isLoading = metricsLoading || entriesLoading;
 
@@ -169,6 +182,17 @@ export default function ScorecardMetricsDashboard() {
       return await apiRequest("POST", `/api/scorecard-entries`, entryData);
     },
     onSuccess: (response, variables) => {
+      // Clear dirty state for the saved field
+      const periodStart = new Date(variables.periodStart);
+      const dateKey = format(periodStart, 'yyyy-MM-dd');
+      const entryKey = `${variables.lineItemId}-${dateKey}`;
+      
+      setDirtyFields(prev => {
+        const newDirty = { ...prev };
+        delete newDirty[entryKey];
+        return newDirty;
+      });
+      
       // Invalidate queries to refetch the latest data
       if (metricIds.length > 0) {
         queryClient.invalidateQueries({ queryKey: ['/api/scorecard-entries', metricIds] });
@@ -436,6 +460,11 @@ export default function ScorecardMetricsDashboard() {
                           value={currentValue}
                           onChange={(e) => {
                             const value = e.target.value;
+                            
+                            // Mark field as dirty
+                            setDirtyFields(prev => ({ ...prev, [entryKey]: true }));
+                            
+                            // Update local state
                             setDailyData(prev => ({
                               ...prev,
                               [entryKey]: value
@@ -525,6 +554,11 @@ export default function ScorecardMetricsDashboard() {
                           value={currentValue}
                           onChange={(e) => {
                             const value = e.target.value;
+                            
+                            // Mark field as dirty
+                            setDirtyFields(prev => ({ ...prev, [entryKey]: true }));
+                            
+                            // Update local state
                             setDailyData(prev => ({
                               ...prev,
                               [entryKey]: value
