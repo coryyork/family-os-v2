@@ -43,6 +43,8 @@ export default function ScorecardLineItemsPage() {
   const [pulseFormData, setPulseFormData] = useState({
     title: "",
     description: "",
+    teamId: "",
+    ownerId: "",
     unitType: "number",
     orientationRule: "greater_than_or_equal",
     goalValue: "",
@@ -211,6 +213,8 @@ export default function ScorecardLineItemsPage() {
       setPulseFormData({
         title: "",
         description: "",
+        teamId: "",
+        ownerId: "",
         unitType: "number",
         orientationRule: "greater_than_or_equal",
         goalValue: "",
@@ -253,6 +257,15 @@ export default function ScorecardLineItemsPage() {
       toast({
         title: "Error",
         description: "Please enter a title for the pulse metric",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    if (!pulseFormData.ownerId) {
+      toast({
+        title: "Error",
+        description: "Please select an owner",
         variant: "destructive",
       });
       return;
@@ -340,6 +353,40 @@ export default function ScorecardLineItemsPage() {
                         />
                       </div>
 
+                      {/* Team */}
+                      <div className="space-y-2">
+                        <Label htmlFor="pulse-teamId">Team (Optional)</Label>
+                        <Select value={pulseFormData.teamId} onValueChange={(value) => setPulseFormData({ ...pulseFormData, teamId: value })}>
+                          <SelectTrigger data-testid="select-pulse-team">
+                            <SelectValue placeholder="Select a team..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {teams?.map(team => (
+                              <SelectItem key={team.id} value={team.id}>
+                                {team.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      {/* Owner */}
+                      <div className="space-y-2">
+                        <Label htmlFor="pulse-ownerId">Owner</Label>
+                        <Select value={pulseFormData.ownerId} onValueChange={(value) => setPulseFormData({ ...pulseFormData, ownerId: value })}>
+                          <SelectTrigger data-testid="select-pulse-owner">
+                            <SelectValue placeholder="Select an owner..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {companyUsers.map(user => (
+                              <SelectItem key={user.id} value={user.id}>
+                                {user.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
                       <div className="space-y-2">
                         <Label htmlFor="pulse-unitType">Unit</Label>
                         <Select value={pulseFormData.unitType} onValueChange={(value) => setPulseFormData({ ...pulseFormData, unitType: value })}>
@@ -390,6 +437,8 @@ export default function ScorecardLineItemsPage() {
                             setPulseFormData({
                               title: "",
                               description: "",
+                              teamId: "",
+                              ownerId: "",
                               unitType: "number",
                               orientationRule: "greater_than_or_equal",
                               goalValue: "",

@@ -3408,6 +3408,7 @@ export class DatabaseStorage implements IStorage {
     baseData: { 
       title: string; 
       description?: string; 
+      teamId?: string;
       unitType?: string; 
       goalValue?: string; 
       orientationRule?: string 
@@ -3421,6 +3422,7 @@ export class DatabaseStorage implements IStorage {
     const lineItemsToCreate = periods.map(period => ({
       title: `${baseData.title} (${period.charAt(0).toUpperCase() + period.slice(1)})`,
       description: baseData.description,
+      teamId: baseData.teamId || null,
       ownerId,
       periodInterval: period,
       unitType: (baseData.unitType as any) || 'number',

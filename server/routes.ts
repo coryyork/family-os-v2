@@ -3107,17 +3107,18 @@ export function registerRoutes(app: Express): Server {
   // Pulse Metric Routes
   app.post("/api/pulse-metrics", requireAuth, async (req, res, next) => {
     try {
-      const { title, description, unitType, goalValue, orientationRule } = req.body;
+      const { title, description, teamId, ownerId, unitType, goalValue, orientationRule } = req.body;
       
       const pulseLineItems = await storage.createPulseMetric(
         {
           title,
           description,
+          teamId,
           unitType,
           goalValue,
           orientationRule
         },
-        req.user!.id
+        ownerId || req.user!.id
       );
       
       res.status(201).json(pulseLineItems);
