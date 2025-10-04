@@ -3728,11 +3728,21 @@ export class DatabaseStorage implements IStorage {
       }
     }
     
-    // Look for existing entry
+    // Look for existing entry - must match lineItemId, scorecardId (or both null), and date
+    const whereConditions = entry.scorecardId
+      ? and(
+          eq(scorecardEntries.lineItemId, entry.lineItemId),
+          eq(scorecardEntries.scorecardId, entry.scorecardId)
+        )
+      : and(
+          eq(scorecardEntries.lineItemId, entry.lineItemId),
+          isNull(scorecardEntries.scorecardId)
+        );
+    
     const existingEntries = await db
       .select()
       .from(scorecardEntries)
-      .where(eq(scorecardEntries.lineItemId, entry.lineItemId));
+      .where(whereConditions);
     
     // Find matching entry by date comparison
     const periodStart = new Date(entry.periodStart);
