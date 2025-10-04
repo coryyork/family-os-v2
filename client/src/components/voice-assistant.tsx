@@ -27,12 +27,10 @@ export function VoiceAssistant() {
   const wsRef = useRef<WebSocket | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
-  const workletNodeRef = useRef<AudioWorkletNode | null>(null);
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const nextPlayTimeRef = useRef<number>(0);
   const activeAudioSourcesRef = useRef<AudioBufferSourceNode[]>([]);
-  const usingWorkletRef = useRef<boolean>(false);
   
   useEffect(() => {
     let isActive = true;
@@ -80,24 +78,6 @@ export function VoiceAssistant() {
           await audioContextRef.current.close();
         }
         audioContextRef.current = null;
-        // iOS needs a moment to fully release the context
-        await new Promise(resolve => setTimeout(resolve, 50));
-      }
-      
-      // CRITICAL FOR iOS: Create AudioContext BEFORE getUserMedia
-      // iOS Safari requires AudioContext to be created synchronously on user gesture
-      // Creating it after async getUserMedia breaks the gesture chain
-      const AudioContextClass = (window.AudioContext || (window as any).webkitAudioContext) as typeof AudioContext;
-      audioContextRef.current = new AudioContextClass({ 
-        sampleRate: 24000,
-        latencyHint: 'interactive'
-      });
-      console.log("🎵 Audio context created with sample rate:", audioContextRef.current.sampleRate);
-      
-      // Resume context if suspended (iOS Safari often starts suspended)
-      if (audioContextRef.current.state === 'suspended') {
-        await audioContextRef.current.resume();
-        console.log("🎵 AudioContext resumed from suspended state");
       }
       
       console.log("📱 Requesting microphone access...");
@@ -106,135 +86,80 @@ export function VoiceAssistant() {
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
-          sampleRate: { ideal: 24000, min: 16000, max: 48000 },
-          channelCount: 1
+          sampleRate: { ideal: 24000, min: 16000, max: 48000 }
         }
       });
       
       console.log("✅ Microphone access granted, audio tracks:", stream.getAudioTracks().length);
       streamRef.current = stream;
       
+      const AudioContextClass = (window.AudioContext || (window as any).webkitAudioContext) as typeof AudioContext;
+      audioContextRef.current = new AudioContextClass({ sampleRate: 24000 });
+      console.log("🎵 Audio context created with sample rate:", audioContextRef.current.sampleRate);
+      
       sourceRef.current = audioContextRef.current.createMediaStreamSource(stream);
+      // Reduced buffer size from 4096 to 1024 for ~40ms latency instead of ~170ms
+      processorRef.current = audioContextRef.current.createScriptProcessor(1024, 1, 1);
       
       let audioChunksSent = 0;
       let lastInterruptTime = 0;
       const INTERRUPT_COOLDOWN = 200; // ms
-      const RMS_THRESHOLD = 0.03;
       
-      // Try to use AudioWorklet (modern, better for iOS) with fallback to ScriptProcessorNode
-      const useAudioWorklet = typeof AudioWorkletNode !== 'undefined' && audioContextRef.current.audioWorklet;
-      
-      if (useAudioWorklet) {
-        try {
-          await audioContextRef.current.audioWorklet.addModule('/voice-processor-worklet.js');
-          workletNodeRef.current = new AudioWorkletNode(audioContextRef.current, 'voice-processor-worklet');
-          usingWorkletRef.current = true;
-          console.log('🎵 Using AudioWorklet for audio processing (modern)');
+      processorRef.current.onaudioprocess = (e) => {
+        if (wsRef.current?.readyState === WebSocket.OPEN && !isMuted) {
+          const inputData = e.inputBuffer.getChannelData(0);
           
-          workletNodeRef.current.port.onmessage = (event) => {
-            if (wsRef.current?.readyState === WebSocket.OPEN && !isMuted) {
-              const { data: pcm16, rms, chunkNumber } = event.data;
-              
-              // Voice activity detection for interruption
-              const now = Date.now();
-              if (rms > RMS_THRESHOLD && 
-                  (isSpeaking || activeAudioSourcesRef.current.length > 0) &&
-                  (now - lastInterruptTime) > INTERRUPT_COOLDOWN) {
-                console.log(`🚫 CLIENT INTERRUPT: User speaking (RMS: ${rms.toFixed(4)}) - stopping audio locally`);
-                stopAllAudio();
-                setIsSpeaking(false);
-                lastInterruptTime = now;
-              }
-              
-              // Send audio to server
-              const uint8Array = new Uint8Array(pcm16.buffer);
-              let binaryString = '';
-              for (let i = 0; i < uint8Array.length; i++) {
-                binaryString += String.fromCharCode(uint8Array[i]);
-              }
-              
-              wsRef.current.send(JSON.stringify({
-                type: "input_audio_buffer.append",
-                audio: btoa(binaryString)
-              }));
-              
-              if (chunkNumber % 50 === 0) {
-                console.log(`🎤 Sent ${chunkNumber} audio chunks (AudioWorklet)`);
-              }
-              
-              setIsListening(true);
-            }
-          };
-          
-          // Connect: source -> worklet -> destination (muted)
-          const gainNode = audioContextRef.current.createGain();
-          gainNode.gain.value = 0;
-          sourceRef.current.connect(workletNodeRef.current);
-          workletNodeRef.current.connect(gainNode);
-          gainNode.connect(audioContextRef.current.destination);
-          
-        } catch (err) {
-          console.log('⚠️ AudioWorklet failed, falling back to ScriptProcessorNode:', err);
-          usingWorkletRef.current = false;
-          setupScriptProcessor();
-        }
-      } else {
-        console.log('🎵 Using ScriptProcessorNode for audio processing (fallback)');
-        setupScriptProcessor();
-      }
-      
-      function setupScriptProcessor() {
-        processorRef.current = audioContextRef.current!.createScriptProcessor(1024, 1, 1);
-        
-        processorRef.current.onaudioprocess = (e) => {
-          if (wsRef.current?.readyState === WebSocket.OPEN && !isMuted) {
-            const inputData = e.inputBuffer.getChannelData(0);
-            
-            // Voice activity detection
-            let sumSquares = 0;
-            for (let i = 0; i < inputData.length; i++) {
-              sumSquares += inputData[i] * inputData[i];
-            }
-            const rms = Math.sqrt(sumSquares / inputData.length);
-            
-            const now = Date.now();
-            if (rms > RMS_THRESHOLD && 
-                (isSpeaking || activeAudioSourcesRef.current.length > 0) &&
-                (now - lastInterruptTime) > INTERRUPT_COOLDOWN) {
-              console.log(`🚫 CLIENT INTERRUPT: User speaking (RMS: ${rms.toFixed(4)}) - stopping audio locally`);
-              stopAllAudio();
-              setIsSpeaking(false);
-              lastInterruptTime = now;
-            }
-            
-            const pcm16 = convertFloat32ToPCM16(inputData);
-            const uint8Array = new Uint8Array(pcm16.buffer);
-            
-            let binaryString = '';
-            for (let i = 0; i < uint8Array.length; i++) {
-              binaryString += String.fromCharCode(uint8Array[i]);
-            }
-            
-            wsRef.current.send(JSON.stringify({
-              type: "input_audio_buffer.append",
-              audio: btoa(binaryString)
-            }));
-            
-            audioChunksSent++;
-            if (audioChunksSent % 50 === 0) {
-              console.log(`🎤 Sent ${audioChunksSent} audio chunks (ScriptProcessor)`);
-            }
-            
-            setIsListening(true);
+          // Client-side voice activity detection (VAD) for instant interruption
+          // Calculate RMS (Root Mean Square) to detect voice energy
+          let sumSquares = 0;
+          for (let i = 0; i < inputData.length; i++) {
+            sumSquares += inputData[i] * inputData[i];
           }
-        };
-        
-        const gainNode = audioContextRef.current!.createGain();
-        gainNode.gain.value = 0;
-        sourceRef.current!.connect(processorRef.current);
-        processorRef.current.connect(gainNode);
-        gainNode.connect(audioContextRef.current!.destination);
-      }
+          const rms = Math.sqrt(sumSquares / inputData.length);
+          
+          // If user is speaking (RMS above threshold) AND AI is currently speaking
+          // Immediately stop local playback (don't wait for server)
+          const now = Date.now();
+          const RMS_THRESHOLD = 0.03; // Adjust if too sensitive/insensitive
+          if (rms > RMS_THRESHOLD && 
+              (isSpeaking || activeAudioSourcesRef.current.length > 0) &&
+              (now - lastInterruptTime) > INTERRUPT_COOLDOWN) {
+            console.log(`🚫 CLIENT INTERRUPT: User speaking (RMS: ${rms.toFixed(4)}) - stopping audio locally`);
+            stopAllAudio();
+            setIsSpeaking(false);
+            // Let server-side VAD handle response cancellation naturally after collecting enough audio
+            lastInterruptTime = now;
+          }
+          
+          const pcm16 = convertFloat32ToPCM16(inputData);
+          const uint8Array = new Uint8Array(pcm16.buffer);
+          
+          let binaryString = '';
+          for (let i = 0; i < uint8Array.length; i++) {
+            binaryString += String.fromCharCode(uint8Array[i]);
+          }
+          
+          wsRef.current.send(JSON.stringify({
+            type: "input_audio_buffer.append",
+            audio: btoa(binaryString)
+          }));
+          
+          audioChunksSent++;
+          if (audioChunksSent % 50 === 0) {
+            console.log(`🎤 Sent ${audioChunksSent} audio chunks (${uint8Array.length} bytes each)`);
+          }
+          
+          setIsListening(true);
+        }
+      };
+      
+      // Create a gain node set to 0 to prevent audio feedback while still processing
+      const gainNode = audioContextRef.current.createGain();
+      gainNode.gain.value = 0; // Mute the input so we don't hear ourselves
+      
+      sourceRef.current.connect(processorRef.current);
+      processorRef.current.connect(gainNode);
+      gainNode.connect(audioContextRef.current.destination);
       
     } catch (err: any) {
       throw new Error(`Microphone access denied: ${err.message}`);
@@ -392,61 +317,26 @@ export function VoiceAssistant() {
     // Stop all active audio sources first
     stopAllAudio();
     
-    // Disconnect audio nodes in reverse order of creation
-    if (workletNodeRef.current) {
-      try {
-        workletNodeRef.current.port.onmessage = null;
-        workletNodeRef.current.disconnect();
-        console.log('🎵 AudioWorklet node disconnected');
-      } catch (e) {
-        console.log('Worklet already disconnected');
-      }
-      workletNodeRef.current = null;
-    }
-    
     if (processorRef.current) {
-      try {
-        processorRef.current.onaudioprocess = null; // Remove handler first
-        processorRef.current.disconnect();
-        console.log('🎵 ScriptProcessor node disconnected');
-      } catch (e) {
-        console.log('Processor already disconnected');
-      }
+      processorRef.current.disconnect();
       processorRef.current = null;
     }
     
-    usingWorkletRef.current = false;
-    
     if (sourceRef.current) {
-      try {
-        sourceRef.current.disconnect();
-      } catch (e) {
-        console.log('Source already disconnected');
-      }
+      sourceRef.current.disconnect();
       sourceRef.current = null;
     }
     
-    // Stop all media tracks before closing context
     if (streamRef.current) {
-      streamRef.current.getTracks().forEach(track => {
-        track.stop();
-        console.log('🎤 Stopped track:', track.kind);
-      });
+      streamRef.current.getTracks().forEach(track => track.stop());
       streamRef.current = null;
     }
     
-    // CRITICAL: Properly close AudioContext for iOS (4 context limit)
+    // CRITICAL: Wait for AudioContext to fully close on iOS
     if (audioContextRef.current) {
       try {
-        const currentState = audioContextRef.current.state;
-        console.log('🎵 Closing AudioContext, current state:', currentState);
-        
-        if (currentState !== 'closed') {
-          // Suspend first to stop any processing
-          if (currentState === 'running') {
-            await audioContextRef.current.suspend();
-          }
-          // Then close
+        if (audioContextRef.current.state !== 'closed') {
+          console.log('🎵 Closing AudioContext, current state:', audioContextRef.current.state);
           await audioContextRef.current.close();
           console.log('✅ AudioContext closed successfully');
         }
