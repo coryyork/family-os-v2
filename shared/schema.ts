@@ -29,6 +29,9 @@ export const meetingStatusEnum = pgEnum("meeting_status", ["scheduled", "in_prog
 export const meetingSessionStatusEnum = pgEnum("meeting_session_status", ["pending", "in_progress", "completed", "skipped"]);
 export const meetingAttendeeStatusEnum = pgEnum("meeting_attendee_status", ["invited", "accepted", "declined", "attended"]);
 
+// IDS (Identify, Discuss, Solve) framework enum
+export const idsStageEnum = pgEnum("ids_stage", ["identify", "discuss", "solve"]);
+
 // Companies table
 export const companies = pgTable("companies", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -153,6 +156,14 @@ export const issues = pgTable("issues", {
   reporterId: varchar("reporter_id").references(() => users.id),
   goalId: varchar("goal_id").references(() => goals.id),
   issueType: issueTypeEnum("issue_type").default("short_term"),
+  idsStage: idsStageEnum("ids_stage").default("identify"),
+  initialSymptom: text("initial_symptom"),
+  whyAnswers: json("why_answers"),
+  coreIssue: text("core_issue"),
+  coreIssueConfirmed: boolean("core_issue_confirmed").default(false),
+  proposedSolutions: json("proposed_solutions"),
+  selectedSolutionIds: text("selected_solution_ids").array(),
+  recommendedSolutionId: text("recommended_solution_id"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
