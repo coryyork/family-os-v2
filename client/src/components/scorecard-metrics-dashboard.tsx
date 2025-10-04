@@ -55,7 +55,7 @@ export default function ScorecardMetricsDashboard() {
               "GET",
               `/api/scorecard-line-items/${metricId}/entries`
             );
-            const entries = await response.json();
+            const entries: ScorecardEntry[] = await response.json();
             entriesByMetric[metricId] = entries;
           } catch (error) {
             console.error(`Failed to load entries for metric ${metricId}:`, error);
