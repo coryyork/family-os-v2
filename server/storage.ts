@@ -3419,6 +3419,29 @@ export class DatabaseStorage implements IStorage {
     const periods: ('daily' | 'weekly' | 'monthly' | 'quarterly' | 'annual')[] = 
       ['daily', 'weekly', 'monthly', 'quarterly', 'annual'];
     
+    // Calculate period-specific goals based on daily goal
+    const calculatePeriodGoal = (dailyGoal: string | undefined, period: string): string | undefined => {
+      if (!dailyGoal) return undefined;
+      
+      const dailyGoalNum = parseFloat(dailyGoal);
+      if (isNaN(dailyGoalNum)) return dailyGoal;
+      
+      switch (period) {
+        case 'daily':
+          return dailyGoal;
+        case 'weekly':
+          return (dailyGoalNum * 7).toString();
+        case 'monthly':
+          return (dailyGoalNum * 30).toString();
+        case 'quarterly':
+          return (dailyGoalNum * 90).toString();
+        case 'annual':
+          return (dailyGoalNum * 365).toString();
+        default:
+          return dailyGoal;
+      }
+    };
+    
     const lineItemsToCreate = periods.map(period => ({
       title: `${baseData.title} (${period.charAt(0).toUpperCase() + period.slice(1)})`,
       description: baseData.description,
@@ -3427,7 +3450,7 @@ export class DatabaseStorage implements IStorage {
       periodInterval: period,
       unitType: (baseData.unitType as any) || 'number',
       orientationRule: (baseData.orientationRule as any) || 'greater_than_or_equal',
-      goalValue: baseData.goalValue,
+      goalValue: calculatePeriodGoal(baseData.goalValue, period),
       showTotal: true,
       showAverage: true,
       showGoal: !!baseData.goalValue,

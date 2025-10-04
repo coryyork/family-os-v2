@@ -420,14 +420,17 @@ export default function ScorecardLineItemsPage() {
                       </div>
 
                       <div className="space-y-2">
-                        <Label htmlFor="pulse-goalValue">Goal Value (Optional)</Label>
+                        <Label htmlFor="pulse-goalValue">Daily Goal (Optional)</Label>
                         <Input
                           id="pulse-goalValue"
-                          placeholder="Enter goal value..."
+                          placeholder="Enter daily goal value..."
                           value={pulseFormData.goalValue}
                           onChange={(e) => setPulseFormData({ ...pulseFormData, goalValue: e.target.value })}
                           data-testid="input-pulse-goal-value"
                         />
+                        <p className="text-xs text-muted-foreground">
+                          Weekly, monthly, quarterly, and annual goals will be calculated automatically (e.g., daily goal × 7 for weekly)
+                        </p>
                       </div>
 
                       <div className="flex justify-end space-x-2 pt-4">
