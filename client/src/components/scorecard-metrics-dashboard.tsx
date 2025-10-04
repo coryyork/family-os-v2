@@ -383,7 +383,10 @@ export default function ScorecardMetricsDashboard() {
             <thead>
               <tr>
                 <th className="text-left p-2 border-b font-medium">Measurable</th>
-                <th className="text-center p-2 border-b font-medium bg-blue-50 dark:bg-blue-900/20">Total</th>
+                <th className="text-center p-2 border-b font-medium bg-blue-50 dark:bg-blue-900/20">
+                  <div>Total</div>
+                  <div className="text-[10px] font-normal text-muted-foreground">Sum</div>
+                </th>
                 <th className="text-center p-2 border-b font-medium bg-yellow-50 dark:bg-yellow-900/20">Goal</th>
                 {periods.map((period) => (
                   <th key={period.dateKey} className="text-center p-2 border-b font-medium min-w-[100px]">
@@ -413,15 +416,27 @@ export default function ScorecardMetricsDashboard() {
                   
                   {/* Total Column */}
                   <td className="p-2 border-b bg-blue-50 dark:bg-blue-900/20">
-                    <div className="text-center text-sm font-semibold text-blue-700 dark:text-blue-300">
-                      {(() => {
-                        const total = periods.reduce((sum, period) => {
-                          const entryKey = `${metric.id}-${period.dateKey}`;
-                          const value = parseFloat(dailyData[entryKey] || '0') || 0;
-                          return sum + value;
-                        }, 0);
-                        return total > 0 ? total.toFixed(1).replace(/\.0$/, '') : '—';
-                      })()}
+                    <div className="text-center">
+                      <div className="text-sm font-semibold text-blue-700 dark:text-blue-300">
+                        {(() => {
+                          const total = periods.reduce((sum, period) => {
+                            const entryKey = `${metric.id}-${period.dateKey}`;
+                            const value = parseFloat(dailyData[entryKey] || '0') || 0;
+                            return sum + value;
+                          }, 0);
+                          return total > 0 ? total.toFixed(1).replace(/\.0$/, '') : '—';
+                        })()}
+                      </div>
+                      <div className="text-[10px] text-muted-foreground">
+                        {(() => {
+                          const nonZeroCount = periods.filter(period => {
+                            const entryKey = `${metric.id}-${period.dateKey}`;
+                            const value = parseFloat(dailyData[entryKey] || '0') || 0;
+                            return value > 0;
+                          }).length;
+                          return nonZeroCount > 0 ? `(${nonZeroCount} of ${periods.length})` : '';
+                        })()}
+                      </div>
                     </div>
                   </td>
                   
@@ -525,16 +540,28 @@ export default function ScorecardMetricsDashboard() {
                   )}
                   <div className="flex items-center gap-1">
                     <span className="text-muted-foreground">Total:</span>
-                    <span className="font-medium text-blue-600 dark:text-blue-400">
-                      {(() => {
-                        const total = mobilePeriods.reduce((sum, period) => {
-                          const entryKey = `${metric.id}-${period.dateKey}`;
-                          const value = parseFloat(dailyData[entryKey] || '0') || 0;
-                          return sum + value;
-                        }, 0);
-                        return total > 0 ? total.toFixed(1).replace(/\.0$/, '') : '—';
-                      })()}
-                    </span>
+                    <div className="flex items-center gap-1">
+                      <span className="font-medium text-blue-600 dark:text-blue-400">
+                        {(() => {
+                          const total = mobilePeriods.reduce((sum, period) => {
+                            const entryKey = `${metric.id}-${period.dateKey}`;
+                            const value = parseFloat(dailyData[entryKey] || '0') || 0;
+                            return sum + value;
+                          }, 0);
+                          return total > 0 ? total.toFixed(1).replace(/\.0$/, '') : '—';
+                        })()}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground">
+                        {(() => {
+                          const nonZeroCount = mobilePeriods.filter(period => {
+                            const entryKey = `${metric.id}-${period.dateKey}`;
+                            const value = parseFloat(dailyData[entryKey] || '0') || 0;
+                            return value > 0;
+                          }).length;
+                          return nonZeroCount > 0 ? `(${nonZeroCount}/${mobilePeriods.length})` : '';
+                        })()}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
