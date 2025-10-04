@@ -177,6 +177,28 @@ export default function ScorecardMetricsDashboard() {
     },
   });
 
+  const updateGoalMutation = useMutation({
+    mutationFn: async ({ id, goalValue }: { id: string; goalValue: string }) => {
+      return await apiRequest("PATCH", `/api/scorecard-line-items/${id}`, { goalValue });
+    },
+    onSuccess: () => {
+      if (user?.id) {
+        queryClient.invalidateQueries({ queryKey: [`/api/users/${user.id}/scorecard-line-items`] });
+      }
+      toast({
+        title: "Success",
+        description: "Goal updated successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update goal",
+        variant: "destructive",
+      });
+    },
+  });
+
   const debouncedSaveEntry = (lineItemId: string, periodDateKey: string, value: string, period: string) => {
     if (saveTimeout) {
       clearTimeout(saveTimeout);
