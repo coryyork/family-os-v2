@@ -3420,7 +3420,7 @@ export class DatabaseStorage implements IStorage {
     const periods: ('daily' | 'weekly' | 'monthly' | 'quarterly' | 'annual')[] = 
       ['daily', 'weekly', 'monthly', 'quarterly', 'annual'];
     
-    // Calculate period-specific goals based on daily goal
+    // Calculate period-specific goals based on daily goal (using working days)
     const calculatePeriodGoal = (dailyGoal: string | undefined, period: string): string | undefined => {
       if (!dailyGoal) return undefined;
       
@@ -3431,13 +3431,13 @@ export class DatabaseStorage implements IStorage {
         case 'daily':
           return dailyGoal;
         case 'weekly':
-          return (dailyGoalNum * 7).toString();
+          return (dailyGoalNum * 5).toString(); // 5 working days per week
         case 'monthly':
-          return (dailyGoalNum * 30).toString();
+          return (dailyGoalNum * 20).toString(); // 20 working days per month
         case 'quarterly':
-          return (dailyGoalNum * 90).toString();
+          return (dailyGoalNum * 60).toString(); // 60 working days per quarter (3 months × 20)
         case 'annual':
-          return (dailyGoalNum * 365).toString();
+          return (dailyGoalNum * 250).toString(); // 250 working days per year (50 weeks × 5)
         default:
           return dailyGoal;
       }

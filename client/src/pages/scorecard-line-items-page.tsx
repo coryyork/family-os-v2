@@ -429,7 +429,7 @@ export default function ScorecardLineItemsPage() {
                           data-testid="input-pulse-goal-value"
                         />
                         <p className="text-xs text-muted-foreground">
-                          Weekly, monthly, quarterly, and annual goals will be calculated automatically (e.g., daily goal × 7 for weekly)
+                          Goals calculated based on working days: Weekly (×5), Monthly (×20), Quarterly (×60), Annual (×250)
                         </p>
                       </div>
 
