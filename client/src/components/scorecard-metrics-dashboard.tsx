@@ -27,6 +27,9 @@ export default function ScorecardMetricsDashboard() {
   // Debounced save timeout
   const [saveTimeout, setSaveTimeout] = useState<NodeJS.Timeout | null>(null);
 
+  // Goal editing state
+  const [editingGoals, setEditingGoals] = useState<Record<string, string>>({});
+
   // Fetch user's scorecard line items
   const { data: metrics = [], isLoading: metricsLoading } = useQuery<ExtendedScorecardLineItem[]>({
     queryKey: [`/api/users/${user?.id}/scorecard-line-items`],
@@ -164,8 +167,10 @@ export default function ScorecardMetricsDashboard() {
       return await apiRequest("POST", `/api/scorecard-entries`, entryData);
     },
     onSuccess: () => {
+      // Invalidate both line items and entries queries to ensure data is refreshed
       if (user?.id) {
         queryClient.invalidateQueries({ queryKey: [`/api/users/${user.id}/scorecard-line-items`] });
+        queryClient.invalidateQueries({ queryKey: [`/api/scorecard-entries`] });
       }
     },
     onError: (error) => {
