@@ -24,6 +24,9 @@ export default function ScorecardMetricsDashboard() {
   // Daily data state for entries
   const [dailyData, setDailyData] = useState<{[key: string]: string}>({});
   
+  // Editing goals state
+  const [editingGoals, setEditingGoals] = useState<Record<string, string>>({});
+  
   // Debounced save timeout
   const [saveTimeout, setSaveTimeout] = useState<NodeJS.Timeout | null>(null);
 
