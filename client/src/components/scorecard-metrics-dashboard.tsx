@@ -48,10 +48,11 @@ export default function ScorecardMetricsDashboard() {
       await Promise.all(
         metricIds.map(async (metricId) => {
           try {
-            const entries = await apiRequest<ScorecardEntry[]>(
+            const response = await apiRequest(
               "GET",
               `/api/scorecard-line-items/${metricId}/entries`
             );
+            const entries = await response.json();
             entriesByMetric[metricId] = entries;
           } catch (error) {
             console.error(`Failed to load entries for metric ${metricId}:`, error);
