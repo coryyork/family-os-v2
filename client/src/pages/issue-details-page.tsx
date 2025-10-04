@@ -10,7 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useLocation, useParams } from "wouter";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -25,6 +25,7 @@ import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { 
   ArrowLeft, 
   Bug, 
@@ -46,7 +47,15 @@ import {
   MoreVertical,
   Paperclip,
   Trash2,
-  Upload
+  Upload,
+  Lightbulb,
+  Target,
+  TrendingUp,
+  Users,
+  Sparkles,
+  ThumbsUp,
+  Star,
+  ArrowRight
 } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -59,6 +68,19 @@ interface IssueWithDetails extends Issue {
   updatedAt?: string;
 }
 
+interface WhyAnswer {
+  question: string;
+  answer: string;
+}
+
+interface ProposedSolution {
+  id: string;
+  userId: string;
+  userName: string;
+  solution: string;
+  createdAt: string;
+}
+
 export default function IssueDetailsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -66,17 +88,22 @@ export default function IssueDetailsPage() {
   const [, setLocation] = useLocation();
   const params = useParams();
   
-  // Manual extraction since useParams() might not be working consistently
   const issueId = params.issueId || location.split('/').pop();
   
   // Edit states
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [editedDescription, setEditedDescription] = useState("");
   
+  // IDS workflow states
+  const [whyAnswers, setWhyAnswers] = useState<WhyAnswer[]>([]);
+  const [currentWhyAnswer, setCurrentWhyAnswer] = useState("");
+  const [coreIssueStatement, setCoreIssueStatement] = useState("");
+  const [proposedSolution, setProposedSolution] = useState("");
+  const [aiSuggestion, setAiSuggestion] = useState("");
+  const [loadingAI, setLoadingAI] = useState(false);
+  
   // Todo creation states
   const [showCreateTodo, setShowCreateTodo] = useState(false);
-  
-  // Date picker state
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
 
   // File upload state
@@ -121,6 +148,18 @@ export default function IssueDetailsPage() {
     enabled: !!issueId,
   });
 
+  // Initialize IDS workflow data from issue
+  useEffect(() => {
+    if (issue) {
+      if (issue.whyAnswers) {
+        setWhyAnswers(issue.whyAnswers as WhyAnswer[]);
+      }
+      if (issue.coreIssue) {
+        setCoreIssueStatement(issue.coreIssue);
+      }
+    }
+  }, [issue]);
+
   // File upload mutation
   const uploadFileMutation = useMutation({
     mutationFn: async (fileData: { fileUrl: string; fileName: string; fileSize: number; mimeType: string }) => {
@@ -158,6 +197,143 @@ export default function IssueDetailsPage() {
       });
     },
   });
+
+  // Update issue mutation
+  const updateIssueMutation = useMutation({
+    mutationFn: async (updates: Partial<Issue>) => {
+      const res = await apiRequest("PATCH", `/api/issues/${issueId}`, updates);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "issues"] });
+      toast({
+        title: "Success",
+        description: "Issue updated successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update issue",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // AI assistance function
+  const getAISuggestion = async (type: 'problem' | 'why' | 'solution', context: string) => {
+    setLoadingAI(true);
+    setAiSuggestion("");
+    
+    try {
+      const prompts = {
+        problem: `Based on this issue description: "${context}", suggest a clearer problem statement that gets to the root cause. Keep it concise and specific.`,
+        why: `I'm doing the 5 Whys analysis. Current context: ${whyAnswers.map((w, i) => `Why ${i + 1}: ${w.answer}`).join('. ')}. Last answer: "${context}". Ask a deeper "why" question to dig into the root cause. Use coaching questions like "What's the real challenge here?" or "What's preventing this from working?"`,
+        solution: `Based on this core issue: "${coreIssueStatement}", suggest 3 creative solutions. Core issue context: ${context}. Provide actionable, specific ideas.`
+      };
+
+      const response = await fetch('/api/ai/suggest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ 
+          prompt: prompts[type],
+          context: { issue: issue?.title, description: issue?.description }
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error('AI suggestion failed');
+      }
+
+      const data = await response.json();
+      setAiSuggestion(data.suggestion);
+    } catch (error) {
+      console.error('AI error:', error);
+      toast({
+        title: "AI Assistant",
+        description: "Unable to generate suggestion at this time",
+        variant: "destructive"
+      });
+    } finally {
+      setLoadingAI(false);
+    }
+  };
+
+  // IDS workflow handlers
+  const handleAddWhy = () => {
+    if (currentWhyAnswer.trim()) {
+      const newWhy: WhyAnswer = {
+        question: `Why ${whyAnswers.length + 1}?`,
+        answer: currentWhyAnswer.trim()
+      };
+      const newWhyAnswers = [...whyAnswers, newWhy];
+      setWhyAnswers(newWhyAnswers);
+      setCurrentWhyAnswer("");
+      
+      // Save to backend
+      updateIssueMutation.mutate({ whyAnswers: newWhyAnswers as any });
+    }
+  };
+
+  const handleRemoveWhy = (index: number) => {
+    const newWhyAnswers = whyAnswers.filter((_, i) => i !== index);
+    setWhyAnswers(newWhyAnswers);
+    updateIssueMutation.mutate({ whyAnswers: newWhyAnswers as any });
+  };
+
+  const handleSaveCoreIssue = () => {
+    if (coreIssueStatement.trim()) {
+      updateIssueMutation.mutate({ 
+        coreIssue: coreIssueStatement.trim(),
+        idsStage: 'discuss' as any
+      });
+    }
+  };
+
+  const handleConfirmCoreIssue = () => {
+    updateIssueMutation.mutate({ 
+      coreIssueConfirmed: true,
+      idsStage: 'discuss' as any
+    });
+  };
+
+  const handleProposeSolution = () => {
+    if (proposedSolution.trim()) {
+      const currentSolutions = (issue?.proposedSolutions as ProposedSolution[]) || [];
+      const newSolution: ProposedSolution = {
+        id: `sol-${Date.now()}`,
+        userId: user!.id,
+        userName: user!.name,
+        solution: proposedSolution.trim(),
+        createdAt: new Date().toISOString()
+      };
+      
+      const updatedSolutions = [...currentSolutions, newSolution];
+      updateIssueMutation.mutate({ proposedSolutions: updatedSolutions as any });
+      setProposedSolution("");
+    }
+  };
+
+  const handleSelectSolutions = (solutionIds: string[]) => {
+    if (solutionIds.length > 3) {
+      toast({
+        title: "Too many solutions",
+        description: "Please select exactly 3 solutions",
+        variant: "destructive"
+      });
+      return;
+    }
+    updateIssueMutation.mutate({ selectedSolutionIds: solutionIds });
+  };
+
+  const handleSetRecommendation = (solutionId: string) => {
+    updateIssueMutation.mutate({ 
+      recommendedSolutionId: solutionId,
+      idsStage: 'solve' as any
+    });
+  };
 
   // Update issue status mutation
   const updateIssueStatusMutation = useMutation({
@@ -228,30 +404,6 @@ export default function IssueDetailsPage() {
     },
   });
 
-  // Update issue description mutation
-  const updateIssueDescriptionMutation = useMutation({
-    mutationFn: async ({ description }: { description: string }) => {
-      const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { description });
-      return await res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId] });
-      queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "issues"] });
-      setIsEditingDescription(false);
-      toast({
-        title: "Success",
-        description: "Issue description updated successfully",
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to update issue description",
-        variant: "destructive",
-      });
-    },
-  });
-
   // Todo form schema
   const todoFormSchema = insertTodoSchema.extend({
     teamId: z.string().min(1, "Team is required"),
@@ -301,7 +453,6 @@ export default function IssueDetailsPage() {
       const isCurrentAssigneeInTeam = selectedTeamMembers.some(member => member.id === currentAssignee);
       
       if (!isCurrentAssigneeInTeam) {
-        // If current user is in the team, select them, otherwise select first team member
         const userInTeam = selectedTeamMembers.find(member => member.id === user?.id);
         const defaultAssignee = userInTeam ? user!.id : selectedTeamMembers[0]?.id;
         
@@ -334,7 +485,6 @@ export default function IssueDetailsPage() {
         issueId: issueId,
       });
     } else {
-      // Also close date picker when hiding the form
       setIsDatePickerOpen(false);
     }
   }, [showCreateTodo, issue?.teamId, user?.id, issueId]);
@@ -342,7 +492,6 @@ export default function IssueDetailsPage() {
   // Create todo from issue mutation
   const createTodoMutation = useMutation({
     mutationFn: async (todoData: TodoFormData) => {
-      // Combine date and time if date is selected
       let finalDueDate = null;
       if (todoData.dueDate) {
         const [hours24, period] = selectedTime.period === "AM" ? 
@@ -448,7 +597,6 @@ export default function IssueDetailsPage() {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
   };
 
-  // Helper functions for file upload
   const getUploadParameters = async () => {
     const response = await fetch(`/api/issues/${issueId}/files/upload-url`, {
       method: 'POST',
@@ -465,7 +613,6 @@ export default function IssueDetailsPage() {
   };
 
   const handleFileUploadComplete = (result: any) => {
-    // Handle Uppy result format
     if (result.successful && result.successful.length > 0) {
       result.successful.forEach((file: any) => {
         uploadFileMutation.mutate({
@@ -478,26 +625,6 @@ export default function IssueDetailsPage() {
     }
   };
 
-  // Description edit handlers
-  const handleStartEditDescription = () => {
-    setEditedDescription(issue?.description || "");
-    setIsEditingDescription(true);
-  };
-
-  const handleSaveDescription = () => {
-    if (editedDescription.trim() !== (issue?.description || "")) {
-      updateIssueDescriptionMutation.mutate({ description: editedDescription.trim() });
-    } else {
-      setIsEditingDescription(false);
-    }
-  };
-
-  const handleCancelEditDescription = () => {
-    setEditedDescription("");
-    setIsEditingDescription(false);
-  };
-
-  // Todo form handlers
   const onTodoSubmit = (data: TodoFormData) => {
     createTodoMutation.mutate(data);
   };
@@ -507,6 +634,12 @@ export default function IssueDetailsPage() {
     setIsDatePickerOpen(false);
     todoForm.reset();
   };
+
+  const proposedSolutions = (issue?.proposedSolutions as ProposedSolution[]) || [];
+  const selectedSolutionIds = issue?.selectedSolutionIds || [];
+  const recommendedSolutionId = issue?.recommendedSolutionId;
+  const selectedSolutions = proposedSolutions.filter(s => selectedSolutionIds.includes(s.id));
+  const isOwner = user?.id === issue?.assigneeId;
 
   if (issueLoading) {
     return (
@@ -518,8 +651,7 @@ export default function IssueDetailsPage() {
     );
   }
 
-  if (issueError) {
-    console.error("Issue fetch error:", issueError);
+  if (issueError || !issue) {
     return (
       <div className="flex h-screen overflow-hidden bg-background">
         <div className="flex-1 flex items-center justify-center">
@@ -527,24 +659,6 @@ export default function IssueDetailsPage() {
             <Bug className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
             <h2 className="text-xl font-semibold text-card-foreground mb-2">Error Loading Issue</h2>
             <p className="text-muted-foreground mb-4">Failed to load issue details. Please try again.</p>
-            <Button onClick={() => setLocation("/issues")}>
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Back to Issues
-            </Button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (!issue && !issueLoading) {
-    return (
-      <div className="flex h-screen overflow-hidden bg-background">
-        <div className="flex-1 flex items-center justify-center">
-          <div className="text-center">
-            <Bug className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
-            <h2 className="text-xl font-semibold text-card-foreground mb-2">Issue Not Found</h2>
-            <p className="text-muted-foreground mb-4">The issue you're looking for doesn't exist.</p>
             <Button onClick={() => setLocation("/issues")}>
               <ArrowLeft className="h-4 w-4 mr-2" />
               Back to Issues
@@ -571,10 +685,9 @@ export default function IssueDetailsPage() {
           onTeamChange={() => {}}
         />
         <main className="flex-1 overflow-auto p-6">
-          <div className="max-w-full space-y-6" data-testid="issue-details-page">
+          <div className="max-w-7xl mx-auto space-y-6" data-testid="issue-details-page">
             {/* Header */}
-            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-6 shadow-sm max-w-full overflow-hidden">
-              {/* Navigation */}
+            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-6 shadow-sm">
               <div className="mb-6">
                 <Button 
                   variant="ghost" 
@@ -588,28 +701,25 @@ export default function IssueDetailsPage() {
                 </Button>
               </div>
 
-              {/* Issue Title */}
               <div className="mb-6">
                 <div className="flex items-start gap-3 mb-2">
                   <Bug className="h-8 w-8 text-red-500 mt-1" />
                   <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100" data-testid="text-issue-title">
-                    {issue?.title || 'Unknown Issue'}
+                    {issue.title}
                   </h1>
                 </div>
-                {issue?.description && (
-                  <p className="text-gray-600 dark:text-gray-400 text-lg leading-relaxed line-clamp-2 ml-11">
-                    {issue?.description}
+                {issue.description && (
+                  <p className="text-gray-600 dark:text-gray-400 text-lg leading-relaxed ml-11">
+                    {issue.description}
                   </p>
                 )}
               </div>
 
-              {/* Issue Metadata */}
-              <div className="flex flex-wrap items-center gap-4 ml-11 overflow-x-auto">
-                {/* Status Badge */}
+              <div className="flex flex-wrap items-center gap-4 ml-11">
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Status:</span>
                   <Select 
-                    value={issue?.status || 'open'} 
+                    value={issue.status || 'open'} 
                     onValueChange={(value) => updateIssueStatusMutation.mutate({ status: value })}
                     disabled={updateIssueStatusMutation.isPending}
                   >
@@ -619,9 +729,9 @@ export default function IssueDetailsPage() {
                     >
                       <SelectValue>
                         <div className="flex items-center gap-2">
-                          {getStatusIcon(issue?.status || "open")}
+                          {getStatusIcon(issue.status || "open")}
                           <span className="font-medium">
-                            {formatStatus(issue?.status || "open")}
+                            {formatStatus(issue.status || "open")}
                           </span>
                         </div>
                       </SelectValue>
@@ -655,74 +765,66 @@ export default function IssueDetailsPage() {
                   </Select>
                 </div>
 
-                {/* Priority Badge */}
+                <Separator orientation="vertical" className="h-8" />
+
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Priority:</span>
                   <Select 
-                    value={issue?.priority || '3'} 
+                    value={issue.priority || '3'} 
                     onValueChange={(value) => updateIssuePriorityMutation.mutate({ priority: value })}
                     disabled={updateIssuePriorityMutation.isPending}
                   >
                     <SelectTrigger 
-                      className="w-40 sm:w-44 h-10 font-medium border-2 shadow-sm"
+                      className="w-32 sm:w-36 h-10 font-medium border-2 shadow-sm"
                       data-testid="select-priority-trigger"
                     >
                       <SelectValue>
-                        <Badge variant={getLevelBadgeVariant(issue?.priority || '3')} className="font-medium">
-                          {getLevelLabel(issue?.priority || '3')}
+                        <Badge variant={getLevelBadgeVariant(issue.priority || "3")} className="font-medium">
+                          Level {issue.priority || "3"}
                         </Badge>
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="5" data-testid="select-priority-5">
-                        <Badge variant="destructive" className="font-medium">Level 5 (Highest)</Badge>
-                      </SelectItem>
-                      <SelectItem value="4" data-testid="select-priority-4">
-                        <Badge variant="default" className="font-medium">Level 4</Badge>
-                      </SelectItem>
-                      <SelectItem value="3" data-testid="select-priority-3">
-                        <Badge variant="secondary" className="font-medium">Level 3</Badge>
-                      </SelectItem>
-                      <SelectItem value="2" data-testid="select-priority-2">
-                        <Badge variant="outline" className="font-medium">Level 2</Badge>
-                      </SelectItem>
-                      <SelectItem value="1" data-testid="select-priority-1">
-                        <Badge variant="outline" className="font-medium">Level 1 (Lowest)</Badge>
-                      </SelectItem>
+                      {["5", "4", "3", "2", "1"].map((level) => (
+                        <SelectItem key={level} value={level} data-testid={`select-priority-${level}`}>
+                          <Badge variant={getLevelBadgeVariant(level)} className="font-medium">
+                            {getLevelLabel(level)}
+                          </Badge>
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
 
-                {/* Assignee */}
+                <Separator orientation="vertical" className="h-8" />
+
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Assignee:</span>
                   <Select 
-                    value={issue?.assigneeId || "unassigned"} 
-                    onValueChange={(value) => updateIssueAssigneeMutation.mutate({ 
-                      assigneeId: value === "unassigned" ? null : value 
-                    })}
+                    value={issue.assigneeId || "unassigned"} 
+                    onValueChange={(value) => updateIssueAssigneeMutation.mutate({ assigneeId: value === "unassigned" ? null : value })}
                     disabled={updateIssueAssigneeMutation.isPending}
                   >
                     <SelectTrigger 
-                      className="w-44 sm:w-48 h-10 font-medium border-2 shadow-sm"
+                      className="w-44 h-10 font-medium border-2 shadow-sm"
                       data-testid="select-assignee-trigger"
                     >
                       <SelectValue>
                         <div className="flex items-center gap-2">
-                          {issue?.assigneeId ? (
+                          {issue.assignee ? (
                             <>
-                              <Avatar className="h-6 w-6">
-                                <AvatarImage src={issue?.assigneeId ? `/api/avatar/${issue.assigneeId}` : undefined} alt={getAssigneeName(issue?.assigneeId)} />
+                              <Avatar className="h-5 w-5">
+                                <AvatarImage src={`/api/avatar/${issue.assignee.id}`} alt={issue.assignee.name} />
                                 <AvatarFallback className="text-xs">
-                                  {getUserInitials(getAssigneeName(issue?.assigneeId))}
+                                  {getUserInitials(issue.assignee.name)}
                                 </AvatarFallback>
                               </Avatar>
-                              <span className="font-medium">{getAssigneeName(issue?.assigneeId)}</span>
+                              <span>{issue.assignee.name}</span>
                             </>
                           ) : (
                             <>
                               <UserIcon className="h-4 w-4" />
-                              <span className="font-medium">Unassigned</span>
+                              <span>Unassigned</span>
                             </>
                           )}
                         </div>
@@ -738,149 +840,650 @@ export default function IssueDetailsPage() {
                       {teamMembers?.map((member) => (
                         <SelectItem key={member.id} value={member.id} data-testid={`select-assignee-${member.id}`}>
                           <div className="flex items-center gap-2">
-                            <Avatar className="h-6 w-6">
+                            <Avatar className="h-5 w-5">
                               <AvatarImage src={`/api/avatar/${member.id}`} alt={member.name} />
                               <AvatarFallback className="text-xs">
                                 {getUserInitials(member.name)}
                               </AvatarFallback>
                             </Avatar>
-                            {member.name}
+                            <span>{member.name}</span>
                           </div>
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
-
-                {/* Created Date */}
-                <div className="flex items-center gap-3">
-                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Created:</span>
-                  <div className="flex items-center gap-2">
-                    <Calendar className="h-4 w-4 text-gray-500" />
-                    <span className="text-sm text-gray-700 dark:text-gray-300" data-testid="text-created-date">
-                      {issue?.createdAt ? format(new Date(issue.createdAt), 'MMM d, yyyy') : 'Unknown'}
-                    </span>
-                  </div>
-                </div>
               </div>
             </div>
 
-            {/* Two Column Layout */}
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-              {/* Left Column - Description and Activity */}
-              <div className="xl:col-span-8 space-y-6 min-w-0">
-                {/* Description */}
-                <Card>
-                  <CardHeader className="flex flex-row items-center justify-between">
-                    <CardTitle className="flex items-center gap-2">
-                      <Bug className="h-5 w-5 text-red-500" />
-                      Full Description
-                    </CardTitle>
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      onClick={handleStartEditDescription}
-                      data-testid="button-edit-description"
-                    >
-                      <Edit className="h-4 w-4" />
-                    </Button>
-                  </CardHeader>
-                  <CardContent>
-                    {isEditingDescription ? (
-                      <div className="space-y-4">
-                        <Textarea
-                          value={editedDescription}
-                          onChange={(e) => setEditedDescription(e.target.value)}
-                          placeholder="Enter issue description..."
-                          className="min-h-32"
-                          data-testid="textarea-edit-description"
-                        />
-                        <div className="flex gap-2">
-                          <Button 
-                            onClick={handleSaveDescription} 
-                            disabled={updateIssueDescriptionMutation.isPending}
-                            data-testid="button-save-description"
-                          >
-                            <Save className="h-4 w-4 mr-2" />
-                            Save
-                          </Button>
-                          <Button 
-                            variant="outline" 
-                            onClick={handleCancelEditDescription}
-                            data-testid="button-cancel-description"
-                          >
-                            <X className="h-4 w-4 mr-2" />
-                            Cancel
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="prose dark:prose-invert max-w-none">
-                        <p className="text-gray-700 dark:text-gray-300 whitespace-pre-wrap leading-relaxed" data-testid="text-issue-description">
-                          {issue?.description || "No detailed description provided. Click the edit button to add more details about this issue."}
-                        </p>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-
-                {/* Activity Feed */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <MessageCircle className="h-5 w-5 text-blue-500" />
-                      Activity
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <IssueActivityFeed issueId={issueId!} />
-                  </CardContent>
-                </Card>
+            {/* IDS Workflow Section - Main Feature */}
+            <div className="bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-gray-900 dark:to-gray-800 border-2 border-blue-200 dark:border-blue-800 rounded-xl p-6 shadow-lg">
+              <div className="flex items-center gap-3 mb-6">
+                <Target className="h-7 w-7 text-blue-600 dark:text-blue-400" />
+                <div>
+                  <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+                    IDS Framework
+                  </h2>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    Identify • Discuss • Solve
+                  </p>
+                </div>
               </div>
 
-              {/* Right Column - Sidebar */}
-              <div className="xl:col-span-4 space-y-6 min-w-0">
-                {/* Quick Actions */}
-                <Card className="overflow-hidden">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Plus className="h-5 w-5 text-green-500" />
-                      Quick Actions
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    {!showCreateTodo ? (
-                      <Button 
-                        onClick={() => setShowCreateTodo(true)} 
+              <Accordion type="single" collapsible defaultValue="identify" className="space-y-4">
+                {/* IDENTIFY STAGE */}
+                <AccordionItem value="identify" className="bg-white dark:bg-gray-800 border-2 border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+                  <AccordionTrigger className="px-6 py-4 hover:no-underline hover:bg-gray-50 dark:hover:bg-gray-700">
+                    <div className="flex items-center gap-3">
+                      <div className={cn(
+                        "flex items-center justify-center w-10 h-10 rounded-full",
+                        issue.coreIssueConfirmed 
+                          ? "bg-green-100 dark:bg-green-900" 
+                          : "bg-blue-100 dark:bg-blue-900"
+                      )}>
+                        {issue.coreIssueConfirmed ? (
+                          <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
+                        ) : (
+                          <AlertCircle className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                        )}
+                      </div>
+                      <div className="text-left">
+                        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                          1. Identify the Core Issue
+                        </h3>
+                        <p className="text-sm text-gray-600 dark:text-gray-400">
+                          Use 5 Whys to dig deeper and find the root cause
+                        </p>
+                      </div>
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent className="px-6 pb-6">
+                    <div className="space-y-6 pt-4">
+                      {/* 5 Whys Process */}
+                      <div>
+                        <div className="flex items-center justify-between mb-3">
+                          <Label className="text-base font-semibold flex items-center gap-2">
+                            <Lightbulb className="h-4 w-4 text-yellow-500" />
+                            The 5 Whys
+                          </Label>
+                          <Badge variant="secondary">{whyAnswers.length} / 5</Badge>
+                        </div>
+                        
+                        {whyAnswers.length === 0 && (
+                          <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4 mb-4">
+                            <p className="text-sm text-blue-900 dark:text-blue-300">
+                              <strong>Start here:</strong> What's the initial symptom or problem you're seeing? 
+                              Keep asking "why" to get to the root cause.
+                            </p>
+                          </div>
+                        )}
+
+                        {whyAnswers.map((why, index) => (
+                          <div key={index} className="bg-gray-50 dark:bg-gray-800 rounded-lg p-4 mb-3">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex-1">
+                                <div className="font-medium text-sm text-gray-600 dark:text-gray-400 mb-1">
+                                  {why.question}
+                                </div>
+                                <div className="text-gray-900 dark:text-gray-100">
+                                  {why.answer}
+                                </div>
+                              </div>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleRemoveWhy(index)}
+                                className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20"
+                              >
+                                <X className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </div>
+                        ))}
+
+                        {whyAnswers.length < 5 && (
+                          <div className="space-y-3">
+                            <div className="flex gap-2">
+                              <Textarea
+                                value={currentWhyAnswer}
+                                onChange={(e) => setCurrentWhyAnswer(e.target.value)}
+                                placeholder={`Why ${whyAnswers.length + 1}: ${whyAnswers.length === 0 ? "Describe the symptom or problem you're seeing..." : "Dig deeper - why is this happening?"}`}
+                                className="flex-1"
+                                rows={2}
+                              />
+                              <Button
+                                onClick={handleAddWhy}
+                                disabled={!currentWhyAnswer.trim()}
+                                className="self-start"
+                              >
+                                <Plus className="h-4 w-4 mr-2" />
+                                Add
+                              </Button>
+                            </div>
+                            
+                            {whyAnswers.length > 0 && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => getAISuggestion('why', currentWhyAnswer || whyAnswers[whyAnswers.length - 1]?.answer || '')}
+                                disabled={loadingAI}
+                                className="w-full"
+                              >
+                                {loadingAI ? (
+                                  <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                                ) : (
+                                  <Sparkles className="h-4 w-4 mr-2" />
+                                )}
+                                AI: Ask me a better "why" question
+                              </Button>
+                            )}
+                            
+                            {aiSuggestion && (
+                              <div className="bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded-lg p-4">
+                                <div className="flex items-start gap-2">
+                                  <Sparkles className="h-5 w-5 text-purple-600 dark:text-purple-400 flex-shrink-0 mt-0.5" />
+                                  <div className="flex-1">
+                                    <p className="text-sm font-medium text-purple-900 dark:text-purple-300 mb-1">
+                                      AI Suggestion:
+                                    </p>
+                                    <p className="text-sm text-purple-800 dark:text-purple-200">
+                                      {aiSuggestion}
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <Separator />
+
+                      {/* Core Issue Statement */}
+                      <div>
+                        <Label className="text-base font-semibold flex items-center gap-2 mb-3">
+                          <Target className="h-4 w-4 text-red-500" />
+                          Core Issue Statement
+                        </Label>
+                        
+                        {!issue.coreIssueConfirmed ? (
+                          <div className="space-y-3">
+                            <Textarea
+                              value={coreIssueStatement}
+                              onChange={(e) => setCoreIssueStatement(e.target.value)}
+                              placeholder="Based on your 5 Whys, what is the REAL core issue? Be specific and clear."
+                              rows={3}
+                              className="w-full"
+                            />
+                            
+                            <div className="flex gap-2">
+                              <Button
+                                onClick={handleSaveCoreIssue}
+                                disabled={!coreIssueStatement.trim() || updateIssueMutation.isPending}
+                                variant="outline"
+                              >
+                                <Save className="h-4 w-4 mr-2" />
+                                Save Core Issue
+                              </Button>
+                              
+                              <Button
+                                onClick={() => getAISuggestion('problem', coreIssueStatement || issue.description || '')}
+                                disabled={loadingAI}
+                                variant="outline"
+                              >
+                                {loadingAI ? (
+                                  <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                                ) : (
+                                  <Sparkles className="h-4 w-4 mr-2" />
+                                )}
+                                AI: Suggest better phrasing
+                              </Button>
+                            </div>
+
+                            {coreIssueStatement && (
+                              <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
+                                <p className="text-sm font-medium text-yellow-900 dark:text-yellow-300 mb-2">
+                                  ⚠️ Team Consensus Required
+                                </p>
+                                <p className="text-sm text-yellow-800 dark:text-yellow-200 mb-3">
+                                  Once everyone agrees this is the core issue, confirm to move forward.
+                                </p>
+                                <Button
+                                  onClick={handleConfirmCoreIssue}
+                                  disabled={updateIssueMutation.isPending}
+                                  className="w-full"
+                                >
+                                  <Users className="h-4 w-4 mr-2" />
+                                  Confirm Core Issue (Move to Discuss)
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-lg p-4">
+                            <div className="flex items-start gap-3">
+                              <CheckCircle className="h-6 w-6 text-green-600 dark:text-green-400 flex-shrink-0 mt-0.5" />
+                              <div className="flex-1">
+                                <p className="font-medium text-green-900 dark:text-green-300 mb-1">
+                                  ✓ Core Issue Confirmed
+                                </p>
+                                <p className="text-green-800 dark:text-green-200 text-lg">
+                                  {issue.coreIssue}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+
+                {/* DISCUSS STAGE */}
+                <AccordionItem 
+                  value="discuss" 
+                  className="bg-white dark:bg-gray-800 border-2 border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden"
+                  disabled={!issue.coreIssueConfirmed}
+                >
+                  <AccordionTrigger className="px-6 py-4 hover:no-underline hover:bg-gray-50 dark:hover:bg-gray-700">
+                    <div className="flex items-center gap-3">
+                      <div className={cn(
+                        "flex items-center justify-center w-10 h-10 rounded-full",
+                        recommendedSolutionId
+                          ? "bg-green-100 dark:bg-green-900" 
+                          : issue.coreIssueConfirmed 
+                          ? "bg-blue-100 dark:bg-blue-900"
+                          : "bg-gray-100 dark:bg-gray-700"
+                      )}>
+                        {recommendedSolutionId ? (
+                          <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
+                        ) : (
+                          <Users className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                        )}
+                      </div>
+                      <div className="text-left">
+                        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                          2. Discuss Solutions (3 + 1)
+                        </h3>
+                        <p className="text-sm text-gray-600 dark:text-gray-400">
+                          Team proposes • Owner picks 3 • Owner recommends 1
+                        </p>
+                      </div>
+                      {!issue.coreIssueConfirmed && (
+                        <Badge variant="outline" className="ml-auto">Locked</Badge>
+                      )}
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent className="px-6 pb-6">
+                    <div className="space-y-6 pt-4">
+                      {/* Propose Solutions */}
+                      <div>
+                        <Label className="text-base font-semibold flex items-center gap-2 mb-3">
+                          <Lightbulb className="h-4 w-4 text-yellow-500" />
+                          Proposed Solutions
+                          <Badge variant="secondary" className="ml-2">{proposedSolutions.length}</Badge>
+                        </Label>
+
+                        <div className="space-y-3 mb-4">
+                          {proposedSolutions.map((solution) => (
+                            <div 
+                              key={solution.id} 
+                              className={cn(
+                                "bg-gray-50 dark:bg-gray-800 rounded-lg p-4 border-2",
+                                selectedSolutionIds.includes(solution.id)
+                                  ? "border-blue-400 dark:border-blue-600 bg-blue-50 dark:bg-blue-900/20"
+                                  : "border-gray-200 dark:border-gray-700",
+                                recommendedSolutionId === solution.id &&
+                                  "border-green-400 dark:border-green-600 bg-green-50 dark:bg-green-900/20"
+                              )}
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="flex-1">
+                                  <div className="flex items-center gap-2 mb-2">
+                                    <Avatar className="h-6 w-6">
+                                      <AvatarFallback className="text-xs">
+                                        {getUserInitials(solution.userName)}
+                                      </AvatarFallback>
+                                    </Avatar>
+                                    <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                                      {solution.userName}
+                                    </span>
+                                    <span className="text-xs text-gray-500 dark:text-gray-500">
+                                      {format(new Date(solution.createdAt), 'MMM d')}
+                                    </span>
+                                    {recommendedSolutionId === solution.id && (
+                                      <Badge variant="default" className="ml-auto">
+                                        <Star className="h-3 w-3 mr-1" />
+                                        Recommended
+                                      </Badge>
+                                    )}
+                                    {selectedSolutionIds.includes(solution.id) && recommendedSolutionId !== solution.id && (
+                                      <Badge variant="secondary" className="ml-auto">
+                                        <ThumbsUp className="h-3 w-3 mr-1" />
+                                        Selected
+                                      </Badge>
+                                    )}
+                                  </div>
+                                  <p className="text-gray-900 dark:text-gray-100">
+                                    {solution.solution}
+                                  </p>
+                                </div>
+                                {isOwner && !recommendedSolutionId && (
+                                  <div className="flex gap-1">
+                                    {selectedSolutionIds.includes(solution.id) ? (
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => {
+                                          const newSelected = selectedSolutionIds.filter(id => id !== solution.id);
+                                          handleSelectSolutions(newSelected);
+                                        }}
+                                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                                      >
+                                        <X className="h-4 w-4" />
+                                      </Button>
+                                    ) : (
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => {
+                                          if (selectedSolutionIds.length < 3) {
+                                            handleSelectSolutions([...selectedSolutionIds, solution.id]);
+                                          }
+                                        }}
+                                        disabled={selectedSolutionIds.length >= 3}
+                                      >
+                                        <ThumbsUp className="h-4 w-4" />
+                                      </Button>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Add Solution */}
+                        <div className="space-y-3">
+                          <div className="flex gap-2">
+                            <Textarea
+                              value={proposedSolution}
+                              onChange={(e) => setProposedSolution(e.target.value)}
+                              placeholder="Propose a solution to address the core issue..."
+                              rows={2}
+                              className="flex-1"
+                            />
+                            <Button
+                              onClick={handleProposeSolution}
+                              disabled={!proposedSolution.trim() || updateIssueMutation.isPending}
+                              className="self-start"
+                            >
+                              <Plus className="h-4 w-4 mr-2" />
+                              Propose
+                            </Button>
+                          </div>
+
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => getAISuggestion('solution', coreIssueStatement)}
+                            disabled={loadingAI || !coreIssueStatement}
+                            className="w-full"
+                          >
+                            {loadingAI ? (
+                              <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                            ) : (
+                              <Sparkles className="h-4 w-4 mr-2" />
+                            )}
+                            AI: Suggest creative solutions
+                          </Button>
+
+                          {aiSuggestion && (
+                            <div className="bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded-lg p-4">
+                              <div className="flex items-start gap-2">
+                                <Sparkles className="h-5 w-5 text-purple-600 dark:text-purple-400 flex-shrink-0 mt-0.5" />
+                                <div className="flex-1">
+                                  <p className="text-sm font-medium text-purple-900 dark:text-purple-300 mb-1">
+                                    AI Suggestions:
+                                  </p>
+                                  <p className="text-sm text-purple-800 dark:text-purple-200 whitespace-pre-line">
+                                    {aiSuggestion}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Owner Actions */}
+                      {isOwner && selectedSolutionIds.length === 3 && !recommendedSolutionId && (
+                        <>
+                          <Separator />
+                          <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+                            <p className="text-sm font-medium text-blue-900 dark:text-blue-300 mb-3">
+                              🎯 Select Your Recommended Solution
+                            </p>
+                            <p className="text-sm text-blue-800 dark:text-blue-200 mb-4">
+                              You've selected 3 solutions. Now pick the one you recommend to solve the core issue.
+                            </p>
+                            <div className="space-y-2">
+                              {selectedSolutions.map((solution) => (
+                                <Button
+                                  key={solution.id}
+                                  variant="outline"
+                                  className="w-full justify-start text-left h-auto py-3"
+                                  onClick={() => handleSetRecommendation(solution.id)}
+                                  disabled={updateIssueMutation.isPending}
+                                >
+                                  <Star className="h-4 w-4 mr-2 flex-shrink-0" />
+                                  <span className="flex-1">{solution.solution}</span>
+                                  <ArrowRight className="h-4 w-4 ml-2 flex-shrink-0" />
+                                </Button>
+                              ))}
+                            </div>
+                          </div>
+                        </>
+                      )}
+
+                      {recommendedSolutionId && (
+                        <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-lg p-4">
+                          <div className="flex items-start gap-3">
+                            <Star className="h-6 w-6 text-green-600 dark:text-green-400 flex-shrink-0 mt-0.5 fill-current" />
+                            <div className="flex-1">
+                              <p className="font-medium text-green-900 dark:text-green-300 mb-1">
+                                ⭐ Recommended Solution
+                              </p>
+                              <p className="text-green-800 dark:text-green-200 text-lg">
+                                {proposedSolutions.find(s => s.id === recommendedSolutionId)?.solution}
+                              </p>
+                              <p className="text-sm text-green-700 dark:text-green-300 mt-2">
+                                Ready to create action items in the Solve stage!
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+
+                {/* SOLVE STAGE */}
+                <AccordionItem 
+                  value="solve" 
+                  className="bg-white dark:bg-gray-800 border-2 border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden"
+                  disabled={!recommendedSolutionId}
+                >
+                  <AccordionTrigger className="px-6 py-4 hover:no-underline hover:bg-gray-50 dark:hover:bg-gray-700">
+                    <div className="flex items-center gap-3">
+                      <div className={cn(
+                        "flex items-center justify-center w-10 h-10 rounded-full",
+                        recommendedSolutionId 
+                          ? "bg-blue-100 dark:bg-blue-900" 
+                          : "bg-gray-100 dark:bg-gray-700"
+                      )}>
+                        <TrendingUp className={cn(
+                          "h-5 w-5",
+                          recommendedSolutionId 
+                            ? "text-blue-600 dark:text-blue-400" 
+                            : "text-gray-400"
+                        )} />
+                      </div>
+                      <div className="text-left">
+                        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                          3. Solve with Action Items
+                        </h3>
+                        <p className="text-sm text-gray-600 dark:text-gray-400">
+                          Create todos to execute your recommended solution
+                        </p>
+                      </div>
+                      {!recommendedSolutionId && (
+                        <Badge variant="outline" className="ml-auto">Locked</Badge>
+                      )}
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent className="px-6 pb-6">
+                    <div className="space-y-4 pt-4">
+                      <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4 mb-4">
+                        <p className="text-sm text-blue-900 dark:text-blue-300">
+                          <strong>Implementation Plan:</strong> Break down the recommended solution into actionable todos with deadlines. These will appear on your timeline below.
+                        </p>
+                      </div>
+
+                      <Button
+                        onClick={() => setShowCreateTodo(true)}
                         className="w-full"
                         data-testid="button-create-todo"
                       >
                         <Plus className="h-4 w-4 mr-2" />
-                        Create Todo from Issue
+                        Create Action Item
                       </Button>
-                    ) : (
+
+                      {/* Related Todos Timeline */}
+                      {relatedTodos && relatedTodos.length > 0 && (
+                        <div className="space-y-3 mt-6">
+                          <h4 className="font-semibold text-gray-900 dark:text-gray-100 flex items-center gap-2">
+                            <CheckCircle2 className="h-5 w-5 text-green-500" />
+                            Action Items Timeline
+                            <Badge variant="secondary" className="ml-auto">
+                              {relatedTodos.length}
+                            </Badge>
+                          </h4>
+                          <div className="space-y-3">
+                            {relatedTodos.map((todo) => (
+                              <div 
+                                key={todo.id}
+                                className="flex items-start gap-3 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors cursor-pointer"
+                                onClick={() => todo.id && setLocation(`/todos/${todo.id}`)}
+                                data-testid={`todo-item-${todo.id}`}
+                              >
+                                <div className="flex-shrink-0 mt-1">
+                                  {todo.status === 'completed' ? (
+                                    <CheckCircle className="h-5 w-5 text-green-500" />
+                                  ) : todo.status === 'in_progress' ? (
+                                    <Clock className="h-5 w-5 text-blue-500" />
+                                  ) : todo.status === 'blocked' ? (
+                                    <AlertCircle className="h-5 w-5 text-red-500" />
+                                  ) : (
+                                    <div className="h-5 w-5 rounded-full border-2 border-gray-300 dark:border-gray-600" />
+                                  )}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate flex-1">
+                                      {todo.title}
+                                    </h4>
+                                    <Badge 
+                                      variant={getLevelBadgeVariant(todo.priority || "3")} 
+                                      className="text-xs px-2 py-0.5 flex-shrink-0"
+                                    >
+                                      {todo.priority || "3"}
+                                    </Badge>
+                                  </div>
+                                  <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                                    <span className="capitalize">
+                                      {(todo.status || 'not_started').replace('_', ' ')}
+                                    </span>
+                                    {todo.assignee && (
+                                      <>
+                                        <span>•</span>
+                                        <div className="flex items-center gap-1">
+                                          <Avatar className="h-4 w-4">
+                                            <AvatarImage src={`/api/avatar/${todo.assignee.id}`} alt={todo.assignee.name} />
+                                            <AvatarFallback className="text-xs">
+                                              {getUserInitials(todo.assignee.name)}
+                                            </AvatarFallback>
+                                          </Avatar>
+                                          <span>{todo.assignee.name}</span>
+                                        </div>
+                                      </>
+                                    )}
+                                    {todo.dueDate && (
+                                      <>
+                                        <span>•</span>
+                                        <span>
+                                          Due {format(new Date(todo.dueDate), 'MMM d, yyyy')}
+                                        </span>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
+            </div>
+
+            {/* Rest of the page: Activity Feed, Files, Todos, Properties */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Left column - Activity Feed */}
+              <div className="lg:col-span-2">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <MessageCircle className="h-5 w-5 text-blue-500" />
+                      Activity Feed
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <IssueActivityFeed issueId={issueId || ''} />
+                  </CardContent>
+                </Card>
+              </div>
+
+              {/* Right column - Files and Properties */}
+              <div className="space-y-6">
+                {/* Create Todo Form */}
+                {showCreateTodo && (
+                  <Card className="border-blue-200 dark:border-blue-800">
+                    <CardHeader className="bg-blue-50 dark:bg-blue-900/20">
+                      <CardTitle className="flex items-center gap-2 text-lg">
+                        <Plus className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                        Create Action Item
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="pt-6">
                       <Form {...todoForm}>
                         <form onSubmit={todoForm.handleSubmit(onTodoSubmit)} className="space-y-4">
-                          {/* Todo Title */}
                           <FormField
                             control={todoForm.control}
                             name="title"
                             render={({ field }) => (
                               <FormItem>
-                                <FormLabel>Todo Title</FormLabel>
+                                <FormLabel>Title</FormLabel>
                                 <FormControl>
-                                  <Input
-                                    placeholder="Enter todo title..."
-                                    data-testid="input-todo-title"
-                                    {...field}
-                                  />
+                                  <Input {...field} placeholder="What needs to be done?" data-testid="input-todo-title" />
                                 </FormControl>
                                 <FormMessage />
                               </FormItem>
                             )}
                           />
 
-                          {/* Todo Description */}
                           <FormField
                             control={todoForm.control}
                             name="description"
@@ -888,21 +1491,13 @@ export default function IssueDetailsPage() {
                               <FormItem>
                                 <FormLabel>Description (Optional)</FormLabel>
                                 <FormControl>
-                                  <Textarea
-                                    placeholder="Enter todo description..."
-                                    className="resize-none"
-                                    rows={2}
-                                    data-testid="textarea-todo-description"
-                                    {...field}
-                                    value={field.value || ""}
-                                  />
+                                  <Textarea {...field} placeholder="Add details..." rows={2} data-testid="textarea-todo-description" />
                                 </FormControl>
                                 <FormMessage />
                               </FormItem>
                             )}
                           />
 
-                          {/* Team Selection */}
                           <FormField
                             control={todoForm.control}
                             name="teamId"
@@ -912,16 +1507,12 @@ export default function IssueDetailsPage() {
                                 <Select onValueChange={field.onChange} value={field.value}>
                                   <FormControl>
                                     <SelectTrigger data-testid="select-todo-team">
-                                      <SelectValue placeholder="Select team" />
+                                      <SelectValue />
                                     </SelectTrigger>
                                   </FormControl>
                                   <SelectContent>
                                     {teams?.map((team) => (
-                                      <SelectItem 
-                                        key={team.id} 
-                                        value={team.id}
-                                        data-testid={`select-team-${team.id}`}
-                                      >
+                                      <SelectItem key={team.id} value={team.id} data-testid={`select-team-${team.id}`}>
                                         {team.name}
                                       </SelectItem>
                                     ))}
@@ -932,7 +1523,6 @@ export default function IssueDetailsPage() {
                             )}
                           />
 
-                          {/* Assignee Selection */}
                           <FormField
                             control={todoForm.control}
                             name="assigneeId"
@@ -942,25 +1532,13 @@ export default function IssueDetailsPage() {
                                 <Select onValueChange={field.onChange} value={field.value}>
                                   <FormControl>
                                     <SelectTrigger data-testid="select-todo-assignee">
-                                      <SelectValue placeholder="Select assignee" />
+                                      <SelectValue />
                                     </SelectTrigger>
                                   </FormControl>
                                   <SelectContent>
-                                    {selectedTeamMembers?.map((member) => (
-                                      <SelectItem 
-                                        key={member.id} 
-                                        value={member.id}
-                                        data-testid={`select-assignee-${member.id}`}
-                                      >
-                                        <div className="flex items-center gap-2">
-                                          <Avatar className="h-6 w-6">
-                                            <AvatarImage src={`/api/avatar/${member.id}`} alt={member.name} />
-                                            <AvatarFallback className="text-xs">
-                                              {getUserInitials(member.name)}
-                                            </AvatarFallback>
-                                          </Avatar>
-                                          {member.name}
-                                        </div>
+                                    {selectedTeamMembers.map((member) => (
+                                      <SelectItem key={member.id} value={member.id} data-testid={`select-assignee-${member.id}`}>
+                                        {member.name}
                                       </SelectItem>
                                     ))}
                                   </SelectContent>
@@ -970,7 +1548,6 @@ export default function IssueDetailsPage() {
                             )}
                           />
 
-                          {/* Priority Selection */}
                           <FormField
                             control={todoForm.control}
                             name="priority"
@@ -1006,7 +1583,6 @@ export default function IssueDetailsPage() {
                             )}
                           />
 
-                          {/* Due Date Selection */}
                           <FormField
                             control={todoForm.control}
                             name="dueDate"
@@ -1054,7 +1630,6 @@ export default function IssueDetailsPage() {
                             )}
                           />
 
-                          {/* Time Selection (only show if date is selected) */}
                           {selectedDate && (
                             <div className="space-y-2">
                               <Label>Due Time</Label>
@@ -1105,7 +1680,6 @@ export default function IssueDetailsPage() {
                             </div>
                           )}
 
-                          {/* Action Buttons */}
                           <div className="flex gap-2 pt-2">
                             <Button 
                               type="submit" 
@@ -1121,7 +1695,7 @@ export default function IssueDetailsPage() {
                               Create Todo
                             </Button>
                             <Button 
-                              type="button"
+                              type="button" 
                               variant="outline" 
                               onClick={handleCancelTodo}
                               data-testid="button-cancel-todo"
@@ -1131,105 +1705,12 @@ export default function IssueDetailsPage() {
                           </div>
                         </form>
                       </Form>
-                    )}
-                  </CardContent>
-                </Card>
-
-                {/* Related Todos */}
-                <Card className="overflow-hidden">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <CheckCircle2 className="h-5 w-5 text-green-500" />
-                      Related Todos
-                      {relatedTodos && relatedTodos.length > 0 && (
-                        <Badge variant="secondary" className="ml-auto">
-                          {relatedTodos.length}
-                        </Badge>
-                      )}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="max-h-80 overflow-y-auto">
-                    {todosLoading ? (
-                      <div className="flex items-center justify-center py-8">
-                        <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
-                      </div>
-                    ) : relatedTodos && relatedTodos.length > 0 ? (
-                      <ScrollArea className="max-h-64">
-                        <div className="space-y-3">
-                          {relatedTodos.map((todo) => (
-                            <div 
-                              key={todo.id}
-                              className="flex items-start gap-3 p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors cursor-pointer"
-                              onClick={() => todo.id && setLocation(`/todos/${todo.id}`)}
-                              data-testid={`todo-item-${todo.id}`}
-                            >
-                              <div className="flex-shrink-0 mt-1">
-                                {todo.status === 'completed' ? (
-                                  <CheckCircle className="h-4 w-4 text-green-500" />
-                                ) : todo.status === 'in_progress' ? (
-                                  <Clock className="h-4 w-4 text-blue-500" />
-                                ) : todo.status === 'blocked' ? (
-                                  <AlertCircle className="h-4 w-4 text-red-500" />
-                                ) : (
-                                  <div className="h-4 w-4 rounded-full border-2 border-gray-300 dark:border-gray-600" />
-                                )}
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2 mb-1">
-                                  <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate flex-1">
-                                    {todo.title}
-                                  </h4>
-                                  <Badge 
-                                    variant={getLevelBadgeVariant(todo.priority || "3")} 
-                                    className="text-xs px-1.5 py-0.5 flex-shrink-0"
-                                  >
-                                    {todo.priority || "3"}
-                                  </Badge>
-                                </div>
-                                <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                                  <span className="capitalize">
-                                    {(todo.status || 'not_started').replace('_', ' ')}
-                                  </span>
-                                  {todo.assignee && (
-                                    <>
-                                      <span>•</span>
-                                      <div className="flex items-center gap-1">
-                                        <Avatar className="h-4 w-4">
-                                          <AvatarImage src={`/api/avatar/${todo.assignee.id}`} alt={todo.assignee.name} />
-                                          <AvatarFallback className="text-xs text-gray-600 dark:text-gray-300">
-                                            {getUserInitials(todo.assignee.name)}
-                                          </AvatarFallback>
-                                        </Avatar>
-                                        <span>{todo.assignee.name}</span>
-                                      </div>
-                                    </>
-                                  )}
-                                  {todo.dueDate && (
-                                    <>
-                                      <span>•</span>
-                                      <span>
-                                        Due {format(new Date(todo.dueDate), 'MMM d')}
-                                      </span>
-                                    </>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </ScrollArea>
-                    ) : (
-                      <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-                        <CheckCircle2 className="h-8 w-8 mx-auto mb-2 text-gray-300 dark:text-gray-600" />
-                        <p className="text-sm">No related todos found</p>
-                        <p className="text-xs mt-1">Create a todo from this issue to see it here</p>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
+                    </CardContent>
+                  </Card>
+                )}
 
                 {/* Files */}
-                <Card className="overflow-hidden">
+                <Card>
                   <CardHeader className="flex flex-row items-center justify-between">
                     <CardTitle className="flex items-center gap-2">
                       <Paperclip className="h-5 w-5 text-indigo-500" />
@@ -1237,12 +1718,11 @@ export default function IssueDetailsPage() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {/* File Upload */}
                     <div className="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-4">
                       <ObjectUploader
                         onGetUploadParameters={getUploadParameters}
                         onComplete={handleFileUploadComplete}
-                        maxFileSize={50 * 1024 * 1024} // 50MB
+                        maxFileSize={50 * 1024 * 1024}
                         maxNumberOfFiles={10}
                         buttonClassName="w-full"
                       >
@@ -1251,7 +1731,6 @@ export default function IssueDetailsPage() {
                       </ObjectUploader>
                     </div>
 
-                    {/* Uploaded Files List */}
                     {issueFiles && issueFiles.length > 0 && (
                       <div className="space-y-2">
                         <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -1315,7 +1794,7 @@ export default function IssueDetailsPage() {
                 </Card>
 
                 {/* Issue Properties */}
-                <Card className="overflow-hidden">
+                <Card>
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                       <Bug className="h-5 w-5 text-red-500" />
@@ -1328,23 +1807,23 @@ export default function IssueDetailsPage() {
                         <label className="font-medium text-gray-600 dark:text-gray-400">Reporter</label>
                         <div className="flex items-center gap-2 mt-1">
                           <Avatar className="h-6 w-6">
-                            <AvatarImage src={issue?.reporter?.id ? `/api/avatar/${issue.reporter.id}` : undefined} alt={issue?.reporter?.name} />
+                            <AvatarImage src={issue.reporter?.id ? `/api/avatar/${issue.reporter.id}` : undefined} alt={issue.reporter?.name} />
                             <AvatarFallback className="text-xs">
-                              {issue?.reporter ? getUserInitials(issue.reporter.name) : 'U'}
+                              {issue.reporter ? getUserInitials(issue.reporter.name) : 'U'}
                             </AvatarFallback>
                           </Avatar>
                           <span className="text-gray-900 dark:text-gray-100" data-testid="text-reporter">
-                            {issue?.reporter?.name || 'Unknown'}
+                            {issue.reporter?.name || 'Unknown'}
                           </span>
                         </div>
                       </div>
                       <div>
                         <label className="font-medium text-gray-600 dark:text-gray-400">Created</label>
                         <p className="text-gray-900 dark:text-gray-100 mt-1" data-testid="text-created-full">
-                          {issue?.createdAt ? format(new Date(issue.createdAt), 'MMM d, yyyy h:mm a') : 'Unknown'}
+                          {issue.createdAt ? format(new Date(issue.createdAt), 'MMM d, yyyy h:mm a') : 'Unknown'}
                         </p>
                       </div>
-                      {issue?.updatedAt && (
+                      {issue.updatedAt && (
                         <div>
                           <label className="font-medium text-gray-600 dark:text-gray-400">Last Updated</label>
                           <p className="text-gray-900 dark:text-gray-100 mt-1" data-testid="text-updated">

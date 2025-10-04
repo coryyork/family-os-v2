@@ -2434,6 +2434,42 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // AI Assistance endpoint for IDS workflow
+  app.post("/api/ai/suggest", requireAuth, async (req, res, next) => {
+    try {
+      const { prompt, context } = req.body;
+      
+      if (!process.env.OPENAI_API_KEY) {
+        return res.status(503).json({ error: "AI service not configured" });
+      }
+
+      const OpenAI = (await import('openai')).default;
+      const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: "You are a helpful assistant helping teams solve problems using the IDS (Identify, Discuss, Solve) framework from the book Traction by Gino Wickman. Provide clear, actionable, and specific advice. Keep responses concise and practical."
+          },
+          {
+            role: "user",
+            content: prompt + (context ? `\n\nContext: ${JSON.stringify(context)}` : '')
+          }
+        ],
+        temperature: 0.7,
+        max_tokens: 500
+      });
+
+      const suggestion = completion.choices[0]?.message?.content || "Unable to generate suggestion";
+      res.json({ suggestion });
+    } catch (error) {
+      console.error('AI suggestion error:', error);
+      res.status(500).json({ error: "Failed to generate AI suggestion" });
+    }
+  });
+
   app.get("/api/issues/:id", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
