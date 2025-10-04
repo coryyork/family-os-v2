@@ -5221,28 +5221,8 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
       // Exchange code for tokens
       const { accessToken, refreshToken, expiresAt } = await googleCalendarService.exchangeCodeForTokens(code);
       
-      // SECURITY: Verify which Google account is being connected
-      const { google } = await import('googleapis');
-      const oauth2Client = new google.auth.OAuth2(
-        process.env.GOOGLE_CLIENT_ID,
-        process.env.GOOGLE_CLIENT_SECRET
-      );
-      oauth2Client.setCredentials({
-        access_token: accessToken,
-        refresh_token: refreshToken,
-      });
-      
-      // Get the Google account info to log which account is being connected
-      const oauth2 = google.oauth2({ version: 'v2', auth: oauth2Client });
-      const { data: userInfo } = await oauth2.userinfo.get();
-      
       // Log the connection for audit trail
-      console.log(`🔐 Google Calendar OAuth: User ${userId} (${req.user!.username}) connecting Google account: ${userInfo.email}`);
-      
-      // SECURITY CHECK: Warn if Google email doesn't match the user's email
-      if (userInfo.email !== req.user!.username) {
-        console.warn(`⚠️ WARNING: User ${req.user!.username} is connecting a different Google account: ${userInfo.email}`);
-      }
+      console.log(`🔐 Google Calendar OAuth: User ${userId} (${req.user!.username}) connecting their Google Calendar`);
 
       // Check if connection already exists
       const existingConnection = await storage.getGoogleCalendarConnection(userId);
@@ -5253,8 +5233,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           accessToken,
           refreshToken,
           tokenExpiresAt: expiresAt,
-          isConnected: true,
-          selectedCalendarName: userInfo.email // Store the Google account email for tracking
+          isConnected: true
         });
       } else {
         // Create new connection
@@ -5263,8 +5242,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           accessToken,
           refreshToken,
           tokenExpiresAt: expiresAt,
-          isConnected: true,
-          selectedCalendarName: userInfo.email // Store the Google account email for tracking
+          isConnected: true
         });
       }
 
