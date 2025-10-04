@@ -730,9 +730,30 @@ export default function ScorecardLineItemsPage() {
                           <Badge className={getUnitTypeColor(item.unitType || 'number')} variant="secondary">
                             {item.unitType || 'number'}
                           </Badge>
-                          <Badge variant="outline" className="text-xs">
-                            Goal: {item.goalValue || '0'}
-                          </Badge>
+                          <div className="inline-flex items-center gap-1">
+                            <span className="text-xs text-muted-foreground">Goal:</span>
+                            <Input
+                              type="text"
+                              value={editingGoals[item.id] ?? item.goalValue ?? ''}
+                              onChange={(e) => {
+                                setEditingGoals(prev => ({ ...prev, [item.id]: e.target.value }));
+                              }}
+                              onBlur={(e) => {
+                                const newGoal = e.target.value;
+                                console.log('Saving goal:', { id: item.id, oldValue: item.goalValue, newValue: newGoal });
+                                updateGoalMutation.mutate({ id: item.id, goalValue: newGoal });
+                                setEditingGoals(prev => {
+                                  const updated = { ...prev };
+                                  delete updated[item.id];
+                                  return updated;
+                                });
+                              }}
+                              disabled={updateGoalMutation.isPending}
+                              placeholder="0"
+                              className="w-16 h-6 text-xs text-center"
+                              data-testid={`input-goal-header-${item.id}`}
+                            />
+                          </div>
                           {item.orientationRule && (
                             <Badge variant="outline" className="text-xs">
                               {item.orientationRule.replace(/_/g, ' ')}
@@ -807,32 +828,6 @@ export default function ScorecardLineItemsPage() {
                               ))}
                             </SelectContent>
                           </Select>
-                        </div>
-
-                        {/* Goal Section */}
-                        <div className="flex items-center gap-3">
-                          <Label className="text-sm font-medium text-muted-foreground min-w-[60px]">Goal:</Label>
-                          <Input
-                            type="text"
-                            value={editingGoals[item.id] ?? item.goalValue ?? ''}
-                            onChange={(e) => {
-                              setEditingGoals(prev => ({ ...prev, [item.id]: e.target.value }));
-                            }}
-                            onBlur={(e) => {
-                              const newGoal = e.target.value;
-                              console.log('Saving goal:', { id: item.id, oldValue: item.goalValue, newValue: newGoal });
-                              updateGoalMutation.mutate({ id: item.id, goalValue: newGoal });
-                              setEditingGoals(prev => {
-                                const updated = { ...prev };
-                                delete updated[item.id];
-                                return updated;
-                              });
-                            }}
-                            disabled={updateGoalMutation.isPending}
-                            placeholder="Enter goal value..."
-                            className="w-[250px]"
-                            data-testid={`input-goal-${item.id}`}
-                          />
                         </div>
 
                         {/* Column Toggles */}
