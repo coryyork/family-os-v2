@@ -41,7 +41,7 @@ export default function ScorecardMetricsDashboard() {
 
   // Fetch all entries for all metrics
   const { data: allEntries, isLoading: entriesLoading } = useQuery<Record<string, ScorecardEntry[]>>({
-    queryKey: [`/api/scorecard-entries`, ...metricIds],
+    queryKey: ['/api/scorecard-entries', metricIds],
     queryFn: async () => {
       if (metricIds.length === 0) return {};
       
@@ -67,6 +67,8 @@ export default function ScorecardMetricsDashboard() {
       return entriesByMetric;
     },
     enabled: metricIds.length > 0,
+    refetchOnMount: true,
+    staleTime: 0,
   });
 
   // Update dailyData when entries are loaded
