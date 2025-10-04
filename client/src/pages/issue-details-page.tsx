@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -102,6 +102,9 @@ export default function IssueDetailsPage() {
   const [aiSuggestion, setAiSuggestion] = useState("");
   const [loadingAI, setLoadingAI] = useState(false);
   
+  // Track if IDS data has been initialized to prevent overwriting during typing
+  const idsInitialized = useRef(false);
+  
   // Todo creation states
   const [showCreateTodo, setShowCreateTodo] = useState(false);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
@@ -148,17 +151,23 @@ export default function IssueDetailsPage() {
     enabled: !!issueId,
   });
 
-  // Initialize IDS workflow data from issue
+  // Initialize IDS workflow data from issue (only once on mount)
   useEffect(() => {
-    if (issue) {
+    if (issue && !idsInitialized.current) {
       if (issue.whyAnswers) {
         setWhyAnswers(issue.whyAnswers as WhyAnswer[]);
       }
       if (issue.coreIssue) {
         setCoreIssueStatement(issue.coreIssue);
       }
+      idsInitialized.current = true;
     }
-  }, [issue]);
+  }, [issue]); // Run when issue loads, but ref prevents re-initialization
+  
+  // Reset initialization flag when navigating to a different issue
+  useEffect(() => {
+    idsInitialized.current = false;
+  }, [issueId]);
 
   // File upload mutation
   const uploadFileMutation = useMutation({
@@ -198,15 +207,27 @@ export default function IssueDetailsPage() {
     },
   });
 
-  // Update issue mutation
+  // Update issue mutation - with optimistic updates for IDS workflow
   const updateIssueMutation = useMutation({
     mutationFn: async (updates: Partial<Issue>) => {
       const res = await apiRequest("PATCH", `/api/issues/${issueId}`, updates);
       return await res.json();
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId] });
+    onSuccess: (data, variables) => {
+      // Only invalidate team issues list (for priority/status changes visible elsewhere)
       queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "issues"] });
+      
+      // For IDS workflow fields (whyAnswers, proposedSolutions, etc.), 
+      // we update local state immediately, so no need to refetch issue
+      // Only refetch issue for major changes like status/priority/assignee
+      const idsFields = ['whyAnswers', 'coreIssue', 'coreIssueConfirmed', 'proposedSolutions', 'selectedSolutionIds', 'recommendedSolutionId', 'idsStage'];
+      const isOnlyIDSUpdate = Object.keys(variables).every(key => idsFields.includes(key));
+      
+      if (!isOnlyIDSUpdate) {
+        // Major change - refetch issue data
+        queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId] });
+      }
+      
       toast({
         title: "Success",
         description: "Issue updated successfully",
@@ -1491,7 +1512,7 @@ export default function IssueDetailsPage() {
                               <FormItem>
                                 <FormLabel>Description (Optional)</FormLabel>
                                 <FormControl>
-                                  <Textarea {...field} placeholder="Add details..." rows={2} data-testid="textarea-todo-description" />
+                                  <Textarea {...field} value={field.value || ""} placeholder="Add details..." rows={2} data-testid="textarea-todo-description" />
                                 </FormControl>
                                 <FormMessage />
                               </FormItem>
