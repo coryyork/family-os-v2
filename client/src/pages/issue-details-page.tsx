@@ -351,6 +351,13 @@ export default function IssueDetailsPage() {
       });
     },
   });
+  
+  // Store mutation mutate function in a ref to prevent callback recreation
+  const updateIssueMutateRef = useRef(updateIssueMutation.mutate);
+  
+  useEffect(() => {
+    updateIssueMutateRef.current = updateIssueMutation.mutate;
+  }, [updateIssueMutation.mutate]);
 
   // AI assistance function
   const getAISuggestion = async (type: 'problem' | 'why' | 'solution', context: string) => {
@@ -403,12 +410,14 @@ export default function IssueDetailsPage() {
     const newWhyAnswers = [...currentWhyAnswers, newWhy];
     setWhyAnswers(newWhyAnswers);
     
-    // Save to backend
-    updateIssueMutation.mutate({ whyAnswers: newWhyAnswers as any });
-  }, [updateIssueMutation]);
+    // Save to backend using stable ref
+    if (updateIssueMutateRef.current) {
+      updateIssueMutateRef.current({ whyAnswers: newWhyAnswers as any });
+    }
+  }, []);
   
   useEffect(() => {
-    console.log('🔧 handleAddWhy callback recreated (updateIssueMutation changed)');
+    console.log('🔧 handleAddWhy callback recreated (should only happen once now)');
   }, [handleAddWhy]);
 
   const handleRemoveWhy = (index: number) => {
