@@ -1662,42 +1662,80 @@ export default function IssueDetailsPage() {
                   </AccordionTrigger>
                   <AccordionContent className="px-6 pb-6">
                     <div className="space-y-4 pt-4">
-                      {/* Core Issue & Recommended Solution Reference */}
-                      {issue.coreIssue && recommendedSolutionId && (
-                        <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-lg p-4">
+                      {/* Core Issue & Selected Solutions Reference - Always show as context */}
+                      {issue.coreIssue && selectedSolutionIds.length > 0 && (
+                        <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-lg p-4">
                           <div className="space-y-3">
+                            {/* Core Issue */}
                             <div className="flex items-start gap-3">
-                              <Target className="h-5 w-5 text-green-600 dark:text-green-400 flex-shrink-0 mt-0.5" />
+                              <Target className="h-5 w-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
                               <div className="flex-1">
-                                <p className="text-xs font-semibold text-green-600 dark:text-green-400 uppercase tracking-wide mb-1">
+                                <p className="text-xs font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wide mb-1">
                                   Core Issue
                                 </p>
-                                <p className="text-green-900 dark:text-green-100 font-medium text-sm">
+                                <p className="text-blue-900 dark:text-blue-100 font-medium text-sm">
                                   {issue.coreIssue}
                                 </p>
                               </div>
                             </div>
+                            
                             <Separator />
+                            
+                            {/* Selected Solutions */}
                             <div className="flex items-start gap-3">
-                              <Star className="h-5 w-5 text-green-600 dark:text-green-400 flex-shrink-0 mt-0.5" />
+                              <ThumbsUp className="h-5 w-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
                               <div className="flex-1">
-                                <p className="text-xs font-semibold text-green-600 dark:text-green-400 uppercase tracking-wide mb-1">
-                                  Recommended Solution
+                                <p className="text-xs font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wide mb-1">
+                                  Selected Solutions {recommendedSolutionId && '(⭐ = Recommended)'}
                                 </p>
-                                <p className="text-green-900 dark:text-green-100 font-medium">
-                                  {proposedSolutions.find(s => s.id === recommendedSolutionId)?.solution}
-                                </p>
+                                <div className="space-y-2">
+                                  {selectedSolutions.map((solution) => (
+                                    <div key={solution.id} className="flex items-start gap-2">
+                                      {recommendedSolutionId === solution.id ? (
+                                        <Star className="h-4 w-4 text-yellow-500 fill-current flex-shrink-0 mt-0.5" />
+                                      ) : (
+                                        <div className="h-4 w-4 flex-shrink-0 mt-0.5" />
+                                      )}
+                                      <p className={cn(
+                                        "text-sm",
+                                        recommendedSolutionId === solution.id 
+                                          ? "font-semibold text-blue-900 dark:text-blue-100" 
+                                          : "text-blue-800 dark:text-blue-200"
+                                      )}>
+                                        {solution.solution}
+                                      </p>
+                                    </div>
+                                  ))}
+                                </div>
                               </div>
                             </div>
                           </div>
                         </div>
                       )}
 
-                      <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
-                        <p className="text-sm text-blue-900 dark:text-blue-300">
-                          <strong>Implementation Plan:</strong> Break down the recommended solution into actionable todos with deadlines. These will appear on your timeline below.
-                        </p>
-                      </div>
+                      {!recommendedSolutionId && selectedSolutionIds.length > 0 && selectedSolutionIds.length < 3 && (
+                        <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
+                          <p className="text-sm text-yellow-900 dark:text-yellow-300">
+                            <strong>Note:</strong> You can create action items now, or wait until you've selected 3 solutions and marked one as recommended.
+                          </p>
+                        </div>
+                      )}
+                      
+                      {selectedSolutionIds.length >= 3 && !recommendedSolutionId && (
+                        <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
+                          <p className="text-sm text-yellow-900 dark:text-yellow-300">
+                            <strong>Tip:</strong> Go back to Section 2 to select your recommended solution, or start creating action items based on the solutions above.
+                          </p>
+                        </div>
+                      )}
+                      
+                      {recommendedSolutionId && (
+                        <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4">
+                          <p className="text-sm text-green-900 dark:text-green-300">
+                            <strong>Implementation Plan:</strong> Break down your recommended solution (marked with ⭐) into actionable todos with deadlines.
+                          </p>
+                        </div>
+                      )}
 
                       <Button
                         onClick={() => setShowCreateTodo(true)}
