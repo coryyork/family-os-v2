@@ -159,10 +159,9 @@ const WhyAnswerInput = memo(({
 
 WhyAnswerInput.displayName = 'WhyAnswerInput';
 
-// Custom comparison for CoreIssueInput  
+// Custom comparison for CoreIssueInput - ignore initialValue like WHY fields do
 const areCoreIssuePropsEqual = (prevProps: any, nextProps: any) => {
   return prevProps.issueId === nextProps.issueId &&
-    prevProps.initialValue === nextProps.initialValue &&
     prevProps.onSave === nextProps.onSave &&
     prevProps.onAISuggest === nextProps.onAISuggest &&
     prevProps.loadingAI === nextProps.loadingAI &&
@@ -248,10 +247,9 @@ const CoreIssueInput = memo(({
 
 CoreIssueInput.displayName = 'CoreIssueInput';
 
-// Custom comparison for ProposedSolutionInput
+// Custom comparison for ProposedSolutionInput - ignore initialValue like WHY fields do
 const areProposedSolutionPropsEqual = (prevProps: any, nextProps: any) => {
   return prevProps.issueId === nextProps.issueId &&
-    prevProps.initialValue === nextProps.initialValue &&
     prevProps.onPropose === nextProps.onPropose &&
     prevProps.onAISuggest === nextProps.onAISuggest &&
     prevProps.loadingAI === nextProps.loadingAI &&
