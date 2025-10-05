@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, memo, useCallback } from "react";
+import { useState, useEffect, useRef, memo, useCallback, useMemo } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -926,11 +926,13 @@ export default function IssueDetailsPage() {
     todoForm.reset();
   };
 
-  const proposedSolutions = (issue?.proposedSolutions as ProposedSolution[]) || [];
-  const selectedSolutionIds = issue?.selectedSolutionIds || [];
-  const recommendedSolutionId = issue?.recommendedSolutionId;
-  const selectedSolutions = proposedSolutions.filter(s => selectedSolutionIds.includes(s.id));
-  const isOwner = user?.id === issue?.assigneeId;
+  // Memoize derived values to prevent unnecessary re-renders
+  const proposedSolutions = useMemo(() => (issue?.proposedSolutions as ProposedSolution[]) || [], [issue?.proposedSolutions]);
+  const selectedSolutionIds = useMemo(() => issue?.selectedSolutionIds || [], [issue?.selectedSolutionIds]);
+  const recommendedSolutionId = useMemo(() => issue?.recommendedSolutionId, [issue?.recommendedSolutionId]);
+  const selectedSolutions = useMemo(() => proposedSolutions.filter(s => selectedSolutionIds.includes(s.id)), [proposedSolutions, selectedSolutionIds]);
+  const isOwner = useMemo(() => user?.id === issue?.assigneeId, [user?.id, issue?.assigneeId]);
+  const coreIssueConfirmed = useMemo(() => issue?.coreIssueConfirmed, [issue?.coreIssueConfirmed]);
 
   if (issueLoading) {
     return (
@@ -1168,11 +1170,11 @@ export default function IssueDetailsPage() {
                     <div className="flex items-center gap-3">
                       <div className={cn(
                         "flex items-center justify-center w-10 h-10 rounded-full",
-                        issue.coreIssueConfirmed 
+                        coreIssueConfirmed 
                           ? "bg-green-100 dark:bg-green-900" 
                           : "bg-blue-100 dark:bg-blue-900"
                       )}>
-                        {issue.coreIssueConfirmed ? (
+                        {coreIssueConfirmed ? (
                           <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
                         ) : (
                           <AlertCircle className="h-5 w-5 text-blue-600 dark:text-blue-400" />
@@ -1270,7 +1272,7 @@ export default function IssueDetailsPage() {
                           Core Issue Statement
                         </Label>
                         
-                        {!issue.coreIssueConfirmed ? (
+                        {!coreIssueConfirmed ? (
                           <>
                             <CoreIssueInput
                               value={coreIssueStatement}
@@ -1324,7 +1326,7 @@ export default function IssueDetailsPage() {
                 <AccordionItem 
                   value="discuss" 
                   className="bg-white dark:bg-gray-800 border-2 border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden"
-                  disabled={!issue.coreIssueConfirmed}
+                  disabled={!coreIssueConfirmed}
                 >
                   <AccordionTrigger className="px-6 py-4 hover:no-underline hover:bg-gray-50 dark:hover:bg-gray-700">
                     <div className="flex items-center gap-3">
@@ -1332,7 +1334,7 @@ export default function IssueDetailsPage() {
                         "flex items-center justify-center w-10 h-10 rounded-full",
                         recommendedSolutionId
                           ? "bg-green-100 dark:bg-green-900" 
-                          : issue.coreIssueConfirmed 
+                          : coreIssueConfirmed 
                           ? "bg-blue-100 dark:bg-blue-900"
                           : "bg-gray-100 dark:bg-gray-700"
                       )}>
@@ -1350,7 +1352,7 @@ export default function IssueDetailsPage() {
                           Team proposes • Owner picks 3 • Owner recommends 1
                         </p>
                       </div>
-                      {!issue.coreIssueConfirmed && (
+                      {!coreIssueConfirmed && (
                         <Badge variant="outline" className="ml-auto">Locked</Badge>
                       )}
                     </div>
