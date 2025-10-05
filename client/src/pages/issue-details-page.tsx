@@ -313,13 +313,24 @@ export default function IssueDetailsPage() {
   // Track if IDS data has been initialized to prevent overwriting during typing
   const idsInitialized = useRef(false);
   
-  // Use ref to access current whyAnswers without causing callback recreation
+  // Use refs to access current state without causing callback recreation
   const whyAnswersRef = useRef<WhyAnswer[]>([]);
+  const coreIssueStatementRef = useRef<string>("");
+  const proposedSolutionRef = useRef<string>("");
+  const issueRef = useRef<IssueWithDetails | undefined>(undefined);
   
-  // Keep ref in sync with state
+  // Keep refs in sync with state
   useEffect(() => {
     whyAnswersRef.current = whyAnswers;
   }, [whyAnswers]);
+  
+  useEffect(() => {
+    coreIssueStatementRef.current = coreIssueStatement;
+  }, [coreIssueStatement]);
+  
+  useEffect(() => {
+    proposedSolutionRef.current = proposedSolution;
+  }, [proposedSolution]);
   
   // Todo creation states
   const [showCreateTodo, setShowCreateTodo] = useState(false);
@@ -369,6 +380,11 @@ export default function IssueDetailsPage() {
     enabled: !!issueId,
   });
 
+  // Keep issueRef in sync with issue data
+  useEffect(() => {
+    issueRef.current = issue;
+  }, [issue]);
+  
   // Initialize IDS workflow data from issue (only once on mount)
   useEffect(() => {
     if (issue && !idsInitialized.current) {
@@ -540,17 +556,20 @@ export default function IssueDetailsPage() {
   }, []);
 
   const handleSaveCoreIssue = useCallback(() => {
-    if (coreIssueStatement.trim()) {
-      updateIssueMutation.mutate({ 
-        coreIssue: coreIssueStatement.trim(),
+    const currentCoreIssue = coreIssueStatementRef.current;
+    if (currentCoreIssue.trim() && updateIssueMutateRef.current) {
+      updateIssueMutateRef.current({ 
+        coreIssue: currentCoreIssue.trim(),
         idsStage: 'discuss' as any
       });
     }
-  }, [coreIssueStatement, updateIssueMutation.mutate]);
+  }, []);
 
   const handleCoreIssueAISuggest = useCallback(() => {
-    getAISuggestion('problem', coreIssueStatement || issue?.description || '');
-  }, [coreIssueStatement, issue?.description]);
+    const currentCoreIssue = coreIssueStatementRef.current;
+    const currentIssue = issueRef.current;
+    getAISuggestion('problem', currentCoreIssue || currentIssue?.description || '');
+  }, []);
 
   const handleConfirmCoreIssue = () => {
     updateIssueMutation.mutate({ 
@@ -565,25 +584,28 @@ export default function IssueDetailsPage() {
   }, []);
 
   const handleProposeSolution = useCallback(() => {
-    if (proposedSolution.trim()) {
-      const currentSolutions = (issue?.proposedSolutions as ProposedSolution[]) || [];
+    const currentProposedSolution = proposedSolutionRef.current;
+    if (currentProposedSolution.trim() && updateIssueMutateRef.current) {
+      const currentIssue = issueRef.current;
+      const currentSolutions = (currentIssue?.proposedSolutions as ProposedSolution[]) || [];
       const newSolution: ProposedSolution = {
         id: `sol-${Date.now()}`,
         userId: user!.id,
         userName: user!.name,
-        solution: proposedSolution.trim(),
+        solution: currentProposedSolution.trim(),
         createdAt: new Date().toISOString()
       };
       
       const updatedSolutions = [...currentSolutions, newSolution];
-      updateIssueMutation.mutate({ proposedSolutions: updatedSolutions as any });
+      updateIssueMutateRef.current({ proposedSolutions: updatedSolutions as any });
       setProposedSolution("");
     }
-  }, [proposedSolution, issue?.proposedSolutions, user, updateIssueMutation.mutate]);
+  }, [user]);
 
   const handleProposedSolutionAISuggest = useCallback(() => {
-    getAISuggestion('solution', coreIssueStatement);
-  }, [coreIssueStatement]);
+    const currentCoreIssue = coreIssueStatementRef.current;
+    getAISuggestion('solution', currentCoreIssue);
+  }, []);
 
   const handleSelectSolutions = (solutionIds: string[]) => {
     if (solutionIds.length > 3) {
