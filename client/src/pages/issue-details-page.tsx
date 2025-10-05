@@ -301,19 +301,19 @@ export default function IssueDetailsPage() {
       return await res.json();
     },
     onSuccess: (data, variables) => {
-      // Only invalidate team issues list (for priority/status changes visible elsewhere)
-      queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "issues"] });
-      
       // For IDS workflow fields (whyAnswers, proposedSolutions, etc.), 
-      // we update local state immediately, so no need to refetch issue
-      // Only refetch issue for major changes like status/priority/assignee
+      // we update local state immediately, so no need to refetch or show toast
       const idsFields = ['whyAnswers', 'coreIssue', 'coreIssueConfirmed', 'proposedSolutions', 'selectedSolutionIds', 'recommendedSolutionId', 'idsStage'];
       const isOnlyIDSUpdate = Object.keys(variables).every(key => idsFields.includes(key));
       
-      if (!isOnlyIDSUpdate) {
-        // Major change - refetch issue data
-        queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId] });
+      if (isOnlyIDSUpdate) {
+        // IDS update - don't invalidate anything, don't show toast, to prevent focus loss
+        return;
       }
+      
+      // For non-IDS updates (status, priority, assignee), invalidate queries and show toast
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "issues"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId] });
       
       toast({
         title: "Success",
