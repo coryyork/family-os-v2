@@ -447,6 +447,14 @@ const QuickAddIssue = memo(({ goalId, teamMembers, onIssueCreated }: {
   const { selectedTeamId } = useTeam();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  
+  // Track if state has been initialized to prevent overwriting during typing
+  const isInitialized = useRef(false);
+  
+  // Reset initialization flag when goalId changes
+  useEffect(() => {
+    isInitialized.current = false;
+  }, [goalId]);
   const { user } = useAuth();
 
   // Create issue mutation
@@ -468,14 +476,16 @@ const QuickAddIssue = memo(({ goalId, teamMembers, onIssueCreated }: {
       });
     },
     onSuccess: () => {
+      // Update local state immediately (optimistic update)
       setQuickIssueTitle("");
       setQuickIssueAssignee("unassigned");
       setQuickIssuePriority("3");
-      // Defer invalidations until after state is cleared
-      setTimeout(() => {
-        queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-        onIssueCreated();
-      }, 0);
+      isInitialized.current = true;
+      
+      // Don't invalidate goal details immediately - it causes input to lose focus
+      // Only notify parent to refresh its own data
+      onIssueCreated();
+      
       toast({
         title: "Issue created",
         description: "New issue has been added to this goal.",
@@ -643,7 +653,7 @@ export default function GoalDetailsPage() {
     : (goal?.teamId ? [goal.teamId] : (selectedTeamId ? [selectedTeamId] : [])).filter(Boolean);
   
   // Create a custom query that fetches and combines members from all teams
-  const { data: teamMembers } = useQuery<User[]>({
+  const { data: teamMembersData } = useQuery<User[]>({
     queryKey: ['/api/goal-team-members', goalTeamIds],
     queryFn: async (): Promise<User[]> => {
       if (!goalTeamIds.length) return [];
@@ -675,6 +685,9 @@ export default function GoalDetailsPage() {
     refetchOnMount: false,
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
+  
+  // Memoize teamMembers to maintain stable reference and prevent unnecessary re-renders
+  const teamMembers = useMemo(() => teamMembersData ?? [], [teamMembersData]);
 
   // Fetch team information
   const { data: teams } = useQuery<Team[]>({
