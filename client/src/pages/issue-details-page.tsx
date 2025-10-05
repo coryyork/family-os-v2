@@ -504,12 +504,13 @@ export default function IssueDetailsPage() {
     },
     onSuccess: (data, variables) => {
       // For IDS workflow fields (whyAnswers, proposedSolutions, etc.), 
-      // we update local state immediately, so no need to refetch or show toast
+      // we update the cache directly to prevent refetch and focus loss
       const idsFields = ['whyAnswers', 'coreIssue', 'coreIssueConfirmed', 'proposedSolutions', 'selectedSolutionIds', 'recommendedSolutionId', 'idsStage'];
       const isOnlyIDSUpdate = Object.keys(variables).every(key => idsFields.includes(key));
       
       if (isOnlyIDSUpdate) {
-        // IDS update - don't invalidate anything, don't show toast, to prevent focus loss
+        // IDS update - update cache directly without invalidating to prevent focus loss
+        queryClient.setQueryData(["/api/issues", issueId], data);
         return;
       }
       
