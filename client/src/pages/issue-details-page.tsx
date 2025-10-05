@@ -84,75 +84,33 @@ interface ProposedSolution {
 // Custom comparison function for memo to prevent unnecessary re-renders
 const areWhyPropsEqual = (prevProps: any, nextProps: any) => {
   const isEqual = 
-    prevProps.whyCount === nextProps.whyCount &&
     prevProps.onAdd === nextProps.onAdd &&
     prevProps.onAISuggest === nextProps.onAISuggest &&
     prevProps.loadingAI === nextProps.loadingAI;
-  
-  if (!isEqual) {
-    console.log('🔄 WhyAnswerInput will re-render because props changed:', {
-      whyCountChanged: prevProps.whyCount !== nextProps.whyCount,
-      onAddChanged: prevProps.onAdd !== nextProps.onAdd,
-      onAISuggestChanged: prevProps.onAISuggest !== nextProps.onAISuggest,
-      loadingAIChanged: prevProps.loadingAI !== nextProps.loadingAI,
-    });
-  }
   
   return isEqual;
 };
 
 // Memoized WhyAnswerInput component to prevent focus loss during parent re-renders
 const WhyAnswerInput = memo(({ 
-  whyCount, 
   onAdd,
   onAISuggest,
   loadingAI
 }: {
-  whyCount: number;
   onAdd: (answer: string) => void;
   onAISuggest: (context: string) => void;
   loadingAI: boolean;
 }) => {
   const [answer, setAnswer] = useState("");
-  const renderCountRef = useRef(0);
-  
-  useEffect(() => {
-    renderCountRef.current++;
-    console.log(`🔄 WhyAnswerInput RENDER #${renderCountRef.current}`, {
-      whyCount,
-      loadingAI,
-      onAddChanged: '(check if callback reference changed)',
-      onAISuggestChanged: '(check if callback reference changed)',
-    });
-  });
-  
-  const onAddRef = useRef(onAdd);
-  const onAISuggestRef = useRef(onAISuggest);
-  
-  useEffect(() => {
-    if (onAddRef.current !== onAdd) {
-      console.warn('⚠️ onAdd callback changed!', { renderCount: renderCountRef.current });
-      onAddRef.current = onAdd;
-    }
-  }, [onAdd]);
-  
-  useEffect(() => {
-    if (onAISuggestRef.current !== onAISuggest) {
-      console.warn('⚠️ onAISuggest callback changed!', { renderCount: renderCountRef.current });
-      onAISuggestRef.current = onAISuggest;
-    }
-  }, [onAISuggest]);
   
   const handleAdd = useCallback(() => {
     if (answer.trim()) {
-      console.log('➕ Adding WHY answer:', answer.trim());
       onAdd(answer.trim());
       setAnswer("");
     }
   }, [answer, onAdd]);
   
   const handleAISuggest = useCallback(() => {
-    console.log('🤖 Requesting AI suggestion');
     onAISuggest(answer);
   }, [answer, onAISuggest]);
   
@@ -161,11 +119,8 @@ const WhyAnswerInput = memo(({
       <div className="flex gap-2">
         <Textarea
           value={answer}
-          onChange={(e) => {
-            console.log('📝 Typing in WHY field:', e.target.value);
-            setAnswer(e.target.value);
-          }}
-          placeholder={`Why ${whyCount + 1}: ${whyCount === 0 ? "Describe the symptom or problem you're seeing..." : "Dig deeper - why is this happening?"}`}
+          onChange={(e) => setAnswer(e.target.value)}
+          placeholder="Answer the next 'why' question - dig deeper into the root cause..."
           className="flex-1"
           rows={2}
           data-testid="textarea-why-answer"
@@ -181,23 +136,21 @@ const WhyAnswerInput = memo(({
         </Button>
       </div>
       
-      {whyCount > 0 && (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleAISuggest}
-          disabled={loadingAI}
-          className="w-full"
-          data-testid="button-ai-suggest-why"
-        >
-          {loadingAI ? (
-            <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-          ) : (
-            <Sparkles className="h-4 w-4 mr-2" />
-          )}
-          AI: Ask me a better "why" question
-        </Button>
-      )}
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={handleAISuggest}
+        disabled={loadingAI || !answer.trim()}
+        className="w-full"
+        data-testid="button-ai-suggest-why"
+      >
+        {loadingAI ? (
+          <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+        ) : (
+          <Sparkles className="h-4 w-4 mr-2" />
+        )}
+        AI: Ask me a better "why" question
+      </Button>
     </div>
   );
 }, areWhyPropsEqual);
@@ -1121,7 +1074,6 @@ export default function IssueDetailsPage() {
                           <>
                             <WhyAnswerInput
                               key="why-input"
-                              whyCount={whyAnswers.length}
                               onAdd={handleAddWhy}
                               onAISuggest={handleWhyAISuggest}
                               loadingAI={loadingAI}
