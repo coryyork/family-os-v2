@@ -1619,19 +1619,19 @@ export default function IssueDetailsPage() {
                 <AccordionItem 
                   value="solve" 
                   className="bg-white dark:bg-gray-800 border-2 border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden"
-                  disabled={!recommendedSolutionId}
+                  disabled={selectedSolutionIds.length === 0}
                 >
                   <AccordionTrigger className="px-6 py-4 hover:no-underline hover:bg-gray-50 dark:hover:bg-gray-700">
                     <div className="flex items-center gap-3">
                       <div className={cn(
                         "flex items-center justify-center w-10 h-10 rounded-full",
-                        recommendedSolutionId 
+                        selectedSolutionIds.length > 0
                           ? "bg-blue-100 dark:bg-blue-900" 
                           : "bg-gray-100 dark:bg-gray-700"
                       )}>
                         <TrendingUp className={cn(
                           "h-5 w-5",
-                          recommendedSolutionId 
+                          selectedSolutionIds.length > 0
                             ? "text-blue-600 dark:text-blue-400" 
                             : "text-gray-400"
                         )} />
@@ -1644,7 +1644,7 @@ export default function IssueDetailsPage() {
                           Create todos to execute your recommended solution
                         </p>
                       </div>
-                      {!recommendedSolutionId && (
+                      {selectedSolutionIds.length === 0 && (
                         <Badge variant="outline" className="ml-auto">Locked</Badge>
                       )}
                     </div>
