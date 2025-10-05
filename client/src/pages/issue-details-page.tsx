@@ -94,15 +94,45 @@ const WhyAnswerInput = memo(({
   loadingAI: boolean;
 }) => {
   const [answer, setAnswer] = useState("");
+  const renderCountRef = useRef(0);
+  
+  useEffect(() => {
+    renderCountRef.current++;
+    console.log(`🔄 WhyAnswerInput RENDER #${renderCountRef.current}`, {
+      whyCount,
+      loadingAI,
+      onAddChanged: '(check if callback reference changed)',
+      onAISuggestChanged: '(check if callback reference changed)',
+    });
+  });
+  
+  const onAddRef = useRef(onAdd);
+  const onAISuggestRef = useRef(onAISuggest);
+  
+  useEffect(() => {
+    if (onAddRef.current !== onAdd) {
+      console.warn('⚠️ onAdd callback changed!', { renderCount: renderCountRef.current });
+      onAddRef.current = onAdd;
+    }
+  }, [onAdd]);
+  
+  useEffect(() => {
+    if (onAISuggestRef.current !== onAISuggest) {
+      console.warn('⚠️ onAISuggest callback changed!', { renderCount: renderCountRef.current });
+      onAISuggestRef.current = onAISuggest;
+    }
+  }, [onAISuggest]);
   
   const handleAdd = useCallback(() => {
     if (answer.trim()) {
+      console.log('➕ Adding WHY answer:', answer.trim());
       onAdd(answer.trim());
       setAnswer("");
     }
   }, [answer, onAdd]);
   
   const handleAISuggest = useCallback(() => {
+    console.log('🤖 Requesting AI suggestion');
     onAISuggest(answer);
   }, [answer, onAISuggest]);
   
@@ -111,7 +141,10 @@ const WhyAnswerInput = memo(({
       <div className="flex gap-2">
         <Textarea
           value={answer}
-          onChange={(e) => setAnswer(e.target.value)}
+          onChange={(e) => {
+            console.log('📝 Typing in WHY field:', e.target.value);
+            setAnswer(e.target.value);
+          }}
           placeholder={`Why ${whyCount + 1}: ${whyCount === 0 ? "Describe the symptom or problem you're seeing..." : "Dig deeper - why is this happening?"}`}
           className="flex-1"
           rows={2}
@@ -361,6 +394,7 @@ export default function IssueDetailsPage() {
 
   // IDS workflow handlers
   const handleAddWhy = useCallback((answer: string) => {
+    console.log('🎯 handleAddWhy called with:', answer);
     const currentWhyAnswers = whyAnswersRef.current;
     const newWhy: WhyAnswer = {
       question: `Why ${currentWhyAnswers.length + 1}?`,
@@ -372,17 +406,27 @@ export default function IssueDetailsPage() {
     // Save to backend
     updateIssueMutation.mutate({ whyAnswers: newWhyAnswers as any });
   }, [updateIssueMutation]);
+  
+  useEffect(() => {
+    console.log('🔧 handleAddWhy callback recreated (updateIssueMutation changed)');
+  }, [handleAddWhy]);
 
   const handleRemoveWhy = (index: number) => {
+    console.log('🗑️ handleRemoveWhy called for index:', index);
     const newWhyAnswers = whyAnswers.filter((_, i) => i !== index);
     setWhyAnswers(newWhyAnswers);
     updateIssueMutation.mutate({ whyAnswers: newWhyAnswers as any });
   };
   
   const handleWhyAISuggest = useCallback((context: string) => {
+    console.log('🤖 handleWhyAISuggest called with context:', context);
     const currentWhyAnswers = whyAnswersRef.current;
     getAISuggestion('why', context || currentWhyAnswers[currentWhyAnswers.length - 1]?.answer || '');
   }, []);
+  
+  useEffect(() => {
+    console.log('🔧 handleWhyAISuggest callback recreated (should only happen once)');
+  }, [handleWhyAISuggest]);
 
   const handleSaveCoreIssue = () => {
     if (coreIssueStatement.trim()) {
