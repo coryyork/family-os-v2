@@ -174,6 +174,14 @@ export default function IssueDetailsPage() {
   // Track if IDS data has been initialized to prevent overwriting during typing
   const idsInitialized = useRef(false);
   
+  // Use ref to access current whyAnswers without causing callback recreation
+  const whyAnswersRef = useRef<WhyAnswer[]>([]);
+  
+  // Keep ref in sync with state
+  useEffect(() => {
+    whyAnswersRef.current = whyAnswers;
+  }, [whyAnswers]);
+  
   // Todo creation states
   const [showCreateTodo, setShowCreateTodo] = useState(false);
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
@@ -353,16 +361,17 @@ export default function IssueDetailsPage() {
 
   // IDS workflow handlers
   const handleAddWhy = useCallback((answer: string) => {
+    const currentWhyAnswers = whyAnswersRef.current;
     const newWhy: WhyAnswer = {
-      question: `Why ${whyAnswers.length + 1}?`,
+      question: `Why ${currentWhyAnswers.length + 1}?`,
       answer: answer
     };
-    const newWhyAnswers = [...whyAnswers, newWhy];
+    const newWhyAnswers = [...currentWhyAnswers, newWhy];
     setWhyAnswers(newWhyAnswers);
     
     // Save to backend
     updateIssueMutation.mutate({ whyAnswers: newWhyAnswers as any });
-  }, [whyAnswers, updateIssueMutation]);
+  }, [updateIssueMutation]);
 
   const handleRemoveWhy = (index: number) => {
     const newWhyAnswers = whyAnswers.filter((_, i) => i !== index);
@@ -371,8 +380,9 @@ export default function IssueDetailsPage() {
   };
   
   const handleWhyAISuggest = useCallback((context: string) => {
-    getAISuggestion('why', context || whyAnswers[whyAnswers.length - 1]?.answer || '');
-  }, [whyAnswers]);
+    const currentWhyAnswers = whyAnswersRef.current;
+    getAISuggestion('why', context || currentWhyAnswers[currentWhyAnswers.length - 1]?.answer || '');
+  }, []);
 
   const handleSaveCoreIssue = () => {
     if (coreIssueStatement.trim()) {
