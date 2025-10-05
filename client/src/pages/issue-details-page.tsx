@@ -166,7 +166,6 @@ export default function IssueDetailsPage() {
   
   // IDS workflow states
   const [whyAnswers, setWhyAnswers] = useState<WhyAnswer[]>([]);
-  const [currentWhyAnswer, setCurrentWhyAnswer] = useState("");
   const [coreIssueStatement, setCoreIssueStatement] = useState("");
   const [proposedSolution, setProposedSolution] = useState("");
   const [aiSuggestion, setAiSuggestion] = useState("");
@@ -353,26 +352,27 @@ export default function IssueDetailsPage() {
   };
 
   // IDS workflow handlers
-  const handleAddWhy = () => {
-    if (currentWhyAnswer.trim()) {
-      const newWhy: WhyAnswer = {
-        question: `Why ${whyAnswers.length + 1}?`,
-        answer: currentWhyAnswer.trim()
-      };
-      const newWhyAnswers = [...whyAnswers, newWhy];
-      setWhyAnswers(newWhyAnswers);
-      setCurrentWhyAnswer("");
-      
-      // Save to backend
-      updateIssueMutation.mutate({ whyAnswers: newWhyAnswers as any });
-    }
-  };
+  const handleAddWhy = useCallback((answer: string) => {
+    const newWhy: WhyAnswer = {
+      question: `Why ${whyAnswers.length + 1}?`,
+      answer: answer
+    };
+    const newWhyAnswers = [...whyAnswers, newWhy];
+    setWhyAnswers(newWhyAnswers);
+    
+    // Save to backend
+    updateIssueMutation.mutate({ whyAnswers: newWhyAnswers as any });
+  }, [whyAnswers, updateIssueMutation]);
 
   const handleRemoveWhy = (index: number) => {
     const newWhyAnswers = whyAnswers.filter((_, i) => i !== index);
     setWhyAnswers(newWhyAnswers);
     updateIssueMutation.mutate({ whyAnswers: newWhyAnswers as any });
   };
+  
+  const handleWhyAISuggest = useCallback((context: string) => {
+    getAISuggestion('why', context || whyAnswers[whyAnswers.length - 1]?.answer || '');
+  }, [whyAnswers]);
 
   const handleSaveCoreIssue = () => {
     if (coreIssueStatement.trim()) {
@@ -1033,41 +1033,13 @@ export default function IssueDetailsPage() {
                         ))}
 
                         {whyAnswers.length < 5 && (
-                          <div className="space-y-3">
-                            <div className="flex gap-2">
-                              <Textarea
-                                value={currentWhyAnswer}
-                                onChange={(e) => setCurrentWhyAnswer(e.target.value)}
-                                placeholder={`Why ${whyAnswers.length + 1}: ${whyAnswers.length === 0 ? "Describe the symptom or problem you're seeing..." : "Dig deeper - why is this happening?"}`}
-                                className="flex-1"
-                                rows={2}
-                              />
-                              <Button
-                                onClick={handleAddWhy}
-                                disabled={!currentWhyAnswer.trim()}
-                                className="self-start"
-                              >
-                                <Plus className="h-4 w-4 mr-2" />
-                                Add
-                              </Button>
-                            </div>
-                            
-                            {whyAnswers.length > 0 && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => getAISuggestion('why', currentWhyAnswer || whyAnswers[whyAnswers.length - 1]?.answer || '')}
-                                disabled={loadingAI}
-                                className="w-full"
-                              >
-                                {loadingAI ? (
-                                  <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                                ) : (
-                                  <Sparkles className="h-4 w-4 mr-2" />
-                                )}
-                                AI: Ask me a better "why" question
-                              </Button>
-                            )}
+                          <>
+                            <WhyAnswerInput
+                              whyCount={whyAnswers.length}
+                              onAdd={handleAddWhy}
+                              onAISuggest={handleWhyAISuggest}
+                              loadingAI={loadingAI}
+                            />
                             
                             {aiSuggestion && (
                               <div className="bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded-lg p-4">
@@ -1084,7 +1056,7 @@ export default function IssueDetailsPage() {
                                 </div>
                               </div>
                             )}
-                          </div>
+                          </>
                         )}
                       </div>
 
