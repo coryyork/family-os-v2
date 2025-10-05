@@ -81,6 +81,26 @@ interface ProposedSolution {
   createdAt: string;
 }
 
+// Custom comparison function for memo to prevent unnecessary re-renders
+const areWhyPropsEqual = (prevProps: any, nextProps: any) => {
+  const isEqual = 
+    prevProps.whyCount === nextProps.whyCount &&
+    prevProps.onAdd === nextProps.onAdd &&
+    prevProps.onAISuggest === nextProps.onAISuggest &&
+    prevProps.loadingAI === nextProps.loadingAI;
+  
+  if (!isEqual) {
+    console.log('🔄 WhyAnswerInput will re-render because props changed:', {
+      whyCountChanged: prevProps.whyCount !== nextProps.whyCount,
+      onAddChanged: prevProps.onAdd !== nextProps.onAdd,
+      onAISuggestChanged: prevProps.onAISuggest !== nextProps.onAISuggest,
+      loadingAIChanged: prevProps.loadingAI !== nextProps.loadingAI,
+    });
+  }
+  
+  return isEqual;
+};
+
 // Memoized WhyAnswerInput component to prevent focus loss during parent re-renders
 const WhyAnswerInput = memo(({ 
   whyCount, 
@@ -180,7 +200,7 @@ const WhyAnswerInput = memo(({
       )}
     </div>
   );
-});
+}, areWhyPropsEqual);
 
 WhyAnswerInput.displayName = 'WhyAnswerInput';
 
@@ -1098,6 +1118,7 @@ export default function IssueDetailsPage() {
                         {whyAnswers.length < 5 && (
                           <>
                             <WhyAnswerInput
+                              key="why-input"
                               whyCount={whyAnswers.length}
                               onAdd={handleAddWhy}
                               onAISuggest={handleWhyAISuggest}
