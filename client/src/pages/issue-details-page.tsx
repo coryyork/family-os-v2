@@ -159,6 +159,137 @@ const WhyAnswerInput = memo(({
 
 WhyAnswerInput.displayName = 'WhyAnswerInput';
 
+// Memoized CoreIssueInput component to prevent focus loss
+const CoreIssueInput = memo(({ 
+  value, 
+  onChange, 
+  onSave, 
+  onAISuggest, 
+  loadingAI, 
+  isSaving 
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onSave: () => void;
+  onAISuggest: () => void;
+  loadingAI: boolean;
+  isSaving: boolean;
+}) => {
+  return (
+    <div className="space-y-3">
+      <Textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Based on your 5 Whys, what is the REAL core issue? Be specific and clear."
+        rows={3}
+        className="w-full"
+        data-testid="textarea-core-issue"
+      />
+      
+      <div className="flex gap-2">
+        <Button
+          onClick={onSave}
+          disabled={!value.trim() || isSaving}
+          variant="outline"
+          data-testid="button-save-core-issue"
+        >
+          <Save className="h-4 w-4 mr-2" />
+          Save Core Issue
+        </Button>
+        
+        <Button
+          onClick={onAISuggest}
+          disabled={loadingAI}
+          variant="outline"
+          data-testid="button-ai-suggest-core-issue"
+        >
+          {loadingAI ? (
+            <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+          ) : (
+            <Sparkles className="h-4 w-4 mr-2" />
+          )}
+          AI: Suggest better phrasing
+        </Button>
+      </div>
+    </div>
+  );
+}, (prevProps, nextProps) => {
+  return prevProps.value === nextProps.value &&
+    prevProps.loadingAI === nextProps.loadingAI &&
+    prevProps.isSaving === nextProps.isSaving &&
+    prevProps.onChange === nextProps.onChange &&
+    prevProps.onSave === nextProps.onSave &&
+    prevProps.onAISuggest === nextProps.onAISuggest;
+});
+
+CoreIssueInput.displayName = 'CoreIssueInput';
+
+// Memoized ProposedSolutionInput component to prevent focus loss
+const ProposedSolutionInput = memo(({ 
+  value, 
+  onChange, 
+  onPropose, 
+  onAISuggest, 
+  loadingAI, 
+  isSaving 
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onPropose: () => void;
+  onAISuggest: () => void;
+  loadingAI: boolean;
+  isSaving: boolean;
+}) => {
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-2">
+        <Textarea
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="Propose a solution to address the core issue..."
+          rows={2}
+          className="flex-1"
+          data-testid="textarea-proposed-solution"
+        />
+        <Button
+          onClick={onPropose}
+          disabled={!value.trim() || isSaving}
+          className="self-start"
+          data-testid="button-propose-solution"
+        >
+          <Plus className="h-4 w-4 mr-2" />
+          Propose
+        </Button>
+      </div>
+      
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={onAISuggest}
+        disabled={loadingAI}
+        className="w-full"
+        data-testid="button-ai-suggest-solution"
+      >
+        {loadingAI ? (
+          <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+        ) : (
+          <Sparkles className="h-4 w-4 mr-2" />
+        )}
+        AI: Suggest creative solutions
+      </Button>
+    </div>
+  );
+}, (prevProps, nextProps) => {
+  return prevProps.value === nextProps.value &&
+    prevProps.loadingAI === nextProps.loadingAI &&
+    prevProps.isSaving === nextProps.isSaving &&
+    prevProps.onChange === nextProps.onChange &&
+    prevProps.onPropose === nextProps.onPropose &&
+    prevProps.onAISuggest === nextProps.onAISuggest;
+});
+
+ProposedSolutionInput.displayName = 'ProposedSolutionInput';
+
 export default function IssueDetailsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -403,14 +534,23 @@ export default function IssueDetailsPage() {
     getAISuggestion('why', context || currentWhyAnswers[currentWhyAnswers.length - 1]?.answer || '');
   }, []);
 
-  const handleSaveCoreIssue = () => {
+  // Stable callbacks for Core Issue Input
+  const handleCoreIssueChange = useCallback((value: string) => {
+    setCoreIssueStatement(value);
+  }, []);
+
+  const handleSaveCoreIssue = useCallback(() => {
     if (coreIssueStatement.trim()) {
       updateIssueMutation.mutate({ 
         coreIssue: coreIssueStatement.trim(),
         idsStage: 'discuss' as any
       });
     }
-  };
+  }, [coreIssueStatement, updateIssueMutation.mutate]);
+
+  const handleCoreIssueAISuggest = useCallback(() => {
+    getAISuggestion('problem', coreIssueStatement || issue?.description || '');
+  }, [coreIssueStatement, issue?.description]);
 
   const handleConfirmCoreIssue = () => {
     updateIssueMutation.mutate({ 
@@ -419,7 +559,12 @@ export default function IssueDetailsPage() {
     });
   };
 
-  const handleProposeSolution = () => {
+  // Stable callbacks for Proposed Solution Input
+  const handleProposedSolutionChange = useCallback((value: string) => {
+    setProposedSolution(value);
+  }, []);
+
+  const handleProposeSolution = useCallback(() => {
     if (proposedSolution.trim()) {
       const currentSolutions = (issue?.proposedSolutions as ProposedSolution[]) || [];
       const newSolution: ProposedSolution = {
@@ -434,7 +579,11 @@ export default function IssueDetailsPage() {
       updateIssueMutation.mutate({ proposedSolutions: updatedSolutions as any });
       setProposedSolution("");
     }
-  };
+  }, [proposedSolution, issue?.proposedSolutions, user, updateIssueMutation.mutate]);
+
+  const handleProposedSolutionAISuggest = useCallback(() => {
+    getAISuggestion('solution', coreIssueStatement);
+  }, [coreIssueStatement]);
 
   const handleSelectSolutions = (solutionIds: string[]) => {
     if (solutionIds.length > 3) {
@@ -1100,38 +1249,15 @@ export default function IssueDetailsPage() {
                         </Label>
                         
                         {!issue.coreIssueConfirmed ? (
-                          <div className="space-y-3">
-                            <Textarea
+                          <>
+                            <CoreIssueInput
                               value={coreIssueStatement}
-                              onChange={(e) => setCoreIssueStatement(e.target.value)}
-                              placeholder="Based on your 5 Whys, what is the REAL core issue? Be specific and clear."
-                              rows={3}
-                              className="w-full"
+                              onChange={handleCoreIssueChange}
+                              onSave={handleSaveCoreIssue}
+                              onAISuggest={handleCoreIssueAISuggest}
+                              loadingAI={loadingAI}
+                              isSaving={updateIssueMutation.isPending}
                             />
-                            
-                            <div className="flex gap-2">
-                              <Button
-                                onClick={handleSaveCoreIssue}
-                                disabled={!coreIssueStatement.trim() || updateIssueMutation.isPending}
-                                variant="outline"
-                              >
-                                <Save className="h-4 w-4 mr-2" />
-                                Save Core Issue
-                              </Button>
-                              
-                              <Button
-                                onClick={() => getAISuggestion('problem', coreIssueStatement || issue.description || '')}
-                                disabled={loadingAI}
-                                variant="outline"
-                              >
-                                {loadingAI ? (
-                                  <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                                ) : (
-                                  <Sparkles className="h-4 w-4 mr-2" />
-                                )}
-                                AI: Suggest better phrasing
-                              </Button>
-                            </div>
 
                             {coreIssueStatement && (
                               <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
@@ -1151,7 +1277,7 @@ export default function IssueDetailsPage() {
                                 </Button>
                               </div>
                             )}
-                          </div>
+                          </>
                         ) : (
                           <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-lg p-4">
                             <div className="flex items-start gap-3">
@@ -1298,38 +1424,14 @@ export default function IssueDetailsPage() {
 
                         {/* Add Solution */}
                         <div className="space-y-3">
-                          <div className="flex gap-2">
-                            <Textarea
-                              value={proposedSolution}
-                              onChange={(e) => setProposedSolution(e.target.value)}
-                              placeholder="Propose a solution to address the core issue..."
-                              rows={2}
-                              className="flex-1"
-                            />
-                            <Button
-                              onClick={handleProposeSolution}
-                              disabled={!proposedSolution.trim() || updateIssueMutation.isPending}
-                              className="self-start"
-                            >
-                              <Plus className="h-4 w-4 mr-2" />
-                              Propose
-                            </Button>
-                          </div>
-
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => getAISuggestion('solution', coreIssueStatement)}
-                            disabled={loadingAI || !coreIssueStatement}
-                            className="w-full"
-                          >
-                            {loadingAI ? (
-                              <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                            ) : (
-                              <Sparkles className="h-4 w-4 mr-2" />
-                            )}
-                            AI: Suggest creative solutions
-                          </Button>
+                          <ProposedSolutionInput
+                            value={proposedSolution}
+                            onChange={handleProposedSolutionChange}
+                            onPropose={handleProposeSolution}
+                            onAISuggest={handleProposedSolutionAISuggest}
+                            loadingAI={loadingAI}
+                            isSaving={updateIssueMutation.isPending}
+                          />
 
                           {aiSuggestion && (
                             <div className="bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded-lg p-4">
