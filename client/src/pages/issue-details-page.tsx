@@ -350,6 +350,8 @@ export default function IssueDetailsPage() {
   const issueId = params.issueId || location.split('/').pop();
   
   // Edit states
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [editedTitle, setEditedTitle] = useState("");
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [editedDescription, setEditedDescription] = useState("");
   
