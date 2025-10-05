@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, memo, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -69,7 +69,6 @@ interface IssueWithDetails extends Issue {
 }
 
 interface WhyAnswer {
-  id: string;
   question: string;
   answer: string;
 }
@@ -81,103 +80,6 @@ interface ProposedSolution {
   solution: string;
   createdAt: string;
 }
-
-// Isolated Why Answer Component - Prevents focus loss during typing
-const IsolatedWhyAnswer = memo(({ 
-  why, 
-  index,
-  onUpdate,
-  onRemove
-}: { 
-  why: WhyAnswer;
-  index: number;
-  onUpdate: (id: string, newAnswer: string) => void;
-  onRemove: (id: string) => void;
-}) => {
-  const [isEditing, setIsEditing] = useState(false);
-  const [editedAnswer, setEditedAnswer] = useState(why.answer);
-
-  // Update local state when prop changes (but only when not editing)
-  useEffect(() => {
-    if (!isEditing) {
-      setEditedAnswer(why.answer);
-    }
-  }, [why.answer, isEditing]);
-
-  const handleSave = useCallback(() => {
-    const trimmed = editedAnswer.trim();
-    if (trimmed && trimmed !== why.answer) {
-      onUpdate(why.id, trimmed);
-    }
-    setIsEditing(false);
-  }, [editedAnswer, why.answer, why.id, onUpdate]);
-
-  const handleCancel = useCallback(() => {
-    setEditedAnswer(why.answer);
-    setIsEditing(false);
-  }, [why.answer]);
-
-  if (isEditing) {
-    return (
-      <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-4 mb-3">
-        <div className="font-medium text-sm text-gray-600 dark:text-gray-400 mb-2">
-          {why.question}
-        </div>
-        <Textarea
-          value={editedAnswer}
-          onChange={(e) => setEditedAnswer(e.target.value)}
-          className="mb-2"
-          rows={2}
-          autoFocus
-          data-testid={`textarea-why-${index}`}
-        />
-        <div className="flex gap-2">
-          <Button size="sm" onClick={handleSave}>
-            <Save className="h-4 w-4 mr-1" />
-            Save
-          </Button>
-          <Button size="sm" variant="outline" onClick={handleCancel}>
-            <X className="h-4 w-4 mr-1" />
-            Cancel
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-4 mb-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex-1">
-          <div className="font-medium text-sm text-gray-600 dark:text-gray-400 mb-1">
-            {why.question}
-          </div>
-          <div className="text-gray-900 dark:text-gray-100">
-            {why.answer}
-          </div>
-        </div>
-        <div className="flex gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setIsEditing(true)}
-            className="text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-900/20"
-          >
-            <Edit className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onRemove(why.id)}
-            className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20"
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-});
 
 export default function IssueDetailsPage() {
   const { user } = useAuth();
@@ -253,13 +155,7 @@ export default function IssueDetailsPage() {
   useEffect(() => {
     if (issue && !idsInitialized.current) {
       if (issue.whyAnswers) {
-        // Ensure each why answer has a stable ID
-        const whysWithIds = (issue.whyAnswers as any[]).map((why, index) => ({
-          id: why.id || `why-${index}`,
-          question: why.question,
-          answer: why.answer
-        }));
-        setWhyAnswers(whysWithIds);
+        setWhyAnswers(issue.whyAnswers as WhyAnswer[]);
       }
       if (issue.coreIssue) {
         setCoreIssueStatement(issue.coreIssue);
@@ -390,7 +286,6 @@ export default function IssueDetailsPage() {
   const handleAddWhy = () => {
     if (currentWhyAnswer.trim()) {
       const newWhy: WhyAnswer = {
-        id: `why-${Date.now()}`, // Stable unique ID
         question: `Why ${whyAnswers.length + 1}?`,
         answer: currentWhyAnswer.trim()
       };
@@ -403,19 +298,11 @@ export default function IssueDetailsPage() {
     }
   };
 
-  const handleUpdateWhy = useCallback((id: string, newAnswer: string) => {
-    const newWhyAnswers = whyAnswers.map(why => 
-      why.id === id ? { ...why, answer: newAnswer } : why
-    );
+  const handleRemoveWhy = (index: number) => {
+    const newWhyAnswers = whyAnswers.filter((_, i) => i !== index);
     setWhyAnswers(newWhyAnswers);
     updateIssueMutation.mutate({ whyAnswers: newWhyAnswers as any });
-  }, [whyAnswers, updateIssueMutation]);
-
-  const handleRemoveWhy = useCallback((id: string) => {
-    const newWhyAnswers = whyAnswers.filter(why => why.id !== id);
-    setWhyAnswers(newWhyAnswers);
-    updateIssueMutation.mutate({ whyAnswers: newWhyAnswers as any });
-  }, [whyAnswers, updateIssueMutation]);
+  };
 
   const handleSaveCoreIssue = () => {
     if (coreIssueStatement.trim()) {
@@ -1053,13 +940,26 @@ export default function IssueDetailsPage() {
                         )}
 
                         {whyAnswers.map((why, index) => (
-                          <IsolatedWhyAnswer
-                            key={why.id}
-                            why={why}
-                            index={index}
-                            onUpdate={handleUpdateWhy}
-                            onRemove={handleRemoveWhy}
-                          />
+                          <div key={index} className="bg-gray-50 dark:bg-gray-800 rounded-lg p-4 mb-3">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex-1">
+                                <div className="font-medium text-sm text-gray-600 dark:text-gray-400 mb-1">
+                                  {why.question}
+                                </div>
+                                <div className="text-gray-900 dark:text-gray-100">
+                                  {why.answer}
+                                </div>
+                              </div>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleRemoveWhy(index)}
+                                className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20"
+                              >
+                                <X className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </div>
                         ))}
 
                         {whyAnswers.length < 5 && (
