@@ -261,6 +261,8 @@ export default function IssueDetailsPage() {
     },
     enabled: !!issueId,
     retry: 1,
+    staleTime: 5 * 60 * 1000, // 5 minutes - prevent automatic refetches while typing
+    refetchOnWindowFocus: false, // Don't refetch when window regains focus
   });
 
   // Fetch team members for assignee info
