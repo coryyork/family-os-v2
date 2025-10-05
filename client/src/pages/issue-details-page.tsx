@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, memo, useCallback } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -80,6 +80,76 @@ interface ProposedSolution {
   solution: string;
   createdAt: string;
 }
+
+// Memoized WhyAnswerInput component to prevent focus loss during parent re-renders
+const WhyAnswerInput = memo(({ 
+  whyCount, 
+  onAdd,
+  onAISuggest,
+  loadingAI
+}: {
+  whyCount: number;
+  onAdd: (answer: string) => void;
+  onAISuggest: (context: string) => void;
+  loadingAI: boolean;
+}) => {
+  const [answer, setAnswer] = useState("");
+  
+  const handleAdd = useCallback(() => {
+    if (answer.trim()) {
+      onAdd(answer.trim());
+      setAnswer("");
+    }
+  }, [answer, onAdd]);
+  
+  const handleAISuggest = useCallback(() => {
+    onAISuggest(answer);
+  }, [answer, onAISuggest]);
+  
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-2">
+        <Textarea
+          value={answer}
+          onChange={(e) => setAnswer(e.target.value)}
+          placeholder={`Why ${whyCount + 1}: ${whyCount === 0 ? "Describe the symptom or problem you're seeing..." : "Dig deeper - why is this happening?"}`}
+          className="flex-1"
+          rows={2}
+          data-testid="textarea-why-answer"
+        />
+        <Button
+          onClick={handleAdd}
+          disabled={!answer.trim()}
+          className="self-start"
+          data-testid="button-add-why"
+        >
+          <Plus className="h-4 w-4 mr-2" />
+          Add
+        </Button>
+      </div>
+      
+      {whyCount > 0 && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleAISuggest}
+          disabled={loadingAI}
+          className="w-full"
+          data-testid="button-ai-suggest-why"
+        >
+          {loadingAI ? (
+            <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+          ) : (
+            <Sparkles className="h-4 w-4 mr-2" />
+          )}
+          AI: Ask me a better "why" question
+        </Button>
+      )}
+    </div>
+  );
+});
+
+WhyAnswerInput.displayName = 'WhyAnswerInput';
 
 export default function IssueDetailsPage() {
   const { user } = useAuth();
