@@ -510,6 +510,7 @@ export default function IssueDetailsPage() {
       
       if (isOnlyIDSUpdate) {
         // IDS update - update cache directly without invalidating to prevent focus loss
+        console.log('🔄 Updating cache with new data:', { selectedSolutionIds: data.selectedSolutionIds, recommendedSolutionId: data.recommendedSolutionId });
         queryClient.setQueryData(["/api/issues", issueId], data);
         return;
       }
