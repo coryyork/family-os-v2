@@ -1400,6 +1400,23 @@ export default function IssueDetailsPage() {
                   </AccordionTrigger>
                   <AccordionContent className="px-6 pb-6">
                     <div className="space-y-6 pt-4">
+                      {/* Core Issue Reference */}
+                      {coreIssueConfirmed && issue.coreIssue && (
+                        <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-lg p-4">
+                          <div className="flex items-start gap-3">
+                            <Target className="h-5 w-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
+                            <div className="flex-1">
+                              <p className="text-xs font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wide mb-1">
+                                Core Issue We're Solving
+                              </p>
+                              <p className="text-blue-900 dark:text-blue-100 font-medium">
+                                {issue.coreIssue}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
                       {/* Propose Solutions */}
                       <div>
                         <Label className="text-base font-semibold flex items-center gap-2 mb-3">
@@ -1604,7 +1621,38 @@ export default function IssueDetailsPage() {
                   </AccordionTrigger>
                   <AccordionContent className="px-6 pb-6">
                     <div className="space-y-4 pt-4">
-                      <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4 mb-4">
+                      {/* Core Issue & Recommended Solution Reference */}
+                      {issue.coreIssue && recommendedSolutionId && (
+                        <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-lg p-4">
+                          <div className="space-y-3">
+                            <div className="flex items-start gap-3">
+                              <Target className="h-5 w-5 text-green-600 dark:text-green-400 flex-shrink-0 mt-0.5" />
+                              <div className="flex-1">
+                                <p className="text-xs font-semibold text-green-600 dark:text-green-400 uppercase tracking-wide mb-1">
+                                  Core Issue
+                                </p>
+                                <p className="text-green-900 dark:text-green-100 font-medium text-sm">
+                                  {issue.coreIssue}
+                                </p>
+                              </div>
+                            </div>
+                            <Separator />
+                            <div className="flex items-start gap-3">
+                              <Star className="h-5 w-5 text-green-600 dark:text-green-400 flex-shrink-0 mt-0.5" />
+                              <div className="flex-1">
+                                <p className="text-xs font-semibold text-green-600 dark:text-green-400 uppercase tracking-wide mb-1">
+                                  Recommended Solution
+                                </p>
+                                <p className="text-green-900 dark:text-green-100 font-medium">
+                                  {proposedSolutions.find(s => s.id === recommendedSolutionId)?.solution}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
                         <p className="text-sm text-blue-900 dark:text-blue-300">
                           <strong>Implementation Plan:</strong> Break down the recommended solution into actionable todos with deadlines. These will appear on your timeline below.
                         </p>
