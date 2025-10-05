@@ -161,7 +161,8 @@ WhyAnswerInput.displayName = 'WhyAnswerInput';
 
 // Custom comparison for CoreIssueInput  
 const areCoreIssuePropsEqual = (prevProps: any, nextProps: any) => {
-  return prevProps.initialValue === nextProps.initialValue &&
+  return prevProps.issueId === nextProps.issueId &&
+    prevProps.initialValue === nextProps.initialValue &&
     prevProps.onSave === nextProps.onSave &&
     prevProps.onAISuggest === nextProps.onAISuggest &&
     prevProps.loadingAI === nextProps.loadingAI &&
@@ -170,12 +171,14 @@ const areCoreIssuePropsEqual = (prevProps: any, nextProps: any) => {
 
 // Memoized CoreIssueInput component to prevent focus loss - uses internal state like WhyAnswerInput
 const CoreIssueInput = memo(({ 
+  issueId,
   initialValue,
   onSave, 
   onAISuggest, 
   loadingAI, 
   isSaving 
 }: {
+  issueId: string;
   initialValue: string;
   onSave: (value: string) => void;
   onAISuggest: (value: string) => void;
@@ -183,11 +186,15 @@ const CoreIssueInput = memo(({
   isSaving: boolean;
 }) => {
   const [value, setValue] = useState(initialValue);
+  const prevIssueIdRef = useRef(issueId);
   
-  // Update local state if initialValue changes (when switching issues)
+  // Only update local state when switching to a different issue
   useEffect(() => {
-    setValue(initialValue);
-  }, [initialValue]);
+    if (prevIssueIdRef.current !== issueId) {
+      setValue(initialValue);
+      prevIssueIdRef.current = issueId;
+    }
+  }, [issueId, initialValue]);
   
   const handleSave = useCallback(() => {
     if (value.trim()) {
@@ -243,7 +250,8 @@ CoreIssueInput.displayName = 'CoreIssueInput';
 
 // Custom comparison for ProposedSolutionInput
 const areProposedSolutionPropsEqual = (prevProps: any, nextProps: any) => {
-  return prevProps.initialValue === nextProps.initialValue &&
+  return prevProps.issueId === nextProps.issueId &&
+    prevProps.initialValue === nextProps.initialValue &&
     prevProps.onPropose === nextProps.onPropose &&
     prevProps.onAISuggest === nextProps.onAISuggest &&
     prevProps.loadingAI === nextProps.loadingAI &&
@@ -252,12 +260,14 @@ const areProposedSolutionPropsEqual = (prevProps: any, nextProps: any) => {
 
 // Memoized ProposedSolutionInput component to prevent focus loss - uses internal state like WhyAnswerInput
 const ProposedSolutionInput = memo(({ 
+  issueId,
   initialValue,
   onPropose, 
   onAISuggest, 
   loadingAI, 
   isSaving 
 }: {
+  issueId: string;
   initialValue: string;
   onPropose: (value: string) => void;
   onAISuggest: (value: string) => void;
@@ -265,11 +275,18 @@ const ProposedSolutionInput = memo(({
   isSaving: boolean;
 }) => {
   const [value, setValue] = useState(initialValue);
+  const prevIssueIdRef = useRef(issueId);
   
-  // Update local state if initialValue changes (when switching issues)
+  // Only update local state when switching to a different issue OR when clearing after propose
   useEffect(() => {
-    setValue(initialValue);
-  }, [initialValue]);
+    if (prevIssueIdRef.current !== issueId) {
+      setValue(initialValue);
+      prevIssueIdRef.current = issueId;
+    } else if (initialValue === "" && value !== "") {
+      // Allow clearing after proposing
+      setValue("");
+    }
+  }, [issueId, initialValue, value]);
   
   const handlePropose = useCallback(() => {
     if (value.trim()) {
@@ -1299,6 +1316,7 @@ export default function IssueDetailsPage() {
                         {!coreIssueConfirmed ? (
                           <>
                             <CoreIssueInput
+                              issueId={issueId!}
                               initialValue={coreIssueStatement}
                               onSave={handleSaveCoreIssue}
                               onAISuggest={handleCoreIssueAISuggest}
@@ -1472,6 +1490,7 @@ export default function IssueDetailsPage() {
                         {/* Add Solution */}
                         <div className="space-y-3">
                           <ProposedSolutionInput
+                            issueId={issueId!}
                             initialValue={proposedSolution}
                             onPropose={handleProposeSolution}
                             onAISuggest={handleProposedSolutionAISuggest}
