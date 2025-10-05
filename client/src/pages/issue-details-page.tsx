@@ -274,17 +274,20 @@ const ProposedSolutionInput = memo(({
 }) => {
   const [value, setValue] = useState(initialValue);
   const prevIssueIdRef = useRef(issueId);
+  const prevInitialValueRef = useRef(initialValue);
   
-  // Only update local state when switching to a different issue OR when clearing after propose
+  // Only update local state when switching to a different issue OR when parent clears it
   useEffect(() => {
     if (prevIssueIdRef.current !== issueId) {
       setValue(initialValue);
       prevIssueIdRef.current = issueId;
-    } else if (initialValue === "" && value !== "") {
-      // Allow clearing after proposing
+      prevInitialValueRef.current = initialValue;
+    } else if (prevInitialValueRef.current !== "" && initialValue === "") {
+      // Parent cleared it after proposing - clear local state too
       setValue("");
+      prevInitialValueRef.current = "";
     }
-  }, [issueId, initialValue, value]);
+  }, [issueId, initialValue]);
   
   const handlePropose = useCallback(() => {
     if (value.trim()) {
