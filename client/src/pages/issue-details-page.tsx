@@ -159,27 +159,51 @@ const WhyAnswerInput = memo(({
 
 WhyAnswerInput.displayName = 'WhyAnswerInput';
 
-// Memoized CoreIssueInput component to prevent focus loss
+// Custom comparison for CoreIssueInput  
+const areCoreIssuePropsEqual = (prevProps: any, nextProps: any) => {
+  return prevProps.initialValue === nextProps.initialValue &&
+    prevProps.onSave === nextProps.onSave &&
+    prevProps.onAISuggest === nextProps.onAISuggest &&
+    prevProps.loadingAI === nextProps.loadingAI &&
+    prevProps.isSaving === nextProps.isSaving;
+};
+
+// Memoized CoreIssueInput component to prevent focus loss - uses internal state like WhyAnswerInput
 const CoreIssueInput = memo(({ 
-  value, 
-  onChange, 
+  initialValue,
   onSave, 
   onAISuggest, 
   loadingAI, 
   isSaving 
 }: {
-  value: string;
-  onChange: (value: string) => void;
-  onSave: () => void;
-  onAISuggest: () => void;
+  initialValue: string;
+  onSave: (value: string) => void;
+  onAISuggest: (value: string) => void;
   loadingAI: boolean;
   isSaving: boolean;
 }) => {
+  const [value, setValue] = useState(initialValue);
+  
+  // Update local state if initialValue changes (when switching issues)
+  useEffect(() => {
+    setValue(initialValue);
+  }, [initialValue]);
+  
+  const handleSave = useCallback(() => {
+    if (value.trim()) {
+      onSave(value.trim());
+    }
+  }, [value, onSave]);
+  
+  const handleAISuggest = useCallback(() => {
+    onAISuggest(value);
+  }, [value, onAISuggest]);
+  
   return (
     <div className="space-y-3">
       <Textarea
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => setValue(e.target.value)}
         placeholder="Based on your 5 Whys, what is the REAL core issue? Be specific and clear."
         rows={3}
         className="w-full"
@@ -188,7 +212,7 @@ const CoreIssueInput = memo(({
       
       <div className="flex gap-2">
         <Button
-          onClick={onSave}
+          onClick={handleSave}
           disabled={!value.trim() || isSaving}
           variant="outline"
           data-testid="button-save-core-issue"
@@ -198,7 +222,7 @@ const CoreIssueInput = memo(({
         </Button>
         
         <Button
-          onClick={onAISuggest}
+          onClick={handleAISuggest}
           disabled={loadingAI}
           variant="outline"
           data-testid="button-ai-suggest-core-issue"
@@ -213,46 +237,64 @@ const CoreIssueInput = memo(({
       </div>
     </div>
   );
-}, (prevProps, nextProps) => {
-  return prevProps.value === nextProps.value &&
-    prevProps.loadingAI === nextProps.loadingAI &&
-    prevProps.isSaving === nextProps.isSaving &&
-    prevProps.onChange === nextProps.onChange &&
-    prevProps.onSave === nextProps.onSave &&
-    prevProps.onAISuggest === nextProps.onAISuggest;
-});
+}, areCoreIssuePropsEqual);
 
 CoreIssueInput.displayName = 'CoreIssueInput';
 
-// Memoized ProposedSolutionInput component to prevent focus loss
+// Custom comparison for ProposedSolutionInput
+const areProposedSolutionPropsEqual = (prevProps: any, nextProps: any) => {
+  return prevProps.initialValue === nextProps.initialValue &&
+    prevProps.onPropose === nextProps.onPropose &&
+    prevProps.onAISuggest === nextProps.onAISuggest &&
+    prevProps.loadingAI === nextProps.loadingAI &&
+    prevProps.isSaving === nextProps.isSaving;
+};
+
+// Memoized ProposedSolutionInput component to prevent focus loss - uses internal state like WhyAnswerInput
 const ProposedSolutionInput = memo(({ 
-  value, 
-  onChange, 
+  initialValue,
   onPropose, 
   onAISuggest, 
   loadingAI, 
   isSaving 
 }: {
-  value: string;
-  onChange: (value: string) => void;
-  onPropose: () => void;
-  onAISuggest: () => void;
+  initialValue: string;
+  onPropose: (value: string) => void;
+  onAISuggest: (value: string) => void;
   loadingAI: boolean;
   isSaving: boolean;
 }) => {
+  const [value, setValue] = useState(initialValue);
+  
+  // Update local state if initialValue changes (when switching issues)
+  useEffect(() => {
+    setValue(initialValue);
+  }, [initialValue]);
+  
+  const handlePropose = useCallback(() => {
+    if (value.trim()) {
+      onPropose(value.trim());
+      setValue(""); // Clear after proposing
+    }
+  }, [value, onPropose]);
+  
+  const handleAISuggest = useCallback(() => {
+    onAISuggest(value);
+  }, [value, onAISuggest]);
+  
   return (
     <div className="space-y-3">
       <div className="flex gap-2">
         <Textarea
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => setValue(e.target.value)}
           placeholder="Propose a solution to address the core issue..."
           rows={2}
           className="flex-1"
           data-testid="textarea-proposed-solution"
         />
         <Button
-          onClick={onPropose}
+          onClick={handlePropose}
           disabled={!value.trim() || isSaving}
           className="self-start"
           data-testid="button-propose-solution"
@@ -265,7 +307,7 @@ const ProposedSolutionInput = memo(({
       <Button
         variant="outline"
         size="sm"
-        onClick={onAISuggest}
+        onClick={handleAISuggest}
         disabled={loadingAI}
         className="w-full"
         data-testid="button-ai-suggest-solution"
@@ -279,14 +321,7 @@ const ProposedSolutionInput = memo(({
       </Button>
     </div>
   );
-}, (prevProps, nextProps) => {
-  return prevProps.value === nextProps.value &&
-    prevProps.loadingAI === nextProps.loadingAI &&
-    prevProps.isSaving === nextProps.isSaving &&
-    prevProps.onChange === nextProps.onChange &&
-    prevProps.onPropose === nextProps.onPropose &&
-    prevProps.onAISuggest === nextProps.onAISuggest;
-});
+}, areProposedSolutionPropsEqual);
 
 ProposedSolutionInput.displayName = 'ProposedSolutionInput';
 
@@ -551,24 +586,19 @@ export default function IssueDetailsPage() {
   }, []);
 
   // Stable callbacks for Core Issue Input
-  const handleCoreIssueChange = useCallback((value: string) => {
-    setCoreIssueStatement(value);
-  }, []);
-
-  const handleSaveCoreIssue = useCallback(() => {
-    const currentCoreIssue = coreIssueStatementRef.current;
-    if (currentCoreIssue.trim() && updateIssueMutateRef.current) {
+  const handleSaveCoreIssue = useCallback((value: string) => {
+    if (value.trim() && updateIssueMutateRef.current) {
+      setCoreIssueStatement(value.trim()); // Update parent state
       updateIssueMutateRef.current({ 
-        coreIssue: currentCoreIssue.trim(),
+        coreIssue: value.trim(),
         idsStage: 'discuss' as any
       });
     }
   }, []);
 
-  const handleCoreIssueAISuggest = useCallback(() => {
-    const currentCoreIssue = coreIssueStatementRef.current;
+  const handleCoreIssueAISuggest = useCallback((value: string) => {
     const currentIssue = issueRef.current;
-    getAISuggestion('problem', currentCoreIssue || currentIssue?.description || '');
+    getAISuggestion('problem', value || currentIssue?.description || '');
   }, []);
 
   const handleConfirmCoreIssue = () => {
@@ -579,32 +609,26 @@ export default function IssueDetailsPage() {
   };
 
   // Stable callbacks for Proposed Solution Input
-  const handleProposedSolutionChange = useCallback((value: string) => {
-    setProposedSolution(value);
-  }, []);
-
-  const handleProposeSolution = useCallback(() => {
-    const currentProposedSolution = proposedSolutionRef.current;
-    if (currentProposedSolution.trim() && updateIssueMutateRef.current) {
+  const handleProposeSolution = useCallback((value: string) => {
+    if (value.trim() && updateIssueMutateRef.current) {
       const currentIssue = issueRef.current;
       const currentSolutions = (currentIssue?.proposedSolutions as ProposedSolution[]) || [];
       const newSolution: ProposedSolution = {
         id: `sol-${Date.now()}`,
         userId: user!.id,
         userName: user!.name,
-        solution: currentProposedSolution.trim(),
+        solution: value.trim(),
         createdAt: new Date().toISOString()
       };
       
       const updatedSolutions = [...currentSolutions, newSolution];
       updateIssueMutateRef.current({ proposedSolutions: updatedSolutions as any });
-      setProposedSolution("");
+      setProposedSolution(""); // Clear parent state after proposing
     }
   }, [user]);
 
-  const handleProposedSolutionAISuggest = useCallback(() => {
-    const currentCoreIssue = coreIssueStatementRef.current;
-    getAISuggestion('solution', currentCoreIssue);
+  const handleProposedSolutionAISuggest = useCallback((value: string) => {
+    getAISuggestion('solution', value);
   }, []);
 
   const handleSelectSolutions = (solutionIds: string[]) => {
@@ -1275,8 +1299,7 @@ export default function IssueDetailsPage() {
                         {!coreIssueConfirmed ? (
                           <>
                             <CoreIssueInput
-                              value={coreIssueStatement}
-                              onChange={handleCoreIssueChange}
+                              initialValue={coreIssueStatement}
                               onSave={handleSaveCoreIssue}
                               onAISuggest={handleCoreIssueAISuggest}
                               loadingAI={loadingAI}
@@ -1449,8 +1472,7 @@ export default function IssueDetailsPage() {
                         {/* Add Solution */}
                         <div className="space-y-3">
                           <ProposedSolutionInput
-                            value={proposedSolution}
-                            onChange={handleProposedSolutionChange}
+                            initialValue={proposedSolution}
                             onPropose={handleProposeSolution}
                             onAISuggest={handleProposedSolutionAISuggest}
                             loadingAI={loadingAI}
