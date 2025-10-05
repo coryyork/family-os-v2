@@ -664,10 +664,16 @@ export default function IssueDetailsPage() {
       });
       return;
     }
+    // Optimistic UI: Update local state immediately for instant visual feedback
+    setLocalSelectedSolutionIds(solutionIds);
+    // Then persist to server
     updateIssueMutation.mutate({ selectedSolutionIds: solutionIds });
   };
 
   const handleSetRecommendation = (solutionId: string) => {
+    // Optimistic UI: Update local state immediately for instant visual feedback
+    setLocalRecommendedSolutionId(solutionId);
+    // Then persist to server
     updateIssueMutation.mutate({ 
       recommendedSolutionId: solutionId,
       idsStage: 'solve' as any
@@ -974,10 +980,27 @@ export default function IssueDetailsPage() {
     todoForm.reset();
   };
 
+  // Local state for immediate visual feedback on solution selection (optimistic UI)
+  const [localSelectedSolutionIds, setLocalSelectedSolutionIds] = useState<string[]>([]);
+  const [localRecommendedSolutionId, setLocalRecommendedSolutionId] = useState<string | null>(null);
+  
+  // Sync local state with server data when it changes
+  useEffect(() => {
+    if (issue?.selectedSolutionIds) {
+      setLocalSelectedSolutionIds(issue.selectedSolutionIds);
+    }
+  }, [issue?.selectedSolutionIds]);
+  
+  useEffect(() => {
+    if (issue?.recommendedSolutionId !== undefined) {
+      setLocalRecommendedSolutionId(issue.recommendedSolutionId);
+    }
+  }, [issue?.recommendedSolutionId]);
+  
   // Memoize derived values to prevent unnecessary re-renders
   const proposedSolutions = useMemo(() => (issue?.proposedSolutions as ProposedSolution[]) || [], [issue?.proposedSolutions]);
-  const selectedSolutionIds = useMemo(() => issue?.selectedSolutionIds || [], [issue?.selectedSolutionIds]);
-  const recommendedSolutionId = useMemo(() => issue?.recommendedSolutionId, [issue?.recommendedSolutionId]);
+  const selectedSolutionIds = localSelectedSolutionIds; // Use local state for immediate feedback
+  const recommendedSolutionId = localRecommendedSolutionId; // Use local state for immediate feedback
   const selectedSolutions = useMemo(() => proposedSolutions.filter(s => selectedSolutionIds.includes(s.id)), [proposedSolutions, selectedSolutionIds]);
   const isOwner = useMemo(() => user?.id === issue?.assigneeId, [user?.id, issue?.assigneeId]);
   const coreIssueConfirmed = useMemo(() => issue?.coreIssueConfirmed, [issue?.coreIssueConfirmed]);
