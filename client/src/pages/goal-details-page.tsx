@@ -447,14 +447,6 @@ const QuickAddIssue = memo(({ goalId, teamMembers, onIssueCreated }: {
   const { selectedTeamId } = useTeam();
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  
-  // Track if state has been initialized to prevent overwriting during typing
-  const isInitialized = useRef(false);
-  
-  // Reset initialization flag when goalId changes
-  useEffect(() => {
-    isInitialized.current = false;
-  }, [goalId]);
   const { user } = useAuth();
 
   // Create issue mutation
