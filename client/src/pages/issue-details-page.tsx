@@ -1996,7 +1996,7 @@ export default function IssueDetailsPage() {
                                       </Button>
                                     </FormControl>
                                   </PopoverTrigger>
-                                  <PopoverContent className="w-auto p-0" align="start">
+                                  <PopoverContent className="w-auto p-0 bg-white dark:bg-gray-900" align="start">
                                     <Calendar
                                       mode="single"
                                       selected={field.value || undefined}
@@ -2008,6 +2008,7 @@ export default function IssueDetailsPage() {
                                         date < new Date(new Date().setHours(0, 0, 0, 0))
                                       }
                                       initialFocus
+                                      className="rounded-md border shadow-lg"
                                       data-testid="calendar-due-date"
                                     />
                                   </PopoverContent>
