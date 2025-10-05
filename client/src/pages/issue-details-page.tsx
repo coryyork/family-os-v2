@@ -548,10 +548,11 @@ export default function IssueDetailsPage() {
     setAiSuggestion("");
     
     try {
+      const currentCoreIssue = coreIssueStatementRef.current || issueRef.current?.coreIssue || '';
       const prompts = {
         problem: `Based on this issue description: "${context}", suggest a clearer problem statement that gets to the root cause. Keep it concise and specific.`,
-        why: `I'm doing the 5 Whys analysis. Current context: ${whyAnswers.map((w, i) => `Why ${i + 1}: ${w.answer}`).join('. ')}. Last answer: "${context}". Ask a deeper "why" question to dig into the root cause. Use coaching questions like "What's the real challenge here?" or "What's preventing this from working?"`,
-        solution: `Based on this core issue: "${coreIssueStatement}", suggest 3 creative solutions. Core issue context: ${context}. Provide actionable, specific ideas.`
+        why: `I'm doing the 5 Whys analysis. Current context: ${whyAnswersRef.current.map((w, i) => `Why ${i + 1}: ${w.answer}`).join('. ')}. Last answer: "${context}". Ask a deeper "why" question to dig into the root cause. Use coaching questions like "What's the real challenge here?" or "What's preventing this from working?"`,
+        solution: `Based on this core issue: "${currentCoreIssue}", suggest 3 creative solutions. Core issue context: ${context}. Provide actionable, specific ideas.`
       };
 
       const response = await fetch('/api/ai/suggest', {
@@ -652,7 +653,17 @@ export default function IssueDetailsPage() {
   }, [user]);
 
   const handleProposedSolutionAISuggest = useCallback((value: string) => {
-    getAISuggestion('solution', value);
+    // Use ref to get current core issue statement
+    const currentCoreIssue = coreIssueStatementRef.current || issueRef.current?.coreIssue || '';
+    if (!currentCoreIssue) {
+      toast({
+        title: "Missing Core Issue",
+        description: "Please complete the 5 Whys and define the core issue first",
+        variant: "destructive"
+      });
+      return;
+    }
+    getAISuggestion('solution', value || currentCoreIssue);
   }, []);
 
   const handleSelectSolutions = (solutionIds: string[]) => {
