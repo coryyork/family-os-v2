@@ -290,7 +290,7 @@ export const aiToolFunctions: ToolFunction[] = [
         let teamId = params.teamId;
         if (!params.teamId.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)) {
           // teamId is probably a team name, try to find the actual team
-          const teams = await storage.getTeamsByUser(context.userId);
+          const teams = await storage.getTeamsByCompany(context.companyId);
           const teamByName = teams.find((t: any) => t.name.toLowerCase() === params.teamId.toLowerCase());
           if (teamByName) {
             teamId = teamByName.id;
@@ -303,7 +303,24 @@ export const aiToolFunctions: ToolFunction[] = [
         return await storage.getTodosByTeam(teamId);
       }
       if (params.assigneeId) {
-        return await storage.getUserTodos(params.assigneeId);
+        // If assigneeId looks like a name (not UUID), search for user by name
+        let assigneeId = params.assigneeId;
+        if (!params.assigneeId.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)) {
+          // Might be a username or name - try to find the user
+          const users = await storage.getUsersByCompany(context.companyId);
+          const userByName = users.find((u: any) => 
+            u.name.toLowerCase() === params.assigneeId.toLowerCase() ||
+            u.username.toLowerCase() === params.assigneeId.toLowerCase()
+          );
+          if (userByName) {
+            assigneeId = userByName.id;
+            console.log(`list_todos: Found user by name "${params.assigneeId}" -> ${assigneeId}`);
+          } else {
+            console.log(`list_todos: No user found with name "${params.assigneeId}"`);
+            return [];
+          }
+        }
+        return await storage.getUserTodos(assigneeId);
       }
       return await storage.getUserTodos(context.userId);
     }
