@@ -280,13 +280,27 @@ export const aiToolFunctions: ToolFunction[] = [
     parameters: {
       type: "object",
       properties: {
-        teamId: { type: "string", description: "Optional team ID to filter todos" },
+        teamId: { type: "string", description: "Optional team ID or team name to filter todos. You can use team names like 'leadership', 'development', etc." },
         assigneeId: { type: "string", description: "Optional assignee ID to filter todos" }
       }
     },
     execute: async (params, context) => {
       if (params.teamId) {
-        return await storage.getTodosByTeam(params.teamId);
+        // Try to find team by name if the teamId looks like a name (not a UUID)
+        let teamId = params.teamId;
+        if (!params.teamId.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)) {
+          // teamId is probably a team name, try to find the actual team
+          const teams = await storage.getTeamsByUser(context.userId);
+          const teamByName = teams.find((t: any) => t.name.toLowerCase() === params.teamId.toLowerCase());
+          if (teamByName) {
+            teamId = teamByName.id;
+            console.log(`list_todos: Found team by name "${params.teamId}" -> ${teamId} for user ${context.userId}`);
+          } else {
+            console.log(`list_todos: No team found with name "${params.teamId}" for user ${context.userId}`);
+            return [];
+          }
+        }
+        return await storage.getTodosByTeam(teamId);
       }
       if (params.assigneeId) {
         return await storage.getUserTodos(params.assigneeId);
