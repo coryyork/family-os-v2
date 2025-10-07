@@ -214,16 +214,27 @@ export const aiToolFunctions: ToolFunction[] = [
         : await storage.getGoalsByAllTeams(context.userId);
       
       console.log(`🔍 find_goal_by_title: Searching for "${params.goalTitle}" among ${goals.length} goals`);
-      console.log(`🔍 Available goals:`, goals.map((g: any) => ({ id: g.id, title: g.title })));
       
-      const matchingGoals = goals.filter((goal: any) => 
-        goal.title.toLowerCase().includes(params.goalTitle.toLowerCase())
-      );
+      const searchTerms = params.goalTitle.toLowerCase().split(' ').filter(term => term.length > 2); // Split search into words, ignore short words
+      
+      // Score each goal based on how many search terms match
+      const scoredGoals = goals.map((goal: any) => {
+        const goalTitle = goal.title.toLowerCase();
+        const matchCount = searchTerms.filter(term => goalTitle.includes(term)).length;
+        return { goal, score: matchCount };
+      });
+      
+      // Filter to goals with at least half the search terms matching
+      const threshold = Math.max(1, Math.ceil(searchTerms.length / 2));
+      const matchingGoals = scoredGoals
+        .filter(({ score }) => score >= threshold)
+        .sort((a, b) => b.score - a.score) // Sort by best match first
+        .map(({ goal }) => goal);
       
       console.log(`🔍 find_goal_by_title: Found ${matchingGoals.length} matching goals`);
       
       if (matchingGoals.length === 0) {
-        return { error: `No goals found matching "${params.goalTitle}"`, suggestions: goals.map((g: any) => ({id: g.id, title: g.title})) };
+        throw new Error(`No goals found matching "${params.goalTitle}". Please use list_goals to see all available goals or ask the user to be more specific.`);
       }
       
       return { 
