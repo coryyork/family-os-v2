@@ -4761,7 +4761,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           console.log(`🤖 Assistant response: "${fullResponse.substring(0, 200)}..."`);
         }
         if (toolCallsArray.length > 0) {
-          const toolMessages = [];
+          let toolMessages: any[] = [];
           
           for (const toolCall of toolCallsArray) {
             if (toolCall?.function) {
@@ -4793,7 +4793,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
                 if (!result?.error) {
                   // Send tool success event to frontend for cache invalidation
                   // Extract meaningful data from result based on tool type
-                  let resultData = { title: "Unknown" };
+                  let resultData: any = { title: "Unknown" };
                   if (Array.isArray(result)) {
                     resultData = { count: result.length };
                   } else if (result?.title) {
@@ -4845,9 +4845,17 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           }
           
           // If we had tool calls, get another response from OpenAI with tool results
-          if (toolMessages.length > 0) {
+          // Keep processing until AI stops making tool calls (max 3 rounds to prevent infinite loops)
+          let currentMessages = openaiMessages;
+          let roundCount = 0;
+          const maxRounds = 3;
+          
+          while (toolMessages.length > 0 && roundCount < maxRounds) {
+            roundCount++;
+            console.log(`🔄 Tool execution round ${roundCount}`);
+            
             const followUpMessages = [
-              ...openaiMessages,
+              ...currentMessages,
               { role: "assistant", content: fullResponse || " ", tool_calls: toolCalls },
               ...toolMessages
             ].filter(msg => msg && msg.content !== null && msg.content !== undefined && msg.content !== "");
@@ -4856,15 +4864,103 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
               model: "gpt-4o",
               messages: followUpMessages as any,
               stream: true,
+              tools: availableTools.length > 0 ? availableTools : undefined,
               temperature: 0.7,
             });
             
+            // Reset for next round
+            toolCalls = [];
+            toolMessages = [];
+            let followUpToolCalls: any[] = [];
+            
             for await (const chunk of followUpStream) {
-              const content = chunk.choices[0]?.delta?.content || '';
-              if (content) {
+              const delta = chunk.choices[0]?.delta;
+              
+              if (delta?.content) {
+                const content = delta.content;
                 fullResponse += content;
                 res.write(`data: ${JSON.stringify({ type: "message", content })}\n\n`);
               }
+              
+              // Handle tool calls in follow-up
+              if (delta?.tool_calls) {
+                for (const toolCall of delta.tool_calls) {
+                  if (!followUpToolCalls[toolCall.index]) {
+                    followUpToolCalls[toolCall.index] = {
+                      id: toolCall.id || '',
+                      type: 'function',
+                      function: { name: '', arguments: '' }
+                    };
+                  }
+                  
+                  if (toolCall.id) followUpToolCalls[toolCall.index].id = toolCall.id;
+                  if (toolCall.function?.name) followUpToolCalls[toolCall.index].function.name = toolCall.function.name;
+                  if (toolCall.function?.arguments) followUpToolCalls[toolCall.index].function.arguments += toolCall.function.arguments;
+                }
+              }
+            }
+            
+            // Process follow-up tool calls
+            const followUpToolCallsArray = Object.values(followUpToolCalls).filter(tc => tc && tc.function && tc.function.name);
+            console.log(`🔍 Follow-up tool calls - Array length: ${followUpToolCallsArray.length}`, followUpToolCallsArray);
+            
+            if (followUpToolCallsArray.length > 0) {
+              toolCalls = followUpToolCallsArray;
+              
+              // Execute follow-up tool calls
+              for (const toolCall of followUpToolCallsArray) {
+                try {
+                  const params = JSON.parse(toolCall.function.arguments);
+                  const result = await executeTool(toolCall.function.name, params, { userId: req.user!.id, companyId: req.user!.companyId });
+                  
+                  toolMessages.push({
+                    role: "tool",
+                    tool_call_id: toolCall.id,
+                    content: JSON.stringify(result)
+                  });
+                  
+                  if (!result?.error) {
+                    let resultData: any = { title: "Unknown" };
+                    if (Array.isArray(result)) {
+                      resultData = { count: result.length };
+                    } else if (result?.title) {
+                      resultData = { title: result.title };
+                    } else if (result?.id) {
+                      resultData = { id: result.id };
+                    }
+                    
+                    const toolSuccessEvent = {
+                      type: "tool_success", 
+                      toolName: toolCall.function.name,
+                      result: resultData
+                    };
+                    console.log(`📤 Sending tool_success event:`, toolSuccessEvent);
+                    res.write(`data: ${JSON.stringify(toolSuccessEvent)}\n\n`);
+                    
+                    if (!toolCall.function.name.startsWith('list_') && !toolCall.function.name.startsWith('get_') && !toolCall.function.name.startsWith('search_')) {
+                      const successMessage = ` ✓`;
+                      fullResponse += successMessage;
+                      res.write(`data: ${JSON.stringify({ type: "message", content: successMessage })}\n\n`);
+                    }
+                  }
+                } catch (toolError) {
+                  console.error(`❌ Follow-up tool execution error for ${toolCall.function.name}:`, toolError);
+                  
+                  const toolErrorMessage = toolError instanceof Error ? toolError.message : String(toolError);
+                  toolMessages.push({
+                    role: "tool",
+                    tool_call_id: toolCall.id,
+                    content: JSON.stringify({ error: toolErrorMessage })
+                  });
+                  
+                  const errorMessage = `\n\n❌ Failed to execute: ${toolCall.function.name} - ${toolErrorMessage}`;
+                  fullResponse += errorMessage;
+                  res.write(`data: ${JSON.stringify({ type: "message", content: errorMessage })}\n\n`);
+                }
+              }
+              
+              // Update current messages for next round
+              currentMessages = followUpMessages;
             }
           }
         }
