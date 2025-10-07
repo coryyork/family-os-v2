@@ -213,9 +213,14 @@ export const aiToolFunctions: ToolFunction[] = [
         ? await storage.getGoalsByTeam(params.teamId)
         : await storage.getGoalsByAllTeams(context.userId);
       
+      console.log(`🔍 find_goal_by_title: Searching for "${params.goalTitle}" among ${goals.length} goals`);
+      console.log(`🔍 Available goals:`, goals.map((g: any) => ({ id: g.id, title: g.title })));
+      
       const matchingGoals = goals.filter((goal: any) => 
         goal.title.toLowerCase().includes(params.goalTitle.toLowerCase())
       );
+      
+      console.log(`🔍 find_goal_by_title: Found ${matchingGoals.length} matching goals`);
       
       if (matchingGoals.length === 0) {
         return { error: `No goals found matching "${params.goalTitle}"`, suggestions: goals.map((g: any) => ({id: g.id, title: g.title})) };
