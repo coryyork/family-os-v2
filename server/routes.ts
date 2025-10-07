@@ -4852,14 +4852,16 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
           
           while (toolMessages.length > 0 && roundCount < maxRounds) {
             roundCount++;
-            console.log(`🔄 Tool execution round ${roundCount}`);
+            console.log(`🔄 Tool execution round ${roundCount}, toolMessages count: ${toolMessages.length}`);
             
+            // Build the follow-up messages with current tool results
             const followUpMessages = [
               ...currentMessages,
               { role: "assistant", content: fullResponse || " ", tool_calls: toolCalls },
               ...toolMessages
             ].filter(msg => msg && msg.content !== null && msg.content !== undefined && msg.content !== "");
             
+            // Call OpenAI with the tool results
             const followUpStream = await openai.chat.completions.create({
               model: "gpt-4o",
               messages: followUpMessages as any,
@@ -4868,9 +4870,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
               temperature: 0.7,
             });
             
-            // Reset for next round
-            toolCalls = [];
-            toolMessages = [];
+            // Collect any new tool calls from the follow-up
             let followUpToolCalls: any[] = [];
             
             for await (const chunk of followUpStream) {
@@ -4900,9 +4900,13 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
               }
             }
             
-            // Process follow-up tool calls
+            // Check if we have new tool calls to execute
             const followUpToolCallsArray = Object.values(followUpToolCalls).filter(tc => tc && tc.function && tc.function.name);
             console.log(`🔍 Follow-up tool calls - Array length: ${followUpToolCallsArray.length}`, followUpToolCallsArray);
+            
+            // Reset for next iteration
+            toolCalls = [];
+            toolMessages = [];
             
             if (followUpToolCallsArray.length > 0) {
               toolCalls = followUpToolCallsArray;
@@ -4962,6 +4966,7 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
               // Update current messages for next round
               currentMessages = followUpMessages;
             }
+            // If no new tool calls, toolMessages.length will be 0 and loop will exit
           }
         }
         
