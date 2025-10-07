@@ -530,7 +530,8 @@ export const aiToolFunctions: ToolFunction[] = [
         teamId: { type: "string", description: "Team ID for the issue - use list_teams to find team IDs or use team names like 'leadership', 'development', etc." },
         priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority level: 1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest" },
         assigneeId: { type: "string", description: "User ID to assign the issue to" },
-        issueType: { type: "string", enum: ["short_term", "long_term"], description: "Issue type: short_term for immediate fixes, long_term for complex issues requiring extended work. Default is short_term." }
+        issueType: { type: "string", enum: ["short_term", "long_term"], description: "Issue type: short_term for immediate fixes, long_term for complex issues requiring extended work. Default is short_term." },
+        goalId: { type: "string", description: "Goal ID to link this issue to a specific goal - use list_goals to find goal IDs. This creates a relationship between the issue and goal for better organization." }
       },
       required: ["title"]
     },
@@ -575,7 +576,8 @@ export const aiToolFunctions: ToolFunction[] = [
         priority: params.priority || "3",
         assigneeId: await validateAssigneeId(params.assigneeId, context.userId, context.companyId, storage),
         reporterId: context.userId,
-        issueType: params.issueType || "short_term"
+        issueType: params.issueType || "short_term",
+        goalId: params.goalId
       });
     }
   },
