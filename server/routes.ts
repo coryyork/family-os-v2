@@ -4792,23 +4792,36 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
                 // Only send success events and messages if the tool actually succeeded
                 if (!result?.error) {
                   // Send tool success event to frontend for cache invalidation
+                  // Extract meaningful data from result based on tool type
+                  let resultData = { title: "Unknown" };
+                  if (Array.isArray(result)) {
+                    resultData = { count: result.length };
+                  } else if (result?.title) {
+                    resultData = { title: result.title };
+                  } else if (result?.id) {
+                    resultData = { id: result.id };
+                  }
+                  
                   const toolSuccessEvent = {
                     type: "tool_success", 
                     toolName: toolCall.function.name,
-                    result: { title: result?.title || "Unknown" }
+                    result: resultData
                   };
                   console.log(`📤 Sending tool_success event:`, toolSuccessEvent);
                   res.write(`data: ${JSON.stringify(toolSuccessEvent)}\n\n`);
                   
-                  // Inform user about the action taken with more detail
-                  let actionMessage = `\n\n✅ Done! I've successfully executed: ${toolCall.function.name}`;
-                  if (toolCall.function.name === 'create_todo' && result?.title) {
-                    actionMessage += ` - Created todo: "${result.title}"`;
-                  } else if (toolCall.function.name === 'update_todo' && result?.title) {
-                    actionMessage += ` - Updated todo: "${result.title}"`;
+                  // Only show success messages for mutation tools (not queries like list_todos)
+                  const mutationTools = ['create_todo', 'update_todo', 'create_goal', 'update_goal', 'create_issue', 'update_issue'];
+                  if (mutationTools.includes(toolCall.function.name)) {
+                    let actionMessage = `\n\n✅ Done! I've successfully executed: ${toolCall.function.name}`;
+                    if (toolCall.function.name === 'create_todo' && result?.title) {
+                      actionMessage += ` - Created todo: "${result.title}"`;
+                    } else if (toolCall.function.name === 'update_todo' && result?.title) {
+                      actionMessage += ` - Updated todo: "${result.title}"`;
+                    }
+                    fullResponse += actionMessage;
+                    res.write(`data: ${JSON.stringify({ type: "message", content: actionMessage })}\n\n`);
                   }
-                  fullResponse += actionMessage;
-                  res.write(`data: ${JSON.stringify({ type: "message", content: actionMessage })}\n\n`);
                 } else {
                   // Tool returned an error - log it but let OpenAI handle the response
                   console.log(`⚠️ Tool ${toolCall.function.name} returned error:`, result);
