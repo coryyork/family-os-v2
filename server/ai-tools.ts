@@ -87,7 +87,8 @@ export const aiToolFunctions: ToolFunction[] = [
       if (params.assigneeId) {
         return await storage.getGoalsByUser(params.assigneeId);
       }
-      return await storage.getGoalsByUser(context.userId);
+      // Return ALL goals accessible to the user across all their teams, not just assigned goals
+      return await storage.getGoalsByAllTeams(context.userId);
     }
   },
   
