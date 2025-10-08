@@ -251,7 +251,7 @@ export function SuperSearch({ className }: SuperSearchProps) {
         </div>
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex items-start gap-3">
-            <h4 className="font-semibold text-lg text-foreground leading-tight flex-1 min-w-0">
+            <h4 className="font-semibold text-lg text-foreground leading-tight flex-1 min-w-0 truncate">
               {result.title}
             </h4>
             <Badge 
@@ -302,7 +302,7 @@ export function SuperSearch({ className }: SuperSearchProps) {
         </div>
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex items-start gap-3">
-            <h4 className="font-semibold text-lg text-foreground leading-tight flex-1 min-w-0">
+            <h4 className="font-semibold text-lg text-foreground leading-tight flex-1 min-w-0 truncate">
               {result.title}
             </h4>
             <div className="flex items-center gap-2 flex-shrink-0">
