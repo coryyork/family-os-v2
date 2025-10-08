@@ -239,50 +239,50 @@ export function SuperSearch({ className }: SuperSearchProps) {
   // Mobile search result component
   const MobileSearchResult = ({ result, index }: { result: SearchResult; index: number }) => (
     <div
-      className={`p-4 cursor-pointer transition-colors active:bg-muted/80 ${
-        index === selectedIndex ? 'bg-muted' : ''
+      className={`p-4 cursor-pointer transition-colors active:bg-accent/50 ${
+        index === selectedIndex ? 'bg-accent/50' : ''
       }`}
       onClick={() => handleResultClick(result)}
       data-testid={`result-${result.type}-${result.id}`}
     >
-      <div className="flex items-center gap-3 mb-2">
-        <div className="flex-shrink-0">
+      <div className="flex items-start gap-4">
+        <div className={`flex-shrink-0 mt-1 font-bold ${getTypeColor(result.type)}`}>
           {getTypeIcon(result.type)}
         </div>
-        <div className="min-w-0 flex-1">
-          <h4 className="font-medium text-base text-foreground truncate">
-            {result.title}
-          </h4>
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="flex items-start gap-3">
+            <h4 className="font-semibold text-lg text-foreground leading-tight flex-1 min-w-0">
+              {result.title}
+            </h4>
+            <Badge 
+              variant="outline" 
+              className="text-sm font-medium capitalize flex-shrink-0"
+            >
+              {result.type}
+            </Badge>
+          </div>
+
+          {result.status && (
+            <Badge variant="secondary" className="text-sm font-medium">
+              {formatStatus(result.status)}
+            </Badge>
+          )}
+
+          {result.description && (
+            <p className="text-base text-foreground/90 line-clamp-2 leading-relaxed">
+              {result.description}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center gap-4 text-base text-foreground/90 font-medium">
+            {result.team && <span>{result.team.name}</span>}
+            {result.assignee && <span>{result.assignee.name}</span>}
+            <span className="flex items-center gap-1.5">
+              <Clock className="w-4 h-4" />
+              {format(new Date(result.createdAt), 'MMM d, yyyy')}
+            </span>
+          </div>
         </div>
-        <Badge 
-          variant="secondary" 
-          className={`text-xs capitalize flex-shrink-0 ${getTypeColor(result.type)}`}
-        >
-          {result.type}
-        </Badge>
-      </div>
-
-      {result.status && (
-        <div className="mb-2 ml-7">
-          <Badge variant="outline" className="text-xs">
-            {formatStatus(result.status)}
-          </Badge>
-        </div>
-      )}
-
-      {result.description && (
-        <p className="text-sm text-muted-foreground line-clamp-1 mb-2 ml-7">
-          {result.description}
-        </p>
-      )}
-
-      <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground ml-7">
-        {result.team && <span className="truncate">{result.team.name}</span>}
-        {result.assignee && <span className="truncate">{result.assignee.name}</span>}
-        <span className="flex items-center gap-1">
-          <Clock className="w-3 h-3" />
-          {format(new Date(result.createdAt), 'MMM d')}
-        </span>
       </div>
     </div>
   );
