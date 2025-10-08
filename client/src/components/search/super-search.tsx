@@ -67,6 +67,13 @@ const getTypeColor = (type: string) => {
   }
 };
 
+const formatStatus = (status: string) => {
+  return status
+    .split('_')
+    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+};
+
 const getNavigationPath = (result: SearchResult) => {
   switch (result.type) {
     case 'goal':
@@ -276,8 +283,8 @@ export function SuperSearch({ className }: SuperSearchProps) {
         </div>
 
         {result.status && (
-          <Badge variant="outline" className="text-xs flex-shrink-0">
-            {result.status}
+          <Badge variant="outline" className="text-xs flex-shrink-0 capitalize">
+            {formatStatus(result.status)}
           </Badge>
         )}
       </div>
@@ -344,8 +351,8 @@ export function SuperSearch({ className }: SuperSearchProps) {
         </div>
 
         {result.status && (
-          <Badge variant="outline" className="text-xs flex-shrink-0">
-            {result.status}
+          <Badge variant="outline" className="text-xs flex-shrink-0 capitalize">
+            {formatStatus(result.status)}
           </Badge>
         )}
       </div>
