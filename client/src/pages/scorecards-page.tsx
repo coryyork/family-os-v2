@@ -115,6 +115,9 @@ export default function ScorecardsPage() {
   // Daily data state for each scorecard
   const [dailyData, setDailyData] = useState<{[key: string]: string}>({});
   
+  // Track which fields are being edited (dirty) - prevents data loss during refresh
+  const [dirtyFields, setDirtyFields] = useState<Record<string, boolean>>({});
+  
   // Debounced save for scorecard entries
   const [saveTimeout, setSaveTimeout] = useState<NodeJS.Timeout | null>(null);
   
@@ -131,12 +134,24 @@ export default function ScorecardsPage() {
       return await apiRequest("POST", `/api/scorecard-entries`, entryData);
     },
     onSuccess: (response, variables) => {
+      // Clear dirty state for the saved field
+      const periodStart = new Date(variables.periodStart);
+      const dateKey = format(periodStart, 'yyyy-MM-dd');
+      const entryKey = `${variables.lineItemId}-${dateKey}`;
+      
+      setDirtyFields(prev => {
+        const newDirty = { ...prev };
+        delete newDirty[entryKey];
+        return newDirty;
+      });
+      
       // Only invalidate the specific scorecard's entries to prevent unnecessary refreshes
       if (selectedScorecard) {
         queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${selectedScorecard.id}/entries`] });
       }
       
-      // Don't clear local state immediately - let the fresh data from the query update naturally
+      // Invalidate all scorecard entries to refresh the data
+      queryClient.invalidateQueries({ queryKey: [`/api/scorecard-entries`] });
     },
     onError: (error) => {
       console.error("Failed to save entry:", error);
@@ -494,6 +509,32 @@ export default function ScorecardsPage() {
     enabled: !!scorecards?.length,
     staleTime: 0,
   });
+  
+  // Update dailyData when entries are loaded, preserving dirty fields
+  useEffect(() => {
+    if (!entries || entries.length === 0) return;
+    
+    setDailyData(prev => {
+      const newDailyData: {[key: string]: string} = {};
+      
+      // First, populate with fetched data
+      entries.forEach((entry: any) => {
+        const periodStart = new Date(entry.periodStart);
+        const dateKey = format(periodStart, 'yyyy-MM-dd');
+        const entryKey = `${entry.lineItemId}-${dateKey}`;
+        newDailyData[entryKey] = entry.value || '';
+      });
+      
+      // Then, preserve dirty fields from previous state
+      Object.keys(dirtyFields).forEach(fieldKey => {
+        if (dirtyFields[fieldKey] && prev[fieldKey] !== undefined) {
+          newDailyData[fieldKey] = prev[fieldKey];
+        }
+      });
+      
+      return newDailyData;
+    });
+  }, [entries, dirtyFields]);
   
   const { data: userLineItems = [] } = useQuery<ScorecardLineItem[]>({
     queryKey: [`/api/users/${user?.id}/scorecard-line-items`],
@@ -1358,6 +1399,11 @@ export default function ScorecardsPage() {
                                             value={currentValue}
                                             onChange={(e) => {
                                               const value = e.target.value;
+                                              
+                                              // Mark field as dirty to prevent data loss during refresh
+                                              setDirtyFields(prev => ({ ...prev, [entryKey]: true }));
+                                              
+                                              // Update local state
                                               setDailyData(prev => ({
                                                 ...prev,
                                                 [entryKey]: value
