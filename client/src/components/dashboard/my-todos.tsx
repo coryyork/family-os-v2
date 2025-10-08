@@ -408,23 +408,23 @@ export default function MyTodos({ teamId }: MyTodosProps) {
 
   return (
     <Card className="h-[500px] md:h-auto md:min-h-[400px] md:max-h-[600px] flex flex-col overflow-hidden">
-      <CardHeader className="border-b border-border">
-        <div className="flex items-center justify-between">
-          <div className="flex flex-col gap-2">
+      <CardHeader className="border-b border-border pb-3 sm:pb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex flex-col gap-2 min-w-0">
             <CardTitle className="text-lg font-semibold text-card-foreground">My Todos</CardTitle>
-            <div className="flex items-center gap-2">
-              <Badge variant="outline" className="text-xs" data-testid="badge-due-today-stat">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+              <Badge variant="outline" className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap" data-testid="badge-due-today-stat">
                 {dueTodayCount} Due Today
               </Badge>
-              <Badge variant="outline" className="text-xs bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800" data-testid="badge-overdue-stat">
+              <Badge variant="outline" className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800" data-testid="badge-overdue-stat">
                 {overdueTodosCount} Overdue
               </Badge>
-              <Badge variant="outline" className="text-xs" data-testid="badge-total-stat">
+              <Badge variant="outline" className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap" data-testid="badge-total-stat">
                 {totalNotArchivedCount} Total
               </Badge>
             </div>
           </div>
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-2 flex-shrink-0">
             {completedTodosCount > 0 && (
               <Button
                 variant="outline"
@@ -432,10 +432,11 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                 onClick={() => archiveCompletedMutation.mutate()}
                 disabled={archiveCompletedMutation.isPending}
                 data-testid="button-archive-completed"
-                className="text-muted-foreground hover:text-foreground"
+                className="text-muted-foreground hover:text-foreground text-xs sm:text-sm h-8"
               >
-                <Archive className="h-4 w-4 mr-1" />
-                {archiveCompletedMutation.isPending ? "Archiving..." : `Archive ${completedTodosCount}`}
+                <Archive className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-1" />
+                <span className="hidden sm:inline">{archiveCompletedMutation.isPending ? "Archiving..." : `Archive ${completedTodosCount}`}</span>
+                <span className="sm:hidden">{completedTodosCount}</span>
               </Button>
             )}
             <Button
@@ -443,9 +444,10 @@ export default function MyTodos({ teamId }: MyTodosProps) {
               size="sm"
               onClick={() => setShowCreateForm(!showCreateForm)}
               data-testid="button-toggle-create-todo"
+              className="text-xs sm:text-sm h-8"
             >
-              <Plus className="h-4 w-4 mr-1" />
-              Add Todo
+              <Plus className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-1" />
+              <span className="hidden sm:inline">Add Todo</span>
             </Button>
           </div>
         </div>
@@ -622,20 +624,6 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                title={todo.title}>
                               {todo.title}
                             </p>
-                            {/* Team name display */}
-                            {todo.teamName && (
-                              <div className={cn(
-                                "flex items-center text-xs mt-1",
-                                isOverdue ? "text-muted-foreground dark:text-gray-300" : "text-muted-foreground"
-                              )}>
-                                <span className={cn(
-                                  "px-2 py-0.5 rounded-md border",
-                                  isOverdue ? "bg-muted/50 dark:bg-red-900/50 dark:border-red-700" : "bg-muted/50"
-                                )}>
-                                  {todo.teamName}
-                                </span>
-                              </div>
-                            )}
                             {/* Recurring indicator */}
                             {todo.recurrenceType && todo.recurrenceType !== 'none' && (
                               <div className={cn(
@@ -834,20 +822,6 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                  title={todo.title}>
                                 {todo.title}
                               </p>
-                              {/* Team name display for desktop */}
-                              {todo.teamName && (
-                                <div className={cn(
-                                  "flex items-center text-xs mt-1",
-                                  isOverdue ? "text-muted-foreground dark:text-gray-300" : "text-muted-foreground"
-                                )}>
-                                  <span className={cn(
-                                    "px-2 py-0.5 rounded-md border text-xs",
-                                    isOverdue ? "bg-muted/50 dark:bg-red-900/50 dark:border-red-700" : "bg-muted/50"
-                                  )}>
-                                    {todo.teamName}
-                                  </span>
-                                </div>
-                              )}
                             </div>
                             <Link href={`/todos/${todo.id}`} className="flex-shrink-0">
                               <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 transition-opacity h-5 w-5 p-0" data-testid={`link-todo-details-${index}`}>
