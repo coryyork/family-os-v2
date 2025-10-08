@@ -58,17 +58,17 @@ const getTypeIcon = (type: string) => {
 const getTypeColor = (type: string) => {
   switch (type) {
     case 'goal':
-      return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300';
+      return 'text-blue-600 dark:text-blue-400';
     case 'todo':
-      return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300';
+      return 'text-green-600 dark:text-green-400';
     case 'issue':
-      return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300';
+      return 'text-red-600 dark:text-red-400';
     case 'headline':
-      return 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-300';
+      return 'text-purple-600 dark:text-purple-400';
     case 'knowledge':
-      return 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-300';
+      return 'text-orange-600 dark:text-orange-400';
     default:
-      return 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300';
+      return 'text-gray-600 dark:text-gray-400';
   }
 };
 
@@ -290,30 +290,27 @@ export function SuperSearch({ className }: SuperSearchProps) {
   // Desktop search result component (optimized)
   const DesktopSearchResult = ({ result, index }: { result: SearchResult; index: number }) => (
     <div
-      className={`p-3 cursor-pointer transition-colors hover:bg-muted/50 ${
-        index === selectedIndex ? 'bg-muted' : ''
+      className={`p-4 cursor-pointer transition-colors hover:bg-accent/50 ${
+        index === selectedIndex ? 'bg-accent/50' : ''
       }`}
       onClick={() => handleResultClick(result)}
       data-testid={`result-${result.type}-${result.id}`}
     >
-      <div className="flex items-start gap-3">
-        <div className="flex-shrink-0 mt-0.5">
+      <div className="flex items-start gap-4">
+        <div className={`flex-shrink-0 mt-1 font-bold ${getTypeColor(result.type)}`}>
           {getTypeIcon(result.type)}
         </div>
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex items-center gap-2">
-            <h4 className="font-medium text-base text-foreground truncate flex-1">
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="flex items-start gap-3">
+            <h4 className="font-semibold text-lg text-foreground leading-tight flex-1 min-w-0">
               {result.title}
             </h4>
             <div className="flex items-center gap-2 flex-shrink-0">
-              <Badge 
-                variant="secondary" 
-                className={`text-xs capitalize ${getTypeColor(result.type)}`}
-              >
+              <Badge variant="outline" className="text-sm font-medium capitalize">
                 {result.type}
               </Badge>
               {result.status && (
-                <Badge variant="outline" className="text-xs">
+                <Badge variant="secondary" className="text-sm font-medium">
                   {formatStatus(result.status)}
                 </Badge>
               )}
@@ -321,17 +318,17 @@ export function SuperSearch({ className }: SuperSearchProps) {
           </div>
 
           {result.description && (
-            <p className="text-sm text-muted-foreground line-clamp-1">
+            <p className="text-base text-foreground/90 line-clamp-2 leading-relaxed">
               {result.description}
             </p>
           )}
 
-          <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-            {result.team && <span className="truncate">{result.team.name}</span>}
-            {result.assignee && <span className="truncate">{result.assignee.name}</span>}
-            <span className="flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5" />
-              {format(new Date(result.createdAt), 'MMM d')}
+          <div className="flex flex-wrap items-center gap-4 text-base text-foreground/90 font-medium">
+            {result.team && <span>{result.team.name}</span>}
+            {result.assignee && <span>{result.assignee.name}</span>}
+            <span className="flex items-center gap-1.5">
+              <Clock className="w-4 h-4" />
+              {format(new Date(result.createdAt), 'MMM d, yyyy')}
             </span>
           </div>
         </div>
