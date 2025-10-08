@@ -6,13 +6,19 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { 
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { 
   Drawer,
   DrawerContent,
   DrawerHeader,
   DrawerTitle,
   DrawerClose
 } from "@/components/ui/drawer";
-import { Search, Target, CheckCircle2, AlertCircle, Newspaper, Book, Clock, X } from "lucide-react";
+import { Search, Target, CheckCircle2, AlertCircle, Newspaper, Book, Clock, X, Command } from "lucide-react";
 import { useLocation } from "wouter";
 import { format } from "date-fns";
 
@@ -119,7 +125,6 @@ export function SuperSearch({ className }: SuperSearchProps) {
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const searchRef = useRef<HTMLInputElement>(null);
   const mobileSearchRef = useRef<HTMLInputElement>(null);
-  const resultsRef = useRef<HTMLDivElement>(null);
   const [, navigate] = useLocation();
   const isMobile = useIsMobile();
 
@@ -137,6 +142,19 @@ export function SuperSearch({ className }: SuperSearchProps) {
   });
 
   const results = searchResults?.results || [];
+
+  // Handle keyboard shortcut to open search (Cmd+K / Ctrl+K)
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        setIsOpen(true);
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, []);
 
   // Handle keyboard navigation
   useEffect(() => {
@@ -173,21 +191,6 @@ export function SuperSearch({ className }: SuperSearchProps) {
     }
   }, [isOpen, results, selectedIndex]);
 
-  // Close when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (
-        searchRef.current && !searchRef.current.contains(e.target as Node) &&
-        resultsRef.current && !resultsRef.current.contains(e.target as Node)
-      ) {
-        setIsOpen(false);
-        setSelectedIndex(-1);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
   const handleResultClick = (result: SearchResult) => {
     navigate(getNavigationPath(result));
@@ -196,13 +199,6 @@ export function SuperSearch({ className }: SuperSearchProps) {
     setSelectedIndex(-1);
     searchRef.current?.blur();
     mobileSearchRef.current?.blur();
-  };
-
-  const handleFocus = () => {
-    setIsOpen(true);
-    if (results.length > 0) {
-      setSelectedIndex(-1);
-    }
   };
 
   const handleMobileFocus = () => {
@@ -218,11 +214,6 @@ export function SuperSearch({ className }: SuperSearchProps) {
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setQuery(e.target.value);
     setSelectedIndex(-1);
-    if (e.target.value.trim().length >= 2) {
-      setIsOpen(true);
-    } else if (!isMobile) {
-      setIsOpen(false);
-    }
   };
 
   const handleMobileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -235,6 +226,14 @@ export function SuperSearch({ className }: SuperSearchProps) {
     setSelectedIndex(-1);
     setQuery('');
   };
+
+  // Reset query when dialog closes
+  useEffect(() => {
+    if (!isOpen) {
+      setQuery('');
+      setSelectedIndex(-1);
+    }
+  }, [isOpen]);
 
   // Mobile search result component
   const MobileSearchResult = ({ result, index }: { result: SearchResult; index: number }) => (
@@ -290,47 +289,46 @@ export function SuperSearch({ className }: SuperSearchProps) {
   // Desktop search result component (optimized)
   const DesktopSearchResult = ({ result, index }: { result: SearchResult; index: number }) => (
     <div
-      className={`p-4 cursor-pointer transition-colors hover:bg-accent/50 ${
-        index === selectedIndex ? 'bg-accent/50' : ''
+      className={`p-5 cursor-pointer transition-colors hover:bg-accent/30 ${
+        index === selectedIndex ? 'bg-accent/30' : ''
       }`}
       onClick={() => handleResultClick(result)}
       data-testid={`result-${result.type}-${result.id}`}
     >
-      <div className="flex items-start gap-4">
-        <div className={`flex-shrink-0 mt-1 font-bold ${getTypeColor(result.type)}`}>
-          {getTypeIcon(result.type)}
+      <div className="space-y-3">
+        <div className="flex items-center gap-3">
+          <div className={`flex-shrink-0 ${getTypeColor(result.type)}`}>
+            {getTypeIcon(result.type)}
+          </div>
+          <h4 className="font-semibold text-lg text-foreground flex-1 min-w-0 truncate">
+            {result.title}
+          </h4>
         </div>
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="flex items-start gap-3">
-            <h4 className="font-semibold text-lg text-foreground leading-tight flex-1 min-w-0 truncate">
-              {result.title}
-            </h4>
-            <div className="flex items-center gap-2 flex-shrink-0">
-              <Badge variant="outline" className="text-sm font-medium capitalize">
-                {result.type}
-              </Badge>
-              {result.status && (
-                <Badge variant="secondary" className="text-sm font-medium">
-                  {formatStatus(result.status)}
-                </Badge>
-              )}
-            </div>
-          </div>
 
-          {result.description && (
-            <p className="text-base text-foreground/90 line-clamp-2 leading-relaxed">
-              {result.description}
-            </p>
+        <div className="flex items-center gap-2 pl-7">
+          <Badge variant="outline" className="text-sm capitalize">
+            {result.type}
+          </Badge>
+          {result.status && (
+            <Badge variant="secondary" className="text-sm">
+              {formatStatus(result.status)}
+            </Badge>
           )}
+        </div>
 
-          <div className="flex flex-wrap items-center gap-4 text-base text-foreground/90 font-medium">
-            {result.team && <span>{result.team.name}</span>}
-            {result.assignee && <span>{result.assignee.name}</span>}
-            <span className="flex items-center gap-1.5">
-              <Clock className="w-4 h-4" />
-              {format(new Date(result.createdAt), 'MMM d, yyyy')}
-            </span>
-          </div>
+        {result.description && (
+          <p className="text-base text-foreground/70 pl-7 line-clamp-1">
+            {result.description}
+          </p>
+        )}
+
+        <div className="flex items-center gap-4 text-sm text-foreground/60 pl-7">
+          {result.team && <span>{result.team.name}</span>}
+          {result.assignee && <span>• {result.assignee.name}</span>}
+          <span className="flex items-center gap-1">
+            <Clock className="w-3.5 h-3.5" />
+            {format(new Date(result.createdAt), 'MMM d, yyyy')}
+          </span>
         </div>
       </div>
     </div>
@@ -431,67 +429,81 @@ export function SuperSearch({ className }: SuperSearchProps) {
     );
   }
 
-  // Desktop presentation
+  // Desktop presentation - button that opens dialog
   return (
-    <div className={`relative w-full max-w-lg ${className}`}>
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
-        <Input
-          ref={searchRef}
-          type="text"
-          placeholder="Search goals, todos, issues..."
-          value={query}
-          onChange={handleInputChange}
-          onFocus={handleFocus}
-          className="pl-10 pr-4 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-border/50 focus:border-primary/50"
-          data-testid="input-super-search"
-        />
-      </div>
+    <>
+      <Button
+        variant="outline"
+        className={`w-full max-w-md justify-start text-left font-normal text-muted-foreground ${className}`}
+        onClick={() => setIsOpen(true)}
+        data-testid="button-open-search"
+      >
+        <Search className="w-4 h-4 mr-2" />
+        <span>Search goals, todos, issues...</span>
+        <kbd className="pointer-events-none ml-auto inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground opacity-100">
+          <Command className="w-3 h-3" />K
+        </kbd>
+      </Button>
 
-      {isOpen && (query.trim().length >= 2 || results.length > 0) && (
-        <Card 
-          ref={resultsRef}
-          className="absolute top-full left-0 right-0 mt-1 max-h-80 overflow-y-auto z-50 bg-background border-border shadow-lg"
-          data-testid="card-search-results"
-        >
-          {isLoading && (
-            <div className="p-4 text-center text-muted-foreground">
-              <Search className="w-6 h-6 mx-auto mb-2 animate-spin" />
-              Searching...
+      <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <DialogContent className="max-w-3xl p-0">
+          <DialogHeader className="px-6 pt-6 pb-4">
+            <DialogTitle className="sr-only">Search</DialogTitle>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-5 h-5" />
+              <Input
+                ref={searchRef}
+                type="text"
+                placeholder="Search goals, todos, issues..."
+                value={query}
+                onChange={handleInputChange}
+                className="pl-10 pr-4 h-12 text-base"
+                data-testid="input-super-search"
+                autoFocus
+              />
             </div>
-          )}
+          </DialogHeader>
 
-          {!isLoading && debouncedQuery.trim().length < 2 && (
-            <div className="p-4 text-center text-muted-foreground">
-              Type at least 2 characters to search...
-            </div>
-          )}
+          <ScrollArea className="max-h-[500px]">
+            {isLoading && (
+              <div className="p-8 text-center text-muted-foreground">
+                <Search className="w-8 h-8 mx-auto mb-3 animate-spin" />
+                <p>Searching...</p>
+              </div>
+            )}
 
-          {!isLoading && debouncedQuery.trim().length >= 2 && results.length === 0 && (
-            <div className="p-4 text-center text-muted-foreground">
-              No results found for "{debouncedQuery}"
-            </div>
-          )}
+            {!isLoading && debouncedQuery.trim().length < 2 && (
+              <div className="p-8 text-center text-muted-foreground">
+                <p>Type at least 2 characters to search...</p>
+              </div>
+            )}
 
-          {!isLoading && results.length > 0 && (
-            <div className="divide-y divide-border">
-              {results.map((result: SearchResult, index: number) => (
-                <DesktopSearchResult
-                  key={`${result.type}-${result.id}`}
-                  result={result}
-                  index={index}
-                />
-              ))}
+            {!isLoading && debouncedQuery.trim().length >= 2 && results.length === 0 && (
+              <div className="p-8 text-center text-muted-foreground">
+                <p>No results found for "{debouncedQuery}"</p>
+              </div>
+            )}
 
-              {results.length > 0 && searchResults?.totalCount && (searchResults as any).totalCount > results.length && (
-                <div className="p-3 text-center text-xs text-muted-foreground border-t border-border">
-                  Showing {results.length} of {(searchResults as any).totalCount} results
-                </div>
-              )}
-            </div>
-          )}
-        </Card>
-      )}
-    </div>
+            {!isLoading && results.length > 0 && (
+              <div className="divide-y divide-border">
+                {results.map((result: SearchResult, index: number) => (
+                  <DesktopSearchResult
+                    key={`${result.type}-${result.id}`}
+                    result={result}
+                    index={index}
+                  />
+                ))}
+
+                {results.length > 0 && searchResults?.totalCount && (searchResults as any).totalCount > results.length && (
+                  <div className="p-4 text-center text-sm text-muted-foreground border-t border-border">
+                    Showing {results.length} of {(searchResults as any).totalCount} results
+                  </div>
+                )}
+              </div>
+            )}
+          </ScrollArea>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
