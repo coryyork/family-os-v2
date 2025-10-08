@@ -360,7 +360,8 @@ export default function MyTodos({ teamId }: MyTodosProps) {
 
   // Sort todos by due date (overdue first, then due today, then upcoming, then no due date)
   // Completed todos stay in their position with strikethrough styling
-  const sortedTodos = userTodos?.sort((a, b) => {
+  // Clone the array to avoid mutating the React Query cache
+  const sortedTodos = [...(userTodos ?? [])].sort((a, b) => {
       const now = new Date();
       const aDate = a.dueDate ? new Date(a.dueDate) : null;
       const bDate = b.dueDate ? new Date(b.dueDate) : null;
