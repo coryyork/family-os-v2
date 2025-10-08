@@ -392,19 +392,38 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     new Date(todo.dueDate).toDateString() === new Date().toDateString()
   ).length;
 
+  const overdueTodosCount = sortedTodos.filter(todo => {
+    if (!todo.dueDate || todo.status === "completed") return false;
+    const dueDate = new Date(todo.dueDate);
+    const today = new Date();
+    dueDate.setHours(0, 0, 0, 0);
+    today.setHours(0, 0, 0, 0);
+    return dueDate < today;
+  }).length;
+
+  const totalNotArchivedCount = sortedTodos.filter(todo => !todo.archived).length;
+
   const completedTodosCount = sortedTodos.filter(todo => todo.status === "completed").length;
 
   return (
     <Card className="h-[500px] md:h-auto md:min-h-[400px] md:max-h-[600px] flex flex-col overflow-hidden">
       <CardHeader className="border-b border-border">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-lg font-semibold text-card-foreground">My Todos</CardTitle>
-          <div className="flex items-center space-x-2">
-            {dueTodayCount > 0 && (
-              <Badge className="bg-yellow-500 text-white" data-testid="badge-due-today-count">
+          <div className="flex flex-col gap-2">
+            <CardTitle className="text-lg font-semibold text-card-foreground">My Todos</CardTitle>
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="text-xs" data-testid="badge-due-today-stat">
                 {dueTodayCount} Due Today
               </Badge>
-            )}
+              <Badge variant="outline" className="text-xs bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800" data-testid="badge-overdue-stat">
+                {overdueTodosCount} Overdue
+              </Badge>
+              <Badge variant="outline" className="text-xs" data-testid="badge-total-stat">
+                {totalNotArchivedCount} Total
+              </Badge>
+            </div>
+          </div>
+          <div className="flex items-center space-x-2">
             {completedTodosCount > 0 && (
               <Button
                 variant="outline"
