@@ -70,15 +70,15 @@ const getTypeColor = (type: string) => {
 const getNavigationPath = (result: SearchResult) => {
   switch (result.type) {
     case 'goal':
-      return `/goals`;
+      return `/goals/${result.id}`;
     case 'todo':
-      return `/todos`;
+      return `/todos/${result.id}`;
     case 'issue':
-      return `/issues`;
+      return `/issues/${result.id}`;
     case 'headline':
       return `/headlines`;
     case 'knowledge':
-      return `/ai/knowledge`;
+      return `/knowledge-base`;
     default:
       return '/';
   }
