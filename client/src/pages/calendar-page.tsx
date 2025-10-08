@@ -446,6 +446,33 @@ export default function CalendarPage() {
     enabled: !!selectedTeamId
   });
 
+  // Calculate todo statistics
+  const todoStats = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    const notArchivedTodos = todos.filter(todo => !todo.archived);
+    const activeTodos = notArchivedTodos.filter(todo => todo.status !== 'completed');
+    
+    const dueToday = activeTodos.filter(todo => {
+      if (!todo.dueDate) return false;
+      const dueDate = new Date(todo.dueDate);
+      dueDate.setHours(0, 0, 0, 0);
+      return dueDate.getTime() === today.getTime();
+    }).length;
+    
+    const overdue = activeTodos.filter(todo => {
+      if (!todo.dueDate) return false;
+      const dueDate = new Date(todo.dueDate);
+      dueDate.setHours(0, 0, 0, 0);
+      return dueDate.getTime() < today.getTime();
+    }).length;
+    
+    const totalNotArchived = notArchivedTodos.length;
+    
+    return { dueToday, overdue, totalNotArchived };
+  }, [todos]);
+
   // Fetch goals for the team
   const { data: goals = [], isLoading: goalsLoading } = useQuery<Goal[]>({
     queryKey: ["/api/teams", selectedTeamId, "goals"],
@@ -1886,6 +1913,17 @@ export default function CalendarPage() {
               <div className="flex items-center gap-2">
                 <span className="text-lg font-bold text-amber-600" data-testid="text-brand">DayZero</span>
                 <span className="text-sm font-medium text-muted-foreground">{monthName}</span>
+              </div>
+              <div className="flex items-center gap-2 mt-1">
+                <Badge variant="outline" className="text-xs" data-testid="badge-due-today">
+                  {todoStats.dueToday} Due Today
+                </Badge>
+                <Badge variant="outline" className="text-xs bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800" data-testid="badge-overdue">
+                  {todoStats.overdue} Overdue
+                </Badge>
+                <Badge variant="outline" className="text-xs" data-testid="badge-total">
+                  {todoStats.totalNotArchived} Total
+                </Badge>
               </div>
             </div>
             <Button
