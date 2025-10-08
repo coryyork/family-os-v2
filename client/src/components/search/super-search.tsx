@@ -42,6 +42,7 @@ interface SearchResponse {
 
 interface SuperSearchProps {
   className?: string;
+  variant?: 'default' | 'icon';
 }
 
 const getTypeIcon = (type: string) => {
@@ -119,7 +120,7 @@ function useIsMobile() {
   return isMobile;
 }
 
-export function SuperSearch({ className }: SuperSearchProps) {
+export function SuperSearch({ className, variant = 'default' }: SuperSearchProps) {
   const [query, setQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
@@ -338,21 +339,33 @@ export function SuperSearch({ className }: SuperSearchProps) {
     return (
       <>
         {/* Mobile Search Trigger */}
-        <div className={`w-full ${className}`}>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
-            <Input
-              ref={searchRef}
-              type="text"
-              placeholder="Search goals, todos, issues..."
-              value=""
-              onFocus={handleMobileFocus}
-              className="pl-10 pr-4 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-border/50 focus:border-primary/50 text-base"
-              data-testid="input-super-search"
-              readOnly
-            />
+        {variant === 'icon' ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className={className}
+            onClick={() => setIsOpen(true)}
+            data-testid="button-open-search"
+          >
+            <Search className="w-4 h-4" />
+          </Button>
+        ) : (
+          <div className={`w-full ${className}`}>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
+              <Input
+                ref={searchRef}
+                type="text"
+                placeholder="Search goals, todos, issues..."
+                value=""
+                onFocus={handleMobileFocus}
+                className="pl-10 pr-4 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-border/50 focus:border-primary/50 text-base"
+                data-testid="input-super-search"
+                readOnly
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Mobile Search Drawer */}
         <Drawer open={isOpen} onOpenChange={setIsOpen}>
@@ -432,18 +445,30 @@ export function SuperSearch({ className }: SuperSearchProps) {
   // Desktop presentation - button that opens dialog
   return (
     <>
-      <Button
-        variant="outline"
-        className={`w-full max-w-md justify-start text-left font-normal text-muted-foreground ${className}`}
-        onClick={() => setIsOpen(true)}
-        data-testid="button-open-search"
-      >
-        <Search className="w-4 h-4 mr-2" />
-        <span>Search goals, todos, issues...</span>
-        <kbd className="pointer-events-none ml-auto inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground opacity-100">
-          <Command className="w-3 h-3" />K
-        </kbd>
-      </Button>
+      {variant === 'icon' ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className={className}
+          onClick={() => setIsOpen(true)}
+          data-testid="button-open-search"
+        >
+          <Search className="w-4 h-4" />
+        </Button>
+      ) : (
+        <Button
+          variant="outline"
+          className={`w-full max-w-md justify-start text-left font-normal text-muted-foreground ${className}`}
+          onClick={() => setIsOpen(true)}
+          data-testid="button-open-search"
+        >
+          <Search className="w-4 h-4 mr-2" />
+          <span>Search goals, todos, issues...</span>
+          <kbd className="pointer-events-none ml-auto inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground opacity-100">
+            <Command className="w-3 h-3" />K
+          </kbd>
+        </Button>
+      )}
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent className="max-w-3xl p-0">

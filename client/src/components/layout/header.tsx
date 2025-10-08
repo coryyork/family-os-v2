@@ -39,13 +39,12 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
           <h1 className="text-lg font-bold text-card-foreground whitespace-nowrap">Dashboard</h1>
         </div>
 
-        {/* Middle section - Search - Always visible with guaranteed space */}
-        <div className="flex-1 min-w-0 max-w-lg mx-2 sm:mx-4">
-          <SuperSearch className="w-full" />
-        </div>
+        {/* Spacer to push right section */}
+        <div className="flex-1"></div>
         
         {/* Right section - Actions */}
         <div className="flex items-center space-x-1 sm:space-x-3 flex-shrink-0">
+          <SuperSearch variant="icon" />
           <ThemeToggle />
           
           {/* Voice Assistant Toggle */}
