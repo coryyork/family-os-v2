@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Issue, InsertIssue, Team, User, Goal } from "@shared/schema";
@@ -48,6 +48,7 @@ export default function IssuesPage() {
   const [sortBy, setSortBy] = useState<string>("level-high-to-low");
   const [showArchived, setShowArchived] = useState<boolean>(false);
   const [issueTypeFilter, setIssueTypeFilter] = useState<string>("all");
+  const quickIssueInputRef = useRef<HTMLInputElement>(null);
 
 
   // Fetch issues for selected team
@@ -355,7 +356,10 @@ export default function IssuesPage() {
       
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
-          onNewItem={() => {}} 
+          onNewItem={() => {
+            quickIssueInputRef.current?.focus();
+            quickIssueInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }} 
           teams={teams || []}
           selectedTeamId={selectedTeamId}
           onTeamChange={handleTeamChange}
@@ -486,6 +490,7 @@ export default function IssuesPage() {
                   {/* Issue Title Input - Takes up most space */}
                   <div className="flex-1">
                     <Input
+                      ref={quickIssueInputRef}
                       placeholder="Enter issue title and press Enter..."
                       value={quickIssueTitle}
                       onChange={(e) => setQuickIssueTitle(e.target.value)}

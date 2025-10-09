@@ -791,7 +791,7 @@ export default function ScorecardsPage() {
       
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
-          onNewItem={() => console.log("New item clicked")} 
+          onNewItem={() => setShowMeasurableOptions(true)} 
           teams={teams || []}
           selectedTeamId={selectedTeamId}
           onTeamChange={handleTeamChange}
