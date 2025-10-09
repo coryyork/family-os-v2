@@ -48,6 +48,7 @@ export default function IssuesPage() {
   const [sortBy, setSortBy] = useState<string>("level-high-to-low");
   const [showArchived, setShowArchived] = useState<boolean>(false);
   const [issueTypeFilter, setIssueTypeFilter] = useState<string>("all");
+  const [showCreateDialog, setShowCreateDialog] = useState<boolean>(false);
   const quickIssueInputRef = useRef<HTMLInputElement>(null);
 
 
@@ -109,6 +110,39 @@ export default function IssuesPage() {
       setQuickIssueAssignee("unassigned");
       setQuickIssuePriority("3");
       setQuickIssueType("short_term");
+      toast({
+        title: "Success",
+        description: "Issue created successfully",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to create issue",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const createIssueMutation = useMutation({
+    mutationFn: async (data: CreateIssueFormData) => {
+      const issueData = {
+        title: data.title,
+        description: data.description || "",
+        priority: data.priority,
+        teamId: selectedTeamId,
+        reporterId: user?.id,
+        assigneeId: data.assigneeId === "unassigned" ? undefined : data.assigneeId,
+        goalId: data.goalId === "no-goal" ? undefined : data.goalId,
+        issueType: data.issueType,
+      };
+      const res = await apiRequest("POST", "/api/issues", issueData);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
+      createIssueForm.reset();
+      setShowCreateDialog(false);
       toast({
         title: "Success",
         description: "Issue created successfully",
@@ -356,12 +390,7 @@ export default function IssuesPage() {
       
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
-          onNewItem={() => {
-            console.log('New Item clicked on issues page');
-            console.log('quickIssueInputRef:', quickIssueInputRef.current);
-            quickIssueInputRef.current?.focus();
-            quickIssueInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }} 
+          onNewItem={() => setShowCreateDialog(true)} 
           teams={teams || []}
           selectedTeamId={selectedTeamId}
           onTeamChange={handleTeamChange}
@@ -735,6 +764,166 @@ export default function IssuesPage() {
           </div>
         </main>
       </div>
+
+      {/* Create Issue Dialog */}
+      <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>Create New Issue</DialogTitle>
+            <DialogDescription>
+              Add a new issue to track and resolve
+            </DialogDescription>
+          </DialogHeader>
+          <Form {...createIssueForm}>
+            <form onSubmit={createIssueForm.handleSubmit((data) => createIssueMutation.mutate(data))} className="space-y-4">
+              <FormField
+                control={createIssueForm.control}
+                name="title"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Title</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Issue title" {...field} data-testid="input-issue-title" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={createIssueForm.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Description (Optional)</FormLabel>
+                    <FormControl>
+                      <Textarea placeholder="Issue description" {...field} data-testid="input-issue-description" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={createIssueForm.control}
+                name="issueType"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Issue Type</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-issue-type">
+                          <SelectValue placeholder="Select issue type" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="short_term">Short Term</SelectItem>
+                        <SelectItem value="long_term">Long Term</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={createIssueForm.control}
+                name="priority"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Priority Level</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-issue-priority">
+                          <SelectValue placeholder="Select priority" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="1">Level 1 (Lowest)</SelectItem>
+                        <SelectItem value="2">Level 2</SelectItem>
+                        <SelectItem value="3">Level 3</SelectItem>
+                        <SelectItem value="4">Level 4</SelectItem>
+                        <SelectItem value="5">Level 5 (Highest)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={createIssueForm.control}
+                name="assigneeId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Assignee (Optional)</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-issue-assignee">
+                          <SelectValue placeholder="Select assignee" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="unassigned">Unassigned</SelectItem>
+                        {teamMembers?.map((member) => (
+                          <SelectItem key={member.id} value={member.id}>
+                            {member.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={createIssueForm.control}
+                name="goalId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Related Goal (Optional)</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-issue-goal">
+                          <SelectValue placeholder="Select goal" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="no-goal">No Goal</SelectItem>
+                        {teamGoals?.map((goal) => (
+                          <SelectItem key={goal.id} value={goal.id}>
+                            {goal.title}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="flex justify-end gap-3">
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  onClick={() => setShowCreateDialog(false)}
+                  data-testid="button-cancel-issue"
+                >
+                  Cancel
+                </Button>
+                <Button 
+                  type="submit" 
+                  disabled={createIssueMutation.isPending}
+                  data-testid="button-submit-issue"
+                >
+                  {createIssueMutation.isPending ? "Creating..." : "Create Issue"}
+                </Button>
+              </div>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
