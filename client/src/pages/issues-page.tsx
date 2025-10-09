@@ -357,6 +357,8 @@ export default function IssuesPage() {
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
           onNewItem={() => {
+            console.log('New Item clicked on issues page');
+            console.log('quickIssueInputRef:', quickIssueInputRef.current);
             quickIssueInputRef.current?.focus();
             quickIssueInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
           }} 
