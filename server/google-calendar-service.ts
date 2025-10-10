@@ -97,6 +97,16 @@ export class GoogleCalendarService {
   }
 
   /**
+   * Get the current redirect URI for setup information
+   */
+  public getCurrentRedirectUri(): string {
+    const envRedirectUri = process.env.GOOGLE_REDIRECT_URI;
+    return (envRedirectUri && envRedirectUri !== 'GOOGLE_REDIRECT_URI') 
+      ? envRedirectUri 
+      : this.getDefaultRedirectUri();
+  }
+
+  /**
    * Generate OAuth2 authorization URL for user to connect their Google Calendar
    */
   generateAuthUrl(state?: string): string {

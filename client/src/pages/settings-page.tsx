@@ -4,11 +4,12 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Camera, User, Loader2, Bot, Calendar } from "lucide-react";
+import { Camera, User, Loader2, Bot, Calendar, Info, Copy, Check } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { Team } from "@shared/schema";
@@ -36,6 +37,8 @@ export default function SettingsPage() {
     return localStorage.getItem('selectedTeamId') || "";
   });
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [showSetupInstructions, setShowSetupInstructions] = useState(false);
+  const [copiedRedirectUri, setCopiedRedirectUri] = useState(false);
 
   // Fetch teams for sidebar
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -65,6 +68,18 @@ export default function SettingsPage() {
     }
   }, [teams?.length, teamsLoading]); // Add teamsLoading to prevent validation during loading
 
+  const copyRedirectUri = () => {
+    if (setupInfo?.redirectUri) {
+      navigator.clipboard.writeText(setupInfo.redirectUri);
+      setCopiedRedirectUri(true);
+      setTimeout(() => setCopiedRedirectUri(false), 2000);
+      toast({
+        title: "Copied!",
+        description: "Redirect URI copied to clipboard",
+      });
+    }
+  };
+
   // Get current user data
   const { data: currentUser } = useQuery<User>({
     queryKey: ["/api/user"],
@@ -73,6 +88,23 @@ export default function SettingsPage() {
   // Google Calendar connection status
   const { data: googleCalendarConnection, refetch: refetchGoogleCalendar } = useQuery<GoogleCalendarConnection>({
     queryKey: ["/api/google-calendar/connection"],
+  });
+
+  // Google Calendar setup info
+  const { data: setupInfo } = useQuery<{
+    redirectUri: string;
+    hasCredentials: boolean;
+    instructions: {
+      step1: string;
+      step2: string;
+      step3: string;
+      step4: string;
+      step5: string;
+      step6: string;
+      note: string;
+    };
+  }>({
+    queryKey: ["/api/google-calendar/setup-info"],
   });
 
   // Google Calendar connect mutation
@@ -467,6 +499,59 @@ export default function SettingsPage() {
             <p className="text-xs text-muted-foreground">
               Your Google Calendar events will appear in blue on the calendar page alongside your todos and goals. Read-only access.
             </p>
+            
+            {/* Setup Instructions Collapsible */}
+            {setupInfo && (
+              <Collapsible open={showSetupInstructions} onOpenChange={setShowSetupInstructions}>
+                <CollapsibleTrigger asChild>
+                  <Button 
+                    variant="ghost" 
+                    size="sm" 
+                    className="w-full justify-start text-blue-400 hover:text-blue-300 hover:bg-blue-900/20"
+                  >
+                    <Info className="h-4 w-4 mr-2" />
+                    {showSetupInstructions ? 'Hide Setup Instructions' : 'Show Setup Instructions'}
+                  </Button>
+                </CollapsibleTrigger>
+                <CollapsibleContent className="mt-3 space-y-3">
+                  <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-4 space-y-3">
+                    <h4 className="text-sm font-semibold text-foreground">Google Cloud Console Setup</h4>
+                    
+                    <div className="space-y-2">
+                      <p className="text-xs text-muted-foreground">{setupInfo.instructions.step1}</p>
+                      <p className="text-xs text-muted-foreground">{setupInfo.instructions.step2}</p>
+                      <p className="text-xs text-muted-foreground">{setupInfo.instructions.step3}</p>
+                      <p className="text-xs text-muted-foreground">{setupInfo.instructions.step4}</p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label className="text-xs font-semibold text-foreground">Authorized Redirect URI:</Label>
+                      <div className="flex items-center gap-2">
+                        <code className="flex-1 text-xs bg-slate-900 border border-slate-600 rounded px-2 py-1.5 text-blue-300 font-mono break-all">
+                          {setupInfo.redirectUri}
+                        </code>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={copyRedirectUri}
+                          className="shrink-0"
+                        >
+                          {copiedRedirectUri ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="bg-yellow-900/20 border border-yellow-700/50 rounded p-3">
+                      <p className="text-xs text-yellow-300">
+                        <strong>Important:</strong> {setupInfo.instructions.note}
+                      </p>
+                    </div>
+
+                    <p className="text-xs text-muted-foreground">{setupInfo.instructions.step6}</p>
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
+            )}
           </div>
         </CardContent>
       </Card>

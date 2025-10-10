@@ -5315,6 +5315,29 @@ CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from
   });
   
   // Google Calendar routes
+  app.get("/api/google-calendar/setup-info", requireAuth, async (req, res, next) => {
+    try {
+      const redirectUri = googleCalendarService.getCurrentRedirectUri();
+      const hasCredentials = !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+      
+      res.json({
+        redirectUri,
+        hasCredentials,
+        instructions: {
+          step1: "Go to Google Cloud Console (console.cloud.google.com)",
+          step2: "Select your project or create a new one",
+          step3: "Navigate to 'APIs & Services' > 'Credentials'",
+          step4: "Create or edit your OAuth 2.0 Client ID",
+          step5: `Add this EXACT redirect URI to 'Authorized redirect URIs': ${redirectUri}`,
+          step6: "Save your changes and try connecting again",
+          note: "The redirect URI must match exactly (including https:// and the path)"
+        }
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get("/api/google-calendar/connect", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
