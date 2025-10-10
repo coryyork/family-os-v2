@@ -120,6 +120,11 @@ export class GoogleCalendarService {
         ? envRedirectUri 
         : this.getDefaultRedirectUri();
       console.log('🔗 Using redirect URI for Google OAuth:', redirectUri);
+      console.log('🌍 Environment Details:', {
+        REPLIT_DOMAINS: process.env.REPLIT_DOMAINS,
+        GOOGLE_REDIRECT_URI: process.env.GOOGLE_REDIRECT_URI,
+        computedRedirectUri: redirectUri
+      });
       
       // Log the actual OAuth2 client configuration
       console.log('📋 OAuth2 Client Config:', {
