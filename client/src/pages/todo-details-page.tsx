@@ -178,6 +178,7 @@ export default function TodoDetailsPage() {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const { toast } = useToast();
   
   // Manual extraction since useParams() might not be working consistently
   const todoId = params.id || location.split('/').pop() || '';
@@ -306,8 +307,20 @@ export default function TodoDetailsPage() {
       return await res.json();
     },
     onSuccess: () => {
+      // Invalidate the specific todo
       queryClient.invalidateQueries({ queryKey: ["/api/todos", todoId] });
+      
+      // Invalidate all todo lists that might display this todo
       queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", todo?.teamId, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users/calendar-data"] });
+      
+      toast({
+        title: "Success",
+        description: "Todo updated successfully",
+      });
     },
   });
 
@@ -319,6 +332,9 @@ export default function TodoDetailsPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/todos`, todoId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", todo?.teamId, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
       setIsEditingDescription(false);
     },
   });
@@ -330,6 +346,10 @@ export default function TodoDetailsPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", todo?.teamId, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users/calendar-data"] });
       setLocation("/todos");
     },
   });
@@ -345,6 +365,10 @@ export default function TodoDetailsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/todos", todoId] });
       queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", todo?.teamId, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users/calendar-data"] });
     },
   });
 
