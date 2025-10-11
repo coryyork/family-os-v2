@@ -371,13 +371,16 @@ export default function MeetingRoomPage() {
       previousActiveAgendaItem: activeAgendaItem
     });
     
-    // Force update active agenda item
-    setActiveAgendaItem(() => contentToShow);
+    // Force update active agenda item - use direct value instead of function
+    setActiveAgendaItem(contentToShow);
     
     // Always stay in overview mode
     setCurrentViewSection("overview");
     setCurrentActiveSection("overview");
-  }, [meeting?.status]);
+    
+    // Log after state update to verify
+    console.log("✅ State updated - activeAgendaItem will be:", contentToShow);
+  }, [meeting?.status, activeAgendaItem]);
 
   // Handle section timing when activeAgendaItem changes
   useEffect(() => {
