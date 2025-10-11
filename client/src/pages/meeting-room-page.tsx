@@ -634,8 +634,40 @@ export default function MeetingRoomPage() {
 
               {/* Content Sections */}
               <div className="flex-1 overflow-hidden p-3 sm:p-4">
-                <div className="h-full flex flex-col">
-                  <div className="flex-1 overflow-hidden">
+                <div className="h-full flex flex-col lg:flex-row gap-4">
+                  {/* Agenda Section - Now in the middle, hidden on mobile by default */}
+                  <div className={`${isMobileAgendaOpen ? 'block' : 'hidden'} lg:block w-full lg:w-1/3 xl:w-1/4 overflow-hidden`}>
+                    <Card className="h-full">
+                      <CardHeader className="pb-3">
+                        <CardTitle className="text-lg flex items-center justify-between">
+                          Meeting Agenda
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => setIsMobileAgendaOpen(false)}
+                            className="lg:hidden"
+                            data-testid="button-close-mobile-agenda"
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="p-0">
+                        <AgendaSidebar 
+                          meeting={meeting} 
+                          sectionTimings={sectionTimings}
+                          currentViewSection={activeAgendaItem || currentViewSection}
+                          onSectionChange={handleSectionChange}
+                          isMobileOpen={false}
+                          onMobileClose={() => {}}
+                          className="h-full"
+                        />
+                      </CardContent>
+                    </Card>
+                  </div>
+                  
+                  {/* Main Content - full width on mobile when agenda is hidden */}
+                  <div className={`${isMobileAgendaOpen ? 'hidden' : 'flex-1'} lg:flex-1 overflow-hidden`}>
                     {currentViewSection === "overview" && (
                       <div className="h-full flex flex-col">
                         {/* Attendees */}
@@ -784,16 +816,6 @@ export default function MeetingRoomPage() {
                 </div>
               </div>
             </div>
-
-            {/* Agenda Sidebar */}
-            <AgendaSidebar 
-              meeting={meeting} 
-              sectionTimings={sectionTimings}
-              currentViewSection={activeAgendaItem || currentViewSection}
-              onSectionChange={handleSectionChange}
-              isMobileOpen={isMobileAgendaOpen}
-              onMobileClose={() => setIsMobileAgendaOpen(false)}
-            />
           </div>
         </main>
       </div>
