@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Plus, Download, Mic, MicOff } from "lucide-react";
+import { Plus, Download, Mic, MicOff, RefreshCw } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -7,6 +7,9 @@ import { usePWAInstall } from "@/hooks/use-pwa-install";
 import { Link } from "wouter";
 import { SuperSearch } from "@/components/search/super-search";
 import { useAI } from "@/contexts/ai-context";
+import { useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
+import { useState } from "react";
 import type { User, Team } from "@shared/schema";
 
 interface HeaderProps {
@@ -20,6 +23,25 @@ interface HeaderProps {
 export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamChange, user }: HeaderProps) {
   const pwa = usePWAInstall();
   const { isVoiceEnabled, isVoiceConnected, setVoiceEnabled } = useAI();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    
+    // Invalidate all queries to refetch fresh data
+    await queryClient.invalidateQueries();
+    
+    // Small delay for visual feedback
+    setTimeout(() => {
+      setIsRefreshing(false);
+      toast({
+        title: "Refreshed",
+        description: "All data has been updated.",
+      });
+    }, 500);
+  };
 
   return (
     <header className="sticky top-0 z-50 bg-card border-b border-border">
@@ -45,6 +67,19 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
         {/* Right section - Actions */}
         <div className="flex items-center space-x-1 sm:space-x-3 flex-shrink-0">
           <SuperSearch variant="icon" />
+          
+          {/* Refresh Button */}
+          <Button
+            onClick={handleRefresh}
+            variant="ghost"
+            size="sm"
+            disabled={isRefreshing}
+            className="relative"
+            data-testid="button-refresh"
+          >
+            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+          </Button>
+          
           <ThemeToggle />
           
           {/* Voice Assistant Toggle */}
