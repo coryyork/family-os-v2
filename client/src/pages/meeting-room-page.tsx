@@ -136,7 +136,7 @@ export default function MeetingRoomPage() {
   const { data: sectionTimings = [], isLoading: sectionTimingsLoading } = useQuery<SectionTiming[]>({
     queryKey: ["/api/meetings", meetingId, "sections"],
     enabled: !!meetingId && !!user, // Always fetch to support auto-start logic
-    refetchInterval: meeting?.status === "in_progress" ? 1000 : false, // Real-time updates during active meetings
+    refetchInterval: meeting?.status === "in_progress" ? 5000 : false, // Less frequent polling to prevent UI blocking
   });
 
   // Timer effect
@@ -347,6 +347,8 @@ export default function MeetingRoomPage() {
 
   // Section change handler that manages both view and timing
   const handleSectionChange = useCallback((newViewSection: string) => {
+    console.log("🎯 handleSectionChange called with:", newViewSection);
+    
     // For agenda items (scorecard, goals, headlines, todos, issues), 
     // stay in overview mode but track what content to show
     let contentToShow: string | null = null;
@@ -366,19 +368,16 @@ export default function MeetingRoomPage() {
       newViewSection,
       contentToShow,
       meetingStatus: meeting?.status,
-      isInitialLoad
+      previousActiveAgendaItem: activeAgendaItem
     });
     
-    // Update active agenda item (this triggers the useEffect for timing)
-    setActiveAgendaItem(contentToShow);
+    // Force update active agenda item
+    setActiveAgendaItem(() => contentToShow);
     
     // Always stay in overview mode
     setCurrentViewSection("overview");
     setCurrentActiveSection("overview");
-  }, [
-    isInitialLoad,
-    meeting?.status
-  ]);
+  }, [meeting?.status]);
 
   // Handle section timing when activeAgendaItem changes
   useEffect(() => {
@@ -397,7 +396,7 @@ export default function MeetingRoomPage() {
     // Get the current and previous section keys
     const currentSectionKey = activeAgendaItem 
       ? (viewSectionToTimingKey[activeAgendaItem] || activeAgendaItem)
-      : (viewSectionToTimingKey["overview"] || "overview");
+      : "segue";  // Use "segue" for overview instead of "overview"
     
     const previousSectionKey = previousAgendaItemRef.current
       ? (viewSectionToTimingKey[previousAgendaItemRef.current] || previousAgendaItemRef.current)
@@ -416,26 +415,27 @@ export default function MeetingRoomPage() {
       return;
     }
 
+    // Prevent calls if activeAgendaItem didn't actually change
+    if (activeAgendaItem === previousAgendaItemRef.current) {
+      console.log("🐛 DEBUG: Skipping - activeAgendaItem unchanged");
+      return;
+    }
+
     console.log("🐛 DEBUG: Making timing API calls");
     
     // Leave previous section
-    if (previousSectionKey) {
+    if (previousSectionKey && !leaveSectionMutation.isPending) {
       leaveSectionMutation.mutate(previousSectionKey);
     }
     
     // Enter new section
-    enterSectionMutation.mutate(currentSectionKey);
+    if (!enterSectionMutation.isPending) {
+      enterSectionMutation.mutate(currentSectionKey);
+    }
 
     // Update the ref for next time
     previousAgendaItemRef.current = activeAgendaItem;
-  }, [
-    activeAgendaItem,
-    isInitialLoad, 
-    meeting?.status,
-    leaveSectionMutation,
-    enterSectionMutation,
-    viewSectionToTimingKey
-  ]);
+  }, [activeAgendaItem, isInitialLoad, meeting?.status]);
 
   // Handle meeting status transitions to "in_progress"
   const [hasAutoEnteredSection, setHasAutoEnteredSection] = useState(false);
@@ -678,12 +678,34 @@ export default function MeetingRoomPage() {
                           console.log("🔍 Active Agenda Check:", {
                             activeAgendaItem,
                             currentViewSection,
+                            meetingId: meeting?.id,
+                            meetingTeamId: meeting?.teamId,
+                            teamDataLoading,
+                            teamDataExists: !!teamData,
                             shouldShow: activeAgendaItem && ["goals", "scorecard", "headlines", "todos", "issues"].includes(activeAgendaItem)
                           });
                           
+                          // Display team data sections when an agenda item is active
                           if (activeAgendaItem && ["goals", "scorecard", "headlines", "todos", "issues"].includes(activeAgendaItem)) {
+                            console.log("✅ Rendering TeamDataSections with section:", activeAgendaItem);
+                            
+                            // Show loading state while teamData is being fetched
+                            if (teamDataLoading) {
+                              return (
+                                <div className="mb-4">
+                                  <Card>
+                                    <CardContent className="p-8">
+                                      <div className="flex items-center justify-center">
+                                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                                      </div>
+                                    </CardContent>
+                                  </Card>
+                                </div>
+                              );
+                            }
+                            
                             return (
-                              <div className="mb-4">
+                              <div className="mb-4" key={`team-data-${activeAgendaItem}`}>
                                 <TeamDataSections 
                                   meeting={meeting} 
                                   section={activeAgendaItem as "goals" | "scorecard" | "headlines" | "todos" | "issues"} 
@@ -691,6 +713,7 @@ export default function MeetingRoomPage() {
                               </div>
                             );
                           }
+                          console.log("❌ Not rendering TeamDataSections - activeAgendaItem:", activeAgendaItem);
                           return null;
                         })()}
 
