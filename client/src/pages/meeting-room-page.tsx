@@ -39,7 +39,8 @@ import {
   Edit3,
   Save,
   Menu,
-  X
+  X,
+  ClipboardList
 } from "lucide-react";
 import { format, formatDuration, intervalToDuration, formatDistanceToNow } from "date-fns";
 import type { 
@@ -635,8 +636,8 @@ export default function MeetingRoomPage() {
               {/* Content Sections */}
               <div className="flex-1 overflow-hidden p-3 sm:p-4">
                 <div className="h-full flex flex-col lg:flex-row gap-4">
-                  {/* Agenda Section - Now in the middle, hidden on mobile by default */}
-                  <div className={`${isMobileAgendaOpen ? 'block' : 'hidden'} lg:block w-full lg:w-1/3 xl:w-1/4 overflow-hidden`}>
+                  {/* Agenda Section - Two columns wide */}
+                  <div className={`${isMobileAgendaOpen ? 'block' : 'hidden'} lg:block w-full lg:w-2/3 overflow-hidden`}>
                     <Card className="h-full">
                       <CardHeader className="pb-3">
                         <CardTitle className="text-lg flex items-center justify-between">
@@ -652,26 +653,75 @@ export default function MeetingRoomPage() {
                           </Button>
                         </CardTitle>
                       </CardHeader>
-                      <CardContent className="p-0">
-                        <AgendaSidebar 
-                          meeting={meeting} 
-                          sectionTimings={sectionTimings}
-                          currentViewSection={activeAgendaItem || currentViewSection}
-                          onSectionChange={handleSectionChange}
-                          isMobileOpen={false}
-                          onMobileClose={() => {}}
-                          className="h-full"
-                        />
+                      <CardContent className="p-0 h-[calc(100%-4rem)]">
+                        <div className="flex h-full">
+                          {/* Agenda Sidebar */}
+                          <div className="w-full lg:w-1/2 border-r">
+                            <AgendaSidebar 
+                              meeting={meeting} 
+                              sectionTimings={sectionTimings}
+                              currentViewSection={activeAgendaItem || currentViewSection}
+                              onSectionChange={handleSectionChange}
+                              isMobileOpen={false}
+                              onMobileClose={() => {}}
+                              className="h-full"
+                            />
+                          </div>
+                          
+                          {/* Team Data Section - Shows when agenda item is selected */}
+                          <div className="hidden lg:block w-1/2 p-4 overflow-auto">
+                            {(() => {
+                              console.log("🔍 Active Agenda Check:", {
+                                activeAgendaItem,
+                                currentViewSection,
+                                meetingId: meeting?.id,
+                                meetingTeamId: meeting?.teamId,
+                                teamDataLoading,
+                                teamDataExists: !!teamData,
+                                shouldShow: activeAgendaItem && ["goals", "scorecard", "headlines", "todos", "issues"].includes(activeAgendaItem)
+                              });
+                              
+                              // Display team data sections when an agenda item is active
+                              if (activeAgendaItem && ["goals", "scorecard", "headlines", "todos", "issues"].includes(activeAgendaItem)) {
+                                console.log("✅ Rendering TeamDataSections with section:", activeAgendaItem);
+                                
+                                // Show loading state while teamData is being fetched
+                                if (teamDataLoading) {
+                                  return (
+                                    <div className="flex items-center justify-center h-full">
+                                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                                    </div>
+                                  );
+                                }
+                                
+                                return (
+                                  <div key={`team-data-${activeAgendaItem}`}>
+                                    <TeamDataSections 
+                                      meeting={meeting} 
+                                      section={activeAgendaItem as "goals" | "scorecard" | "headlines" | "todos" | "issues"} 
+                                    />
+                                  </div>
+                                );
+                              } else {
+                                return (
+                                  <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground">
+                                    <ClipboardList className="h-12 w-12 mb-4 opacity-50" />
+                                    <p>Select an agenda item to view details</p>
+                                  </div>
+                                );
+                              }
+                            })()}
+                          </div>
+                        </div>
                       </CardContent>
                     </Card>
                   </div>
                   
-                  {/* Main Content - full width on mobile when agenda is hidden */}
-                  <div className={`${isMobileAgendaOpen ? 'hidden' : 'flex-1'} lg:flex-1 overflow-hidden`}>
-                    {currentViewSection === "overview" && (
-                      <div className="h-full flex flex-col">
-                        {/* Attendees */}
-                        <Card className="mb-4">
+                  {/* Right Column - Attendees and Notes */}
+                  <div className={`${isMobileAgendaOpen ? 'hidden' : 'flex-1'} lg:flex-1 overflow-auto`}>
+                    <div className="space-y-4">
+                      {/* Attendees */}
+                      <Card>
                           <CardHeader>
                             <CardTitle className="flex items-center gap-2">
                               <Users className="h-5 w-5" />
@@ -679,7 +729,7 @@ export default function MeetingRoomPage() {
                             </CardTitle>
                           </CardHeader>
                           <CardContent>
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                            <div className="space-y-3">
                               {attendees.map((attendee) => (
                                 <div 
                                   key={attendee.id} 
@@ -707,50 +757,6 @@ export default function MeetingRoomPage() {
                             </div>
                           </CardContent>
                         </Card>
-
-                        {/* Dynamic Team Data Section based on active agenda item */}
-                        {(() => {
-                          console.log("🔍 Active Agenda Check:", {
-                            activeAgendaItem,
-                            currentViewSection,
-                            meetingId: meeting?.id,
-                            meetingTeamId: meeting?.teamId,
-                            teamDataLoading,
-                            teamDataExists: !!teamData,
-                            shouldShow: activeAgendaItem && ["goals", "scorecard", "headlines", "todos", "issues"].includes(activeAgendaItem)
-                          });
-                          
-                          // Display team data sections when an agenda item is active
-                          if (activeAgendaItem && ["goals", "scorecard", "headlines", "todos", "issues"].includes(activeAgendaItem)) {
-                            console.log("✅ Rendering TeamDataSections with section:", activeAgendaItem);
-                            
-                            // Show loading state while teamData is being fetched
-                            if (teamDataLoading) {
-                              return (
-                                <div className="mb-4">
-                                  <Card>
-                                    <CardContent className="p-8">
-                                      <div className="flex items-center justify-center">
-                                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-                                      </div>
-                                    </CardContent>
-                                  </Card>
-                                </div>
-                              );
-                            }
-                            
-                            return (
-                              <div className="mb-4" key={`team-data-${activeAgendaItem}`}>
-                                <TeamDataSections 
-                                  meeting={meeting} 
-                                  section={activeAgendaItem as "goals" | "scorecard" | "headlines" | "todos" | "issues"} 
-                                />
-                              </div>
-                            );
-                          }
-                          console.log("❌ Not rendering TeamDataSections - activeAgendaItem:", activeAgendaItem);
-                          return null;
-                        })()}
 
                         {/* Meeting Notes */}
                         <Card className="flex-1">
@@ -811,13 +817,12 @@ export default function MeetingRoomPage() {
                           </CardContent>
                         </Card>
                       </div>
-                    )}
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
-        </main>
+          </main>
       </div>
     </div>
   );
