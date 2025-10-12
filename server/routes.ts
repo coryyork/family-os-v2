@@ -3207,6 +3207,17 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get scorecard line items by team
+  app.get("/api/scorecard-line-items/team/:teamId", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const lineItems = await storage.getScorecardLineItemsByTeam(teamId);
+      res.json(lineItems);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post("/api/scorecard-entries", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardEntrySchema.parse(req.body);

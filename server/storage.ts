@@ -305,6 +305,7 @@ export interface IStorage {
   
   // Scorecard Line Item methods
   getScorecardLineItemsByOwner(ownerId: string): Promise<ScorecardLineItem[]>;
+  getScorecardLineItemsByTeam(teamId: string): Promise<ScorecardLineItem[]>;
   getScorecardLineItemById(id: string): Promise<ScorecardLineItem | undefined>;
   getScorecardLineItemsWithLatestEntries(ownerId: string): Promise<(ScorecardLineItem & { latestEntry?: ScorecardEntry })[]>;
   createScorecardLineItem(lineItem: InsertScorecardLineItem, ownerId: string): Promise<ScorecardLineItem>;
@@ -3326,6 +3327,14 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(scorecardLineItems)
       .where(eq(scorecardLineItems.ownerId, ownerId))
+      .orderBy(desc(scorecardLineItems.createdAt));
+  }
+
+  async getScorecardLineItemsByTeam(teamId: string): Promise<ScorecardLineItem[]> {
+    return await db
+      .select()
+      .from(scorecardLineItems)
+      .where(eq(scorecardLineItems.teamId, teamId))
       .orderBy(desc(scorecardLineItems.createdAt));
   }
 

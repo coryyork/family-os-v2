@@ -231,6 +231,57 @@ function GoalsSection({ goals, stats }: { goals: Goal[]; stats: TeamMeetingData[
 
 // Scorecard Section
 function ScorecardSection({ scorecards }: { scorecards: Scorecard[] }) {
+  const { data: lineItems = [] } = useQuery<any[]>({
+    queryKey: [`/api/scorecard-line-items/team/${scorecards[0]?.teamId}`],
+    enabled: scorecards.length > 0 && !!scorecards[0]?.teamId
+  });
+
+  const { data: entries = [] } = useQuery({
+    queryKey: [`/api/scorecard-entries`, scorecards.map(s => s.id)],
+    queryFn: async () => {
+      if (!scorecards?.length) return [];
+      
+      const entryPromises = scorecards.map(async (scorecard) => {
+        const response = await fetch(`/api/scorecards/${scorecard.id}/entries`);
+        if (response.ok) {
+          return await response.json();
+        }
+        return [];
+      });
+      
+      const results = await Promise.all(entryPromises);
+      return results.flat();
+    },
+    enabled: !!scorecards?.length,
+  });
+
+  // Helper to check if value meets goal
+  const isOnGoal = (value: string, goalValue: string | null, orientationRule: string | null): boolean | null => {
+    if (!value || !goalValue || !orientationRule) return null;
+    
+    const numValue = parseFloat(value);
+    const numGoal = parseFloat(goalValue);
+    
+    if (isNaN(numValue) || isNaN(numGoal)) return null;
+    
+    switch (orientationRule) {
+      case 'greater_than_or_equal':
+        return numValue >= numGoal;
+      case 'less_than_or_equal':
+        return numValue <= numGoal;
+      case 'equal_to':
+        return Math.abs(numValue - numGoal) < 0.01;
+      default:
+        return null;
+    }
+  };
+
+  // Get current value for a line item
+  const getCurrentValue = (lineItemId: string): string => {
+    const entry = entries.find((e: any) => e.lineItemId === lineItemId);
+    return entry?.value || '';
+  };
+
   return (
     <div className="space-y-6">
       <Card>
@@ -246,30 +297,98 @@ function ScorecardSection({ scorecards }: { scorecards: Scorecard[] }) {
               No scorecards found for this team
             </div>
           ) : (
-            <ScrollArea className="h-[400px]">
-              <div className="space-y-4">
-                {scorecards.map((scorecard) => (
-                  <div key={scorecard.id} className="border rounded-lg p-4" data-testid={`scorecard-${scorecard.id}`}>
-                    <div className="flex items-center justify-between mb-3">
-                      <h4 className="font-medium text-foreground">{scorecard.name}</h4>
-                      <Badge variant="outline" className="text-xs">
-                        {scorecard.period}
-                      </Badge>
-                    </div>
-                    
-                    {scorecard.description && (
-                      <p className="text-sm text-muted-foreground mb-4">
-                        {scorecard.description}
-                      </p>
-                    )}
-                    
-                    <div className="text-sm text-muted-foreground">
-                      Last updated {scorecard.updatedAt ? formatDistanceToNow(new Date(scorecard.updatedAt)) : 'unknown'} ago
-                    </div>
+            <div className="space-y-6">
+              {scorecards.map((scorecard) => (
+                <div key={scorecard.id} className="space-y-4">
+                  <div className="flex items-center justify-between pb-2">
+                    <h4 className="font-medium text-foreground">{scorecard.name}</h4>
+                    <Badge variant="outline" className="text-xs">
+                      {scorecard.period}
+                    </Badge>
                   </div>
-                ))}
-              </div>
-            </ScrollArea>
+                  
+                  {lineItems.length === 0 ? (
+                    <div className="text-center py-4 text-muted-foreground text-sm">
+                      No measurables configured for this scorecard
+                    </div>
+                  ) : (
+                    <ScrollArea className="h-[350px]">
+                      <div className="space-y-3">
+                        {lineItems.map((lineItem: any) => {
+                          const currentValue = getCurrentValue(lineItem.id);
+                          const onGoal = isOnGoal(currentValue, lineItem.goalValue, lineItem.orientationRule);
+                          
+                          return (
+                            <div 
+                              key={lineItem.id} 
+                              className={`border rounded-lg p-4 transition-colors ${
+                                onGoal === true 
+                                  ? 'bg-green-50 dark:bg-green-900/20 border-green-300 dark:border-green-700'
+                                  : onGoal === false
+                                  ? 'bg-red-50 dark:bg-red-900/20 border-red-300 dark:border-red-700'
+                                  : 'bg-background'
+                              }`}
+                              data-testid={`measurable-${lineItem.id}`}
+                            >
+                              <div className="flex items-center justify-between mb-2">
+                                <div className="flex items-center gap-2">
+                                  {lineItem.unitType === 'percentage' && <TrendingUp className="h-4 w-4 text-muted-foreground" />}
+                                  {lineItem.unitType === 'currency' && <span className="text-muted-foreground">$</span>}
+                                  {lineItem.unitType === 'number' && <BarChart3 className="h-4 w-4 text-muted-foreground" />}
+                                  <span className="font-medium">{lineItem.title}</span>
+                                </div>
+                                <div className="flex items-center gap-3 text-sm">
+                                  <div className="flex items-center gap-1">
+                                    <span className="text-muted-foreground">Current:</span>
+                                    <span className={`font-bold ${
+                                      onGoal === true ? 'text-green-700 dark:text-green-400' 
+                                      : onGoal === false ? 'text-red-700 dark:text-red-400'
+                                      : 'text-foreground'
+                                    }`}>
+                                      {currentValue || '-'}
+                                      {lineItem.unitType === 'percentage' && currentValue && '%'}
+                                    </span>
+                                  </div>
+                                  <span className="text-muted-foreground">/</span>
+                                  <div className="flex items-center gap-1">
+                                    <span className="text-muted-foreground">Goal:</span>
+                                    <span className="font-medium">
+                                      {lineItem.goalValue || '-'}
+                                      {lineItem.unitType === 'percentage' && lineItem.goalValue && '%'}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                              
+                              {lineItem.description && (
+                                <p className="text-sm text-muted-foreground">
+                                  {lineItem.description}
+                                </p>
+                              )}
+                              
+                              <div className="mt-3">
+                                <Progress 
+                                  value={
+                                    lineItem.goalValue && currentValue
+                                      ? Math.min((parseFloat(currentValue) / parseFloat(lineItem.goalValue)) * 100, 100)
+                                      : 0
+                                  }
+                                  className={`h-2 ${
+                                    onGoal === true ? 'bg-green-200 dark:bg-green-900' 
+                                    : onGoal === false ? 'bg-red-200 dark:bg-red-900'
+                                    : ''
+                                  }`}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </ScrollArea>
+                  )}
+                </div>
+              ))}
+            </div>
           )}
         </CardContent>
       </Card>
