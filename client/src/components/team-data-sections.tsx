@@ -72,7 +72,7 @@ export function TeamDataSections({ meeting, section }: TeamDataSectionsProps) {
     case "goals":
       return <GoalsSection goals={teamData.goals} stats={teamData.stats} />;
     case "scorecard":
-      return <ScorecardSection scorecards={teamData.scorecards} />;
+      return <ScorecardSection scorecards={teamData.scorecards} teamId={meeting.teamId} />;
     case "headlines":
       return <HeadlinesSection headlines={teamData.headlines} />;
     case "todos":
@@ -230,10 +230,11 @@ function GoalsSection({ goals, stats }: { goals: Goal[]; stats: TeamMeetingData[
 }
 
 // Scorecard Section
-function ScorecardSection({ scorecards }: { scorecards: Scorecard[] }) {
-  const { data: lineItems = [] } = useQuery<any[]>({
-    queryKey: [`/api/scorecard-line-items/team/${scorecards[0]?.teamId}`],
-    enabled: scorecards.length > 0 && !!scorecards[0]?.teamId
+function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; teamId: string }) {
+  // Use the teamId passed directly from the meeting instead of relying on scorecard data
+  const { data: lineItems = [], isLoading: lineItemsLoading } = useQuery<any[]>({
+    queryKey: [`/api/scorecard-line-items/team/${teamId}`],
+    enabled: !!teamId
   });
 
   const { data: entries = [] } = useQuery({
@@ -307,9 +308,15 @@ function ScorecardSection({ scorecards }: { scorecards: Scorecard[] }) {
                     </Badge>
                   </div>
                   
-                  {lineItems.length === 0 ? (
+                  {lineItemsLoading ? (
+                    <div className="text-center py-4">
+                      <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary mx-auto"></div>
+                      <div className="text-muted-foreground text-sm mt-2">Loading measurables...</div>
+                    </div>
+                  ) : lineItems.length === 0 ? (
                     <div className="text-center py-4 text-muted-foreground text-sm">
-                      No measurables configured for this scorecard
+                      <div>No measurables configured for this scorecard</div>
+                      {!teamId && <div className="text-xs mt-2">Team ID not found in scorecard data</div>}
                     </div>
                   ) : (
                     <ScrollArea className="h-[350px]">
