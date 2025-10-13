@@ -12,7 +12,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { MeetingTimer } from "@/components/meeting-timer";
 import { TimerChip } from "@/components/timer-chip";
@@ -579,12 +578,6 @@ export default function MeetingRoomPage() {
   if (meetingLoading || teamsLoading) {
     return (
       <div className="flex h-screen overflow-hidden bg-background">
-        <Sidebar 
-          user={user} 
-          teams={teams || []} 
-          selectedTeamId={selectedTeamId} 
-          onTeamChange={handleTeamChange}
-        />
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center">
             <Video className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
@@ -598,12 +591,6 @@ export default function MeetingRoomPage() {
   if (meetingError || !meeting) {
     return (
       <div className="flex h-screen overflow-hidden bg-background">
-        <Sidebar 
-          user={user} 
-          teams={teams || []} 
-          selectedTeamId={selectedTeamId} 
-          onTeamChange={handleTeamChange}
-        />
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center">
             <h3 className="text-lg font-medium text-destructive mb-4">Meeting not found</h3>
@@ -621,12 +608,6 @@ export default function MeetingRoomPage() {
     <div className="flex h-screen overflow-hidden bg-background"
       // Cache buster: removed TabsList completely
     >
-      <Sidebar 
-        user={user} 
-        teams={teams || []} 
-        selectedTeamId={selectedTeamId} 
-        onTeamChange={handleTeamChange}
-      />
       
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
