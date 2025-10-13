@@ -39,6 +39,13 @@ Preferred communication style: Simple, everyday language.
 - Consistent UI design leveraging shadcn/ui.
 - Dynamic content display in meetings based on active agenda items.
 - Read-only interfaces for non-editable pulse metrics and Google Calendar events.
+- **Mobile-First Meetings**: Fully responsive meeting experience optimized for mobile devices:
+  - Mobile agenda overlay slides in from right side (controlled by `isMobileAgendaOpen` state)
+  - Touch-friendly buttons with minimum 44px height for accessibility
+  - Responsive layouts that stack vertically on mobile, horizontal on desktop
+  - Team data sections (goals, scorecard, todos, etc.) accessible on all screen sizes
+  - Attendees list with ScrollArea and mobile-optimized card presentation
+  - Meeting timer and controls adapt to viewport size with appropriate text scaling
 
 ## Technical Implementations
 - **Pulse Metric Feature**: Automatic generation and rollup of daily, weekly, monthly, quarterly, and annual metric versions from daily entries. Each period displays green when meeting its goal and red when off goal, with period-specific comparison (e.g., weekly value vs weekly goal). Supports all orientation rules and works in both light/dark modes.

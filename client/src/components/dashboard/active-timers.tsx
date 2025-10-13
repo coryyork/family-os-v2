@@ -115,7 +115,7 @@ export default function ActiveTimers() {
     );
   }
 
-  if (activeTimers.length === 0) {
+  if (!activeTimers || activeTimers.length === 0) {
     return null;
   }
 
@@ -126,13 +126,13 @@ export default function ActiveTimers() {
           <PlayCircle className="h-5 w-5 text-green-500" />
           Active Timers
           <Badge variant="secondary" className="ml-auto">
-            {activeTimers.length} running
+            {activeTimers?.length || 0} running
           </Badge>
         </CardTitle>
       </CardHeader>
       <CardContent>
         <div className="space-y-4">
-          {activeTimers.map((timer) => (
+          {activeTimers?.map((timer) => (
             <div 
               key={timer.id} 
               className="flex items-center justify-between p-4 border rounded-lg bg-gradient-to-r from-green-50/50 to-blue-50/50 dark:from-green-900/10 dark:to-blue-900/10"
