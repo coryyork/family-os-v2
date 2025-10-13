@@ -146,7 +146,7 @@ export default function LandingPage() {
       <nav className="border-b bg-white dark:bg-gray-950">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
-            <div className="flex items-center">
+            <div className="flex items-center gap-8">
               <div className="flex items-center space-x-2" role="img" aria-label="DayZero Logo">
                 <div className="w-9 h-9 bg-black flex items-center justify-center border-2 border-black">
                   <div className="w-7 h-7 border-2 border-white flex items-center justify-center bg-black">
@@ -158,13 +158,13 @@ export default function LandingPage() {
                   <div className="text-[10px] font-semibold text-muted-foreground tracking-wider">.TEAM</div>
                 </div>
               </div>
-            </div>
-            <div className="flex items-center gap-4">
               <Link href="/features">
                 <Button variant="ghost" size="sm">
                   Features
                 </Button>
               </Link>
+            </div>
+            <div className="flex items-center gap-4">
               <Link href="/login">
                 <Button variant="ghost" size="sm" data-testid="button-nav-login">
                   <LogIn className="h-4 w-4 mr-2" />
