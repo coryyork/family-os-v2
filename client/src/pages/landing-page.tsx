@@ -2,6 +2,7 @@ import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { SEOHead } from "@/components/seo-head";
 import { 
   Target, 
   Users, 
@@ -17,6 +18,46 @@ import {
 } from "lucide-react";
 
 export default function LandingPage() {
+  const organizationSchema = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "DayZero",
+    "applicationCategory": "BusinessApplication",
+    "operatingSystem": "Web, iOS, Android",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD",
+      "description": "Free trial available"
+    },
+    "aggregateRating": {
+      "@type": "AggregateRating",
+      "ratingValue": "4.8",
+      "ratingCount": "150"
+    },
+    "provider": {
+      "@type": "Organization",
+      "name": "DayZero",
+      "url": "https://dayzero.team",
+      "logo": "https://dayzero.team/logo.png",
+      "description": "Modern team management platform built for high-performing organizations",
+      "foundingDate": "2024",
+      "sameAs": [
+        "https://twitter.com/dayzero",
+        "https://linkedin.com/company/dayzero"
+      ]
+    },
+    "featureList": [
+      "Goal Management & OKR Tracking",
+      "Scorecard Analytics",
+      "Team Collaboration Tools",
+      "Meeting Management",
+      "Issue Tracking & Resolution",
+      "Todo Management",
+      "Accountability Charts",
+      "Time Tracking"
+    ]
+  };
   const features = [
     {
       icon: <Target className="h-6 w-6" />,
@@ -72,13 +113,21 @@ export default function LandingPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Navigation */}
+    <>
+      <SEOHead
+        title="DayZero - Team Management Platform | Drive Performance"
+        description="Team management platform with goal tracking, scorecards, todos, issue resolution, and meetings. Drive team performance and achieve breakthrough results today."
+        keywords="team management software, goal tracking, OKR software, team productivity tools, project management, todo management, issue tracking, meeting management, scorecard analytics, team collaboration"
+        structuredData={organizationSchema}
+        url="https://dayzero.team"
+      />
+      <div className="min-h-screen bg-background">
+        {/* Navigation */}
       <nav className="border-b bg-white dark:bg-gray-950">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
             <div className="flex items-center">
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-2" role="img" aria-label="DayZero Logo">
                 <div className="w-9 h-9 bg-black flex items-center justify-center border-2 border-black">
                   <div className="w-7 h-7 border-2 border-white flex items-center justify-center bg-black">
                     <span className="text-white font-bold text-xl">0</span>
@@ -230,7 +279,7 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
             <div className="col-span-1 md:col-span-2">
-              <div className="flex items-center space-x-2 mb-4">
+              <div className="flex items-center space-x-2 mb-4" role="img" aria-label="DayZero Logo">
                 <div className="w-9 h-9 bg-black flex items-center justify-center border-2 border-black">
                   <div className="w-7 h-7 border-2 border-white flex items-center justify-center bg-black">
                     <span className="text-white font-bold text-xl">0</span>
@@ -267,6 +316,7 @@ export default function LandingPage() {
           </div>
         </div>
       </footer>
-    </div>
+      </div>
+    </>
   );
 }

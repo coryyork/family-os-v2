@@ -14,6 +14,7 @@ import { VoiceAssistant } from "@/components/voice-assistant";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { useAI } from "@/contexts/ai-context";
 import { useEffect } from "react";
+import { HelmetProvider } from 'react-helmet-async';
 import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth-page";
 import HomePage from "@/pages/home-page";
@@ -110,22 +111,24 @@ function App() {
   }, []);
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider defaultTheme="light" storageKey="dayzero-ui-theme">
-        <TooltipProvider>
-          <AuthProvider>
-            <TeamProvider>
-              <AIProvider>
-                <UIInteractionProvider>
-                  <Toaster />
-                  <Router />
-                </UIInteractionProvider>
-              </AIProvider>
-            </TeamProvider>
-          </AuthProvider>
-        </TooltipProvider>
-      </ThemeProvider>
-    </QueryClientProvider>
+    <HelmetProvider>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider defaultTheme="light" storageKey="dayzero-ui-theme">
+          <TooltipProvider>
+            <AuthProvider>
+              <TeamProvider>
+                <AIProvider>
+                  <UIInteractionProvider>
+                    <Toaster />
+                    <Router />
+                  </UIInteractionProvider>
+                </AIProvider>
+              </TeamProvider>
+            </AuthProvider>
+          </TooltipProvider>
+        </ThemeProvider>
+      </QueryClientProvider>
+    </HelmetProvider>
   );
 }
 

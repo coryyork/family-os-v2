@@ -1,0 +1,25 @@
+# robots.txt for DayZero
+User-agent: *
+Allow: /
+Allow: /features
+Disallow: /dashboard
+Disallow: /login
+Disallow: /api/
+Disallow: /teams
+Disallow: /issues
+Disallow: /todos
+Disallow: /goals
+Disallow: /scorecards
+Disallow: /settings
+Disallow: /profile
+Disallow: /meetings
+Disallow: /calendar
+Disallow: /timesheets
+Disallow: /headlines
+Disallow: /accountability-chart
+Disallow: /knowledge-base
+Disallow: /vision-map
+Disallow: /directory
+
+# Sitemap location
+Sitemap: https://dayzero.team/sitemap.xml

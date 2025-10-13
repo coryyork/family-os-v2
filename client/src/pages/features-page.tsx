@@ -2,6 +2,7 @@ import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { SEOHead } from "@/components/seo-head";
 import { 
   Target, 
   Users, 
@@ -25,6 +26,31 @@ import {
 } from "lucide-react";
 
 export default function FeaturesPage() {
+  const featurePageSchema = {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": "Features - DayZero Team Management Platform",
+    "description": "Explore all features of DayZero: goal management, scorecard analytics, todo management, issue resolution, meeting tools, and team collaboration features.",
+    "url": "https://dayzero.team/features",
+    "breadcrumb": {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://dayzero.team"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Features",
+          "item": "https://dayzero.team/features"
+        }
+      ]
+    }
+  };
+
   const coreFeatures = [
     {
       icon: <Target className="h-8 w-8" />,
@@ -144,14 +170,22 @@ export default function FeaturesPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Navigation */}
+    <>
+      <SEOHead
+        title="Features - DayZero Team Management Platform & Tools"
+        description="Comprehensive features: goal tracking, scorecards, todos, issue resolution, meeting tools, and team collaboration. Everything your team needs in one platform."
+        keywords="team management features, goal tracking software, OKR features, scorecard software, todo management system, issue tracking features, meeting management tools, team collaboration platform"
+        structuredData={featurePageSchema}
+        url="https://dayzero.team/features"
+      />
+      <div className="min-h-screen bg-background">
+        {/* Navigation */}
       <nav className="border-b bg-white dark:bg-gray-950">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
             <div className="flex items-center">
               <Link href="/">
-                <div className="flex items-center space-x-2 cursor-pointer">
+                <div className="flex items-center space-x-2 cursor-pointer" role="img" aria-label="DayZero Logo">
                   <div className="w-9 h-9 bg-black flex items-center justify-center border-2 border-black">
                     <div className="w-7 h-7 border-2 border-white flex items-center justify-center bg-black">
                       <span className="text-white font-bold text-xl">0</span>
@@ -334,7 +368,7 @@ export default function FeaturesPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
             <div className="col-span-1 md:col-span-2">
-              <div className="flex items-center space-x-2 mb-4">
+              <div className="flex items-center space-x-2 mb-4" role="img" aria-label="DayZero Logo">
                 <div className="w-9 h-9 bg-black flex items-center justify-center border-2 border-black">
                   <div className="w-7 h-7 border-2 border-white flex items-center justify-center bg-black">
                     <span className="text-white font-bold text-xl">0</span>
@@ -371,6 +405,7 @@ export default function FeaturesPage() {
           </div>
         </div>
       </footer>
-    </div>
+      </div>
+    </>
   );
 }
