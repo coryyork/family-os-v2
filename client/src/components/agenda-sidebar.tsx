@@ -598,8 +598,8 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
       </div>
 
       {/* Agenda Sections */}
-      <ScrollArea className="flex-1">
-        <div className="p-4 space-y-4">
+      <div className="flex-1 overflow-y-auto">
+        <div className="p-4 space-y-2">
           {displaySections.map((section) => {
             const timer = sectionTimers[section.id];
             const statusDisplay = getStatusDisplay(section.status, activeSection === section.id);
@@ -618,7 +618,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                 }`}
                 data-testid={`agenda-section-${section.id}`}
               >
-                <CardHeader className="pb-3">
+                <CardHeader className="pb-2 pt-3 px-3">
                   <div className="flex items-center justify-between">
                     <button
                       onClick={() => {
@@ -699,7 +699,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                   </div>
                 </CardHeader>
                 
-                <CardContent className="pt-0 space-y-3">
+                <CardContent className="pt-0 px-3 pb-3 space-y-2">
                   {/* Timer Display */}
                   {timer && (
                     <div className="space-y-2">
@@ -782,68 +782,70 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                     )}
                   </div>
                   
-                  {/* Section Notes */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-medium text-muted-foreground">Notes</label>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          if (isEditing) {
-                            handleSaveNotes(section.id);
-                          } else {
-                            setEditingNotes(section.id);
-                          }
-                        }}
-                        className="h-6 px-2 text-xs"
-                        data-testid={`button-edit-notes-${section.id}`}
-                      >
-                        {isEditing ? (
-                          <>
-                            <Save className="h-3 w-3 mr-1" />
-                            Save
-                          </>
-                        ) : (
-                          <>
-                            <Edit3 className="h-3 w-3 mr-1" />
-                            Edit
-                          </>
-                        )}
-                      </Button>
-                    </div>
-                    
-                    {isEditing ? (
-                      <Textarea
-                        value={sectionNotes[section.id] || ""}
-                        onChange={(e) => setSectionNotes(prev => ({
-                          ...prev,
-                          [section.id]: e.target.value
-                        }))}
-                        placeholder="Add notes for this section..."
-                        className="text-xs min-h-[60px] resize-none"
-                        data-testid={`textarea-notes-${section.id}`}
-                      />
-                    ) : (
-                      <div className="p-2 bg-muted/20 rounded-md min-h-[60px]">
-                        {sectionNotes[section.id] || section.notes ? (
-                          <p className="text-xs text-muted-foreground whitespace-pre-wrap">
-                            {sectionNotes[section.id] || section.notes}
-                          </p>
-                        ) : (
-                          <p className="text-xs text-muted-foreground/60 italic">
-                            No notes yet
-                          </p>
-                        )}
+                  {/* Section Notes - Only show for active/in_progress sections */}
+                  {(isActive || section.status === 'in_progress') && (
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-medium text-muted-foreground">Notes</label>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            if (isEditing) {
+                              handleSaveNotes(section.id);
+                            } else {
+                              setEditingNotes(section.id);
+                            }
+                          }}
+                          className="h-5 px-2 text-xs"
+                          data-testid={`button-edit-notes-${section.id}`}
+                        >
+                          {isEditing ? (
+                            <>
+                              <Save className="h-3 w-3 mr-1" />
+                              Save
+                            </>
+                          ) : (
+                            <>
+                              <Edit3 className="h-3 w-3 mr-1" />
+                              Edit
+                            </>
+                          )}
+                        </Button>
                       </div>
-                    )}
-                  </div>
+                      
+                      {isEditing ? (
+                        <Textarea
+                          value={sectionNotes[section.id] || ""}
+                          onChange={(e) => setSectionNotes(prev => ({
+                            ...prev,
+                            [section.id]: e.target.value
+                          }))}
+                          placeholder="Add notes for this section..."
+                          className="text-xs min-h-[50px] resize-none"
+                          data-testid={`textarea-notes-${section.id}`}
+                        />
+                      ) : (
+                        <div className="p-2 bg-muted/20 rounded-md min-h-[40px]">
+                          {sectionNotes[section.id] || section.notes ? (
+                            <p className="text-xs text-muted-foreground whitespace-pre-wrap">
+                              {sectionNotes[section.id] || section.notes}
+                            </p>
+                          ) : (
+                            <p className="text-xs text-muted-foreground/60 italic">
+                              No notes yet
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             );
           })}
         </div>
-      </ScrollArea>
+      </div>
       </div>
 
       {/* Mobile Overlay */}
