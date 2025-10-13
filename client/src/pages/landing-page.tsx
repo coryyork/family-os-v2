@@ -91,6 +91,11 @@ export default function LandingPage() {
               </div>
             </div>
             <div className="flex items-center gap-4">
+              <Link href="/features">
+                <Button variant="ghost" size="sm">
+                  Features
+                </Button>
+              </Link>
               <Link href="/login">
                 <Button variant="ghost" size="sm" data-testid="button-nav-login">
                   <LogIn className="h-4 w-4 mr-2" />

@@ -18,6 +18,7 @@ import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth-page";
 import HomePage from "@/pages/home-page";
 import LandingPage from "@/pages/landing-page";
+import FeaturesPage from "@/pages/features-page";
 import TeamsPage from "@/pages/teams-page";
 import DirectoryPage from "@/pages/directory-page";
 import IssuesPage from "@/pages/issues-page";
@@ -51,6 +52,7 @@ function Router() {
     <>
       <Switch>
         <Route path="/" component={LandingPage} />
+        <Route path="/features" component={FeaturesPage} />
         <Route path="/login" component={AuthPage} />
         <ProtectedRoute path="/dashboard" component={HomePage} />
         <ProtectedRoute path="/teams" component={TeamsPage} />
