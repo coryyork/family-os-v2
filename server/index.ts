@@ -156,6 +156,17 @@ async function startServer() {
     const server = await registerRoutes(app);
     log('✓ Routes registered successfully');
 
+    // Serve SEO files (robots.txt, sitemap.xml) from public directory
+    app.get('/robots.txt', (_req, res) => {
+      res.type('text/plain');
+      res.sendFile('robots.txt', { root: './public' });
+    });
+
+    app.get('/sitemap.xml', (_req, res) => {
+      res.type('application/xml');
+      res.sendFile('sitemap.xml', { root: './public' });
+    });
+
     // Global error handler middleware (lightweight, no blocking operations)
     app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
       const status = err.status || err.statusCode || 500;
