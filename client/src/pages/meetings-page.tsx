@@ -261,17 +261,17 @@ export default function MeetingsPage() {
           <div className="w-full space-y-4 sm:space-y-6">
             {/* Page Title */}
             <div className="border-b border-border pb-4">
-              <h1 className="text-3xl sm:text-4xl font-bold text-foreground flex items-center gap-3">
-                <Video className="h-8 w-8 text-blue-500" />
+              <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-foreground flex items-center gap-2 sm:gap-3">
+                <Video className="h-6 w-6 sm:h-8 sm:w-8 text-blue-500" />
                 Meetings
               </h1>
-              <div className="flex items-center justify-between mt-3">
-                <p className="text-muted-foreground text-base">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mt-3 gap-2">
+                <p className="text-muted-foreground text-sm sm:text-base">
                   Start team meetings and view meeting history
                 </p>
                 <div className="flex items-center space-x-2 text-muted-foreground">
-                  <Users className="h-5 w-5" />
-                  <span className="text-sm font-medium">
+                  <Users className="h-4 w-4 sm:h-5 sm:w-5" />
+                  <span className="text-xs sm:text-sm font-medium">
                     {teamMembers?.length || 0} team member{(teamMembers?.length || 0) !== 1 ? 's' : ''}
                   </span>
                 </div>
@@ -327,19 +327,20 @@ export default function MeetingsPage() {
                       <Button 
                         onClick={handleStartMeeting}
                         disabled={createMeetingMutation.isPending}
-                        className="flex-1"
+                        className="flex-1 touch-manipulation min-h-[44px]"
                         data-testid="button-quick-start-meeting"
                       >
                         <Video className="h-4 w-4 mr-2" />
-                        {createMeetingMutation.isPending ? "Starting..." : "Start Meeting"}
+                        <span className="text-sm">{createMeetingMutation.isPending ? "Starting..." : "Start Meeting"}</span>
                       </Button>
                       <Button 
                         variant="outline"
                         onClick={() => setShowNewMeetingDialog(true)}
+                        className="touch-manipulation min-h-[44px]"
                         data-testid="button-schedule-meeting"
                       >
-                        <Calendar className="h-4 w-4 mr-2" />
-                        Schedule
+                        <Calendar className="h-4 w-4 sm:mr-2" />
+                        <span className="hidden sm:inline text-sm">Schedule</span>
                       </Button>
                     </div>
                   </div>
@@ -379,21 +380,21 @@ export default function MeetingsPage() {
                     {activeMeetings.map((meeting) => (
                       <div
                         key={meeting.id}
-                        className="flex items-center justify-between p-4 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg"
+                        className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between p-3 sm:p-4 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg gap-3"
                         data-testid={`active-meeting-${meeting.id}`}
                       >
-                        <div className="flex items-center space-x-4">
-                          <div className="w-10 h-10 bg-blue-100 dark:bg-blue-900 rounded-lg flex items-center justify-center">
-                            <Video className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                        <div className="flex items-center space-x-3 sm:space-x-4 min-w-0 flex-1">
+                          <div className="w-10 h-10 sm:w-12 sm:h-12 bg-blue-100 dark:bg-blue-900 rounded-lg flex items-center justify-center shrink-0">
+                            <Video className="h-5 w-5 sm:h-6 sm:w-6 text-blue-600 dark:text-blue-400" />
                           </div>
-                          <div>
-                            <h4 className="font-medium text-foreground" data-testid={`meeting-title-${meeting.id}`}>
+                          <div className="min-w-0 flex-1">
+                            <h4 className="font-medium text-sm sm:text-base text-foreground truncate" data-testid={`meeting-title-${meeting.id}`}>
                               {meeting.title}
                             </h4>
-                            <div className="flex items-center space-x-4 text-sm text-muted-foreground">
-                              <span data-testid={`meeting-date-${meeting.id}`}>
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 text-xs sm:text-sm text-muted-foreground">
+                              <span className="truncate" data-testid={`meeting-date-${meeting.id}`}>
                                 Created {meeting.createdAt && isValid(new Date(meeting.createdAt)) 
-                                  ? format(new Date(meeting.createdAt), "MMM d, yyyy 'at' h:mm a")
+                                  ? format(new Date(meeting.createdAt), "MMM d, h:mm a")
                                   : "Date unavailable"
                                 }
                               </span>
@@ -404,10 +405,10 @@ export default function MeetingsPage() {
                             </div>
                           </div>
                         </div>
-                        <div className="flex items-center space-x-2">
+                        <div className="flex items-center gap-2 justify-end sm:justify-start">
                           <Badge 
                             variant="default"
-                            className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-400"
+                            className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-400 text-xs"
                             data-testid={`meeting-status-badge-${meeting.id}`}
                           >
                             {meeting.status === "in_progress" ? "In Progress" : 
@@ -417,19 +418,21 @@ export default function MeetingsPage() {
                             variant="default" 
                             size="sm" 
                             onClick={() => setLocation(`/meetings/${meeting.id}`)}
+                            className="touch-manipulation min-h-[36px]"
                             data-testid={`button-join-meeting-${meeting.id}`}
                           >
-                            {meeting.status === "in_progress" || meeting.status === "paused" ? "Rejoin" : "Start"} Meeting
+                            <span className="text-xs sm:text-sm">{meeting.status === "in_progress" || meeting.status === "paused" ? "Rejoin" : "Start"}</span>
                           </Button>
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
                               <Button 
                                 variant="destructive" 
                                 size="sm" 
+                                className="touch-manipulation min-h-[36px]"
                                 data-testid={`button-suspend-meeting-${meeting.id}`}
                               >
-                                <Square className="h-4 w-4 mr-1" />
-                                Suspend
+                                <Square className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-1" />
+                                <span className="hidden sm:inline text-xs sm:text-sm">Suspend</span>
                               </Button>
                             </AlertDialogTrigger>
                             <AlertDialogContent>
@@ -487,21 +490,21 @@ export default function MeetingsPage() {
                     {pastMeetings.map((meeting) => (
                       <div
                         key={meeting.id}
-                        className="flex items-center justify-between p-4 border border-border rounded-lg hover:bg-muted/50 transition-colors"
+                        className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between p-3 sm:p-4 border border-border rounded-lg hover:bg-muted/50 active:bg-muted transition-colors gap-3 touch-manipulation"
                         data-testid={`meeting-${meeting.id}`}
                       >
-                        <div className="flex items-center space-x-4">
-                          <div className="w-10 h-10 bg-blue-100 dark:bg-blue-900 rounded-lg flex items-center justify-center">
-                            <Video className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                        <div className="flex items-center space-x-3 sm:space-x-4 min-w-0 flex-1">
+                          <div className="w-10 h-10 sm:w-12 sm:h-12 bg-blue-100 dark:bg-blue-900 rounded-lg flex items-center justify-center shrink-0">
+                            <Video className="h-5 w-5 sm:h-6 sm:w-6 text-blue-600 dark:text-blue-400" />
                           </div>
-                          <div>
-                            <h4 className="font-medium text-foreground" data-testid={`meeting-title-${meeting.id}`}>
+                          <div className="min-w-0 flex-1">
+                            <h4 className="font-medium text-sm sm:text-base text-foreground truncate" data-testid={`meeting-title-${meeting.id}`}>
                               {meeting.title}
                             </h4>
-                            <div className="flex items-center space-x-4 text-sm text-muted-foreground">
-                              <span data-testid={`meeting-date-${meeting.id}`}>
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 text-xs sm:text-sm text-muted-foreground">
+                              <span className="truncate" data-testid={`meeting-date-${meeting.id}`}>
                                 {meeting.date && isValid(new Date(meeting.date)) 
-                                  ? format(new Date(meeting.date), "MMM d, yyyy 'at' h:mm a")
+                                  ? format(new Date(meeting.date), "MMM d, h:mm a")
                                   : "Date unavailable"
                                 }
                               </span>
@@ -514,14 +517,20 @@ export default function MeetingsPage() {
                             </div>
                           </div>
                         </div>
-                        <div className="flex items-center space-x-2">
+                        <div className="flex items-center gap-2 justify-end sm:justify-start">
                           <Badge 
                             variant={getStatusBadgeVariant(meeting.status)}
+                            className="text-xs"
                             data-testid={`meeting-status-${meeting.id}`}
                           >
                             {meeting.status}
                           </Badge>
-                          <Button variant="ghost" size="sm" data-testid={`meeting-menu-${meeting.id}`}>
+                          <Button 
+                            variant="ghost" 
+                            size="sm"
+                            className="touch-manipulation min-h-[36px] w-9 h-9"
+                            data-testid={`meeting-menu-${meeting.id}`}
+                          >
                             <MoreHorizontal className="h-4 w-4" />
                           </Button>
                         </div>
