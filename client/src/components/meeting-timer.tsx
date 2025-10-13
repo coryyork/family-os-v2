@@ -210,16 +210,16 @@ export function MeetingTimer({
 
   return (
     <Card className="border-2 border-primary/20 bg-gradient-to-r from-primary/5 to-primary/10">
-      <CardContent className="p-6">
-        <div className="flex items-center justify-between">
+      <CardContent className="p-3 sm:p-6">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
           {/* Timer Display */}
-          <div className="flex items-center gap-8">
+          <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-8">
             <div className="text-center">
-              <div className={`text-5xl font-mono font-bold ${getTimerColor()}`} data-testid="text-meeting-timer">
+              <div className={`text-4xl sm:text-5xl font-mono font-bold ${getTimerColor()}`} data-testid="text-meeting-timer">
                 {formatTimer(timer.elapsedTime)}
               </div>
-              <div className="text-sm text-muted-foreground mt-1 flex items-center gap-2">
-                <Clock className="h-4 w-4" />
+              <div className="text-xs sm:text-sm text-muted-foreground mt-1 flex items-center justify-center gap-2">
+                <Clock className="h-3 w-3 sm:h-4 sm:w-4" />
                 Meeting Time
                 {getStatusBadge()}
               </div>
@@ -227,8 +227,8 @@ export function MeetingTimer({
             
             {/* Progress Indicator */}
             {meeting.plannedDuration && (
-              <div className="space-y-2 min-w-[200px]">
-                <div className="flex items-center justify-between text-sm">
+              <div className="space-y-2 w-full sm:min-w-[200px] sm:max-w-[300px]">
+                <div className="flex items-center justify-between text-xs sm:text-sm">
                   <span className="text-muted-foreground">Progress</span>
                   <span className="text-muted-foreground">
                     {Math.round(progressPercentage())}%
@@ -236,7 +236,7 @@ export function MeetingTimer({
                 </div>
                 <Progress 
                   value={progressPercentage()} 
-                  className="h-3"
+                  className="h-2 sm:h-3"
                   data-testid="progress-meeting-duration"
                 />
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -248,17 +248,17 @@ export function MeetingTimer({
           </div>
           
           {/* Control Buttons */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 justify-center sm:justify-end">
             {meeting.status === "scheduled" && (
               <Button
                 onClick={handleStart}
                 disabled={isLoading}
                 size="lg"
-                className="bg-green-600 hover:bg-green-700 text-white"
+                className="bg-green-600 hover:bg-green-700 text-white flex-1 sm:flex-none touch-manipulation min-h-[44px]"
                 data-testid="button-start-meeting"
               >
-                <Play className="h-5 w-5 mr-2" />
-                Start Meeting
+                <Play className="h-4 w-4 sm:h-5 sm:w-5 mr-2" />
+                <span className="text-sm sm:text-base">Start Meeting</span>
               </Button>
             )}
             
@@ -268,10 +268,11 @@ export function MeetingTimer({
                 disabled={isLoading}
                 variant="secondary"
                 size="lg"
+                className="flex-1 sm:flex-none touch-manipulation min-h-[44px]"
                 data-testid="button-pause-meeting"
               >
-                <Pause className="h-5 w-5 mr-2" />
-                Pause
+                <Pause className="h-4 w-4 sm:h-5 sm:w-5 mr-2" />
+                <span className="text-sm sm:text-base">Pause</span>
               </Button>
             )}
             
@@ -280,11 +281,11 @@ export function MeetingTimer({
                 onClick={handleResume}
                 disabled={isLoading}
                 size="lg"
-                className="bg-green-600 hover:bg-green-700 text-white"
+                className="bg-green-600 hover:bg-green-700 text-white flex-1 sm:flex-none touch-manipulation min-h-[44px]"
                 data-testid="button-resume-meeting"
               >
-                <Play className="h-5 w-5 mr-2" />
-                Resume
+                <Play className="h-4 w-4 sm:h-5 sm:w-5 mr-2" />
+                <span className="text-sm sm:text-base">Resume</span>
               </Button>
             )}
             
@@ -294,38 +295,39 @@ export function MeetingTimer({
                 disabled={isLoading}
                 variant="destructive"
                 size="lg"
+                className="flex-1 sm:flex-none touch-manipulation min-h-[44px]"
                 data-testid="button-complete-meeting"
               >
-                <Square className="h-5 w-5 mr-2" />
-                End Meeting
+                <Square className="h-4 w-4 sm:h-5 sm:w-5 mr-2" />
+                <span className="text-sm sm:text-base">End Meeting</span>
               </Button>
             )}
           </div>
         </div>
 
         {/* Meeting Info */}
-        <div className="mt-4 pt-4 border-t border-border/50">
-          <div className="flex items-center justify-between text-sm text-muted-foreground">
-            <div className="flex items-center gap-6">
+        <div className="mt-3 sm:mt-4 pt-3 sm:pt-4 border-t border-border/50">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 text-xs sm:text-sm text-muted-foreground">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-6 w-full sm:w-auto">
               <div>
-                <span className="font-medium">Planned Duration:</span> {meeting.plannedDuration || 30} minutes
+                <span className="font-medium">Planned:</span> {meeting.plannedDuration || 30} min
               </div>
               {meeting.startedAt && (
                 <div>
-                  <span className="font-medium">Started:</span> {new Date(meeting.startedAt).toLocaleTimeString()}
+                  <span className="font-medium">Started:</span> {new Date(meeting.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </div>
               )}
               {meeting.endedAt && (
                 <div>
-                  <span className="font-medium">Ended:</span> {new Date(meeting.endedAt).toLocaleTimeString()}
+                  <span className="font-medium">Ended:</span> {new Date(meeting.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </div>
               )}
             </div>
             
             {timer.elapsedTime > 0 && (
-              <div className="text-right">
+              <div className="text-left sm:text-right w-full sm:w-auto">
                 <div className="font-medium">
-                  Actual Duration: {Math.round(timer.elapsedTime / (60 * 1000))} minutes
+                  Actual: {Math.round(timer.elapsedTime / (60 * 1000))} min
                 </div>
                 {meeting.plannedDuration && timer.elapsedTime > meeting.plannedDuration * 60 * 1000 && (
                   <div className="text-red-600 dark:text-red-400 text-xs">

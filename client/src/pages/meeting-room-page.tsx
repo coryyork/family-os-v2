@@ -676,40 +676,26 @@ export default function MeetingRoomPage() {
               {/* Content Sections */}
               <div className="flex-1 overflow-hidden p-3 sm:p-4">
                 <div className="h-full flex flex-col gap-4">
-                  {/* Top Section - Agenda and Team Data (2 columns wide) */}
+                  {/* Top Section - Agenda and Team Data */}
                   <div className="w-full overflow-hidden flex-1">
                     <Card className="h-full">
-                      <CardHeader className="pb-3">
-                        <CardTitle className="text-lg flex items-center justify-between">
-                          Meeting Agenda
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setIsMobileAgendaOpen(false)}
-                            className="lg:hidden"
-                            data-testid="button-close-mobile-agenda"
-                          >
-                            <X className="h-4 w-4" />
-                          </Button>
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent className="p-0 h-[calc(100%-4rem)]">
-                        <div className="flex h-full">
-                          {/* Agenda Sidebar */}
-                          <div className="w-full lg:w-1/3 border-r">
+                      <CardContent className="p-0 h-full">
+                        <div className="flex h-full flex-col lg:flex-row">
+                          {/* Agenda Sidebar - Desktop only, mobile shown as overlay */}
+                          <div className="hidden lg:block lg:w-1/3 border-r h-full">
                             <AgendaSidebar 
                               meeting={meeting} 
                               sectionTimings={sectionTimings}
                               currentViewSection={activeAgendaItem || currentViewSection}
                               onSectionChange={handleSectionChange}
-                              isMobileOpen={false}
-                              onMobileClose={() => {}}
+                              isMobileOpen={isMobileAgendaOpen}
+                              onMobileClose={() => setIsMobileAgendaOpen(false)}
                               className="h-full"
                             />
                           </div>
                           
-                          {/* Team Data Section - Shows when agenda item is selected (2 columns wide) */}
-                          <div className="hidden lg:block w-2/3 p-4 overflow-auto">
+                          {/* Team Data Section - Full width on mobile, 2/3 on desktop */}
+                          <div className="w-full lg:w-2/3 p-4 overflow-auto">
                             {(() => {
                               // Add window debugging
                               if (typeof window !== 'undefined') {
@@ -771,43 +757,52 @@ export default function MeetingRoomPage() {
                   </div>
                   
                   {/* Bottom Section - Attendees and Notes */}
-                  <div className={`${isMobileAgendaOpen ? 'hidden' : 'block'} lg:block w-full`}>
+                  <div className="w-full">
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                       {/* Attendees */}
                       <Card>
                           <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
+                            <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
                               <Users className="h-5 w-5" />
                               Attendees ({attendees.length})
                             </CardTitle>
                           </CardHeader>
                           <CardContent>
-                            <div className="space-y-3">
-                              {attendees.map((attendee) => (
-                                <div 
-                                  key={attendee.id} 
-                                  className="flex items-center justify-between p-4 border rounded-lg hover:bg-muted/50 transition-colors min-h-[60px]"
-                                  data-testid={`attendee-${attendee.userId}`}
-                                >
-                                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                                    <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center shrink-0">
-                                      <Users className="h-5 w-5 text-primary" />
-                                    </div>
-                                    <div className="min-w-0 flex-1">
-                                      <div className="font-medium truncate">{attendee.userId || 'Unknown User'}</div>
-                                      {attendee.joinedAt && (
-                                        <div className="text-xs text-muted-foreground">
-                                          Joined: {format(new Date(attendee.joinedAt), 'h:mm a')}
+                            <ScrollArea className="max-h-[400px]">
+                              <div className="space-y-2 sm:space-y-3 pr-4">
+                                {attendees.length === 0 ? (
+                                  <div className="text-center py-8 text-muted-foreground">
+                                    <Users className="h-12 w-12 mx-auto mb-2 opacity-50" />
+                                    <p className="text-sm">No attendees yet</p>
+                                  </div>
+                                ) : (
+                                  attendees.map((attendee) => (
+                                    <div 
+                                      key={attendee.id} 
+                                      className="flex items-center justify-between p-3 sm:p-4 border rounded-lg hover:bg-muted/50 active:bg-muted transition-colors touch-manipulation"
+                                      data-testid={`attendee-${attendee.userId}`}
+                                    >
+                                      <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+                                        <div className="w-10 h-10 sm:w-12 sm:h-12 bg-primary/10 rounded-full flex items-center justify-center shrink-0">
+                                          <Users className="h-5 w-5 sm:h-6 sm:w-6 text-primary" />
                                         </div>
-                                      )}
+                                        <div className="min-w-0 flex-1">
+                                          <div className="font-medium text-sm sm:text-base truncate">{attendee.userId || 'Unknown User'}</div>
+                                          {attendee.joinedAt && (
+                                            <div className="text-xs text-muted-foreground">
+                                              Joined: {format(new Date(attendee.joinedAt), 'h:mm a')}
+                                            </div>
+                                          )}
+                                        </div>
+                                      </div>
+                                      <div className="shrink-0 ml-2">
+                                        {getAttendeeStatusBadge(attendee.status || 'invited')}
+                                      </div>
                                     </div>
-                                  </div>
-                                  <div className="shrink-0 ml-2">
-                                    {getAttendeeStatusBadge(attendee.status || 'invited')}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
+                                  ))
+                                )}
+                              </div>
+                            </ScrollArea>
                           </CardContent>
                         </Card>
 
