@@ -153,7 +153,7 @@ export default function AuthPage() {
 
   // Redirect if already authenticated (after all hooks are defined)
   if (user) {
-    return <Redirect to="/" />;
+    return <Redirect to="/dashboard" />;
   }
 
   return (

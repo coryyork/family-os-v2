@@ -17,6 +17,7 @@ import { useEffect } from "react";
 import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth-page";
 import HomePage from "@/pages/home-page";
+import LandingPage from "@/pages/landing-page";
 import TeamsPage from "@/pages/teams-page";
 import DirectoryPage from "@/pages/directory-page";
 import IssuesPage from "@/pages/issues-page";
@@ -49,7 +50,9 @@ function Router() {
   return (
     <>
       <Switch>
-        <ProtectedRoute path="/" component={HomePage} />
+        <Route path="/" component={LandingPage} />
+        <Route path="/login" component={AuthPage} />
+        <ProtectedRoute path="/dashboard" component={HomePage} />
         <ProtectedRoute path="/teams" component={TeamsPage} />
         <ProtectedRoute path="/directory" component={DirectoryPage} />
         <ProtectedRoute path="/issues" component={IssuesPage} />

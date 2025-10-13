@@ -1,0 +1,257 @@
+import { Link } from "wouter";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { 
+  Target, 
+  Users, 
+  CheckCircle2, 
+  TrendingUp, 
+  Calendar, 
+  FileText,
+  Zap,
+  Shield,
+  BarChart3,
+  ArrowRight,
+  LogIn
+} from "lucide-react";
+
+export default function LandingPage() {
+  const features = [
+    {
+      icon: <Target className="h-6 w-6" />,
+      title: "Goal Management",
+      description: "Set, track, and achieve strategic goals with our powerful goal tracking system.",
+    },
+    {
+      icon: <BarChart3 className="h-6 w-6" />,
+      title: "Scorecard Analytics",
+      description: "Monitor key metrics with daily, weekly, and quarterly scorecards that keep your team aligned.",
+    },
+    {
+      icon: <Users className="h-6 w-6" />,
+      title: "Team Collaboration",
+      description: "Bring your team together with real-time meetings, shared todos, and accountability charts.",
+    },
+    {
+      icon: <Calendar className="h-6 w-6" />,
+      title: "Smart Scheduling",
+      description: "Integrated calendar and meeting management to keep everyone on the same page.",
+    },
+    {
+      icon: <FileText className="h-6 w-6" />,
+      title: "Issue Tracking",
+      description: "Identify, discuss, and solve problems systematically with built-in IDS methodology.",
+    },
+    {
+      icon: <CheckCircle2 className="h-6 w-6" />,
+      title: "Todo Management",
+      description: "Never miss a deadline with powerful task management and recurring todo support.",
+    },
+  ];
+
+  const benefits = [
+    {
+      icon: <Zap className="h-5 w-5" />,
+      title: "Increase Productivity",
+      stat: "35%",
+      description: "Average productivity increase within first quarter",
+    },
+    {
+      icon: <TrendingUp className="h-5 w-5" />,
+      title: "Better Alignment",
+      stat: "90%",
+      description: "Teams report improved goal alignment",
+    },
+    {
+      icon: <Shield className="h-5 w-5" />,
+      title: "Enterprise Ready",
+      stat: "99.9%",
+      description: "Uptime guarantee for your mission-critical workflows",
+    },
+  ];
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Navigation */}
+      <nav className="border-b bg-white dark:bg-gray-950">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex justify-between items-center h-16">
+            <div className="flex items-center">
+              <div className="flex items-center space-x-2">
+                <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
+                  <span className="text-white font-bold text-lg">D0</span>
+                </div>
+                <span className="text-xl font-bold text-foreground">Day Zero</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-4">
+              <Link href="/login">
+                <Button variant="ghost" size="sm" data-testid="button-nav-login">
+                  <LogIn className="h-4 w-4 mr-2" />
+                  Login
+                </Button>
+              </Link>
+              <Link href="/login">
+                <Button size="sm" data-testid="button-nav-get-started">
+                  Get Started
+                  <ArrowRight className="h-4 w-4 ml-2" />
+                </Button>
+              </Link>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      {/* Hero Section */}
+      <section className="relative py-20 sm:py-32">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center">
+            <Badge className="mb-4" variant="secondary">
+              Modern Team Management Platform
+            </Badge>
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-foreground mb-6">
+              Drive Team Performance
+              <br />
+              <span className="text-primary">From Day Zero</span>
+            </h1>
+            <p className="text-xl text-muted-foreground max-w-3xl mx-auto mb-8">
+              The all-in-one platform to set goals, track progress, and achieve breakthrough results. 
+              Built for teams who want to move faster and accomplish more.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-4 justify-center">
+              <Link href="/login">
+                <Button size="lg" className="w-full sm:w-auto" data-testid="button-hero-get-started">
+                  Get Started Free
+                  <ArrowRight className="h-5 w-5 ml-2" />
+                </Button>
+              </Link>
+              <Link href="/login">
+                <Button size="lg" variant="outline" className="w-full sm:w-auto" data-testid="button-hero-login">
+                  Sign In
+                </Button>
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Features Grid */}
+      <section className="py-20 bg-muted/50">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-16">
+            <h2 className="text-3xl sm:text-4xl font-bold text-foreground mb-4">
+              Everything Your Team Needs
+            </h2>
+            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+              Comprehensive tools to manage goals, track metrics, and drive accountability across your organization.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {features.map((feature, index) => (
+              <Card key={index} className="border-2 hover:border-primary/50 transition-all">
+                <CardHeader>
+                  <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center text-primary mb-4">
+                    {feature.icon}
+                  </div>
+                  <CardTitle className="text-xl">{feature.title}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <CardDescription className="text-base">
+                    {feature.description}
+                  </CardDescription>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Benefits Section */}
+      <section className="py-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-16">
+            <h2 className="text-3xl sm:text-4xl font-bold text-foreground mb-4">
+              Proven Results
+            </h2>
+            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+              Join hundreds of high-performing teams achieving their goals with Day Zero.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {benefits.map((benefit, index) => (
+              <Card key={index} className="text-center">
+                <CardHeader>
+                  <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center text-primary mx-auto mb-4">
+                    {benefit.icon}
+                  </div>
+                  <div className="text-4xl font-bold text-primary mb-2">{benefit.stat}</div>
+                  <CardTitle className="text-lg">{benefit.title}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-muted-foreground">{benefit.description}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* CTA Section */}
+      <section className="py-20 bg-primary text-primary-foreground">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          <h2 className="text-3xl sm:text-4xl font-bold mb-4">
+            Ready to Transform Your Team?
+          </h2>
+          <p className="text-xl mb-8 opacity-90">
+            Start your journey to breakthrough performance today. No credit card required.
+          </p>
+          <Link href="/login">
+            <Button size="lg" variant="secondary" className="text-lg px-8" data-testid="button-cta-get-started">
+              Get Started Now
+              <ArrowRight className="h-5 w-5 ml-2" />
+            </Button>
+          </Link>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="border-t bg-white dark:bg-gray-950">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+            <div className="col-span-1 md:col-span-2">
+              <div className="flex items-center space-x-2 mb-4">
+                <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
+                  <span className="text-white font-bold text-lg">D0</span>
+                </div>
+                <span className="text-xl font-bold text-foreground">Day Zero</span>
+              </div>
+              <p className="text-muted-foreground mb-4 max-w-md">
+                The modern team management platform built for high-performing organizations.
+              </p>
+            </div>
+            <div>
+              <h3 className="font-semibold text-foreground mb-4">Product</h3>
+              <ul className="space-y-2 text-muted-foreground">
+                <li><Link href="/login" className="hover:text-foreground transition-colors">Features</Link></li>
+                <li><Link href="/login" className="hover:text-foreground transition-colors">Pricing</Link></li>
+                <li><Link href="/login" className="hover:text-foreground transition-colors">Demo</Link></li>
+              </ul>
+            </div>
+            <div>
+              <h3 className="font-semibold text-foreground mb-4">Company</h3>
+              <ul className="space-y-2 text-muted-foreground">
+                <li><Link href="/login" className="hover:text-foreground transition-colors">About</Link></li>
+                <li><Link href="/login" className="hover:text-foreground transition-colors">Contact</Link></li>
+                <li><Link href="/login" className="hover:text-foreground transition-colors">Login</Link></li>
+              </ul>
+            </div>
+          </div>
+          <div className="border-t mt-12 pt-8 text-center text-muted-foreground">
+            <p>&copy; 2025 Day Zero. All rights reserved.</p>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
