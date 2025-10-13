@@ -42,7 +42,7 @@ Preferred communication style: Simple, everyday language.
 
 ## Technical Implementations
 - **Pulse Metric Feature**: Automatic generation and rollup of daily, weekly, monthly, quarterly, and annual metric versions from daily entries. Each period displays green when meeting its goal and red when off goal, with period-specific comparison (e.g., weekly value vs weekly goal). Supports all orientation rules and works in both light/dark modes.
-- **Dynamic Meeting Content**: Displays relevant team data (goals, scorecard, headlines, todos, issues) based on the active agenda item during meetings.
+- **Dynamic Meeting Content**: Displays relevant team data (goals, scorecard, headlines, todos, issues) based on the active agenda item during meetings. Content automatically appears when agenda sections change status to "in_progress" - no clicks required. System polls sessions every 5 seconds, normalizes section names, and updates display seamlessly.
 - **Recurring Todo Scheduler**: Background task for creating recurring todo instances.
 - **Google Calendar Integration**: Read-only display of user's Google Calendar events.
 - **SendGrid Inbound Email**: Webhook for parsing inbound emails to create todos.
