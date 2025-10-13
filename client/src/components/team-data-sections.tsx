@@ -18,7 +18,8 @@ import {
   AlertCircle,
   Calendar
 } from "lucide-react";
-import { format, formatDistanceToNow } from "date-fns";
+import { format, formatDistanceToNow, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from "date-fns";
+import { DollarSign, Hash, Percent } from "lucide-react";
 import type { Goal, Todo, Scorecard, Headline, Meeting, Issue } from "@shared/schema";
 
 interface TeamDataSectionsProps {
@@ -231,39 +232,109 @@ function GoalsSection({ goals, stats }: { goals: Goal[]; stats: TeamMeetingData[
 
 // Scorecard Section
 function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; teamId: string }) {
-  // Use the teamId passed directly from the meeting instead of relying on scorecard data
+  // Fetch line items for the team
   const { data: lineItems = [], isLoading: lineItemsLoading } = useQuery<any[]>({
     queryKey: [`/api/scorecard-line-items/team/${teamId}`],
     enabled: !!teamId
   });
 
-  const { data: entries = [] } = useQuery({
-    queryKey: [`/api/scorecard-entries`, scorecards.map(s => s.id)],
+  // Fetch all entries for all line items
+  const lineItemIds = lineItems.map(item => item.id);
+  const { data: allEntries, isLoading: entriesLoading } = useQuery<Record<string, any[]>>({
+    queryKey: ['/api/scorecard-entries', lineItemIds],
     queryFn: async () => {
-      if (!scorecards?.length) return [];
+      if (lineItemIds.length === 0) return {};
       
-      const entryPromises = scorecards.map(async (scorecard) => {
-        const response = await fetch(`/api/scorecards/${scorecard.id}/entries`);
-        if (response.ok) {
-          return await response.json();
-        }
-        return [];
-      });
+      const entriesByMetric: Record<string, any[]> = {};
       
-      const results = await Promise.all(entryPromises);
-      return results.flat();
+      await Promise.all(
+        lineItemIds.map(async (metricId) => {
+          try {
+            const response = await fetch(`/api/scorecard-line-items/${metricId}/entries`);
+            if (response.ok) {
+              const entries = await response.json();
+              entriesByMetric[metricId] = entries;
+            } else {
+              entriesByMetric[metricId] = [];
+            }
+          } catch (error) {
+            console.error(`Failed to load entries for metric ${metricId}:`, error);
+            entriesByMetric[metricId] = [];
+          }
+        })
+      );
+      
+      return entriesByMetric;
     },
-    enabled: !!scorecards?.length,
+    enabled: lineItemIds.length > 0,
   });
 
-  // Helper to check if value meets goal
-  const isOnGoal = (value: string, goalValue: string | null, orientationRule: string | null): boolean | null => {
-    if (!value || !goalValue || !orientationRule) return null;
+  // Helper functions
+  const generateDatePeriods = (period: string, count: number = 6) => {
+    switch (period) {
+      case 'daily':
+        return Array.from({ length: count }, (_, i) => {
+          const date = subDays(new Date(), i);
+          return {
+            date,
+            dateKey: format(date, 'yyyy-MM-dd'),
+            displayDate: format(date, 'MMM d')
+          };
+        });
+      
+      case 'weekly':
+        return Array.from({ length: count }, (_, i) => {
+          const weekStart = startOfWeek(subWeeks(new Date(), i), { weekStartsOn: 1 });
+          const weekEnd = endOfWeek(subWeeks(new Date(), i), { weekStartsOn: 1 });
+          return {
+            date: weekStart,
+            dateKey: format(weekStart, 'yyyy-MM-dd'),
+            displayDate: format(weekStart, 'MMM d') + ' - ' + format(weekEnd, 'd')
+          };
+        });
+      
+      case 'monthly':
+        return Array.from({ length: count }, (_, i) => {
+          const monthStart = startOfMonth(subMonths(new Date(), i));
+          return {
+            date: monthStart,
+            dateKey: format(monthStart, 'yyyy-MM-dd'),
+            displayDate: format(monthStart, 'MMM yyyy')
+          };
+        });
+      
+      default:
+        return Array.from({ length: count }, (_, i) => {
+          const date = subDays(new Date(), i);
+          return {
+            date,
+            dateKey: format(date, 'yyyy-MM-dd'),
+            displayDate: format(date, 'MMM d')
+          };
+        });
+    }
+  };
+
+  const getUnitIcon = (unit: string) => {
+    switch (unit) {
+      case 'percentage': return <Percent className="h-4 w-4" />;
+      case 'currency': return <DollarSign className="h-4 w-4" />;
+      case 'number': return <Hash className="h-4 w-4" />;
+      default: return <BarChart3 className="h-4 w-4" />;
+    }
+  };
+
+  const isOnGoal = (value: string | number, goalValue: string | null, orientationRule: string | null): boolean | null => {
+    if (!goalValue || !orientationRule || value === '' || value === null || value === undefined) {
+      return null;
+    }
     
-    const numValue = parseFloat(value);
+    const numValue = typeof value === 'string' ? parseFloat(value) : value;
     const numGoal = parseFloat(goalValue);
     
-    if (isNaN(numValue) || isNaN(numGoal)) return null;
+    if (isNaN(numValue) || isNaN(numGoal)) {
+      return null;
+    }
     
     switch (orientationRule) {
       case 'greater_than_or_equal':
@@ -271,17 +342,47 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
       case 'less_than_or_equal':
         return numValue <= numGoal;
       case 'equal_to':
-        return Math.abs(numValue - numGoal) < 0.01;
+        return numValue === numGoal;
       default:
         return null;
     }
   };
 
-  // Get current value for a line item
-  const getCurrentValue = (lineItemId: string): string => {
-    const entry = entries.find((e: any) => e.lineItemId === lineItemId);
+  const getEntryValue = (metricId: string, dateKey: string): string => {
+    if (!allEntries || !allEntries[metricId]) return '';
+    
+    const entries = allEntries[metricId];
+    const entry = entries.find(e => {
+      const periodStart = new Date(e.periodStart);
+      return format(periodStart, 'yyyy-MM-dd') === dateKey;
+    });
+    
     return entry?.value || '';
   };
+
+  // Group metrics by period
+  const metricsByPeriod = lineItems.reduce((acc, metric) => {
+    const period = metric.periodInterval;
+    if (!acc[period]) acc[period] = [];
+    acc[period].push(metric);
+    return acc;
+  }, {} as Record<string, any[]>);
+
+  const periodOrder = ['daily', 'weekly', 'monthly', 'quarterly', 'annual'];
+  const sortedPeriods = periodOrder.filter(period => metricsByPeriod[period]?.length > 0);
+
+  const getPeriodDisplayName = (period: string) => {
+    switch (period) {
+      case 'daily': return 'Daily Metrics';
+      case 'weekly': return 'Weekly Metrics';
+      case 'monthly': return 'Monthly Metrics';
+      case 'quarterly': return 'Quarterly Metrics';
+      case 'annual': return 'Annual Metrics';
+      default: return `${period.charAt(0).toUpperCase() + period.slice(1)} Metrics`;
+    }
+  };
+
+  const isLoading = lineItemsLoading || entriesLoading;
 
   return (
     <div className="space-y-6">
@@ -293,109 +394,107 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {scorecards.length === 0 ? (
+          {isLoading ? (
+            <div className="text-center py-8">
+              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary mx-auto mb-2"></div>
+              <div className="text-muted-foreground text-sm">Loading scorecard...</div>
+            </div>
+          ) : lineItems.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
-              No scorecards found for this team
+              No scorecard metrics found for this team
             </div>
           ) : (
-            <div className="space-y-6">
-              {scorecards.map((scorecard) => (
-                <div key={scorecard.id} className="space-y-4">
-                  <div className="flex items-center justify-between pb-2">
-                    <h4 className="font-medium text-foreground">{scorecard.name}</h4>
-                    <Badge variant="outline" className="text-xs">
-                      {scorecard.period}
-                    </Badge>
-                  </div>
+            <ScrollArea className="h-[500px]">
+              <div className="space-y-8">
+                {sortedPeriods.map(periodType => {
+                  const periodMetrics = metricsByPeriod[periodType];
+                  const periods = generateDatePeriods(periodType, 6);
                   
-                  {lineItemsLoading ? (
-                    <div className="text-center py-4">
-                      <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary mx-auto"></div>
-                      <div className="text-muted-foreground text-sm mt-2">Loading measurables...</div>
-                    </div>
-                  ) : lineItems.length === 0 ? (
-                    <div className="text-center py-4 text-muted-foreground text-sm">
-                      <div>No measurables configured for this scorecard</div>
-                      {!teamId && <div className="text-xs mt-2">Team ID not found in scorecard data</div>}
-                    </div>
-                  ) : (
-                    <ScrollArea className="h-[350px]">
-                      <div className="space-y-3">
-                        {lineItems.map((lineItem: any) => {
-                          const currentValue = getCurrentValue(lineItem.id);
-                          const onGoal = isOnGoal(currentValue, lineItem.goalValue, lineItem.orientationRule);
-                          
-                          return (
-                            <div 
-                              key={lineItem.id} 
-                              className={`border rounded-lg p-4 transition-colors ${
-                                onGoal === true 
-                                  ? 'bg-green-50 dark:bg-green-900/20 border-green-300 dark:border-green-700'
-                                  : onGoal === false
-                                  ? 'bg-red-50 dark:bg-red-900/20 border-red-300 dark:border-red-700'
-                                  : 'bg-background'
-                              }`}
-                              data-testid={`measurable-${lineItem.id}`}
-                            >
-                              <div className="flex items-center justify-between mb-2">
-                                <div className="flex items-center gap-2">
-                                  {lineItem.unitType === 'percentage' && <TrendingUp className="h-4 w-4 text-muted-foreground" />}
-                                  {lineItem.unitType === 'currency' && <span className="text-muted-foreground">$</span>}
-                                  {lineItem.unitType === 'number' && <BarChart3 className="h-4 w-4 text-muted-foreground" />}
-                                  <span className="font-medium">{lineItem.title}</span>
-                                </div>
-                                <div className="flex items-center gap-3 text-sm">
-                                  <div className="flex items-center gap-1">
-                                    <span className="text-muted-foreground">Current:</span>
-                                    <span className={`font-bold ${
-                                      onGoal === true ? 'text-green-700 dark:text-green-400' 
-                                      : onGoal === false ? 'text-red-700 dark:text-red-400'
-                                      : 'text-foreground'
-                                    }`}>
-                                      {currentValue || '-'}
-                                      {lineItem.unitType === 'percentage' && currentValue && '%'}
-                                    </span>
-                                  </div>
-                                  <span className="text-muted-foreground">/</span>
-                                  <div className="flex items-center gap-1">
-                                    <span className="text-muted-foreground">Goal:</span>
-                                    <span className="font-medium">
-                                      {lineItem.goalValue || '-'}
-                                      {lineItem.unitType === 'percentage' && lineItem.goalValue && '%'}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
+                  return (
+                    <div key={periodType}>
+                      <h3 className="text-sm font-semibold mb-3 text-foreground">
+                        {getPeriodDisplayName(periodType)}
+                      </h3>
+                      
+                      <div className="overflow-x-auto">
+                        <table className="w-full border-collapse text-sm">
+                          <thead>
+                            <tr>
+                              <th className="text-left p-2 border-b font-medium sticky left-0 bg-background z-10 min-w-[150px]">Measurable</th>
+                              <th className="text-center p-2 border-b font-medium bg-blue-50 dark:bg-blue-900/20 min-w-[70px]">
+                                <div>Total</div>
+                              </th>
+                              <th className="text-center p-2 border-b font-medium bg-yellow-50 dark:bg-yellow-900/20 min-w-[70px]">Goal</th>
+                              {periods.map((period) => (
+                                <th key={period.dateKey} className="text-center p-2 border-b font-medium min-w-[80px] text-xs">
+                                  {period.displayDate}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {periodMetrics.map((metric) => {
+                              const periodValues = periods.map(period => {
+                                const value = getEntryValue(metric.id, period.dateKey);
+                                return parseFloat(value) || 0;
+                              });
+                              const total = periodValues.reduce((sum, val) => sum + val, 0);
                               
-                              {lineItem.description && (
-                                <p className="text-sm text-muted-foreground">
-                                  {lineItem.description}
-                                </p>
-                              )}
-                              
-                              <div className="mt-3">
-                                <Progress 
-                                  value={
-                                    lineItem.goalValue && currentValue
-                                      ? Math.min((parseFloat(currentValue) / parseFloat(lineItem.goalValue)) * 100, 100)
-                                      : 0
-                                  }
-                                  className={`h-2 ${
-                                    onGoal === true ? 'bg-green-200 dark:bg-green-900' 
-                                    : onGoal === false ? 'bg-red-200 dark:bg-red-900'
-                                    : ''
-                                  }`}
-                                />
-                              </div>
-                            </div>
-                          );
-                        })}
+                              return (
+                                <tr key={metric.id} className="group hover:bg-muted/50">
+                                  <td className="p-2 border-b sticky left-0 bg-background z-10">
+                                    <div className="flex items-center gap-2">
+                                      {getUnitIcon(metric.unitType || 'number')}
+                                      <div className="flex-1 min-w-0">
+                                        <div className="font-medium text-xs truncate" title={metric.title}>
+                                          {metric.title}
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </td>
+                                  
+                                  <td className="p-2 border-b bg-blue-50 dark:bg-blue-900/20 text-center">
+                                    <div className="font-semibold text-blue-700 dark:text-blue-300">
+                                      {total > 0 ? total.toFixed(1).replace(/\.0$/, '') : '—'}
+                                    </div>
+                                  </td>
+                                  
+                                  <td className="p-2 border-b bg-yellow-50 dark:bg-yellow-900/20 text-center">
+                                    <div className="font-semibold text-yellow-700 dark:text-yellow-300">
+                                      {metric.goalValue || '—'}
+                                    </div>
+                                  </td>
+                                  
+                                  {periods.map((period) => {
+                                    const value = getEntryValue(metric.id, period.dateKey);
+                                    const onGoal = isOnGoal(value, metric.goalValue, metric.orientationRule);
+                                    
+                                    return (
+                                      <td 
+                                        key={period.dateKey} 
+                                        className={`p-2 border-b text-center ${
+                                          onGoal === true 
+                                            ? 'bg-green-100 dark:bg-green-900/30 text-green-900 dark:text-green-100 font-medium'
+                                            : onGoal === false
+                                            ? 'bg-red-100 dark:bg-red-900/30 text-red-900 dark:text-red-100 font-medium'
+                                            : ''
+                                        }`}
+                                      >
+                                        {value || '—'}
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
                       </div>
-                    </ScrollArea>
-                  )}
-                </div>
-              ))}
-            </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </ScrollArea>
           )}
         </CardContent>
       </Card>
