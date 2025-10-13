@@ -671,6 +671,19 @@ export default function MeetingRoomPage() {
                           {/* Team Data Section - Shows when agenda item is selected */}
                           <div className="hidden lg:block w-1/2 p-4 overflow-auto">
                             {(() => {
+                              // Add window debugging
+                              if (typeof window !== 'undefined') {
+                                (window as any).__debugAgenda = {
+                                  activeAgendaItem,
+                                  currentViewSection,
+                                  meetingId: meeting?.id,
+                                  meetingTeamId: meeting?.teamId,
+                                  teamDataLoading,
+                                  teamDataExists: !!teamData,
+                                  shouldShow: activeAgendaItem && ["goals", "scorecard", "headlines", "todos", "issues"].includes(activeAgendaItem)
+                                };
+                              }
+                              
                               console.log("🔍 Active Agenda Check:", {
                                 activeAgendaItem,
                                 currentViewSection,
