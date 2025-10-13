@@ -54,19 +54,19 @@ export default function FeaturesPage() {
   const coreFeatures = [
     {
       icon: <Target className="h-8 w-8" />,
-      title: "Strategic Goal Management",
-      description: "Set and track company-wide, team, and individual goals with our powerful OKR framework.",
+      title: "Goals",
+      description: "Set and track short-term and long-term goals with comprehensive goal management.",
       features: [
-        "Hierarchical goal structures aligned with company vision",
+        "Short-term and long-term goal tracking",
+        "Hierarchical goal structures aligned with vision",
         "Progress tracking with real-time updates",
-        "3-year vision mapping for long-term planning",
+        "3-year vision mapping for strategic planning",
         "Quarterly and annual goal cycles",
-        "Goal dependencies and milestones",
       ]
     },
     {
       icon: <BarChart3 className="h-8 w-8" />,
-      title: "Scorecard Analytics",
+      title: "Scorecard",
       description: "Monitor key metrics across daily, weekly, monthly, quarterly, and annual periods.",
       features: [
         "Customizable metrics for each team",
@@ -77,8 +77,20 @@ export default function FeaturesPage() {
       ]
     },
     {
+      icon: <FileText className="h-8 w-8" />,
+      title: "Issue Management",
+      description: "Identify, discuss, and solve problems systematically with structured methodology.",
+      features: [
+        "Structured issue identification",
+        "Discussion threads and comments",
+        "Solution tracking and implementation",
+        "Issue prioritization and categorization",
+        "Resolution history and learnings",
+      ]
+    },
+    {
       icon: <CheckCircle2 className="h-8 w-8" />,
-      title: "Advanced Todo Management",
+      title: "Todo Management",
       description: "Never miss a deadline with powerful task management and smart scheduling.",
       features: [
         "Recurring todos with flexible scheduling",
@@ -89,15 +101,63 @@ export default function FeaturesPage() {
       ]
     },
     {
-      icon: <FileText className="h-8 w-8" />,
-      title: "Issue Management",
-      description: "Identify, discuss, and solve problems systematically with built-in methodology.",
+      icon: <Users className="h-8 w-8" />,
+      title: "Accountability Chart",
+      description: "Define roles and responsibilities with visual organizational accountability charts.",
       features: [
-        "Structured issue identification",
-        "Discussion threads and comments",
-        "Solution tracking and implementation",
-        "Issue prioritization and categorization",
-        "Resolution history and learnings",
+        "Visual organizational structure",
+        "Clear role definitions and responsibilities",
+        "Seat assignment and ownership",
+        "Cross-functional team visibility",
+        "Real-time chart updates",
+      ]
+    },
+    {
+      icon: <Zap className="h-8 w-8" />,
+      title: "AI Assistant",
+      description: "Get intelligent help with planning, notes, and task prioritization using AI.",
+      features: [
+        "Smart goal setting assistance",
+        "Automated meeting notes and summaries",
+        "Task prioritization recommendations",
+        "Natural language queries",
+        "Context-aware suggestions",
+      ]
+    },
+    {
+      icon: <Calendar className="h-8 w-8" />,
+      title: "Calendar",
+      description: "Integrated calendar with scheduling and time zone management for distributed teams.",
+      features: [
+        "Integrated calendar view",
+        "Google Calendar integration",
+        "World clock for distributed teams",
+        "Meeting scheduling",
+        "Time zone coordination",
+      ]
+    },
+    {
+      icon: <FileText className="h-8 w-8" />,
+      title: "Knowledge Base",
+      description: "Centralized documentation and knowledge sharing for your entire organization.",
+      features: [
+        "Centralized document repository",
+        "Team knowledge sharing",
+        "Search and discovery",
+        "Version control",
+        "Organized by topics and categories",
+      ]
+    },
+    {
+      icon: <Users className="h-8 w-8" />,
+      title: "Team Collaboration",
+      description: "Foster seamless collaboration with real-time updates and shared resources.",
+      features: [
+        "Real-time team updates",
+        "Shared resources and documents",
+        "Team member directories",
+        "Cross-team visibility",
+        "Activity feeds and notifications",
       ]
     },
     {
@@ -110,18 +170,6 @@ export default function FeaturesPage() {
         "Automatic section transitions",
         "Meeting notes and action items",
         "Attendee tracking and participation",
-      ]
-    },
-    {
-      icon: <Users className="h-8 w-8" />,
-      title: "Team Collaboration",
-      description: "Foster collaboration with accountability charts, team directories, and real-time updates.",
-      features: [
-        "Organizational accountability charts",
-        "Team member directories",
-        "Role definitions and responsibilities",
-        "Cross-team visibility",
-        "Activity feeds and updates",
       ]
     },
   ];

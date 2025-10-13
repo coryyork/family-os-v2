@@ -61,33 +61,53 @@ export default function LandingPage() {
   const features = [
     {
       icon: <Target className="h-6 w-6" />,
-      title: "Goal Management",
-      description: "Set, track, and achieve strategic goals with our powerful goal tracking system.",
+      title: "Goals",
+      description: "Set and track short-term and long-term goals with our comprehensive goal management system.",
     },
     {
       icon: <BarChart3 className="h-6 w-6" />,
-      title: "Scorecard Analytics",
+      title: "Scorecard",
       description: "Monitor key metrics with daily, weekly, and quarterly scorecards that keep your team aligned.",
     },
     {
-      icon: <Users className="h-6 w-6" />,
-      title: "Team Collaboration",
-      description: "Bring your team together with real-time meetings, shared todos, and accountability charts.",
-    },
-    {
-      icon: <Calendar className="h-6 w-6" />,
-      title: "Smart Scheduling",
-      description: "Integrated calendar and meeting management to keep everyone on the same page.",
-    },
-    {
       icon: <FileText className="h-6 w-6" />,
-      title: "Issue Tracking",
-      description: "Identify, discuss, and solve problems systematically with built-in issue resolution methodology.",
+      title: "Issue Management",
+      description: "Identify, discuss, and solve problems systematically with structured issue resolution.",
     },
     {
       icon: <CheckCircle2 className="h-6 w-6" />,
       title: "Todo Management",
       description: "Never miss a deadline with powerful task management and recurring todo support.",
+    },
+    {
+      icon: <Users className="h-6 w-6" />,
+      title: "Accountability Chart",
+      description: "Define roles, responsibilities, and organizational structure with visual accountability charts.",
+    },
+    {
+      icon: <Zap className="h-6 w-6" />,
+      title: "AI Assistant",
+      description: "Get intelligent help with goal setting, meeting notes, and task prioritization using AI.",
+    },
+    {
+      icon: <Calendar className="h-6 w-6" />,
+      title: "Calendar",
+      description: "Integrated calendar and scheduling to keep everyone on the same page.",
+    },
+    {
+      icon: <FileText className="h-6 w-6" />,
+      title: "Knowledge Base",
+      description: "Centralized documentation and knowledge sharing for your entire organization.",
+    },
+    {
+      icon: <Users className="h-6 w-6" />,
+      title: "Team Collaboration",
+      description: "Bring your team together with real-time updates, shared resources, and seamless communication.",
+    },
+    {
+      icon: <Calendar className="h-6 w-6" />,
+      title: "Meeting Management",
+      description: "Run effective meetings with structured agendas and automatic content display.",
     },
   ];
 
