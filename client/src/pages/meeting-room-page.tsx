@@ -694,9 +694,9 @@ export default function MeetingRoomPage() {
 
               {/* Content Sections */}
               <div className="flex-1 overflow-hidden p-3 sm:p-4">
-                <div className="h-full flex flex-col lg:flex-row gap-4">
-                  {/* Agenda Section - Two columns wide */}
-                  <div className={`${isMobileAgendaOpen ? 'block' : 'hidden'} lg:block w-full lg:w-2/3 overflow-hidden`}>
+                <div className="h-full flex flex-col gap-4">
+                  {/* Top Section - Agenda and Team Data (2 columns wide) */}
+                  <div className="w-full overflow-hidden flex-1">
                     <Card className="h-full">
                       <CardHeader className="pb-3">
                         <CardTitle className="text-lg flex items-center justify-between">
@@ -715,7 +715,7 @@ export default function MeetingRoomPage() {
                       <CardContent className="p-0 h-[calc(100%-4rem)]">
                         <div className="flex h-full">
                           {/* Agenda Sidebar */}
-                          <div className="w-full lg:w-1/2 border-r">
+                          <div className="w-full lg:w-1/3 border-r">
                             <AgendaSidebar 
                               meeting={meeting} 
                               sectionTimings={sectionTimings}
@@ -727,8 +727,8 @@ export default function MeetingRoomPage() {
                             />
                           </div>
                           
-                          {/* Team Data Section - Shows when agenda item is selected */}
-                          <div className="hidden lg:block w-1/2 p-4 overflow-auto">
+                          {/* Team Data Section - Shows when agenda item is selected (2 columns wide) */}
+                          <div className="hidden lg:block w-2/3 p-4 overflow-auto">
                             {(() => {
                               // Add window debugging
                               if (typeof window !== 'undefined') {
@@ -789,9 +789,9 @@ export default function MeetingRoomPage() {
                     </Card>
                   </div>
                   
-                  {/* Right Column - Attendees and Notes */}
-                  <div className={`${isMobileAgendaOpen ? 'hidden' : 'flex-1'} lg:flex-1 overflow-auto`}>
-                    <div className="space-y-4">
+                  {/* Bottom Section - Attendees and Notes */}
+                  <div className={`${isMobileAgendaOpen ? 'hidden' : 'block'} lg:block w-full`}>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                       {/* Attendees */}
                       <Card>
                           <CardHeader>
@@ -831,7 +831,7 @@ export default function MeetingRoomPage() {
                         </Card>
 
                         {/* Meeting Notes */}
-                        <Card className="flex-1">
+                        <Card>
                           <CardHeader>
                             <CardTitle className="flex items-center justify-between">
                               <div className="flex items-center gap-2">
@@ -864,17 +864,17 @@ export default function MeetingRoomPage() {
                               </Button>
                             </CardTitle>
                           </CardHeader>
-                          <CardContent className="flex-1">
+                          <CardContent>
                             {isEditingNotes ? (
                               <Textarea
                                 value={meetingNotes}
                                 onChange={(e) => setMeetingNotes(e.target.value)}
                                 placeholder="Add meeting notes, decisions, and key discussion points..."
-                                className="h-full min-h-[300px] resize-none"
+                                className="min-h-[200px] resize-none"
                                 data-testid="textarea-meeting-notes"
                               />
                             ) : (
-                              <div className="h-full min-h-[300px] p-3 border rounded-md bg-muted/20">
+                              <div className="min-h-[200px] p-3 border rounded-md bg-muted/20">
                                 {meetingNotes ? (
                                   <div className="whitespace-pre-wrap" data-testid="text-meeting-notes">
                                     {meetingNotes}
