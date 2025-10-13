@@ -140,6 +140,65 @@ export default function MeetingRoomPage() {
     refetchInterval: meeting?.status === "in_progress" ? 5000 : false, // Less frequent polling to prevent UI blocking
   });
 
+  // Fetch meeting sessions to detect agenda changes
+  const { data: sessions = [] } = useQuery<MeetingSession[]>({
+    queryKey: ["/api/meetings", meetingId, "sessions"],
+    enabled: !!meetingId && !!user,
+    refetchInterval: meeting?.status === "in_progress" ? 5000 : false, // Poll for session status changes
+  });
+
+  // Auto-display content when agenda section changes to "in_progress"
+  useEffect(() => {
+    // Find the session that is currently in progress
+    const activeSession = sessions.find(session => session.status === "in_progress");
+    
+    if (activeSession) {
+      // Normalize section name to get the proper key
+      const normalizeToKey = (sessionName: string): string => {
+        const nameMap: Record<string, string> = {
+          "Segue": "segue",
+          "Scorecard": "scorecard",
+          "Scorecard Review": "scorecard",
+          "Goals": "goals",
+          "Goals Review": "goals",
+          "Headlines": "headlines",
+          "To-Do List": "todos",
+          "ToDos": "todos",
+          "IDS (Issues/Discussions)": "ids",
+          "IDS (Issues)": "ids",
+          "Conclude": "conclude"
+        };
+        
+        return nameMap[sessionName] || "overview";
+      };
+      
+      const sectionKey = normalizeToKey(activeSession.sectionName);
+      
+      // Map agenda sections to view sections
+      const contentMap: Record<string, string> = {
+        "segue": "overview",
+        "scorecard": "scorecard",
+        "goals": "goals",
+        "headlines": "headlines",
+        "todos": "todos",
+        "ids": "issues",
+        "conclude": "overview"
+      };
+      
+      const viewSection = contentMap[sectionKey] || "overview";
+      
+      // Only update if different from current state to avoid unnecessary re-renders
+      if (viewSection !== activeAgendaItem) {
+        console.log("🎯 Auto-displaying content for active session:", {
+          sessionName: activeSession.sectionName,
+          sectionKey,
+          viewSection
+        });
+        setActiveAgendaItem(viewSection);
+      }
+    }
+  }, [sessions, activeAgendaItem]);
+
   // Timer effect
   useEffect(() => {
     let interval: NodeJS.Timeout;
