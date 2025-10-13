@@ -41,7 +41,7 @@ export default function LandingPage() {
     {
       icon: <FileText className="h-6 w-6" />,
       title: "Issue Tracking",
-      description: "Identify, discuss, and solve problems systematically with built-in IDS methodology.",
+      description: "Identify, discuss, and solve problems systematically with built-in issue resolution methodology.",
     },
     {
       icon: <CheckCircle2 className="h-6 w-6" />,

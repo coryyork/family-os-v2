@@ -64,7 +64,7 @@ export default function FeaturesPage() {
     },
     {
       icon: <FileText className="h-8 w-8" />,
-      title: "IDS Issue Resolution",
+      title: "Issue Management",
       description: "Identify, discuss, and solve problems systematically with built-in methodology.",
       features: [
         "Structured issue identification",
