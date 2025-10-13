@@ -248,7 +248,7 @@ export default function LandingPage() {
             <div>
               <h3 className="font-semibold text-foreground mb-4">Product</h3>
               <ul className="space-y-2 text-muted-foreground">
-                <li><Link href="/login" className="hover:text-foreground transition-colors">Features</Link></li>
+                <li><Link href="/features" className="hover:text-foreground transition-colors">Features</Link></li>
                 <li><Link href="/login" className="hover:text-foreground transition-colors">Pricing</Link></li>
                 <li><Link href="/login" className="hover:text-foreground transition-colors">Demo</Link></li>
               </ul>
