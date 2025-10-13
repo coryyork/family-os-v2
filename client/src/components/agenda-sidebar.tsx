@@ -598,12 +598,13 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
       </div>
 
       {/* Agenda Sections */}
-      <div className="flex-1 flex flex-col overflow-hidden p-2">
-        {displaySections.map((section) => {
-          const timer = sectionTimers[section.id];
-          const statusDisplay = getStatusDisplay(section.status, activeSection === section.id);
-          const isActive = activeSection === section.id;
-          const isEditing = editingNotes === section.id;
+      <div className="flex-1 overflow-y-auto">
+        <div className="p-4 space-y-2">
+          {displaySections.map((section) => {
+            const timer = sectionTimers[section.id];
+            const statusDisplay = getStatusDisplay(section.status, activeSection === section.id);
+            const isActive = activeSection === section.id;
+            const isEditing = editingNotes === section.id;
             
             return (
               <Card 
@@ -842,7 +843,8 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                 </CardContent>
               </Card>
             );
-        })}
+          })}
+        </div>
       </div>
       </div>
 

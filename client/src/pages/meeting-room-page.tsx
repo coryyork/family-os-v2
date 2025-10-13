@@ -15,7 +15,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import Header from "@/components/layout/header";
 import { MeetingTimer } from "@/components/meeting-timer";
 import { TimerChip } from "@/components/timer-chip";
-import { AgendaSidebarCompact } from "@/components/agenda-sidebar-compact";
+import { AgendaSidebar } from "@/components/agenda-sidebar";
 import { TeamDataSections } from "@/components/team-data-sections";
 import { useToast } from "@/hooks/use-toast";
 import { 
@@ -695,13 +695,15 @@ export default function MeetingRoomPage() {
                       </CardHeader>
                       <CardContent className="p-0 h-[calc(100%-4rem)]">
                         <div className="flex h-full">
-                          {/* Compact Agenda Sidebar - All items visible */}
+                          {/* Agenda Sidebar */}
                           <div className="w-full lg:w-1/3 border-r">
-                            <AgendaSidebarCompact 
+                            <AgendaSidebar 
                               meeting={meeting} 
                               sectionTimings={sectionTimings}
                               currentViewSection={activeAgendaItem || currentViewSection}
                               onSectionChange={handleSectionChange}
+                              isMobileOpen={false}
+                              onMobileClose={() => {}}
                               className="h-full"
                             />
                           </div>
