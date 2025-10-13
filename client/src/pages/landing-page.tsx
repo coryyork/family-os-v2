@@ -79,10 +79,15 @@ export default function LandingPage() {
           <div className="flex justify-between items-center h-16">
             <div className="flex items-center">
               <div className="flex items-center space-x-2">
-                <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
-                  <span className="text-white font-bold text-lg">D0</span>
+                <div className="w-9 h-9 bg-black flex items-center justify-center border-2 border-black">
+                  <div className="w-7 h-7 border-2 border-white flex items-center justify-center bg-black">
+                    <span className="text-white font-bold text-xl">0</span>
+                  </div>
                 </div>
-                <span className="text-xl font-bold text-foreground">Day Zero</span>
+                <div>
+                  <div className="text-xl font-bold text-foreground leading-none">DayZero</div>
+                  <div className="text-[10px] font-semibold text-muted-foreground tracking-wider">.TEAM</div>
+                </div>
               </div>
             </div>
             <div className="flex items-center gap-4">
@@ -221,10 +226,15 @@ export default function LandingPage() {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
             <div className="col-span-1 md:col-span-2">
               <div className="flex items-center space-x-2 mb-4">
-                <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
-                  <span className="text-white font-bold text-lg">D0</span>
+                <div className="w-9 h-9 bg-black flex items-center justify-center border-2 border-black">
+                  <div className="w-7 h-7 border-2 border-white flex items-center justify-center bg-black">
+                    <span className="text-white font-bold text-xl">0</span>
+                  </div>
                 </div>
-                <span className="text-xl font-bold text-foreground">Day Zero</span>
+                <div>
+                  <div className="text-xl font-bold text-foreground leading-none">DayZero</div>
+                  <div className="text-[10px] font-semibold text-muted-foreground tracking-wider">.TEAM</div>
+                </div>
               </div>
               <p className="text-muted-foreground mb-4 max-w-md">
                 The modern team management platform built for high-performing organizations.
