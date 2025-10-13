@@ -623,6 +623,35 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                     <button
                       onClick={() => {
                         if (onSectionChange) {
+                          // Normalize section name to get the proper key
+                          // This handles both default agenda (where id is the key) and database sessions (where id is UUID)
+                          const normalizeToKey = (section: AgendaSection): string => {
+                            // First try using the ID if it matches our expected keys
+                            const validKeys = ["segue", "scorecard", "goals", "headlines", "todos", "ids", "conclude"];
+                            if (validKeys.includes(section.id)) {
+                              return section.id;
+                            }
+                            
+                            // Otherwise, normalize based on the section name
+                            const nameMap: Record<string, string> = {
+                              "Segue": "segue",
+                              "Scorecard": "scorecard",
+                              "Scorecard Review": "scorecard",
+                              "Goals": "goals",
+                              "Goals Review": "goals",
+                              "Headlines": "headlines",
+                              "To-Do List": "todos",
+                              "ToDos": "todos",
+                              "IDS (Issues/Discussions)": "ids",
+                              "IDS (Issues)": "ids",
+                              "Conclude": "conclude"
+                            };
+                            
+                            return nameMap[section.name] || "overview";
+                          };
+                          
+                          const sectionKey = normalizeToKey(section);
+                          
                           // Map agenda sections directly - let meeting room handle the overview display
                           const contentMap: Record<string, string> = {
                             "segue": "overview",
@@ -633,7 +662,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                             "ids": "issues",
                             "conclude": "overview"
                           };
-                          const viewSection = contentMap[section.id] || "overview";
+                          const viewSection = contentMap[sectionKey] || "overview";
                           onSectionChange(viewSection);
                         }
                       }}
@@ -879,6 +908,35 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                           <button
                             onClick={() => {
                               if (onSectionChange) {
+                                // Normalize section name to get the proper key
+                                // This handles both default agenda (where id is the key) and database sessions (where id is UUID)
+                                const normalizeToKey = (section: AgendaSection): string => {
+                                  // First try using the ID if it matches our expected keys
+                                  const validKeys = ["segue", "scorecard", "goals", "headlines", "todos", "ids", "conclude"];
+                                  if (validKeys.includes(section.id)) {
+                                    return section.id;
+                                  }
+                                  
+                                  // Otherwise, normalize based on the section name
+                                  const nameMap: Record<string, string> = {
+                                    "Segue": "segue",
+                                    "Scorecard": "scorecard",
+                                    "Scorecard Review": "scorecard",
+                                    "Goals": "goals",
+                                    "Goals Review": "goals",
+                                    "Headlines": "headlines",
+                                    "To-Do List": "todos",
+                                    "ToDos": "todos",
+                                    "IDS (Issues/Discussions)": "ids",
+                                    "IDS (Issues)": "ids",
+                                    "Conclude": "conclude"
+                                  };
+                                  
+                                  return nameMap[section.name] || "overview";
+                                };
+                                
+                                const sectionKey = normalizeToKey(section);
+                                
                                 // Map agenda sections to view sections
                                 const contentMap: Record<string, string> = {
                                   "segue": "overview",
@@ -889,7 +947,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                                   "ids": "issues",
                                   "conclude": "overview"
                                 };
-                                const viewSection = contentMap[section.id] || "overview";
+                                const viewSection = contentMap[sectionKey] || "overview";
                                 onSectionChange(viewSection);
                                 // Close mobile agenda when navigating
                                 onMobileClose?.();
