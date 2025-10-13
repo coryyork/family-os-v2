@@ -621,7 +621,16 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                 <CardHeader className="pb-2 pt-3 px-3">
                   <div className="flex items-center justify-between">
                     <button
-                      onClick={() => {
+                      onClick={async () => {
+                        // Auto-start timer if section is pending
+                        if (section.status === "pending" && sessions.length > 0) {
+                          try {
+                            await startSectionMutation.mutateAsync(section.id);
+                          } catch (error) {
+                            console.error("Failed to start section:", error);
+                          }
+                        }
+                        
                         if (onSectionChange) {
                           // Normalize section name to get the proper key
                           // This handles both default agenda (where id is the key) and database sessions (where id is UUID)
@@ -908,7 +917,16 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                       <CardHeader className="pb-3">
                         <div className="flex items-center justify-between">
                           <button
-                            onClick={() => {
+                            onClick={async () => {
+                              // Auto-start timer if section is pending
+                              if (section.status === "pending" && sessions.length > 0) {
+                                try {
+                                  await startSectionMutation.mutateAsync(section.id);
+                                } catch (error) {
+                                  console.error("Failed to start section:", error);
+                                }
+                              }
+                              
                               if (onSectionChange) {
                                 // Normalize section name to get the proper key
                                 // This handles both default agenda (where id is the key) and database sessions (where id is UUID)
