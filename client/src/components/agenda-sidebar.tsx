@@ -599,7 +599,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
 
       {/* Agenda Sections */}
       <div className="flex-1 overflow-y-auto">
-        <div className="p-4 space-y-2">
+        <div className="p-2 space-y-1.5">
           {displaySections.map((section) => {
             const timer = sectionTimers[section.id];
             const statusDisplay = getStatusDisplay(section.status, activeSection === section.id);
@@ -618,7 +618,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                 }`}
                 data-testid={`agenda-section-${section.id}`}
               >
-                <CardHeader className="pb-2 pt-3 px-3">
+                <CardHeader className="pb-1 pt-2 px-2">
                   <div className="flex items-center justify-between">
                     <button
                       onClick={async () => {
@@ -708,11 +708,11 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                   </div>
                 </CardHeader>
                 
-                <CardContent className="pt-0 px-3 pb-3 space-y-2">
+                <CardContent className="pt-0 px-2 pb-2 space-y-1.5">
                   {/* Timer Display */}
                   {timer && (
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between p-2 bg-muted/50 rounded-md">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between p-1.5 bg-muted/50 rounded-md">
                         <div className="flex items-center gap-2">
                           <Clock className="h-4 w-4 text-muted-foreground" />
                           <span className="text-sm font-mono">
@@ -895,7 +895,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
 
             {/* Mobile Agenda Sections */}
             <ScrollArea className="flex-1">
-              <div className="p-4 space-y-4">
+              <div className="p-2 space-y-2">
                 {displaySections.map((section) => {
                   const timer = sectionTimers[section.id];
                   const statusDisplay = getStatusDisplay(section.status, activeSection === section.id);
@@ -914,7 +914,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                       }`}
                       data-testid={`mobile-agenda-section-${section.id}`}
                     >
-                      <CardHeader className="pb-3">
+                      <CardHeader className="pb-1 pt-2 px-2">
                         <div className="flex items-center justify-between">
                           <button
                             onClick={async () => {
@@ -1005,11 +1005,11 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
                         </div>
                       </CardHeader>
                       
-                      <CardContent className="pt-0 space-y-3">
+                      <CardContent className="pt-0 px-2 pb-2 space-y-1.5">
                         {/* Timer Display */}
                         {timer && (
-                          <div className="space-y-2">
-                            <div className="flex items-center justify-between p-2 bg-muted/50 rounded-md">
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between p-1.5 bg-muted/50 rounded-md">
                               <div className="flex items-center gap-2">
                                 <Clock className="h-4 w-4 text-muted-foreground" />
                                 <span className="text-sm font-mono">

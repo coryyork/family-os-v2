@@ -404,7 +404,7 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
               No scorecard metrics found for this team
             </div>
           ) : (
-            <ScrollArea className="h-[500px]">
+            <ScrollArea className="h-[calc(100vh-280px)]">
               <div className="space-y-8">
                 {sortedPeriods.map(periodType => {
                   const periodMetrics = metricsByPeriod[periodType];
