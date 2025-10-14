@@ -371,7 +371,7 @@ export const RecurringTodoDialog: React.FC<RecurringTodoDialogProps> = ({
                         </Button>
                       </FormControl>
                     </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0" align="start">
+                    <PopoverContent className="w-auto p-3" align="start">
                       <Calendar
                         mode="single"
                         selected={field.value}
@@ -380,6 +380,7 @@ export const RecurringTodoDialog: React.FC<RecurringTodoDialogProps> = ({
                           date < new Date() || date < new Date(todo.dueDate!)
                         }
                         initialFocus
+                        className="w-[280px]"
                       />
                     </PopoverContent>
                   </Popover>
