@@ -4,7 +4,7 @@ import {
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees,
-  visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies,
+  visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, dailyPulseReports,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -48,7 +48,8 @@ import {
   type VisionMap, type InsertVisionMap,
   type VisionAnnual, type InsertVisionAnnual,
   type VisionAnnualGoalSlot, type InsertVisionAnnualGoalSlot,
-  type VisionQuarterly, type InsertVisionQuarterly
+  type VisionQuarterly, type InsertVisionQuarterly,
+  type DailyPulseReport, type InsertDailyPulseReport
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -215,6 +216,12 @@ export interface IStorage {
   getIssueFiles(issueId: string): Promise<(IssueFile & { uploadedBy: User })[]>;
   getIssueFile(fileId: string): Promise<(IssueFile & { uploadedBy: User }) | undefined>;
   deleteIssueFile(fileId: string): Promise<void>;
+  
+  // Daily Pulse methods
+  createDailyPulseReport(report: InsertDailyPulseReport): Promise<DailyPulseReport>;
+  getDailyPulseReports(userId: string): Promise<DailyPulseReport[]>;
+  getTeamDailyPulseReports(userId: string): Promise<(DailyPulseReport & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[]>;
+  getUserYesterdayTimeLogged(userId: string): Promise<number>;
   
   // Dashboard methods
   getDashboardStats(teamId: string): Promise<{
@@ -1799,6 +1806,77 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(issueFiles)
       .where(eq(issueFiles.id, fileId));
+  }
+
+  // Daily Pulse methods
+  async createDailyPulseReport(report: InsertDailyPulseReport): Promise<DailyPulseReport> {
+    const [newReport] = await db
+      .insert(dailyPulseReports)
+      .values(report)
+      .returning();
+    return newReport;
+  }
+
+  async getDailyPulseReports(userId: string): Promise<DailyPulseReport[]> {
+    return await db
+      .select()
+      .from(dailyPulseReports)
+      .where(eq(dailyPulseReports.userId, userId))
+      .orderBy(desc(dailyPulseReports.reportDate));
+  }
+
+  async getTeamDailyPulseReports(userId: string): Promise<(DailyPulseReport & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[]> {
+    // Get all teams the user is a member of
+    const userTeams = await db
+      .select({ teamId: teamMembers.teamId })
+      .from(teamMembers)
+      .where(eq(teamMembers.userId, userId));
+
+    const teamIds = userTeams.map(t => t.teamId);
+    
+    if (teamIds.length === 0) return [];
+
+    // Get reports from all team members
+    const reportsData = await db
+      .select({
+        report: dailyPulseReports,
+        user: users
+      })
+      .from(dailyPulseReports)
+      .leftJoin(users, eq(dailyPulseReports.userId, users.id))
+      .where(inArray(dailyPulseReports.teamId, teamIds))
+      .orderBy(desc(dailyPulseReports.reportDate));
+
+    return reportsData.map(row => ({
+      ...row.report,
+      user: {
+        id: row.user!.id,
+        name: row.user!.name,
+        profilePhotoPath: row.user!.profilePhotoPath
+      }
+    }));
+  }
+
+  async getUserYesterdayTimeLogged(userId: string): Promise<number> {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const startOfYesterday = startOfDay(yesterday);
+    const endOfYesterday = endOfDay(yesterday);
+
+    const result = await db
+      .select({ 
+        totalDuration: sql<number>`COALESCE(SUM(${timeEntries.duration}), 0)` 
+      })
+      .from(timeEntries)
+      .where(
+        and(
+          eq(timeEntries.userId, userId),
+          gte(timeEntries.startTime, startOfYesterday),
+          lte(timeEntries.startTime, endOfYesterday)
+        )
+      );
+
+    return result[0]?.totalDuration || 0;
   }
 
   async getTodo(id: string): Promise<Todo | undefined> {
