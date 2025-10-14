@@ -7,7 +7,7 @@ import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, User, issues, teams } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, User, issues, teams } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
@@ -4494,6 +4494,139 @@ export function registerRoutes(app: Express): Server {
       
       const quarterlyGoals = await storage.getQuarterlyGoalsByDateRange(companyId, yearNum);
       res.json(quarterlyGoals);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ========================================
+  // Process Mapper API Routes
+  // ========================================
+
+  // Get process maps for a team
+  app.get("/api/teams/:teamId/process-maps", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      const companyId = req.user!.companyId;
+      
+      const processMaps = await storage.getProcessMaps(teamId, companyId);
+      res.json(processMaps);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get single process map with stages
+  app.get("/api/process-maps/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const companyId = req.user!.companyId;
+      
+      const processMap = await storage.getProcessMapById(id, companyId);
+      
+      if (!processMap) {
+        return res.status(404).json({ message: "Process map not found" });
+      }
+      
+      res.json(processMap);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Create process map
+  app.post("/api/process-maps", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const validatedData = insertProcessMapSchema.parse(req.body);
+      
+      const processMap = await storage.createProcessMap(validatedData, companyId);
+      res.status(201).json(processMap);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid process map data", errors: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  // Update process map
+  app.patch("/api/process-maps/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const companyId = req.user!.companyId;
+      const updates = req.body;
+      
+      const processMap = await storage.updateProcessMap(id, updates, companyId);
+      res.json(processMap);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete process map
+  app.delete("/api/process-maps/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const companyId = req.user!.companyId;
+      
+      await storage.deleteProcessMap(id, companyId);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get stages for a process map
+  app.get("/api/process-maps/:processMapId/stages", requireAuth, async (req, res, next) => {
+    try {
+      const { processMapId } = req.params;
+      const companyId = req.user!.companyId;
+      
+      const stages = await storage.getProcessStages(processMapId, companyId);
+      res.json(stages);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Create process stage
+  app.post("/api/process-stages", requireAuth, async (req, res, next) => {
+    try {
+      const validatedData = insertProcessStageSchema.parse(req.body);
+      
+      const stage = await storage.createProcessStage(validatedData);
+      res.status(201).json(stage);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid stage data", errors: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  // Update process stage
+  app.patch("/api/process-stages/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const companyId = req.user!.companyId;
+      const updates = req.body;
+      
+      const stage = await storage.updateProcessStage(id, updates, companyId);
+      res.json(stage);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete process stage
+  app.delete("/api/process-stages/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const companyId = req.user!.companyId;
+      
+      await storage.deleteProcessStage(id, companyId);
+      res.status(204).send();
     } catch (error) {
       next(error);
     }
