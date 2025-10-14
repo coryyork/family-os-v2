@@ -956,7 +956,18 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Get goals for a user
+  // Get goals for current user from all their teams
+  app.get("/api/goals", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const goals = await storage.getGoalsByUser(userId);
+      res.json(goals);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get goals for a specific user
   app.get("/api/users/:userId/goals", requireAuth, async (req, res, next) => {
     try {
       const { userId } = req.params;

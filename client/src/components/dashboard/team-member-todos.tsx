@@ -584,23 +584,23 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                           data-testid={`input-quick-add-todo-${member.id}`}
                           autoFocus
                         />
-                        <div className="flex gap-2">
+                        <div className="flex gap-2 items-center">
                           <Input
                             type="date"
                             value={quickAddDueDate}
                             onChange={(e) => setQuickAddDueDate(e.target.value)}
-                            className="text-xs h-7 flex-1"
+                            className="text-xs h-7 flex-1 min-w-0"
                             data-testid={`input-quick-add-due-date-${member.id}`}
                           />
-                          <div className="text-xs h-7 flex-1 px-2 py-1 bg-blue-500/20 border border-blue-500/30 rounded text-center flex items-center justify-center">
-                            <Users className="h-3 w-3 mr-1" />
-                            {member.name}
+                          <div className="text-xs h-7 flex-1 min-w-0 px-2 py-1 bg-blue-500/20 border border-blue-500/30 rounded text-center flex items-center justify-center">
+                            <Users className="h-3 w-3 mr-1 flex-shrink-0" />
+                            <span className="truncate">{member.name}</span>
                           </div>
                           <Button
                             size="sm"
                             onClick={() => handleQuickAddTodo(member.id)}
                             disabled={!quickAddTodo.trim() || createTodoMutation.isPending}
-                            className="h-7 px-2 text-xs bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
+                            className="h-7 px-2 text-xs bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600 flex-shrink-0"
                             data-testid={`button-quick-add-submit-${member.id}`}
                           >
                             <Send className="h-3 w-3" />
