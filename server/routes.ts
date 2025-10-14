@@ -960,7 +960,7 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/goals", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
-      const goals = await storage.getGoalsByUser(userId);
+      const goals = await storage.getGoalsByAllTeams(userId);
       res.json(goals);
     } catch (error) {
       next(error);
