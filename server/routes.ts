@@ -1724,6 +1724,16 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  app.delete("/api/milestones/:milestoneId", requireAuth, async (req, res, next) => {
+    try {
+      const { milestoneId } = req.params;
+      await storage.deleteGoalMilestone(milestoneId);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Todos
   app.get("/api/teams/:teamId/todos", requireAuth, async (req, res, next) => {
     try {
