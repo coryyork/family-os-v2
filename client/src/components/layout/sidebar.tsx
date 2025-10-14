@@ -46,7 +46,7 @@ interface SidebarProps {
 }
 
 const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 0) => [
-  { name: "My Day Zero", icon: Gauge, href: "/", count: null },
+  { name: "My Day Zero", icon: Gauge, href: "/dashboard", count: null },
   { 
     name: "Goals", 
     icon: Target, 
