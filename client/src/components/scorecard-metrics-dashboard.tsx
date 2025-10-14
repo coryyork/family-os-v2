@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { format, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfDay, endOfDay } from "date-fns";
+import { format, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfDay, endOfDay, parseISO } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { BarChart3, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle } from "lucide-react";
@@ -85,8 +85,9 @@ export default function ScorecardMetricsDashboard() {
       // First, populate with fetched data
       Object.entries(allEntries).forEach(([metricId, entries]) => {
         entries.forEach(entry => {
-          const periodStart = new Date(entry.periodStart);
-          const dateKey = format(periodStart, 'yyyy-MM-dd');
+          // Extract date directly from ISO string to avoid timezone conversion
+          // entry.periodStart is like "2024-10-13T00:00:00.000Z"
+          const dateKey = entry.periodStart.split('T')[0]; // Gets "2024-10-13"
           const entryKey = `${metricId}-${dateKey}`;
           newDailyData[entryKey] = entry.value || '';
         });
@@ -152,7 +153,10 @@ export default function ScorecardMetricsDashboard() {
   };
 
   const getPeriodBounds = (dateStr: string, period: string) => {
-    const date = new Date(dateStr);
+    // Parse date string as local time to avoid timezone issues
+    // dateStr format is 'yyyy-MM-dd' (e.g., '2024-10-13')
+    const [year, month, day] = dateStr.split('-').map(Number);
+    const date = new Date(year, month - 1, day); // month is 0-indexed
     
     switch (period) {
       case 'daily':
@@ -184,8 +188,8 @@ export default function ScorecardMetricsDashboard() {
     },
     onSuccess: (response, variables) => {
       // Clear dirty state for the saved field
-      const periodStart = new Date(variables.periodStart);
-      const dateKey = format(periodStart, 'yyyy-MM-dd');
+      // Extract date directly from ISO string to avoid timezone conversion
+      const dateKey = variables.periodStart.split('T')[0];
       const entryKey = `${variables.lineItemId}-${dateKey}`;
       
       setDirtyFields(prev => {
