@@ -153,33 +153,48 @@ export default function ScorecardMetricsDashboard() {
   };
 
   const getPeriodBounds = (dateStr: string, period: string) => {
-    // Parse date string as local time to avoid timezone issues
+    // Parse date string as local time and return ISO strings that preserve the local date
     // dateStr format is 'yyyy-MM-dd' (e.g., '2024-10-13')
     const [year, month, day] = dateStr.split('-').map(Number);
     const date = new Date(year, month - 1, day); // month is 0-indexed
     
+    let startDate: Date;
+    let endDate: Date;
+    
     switch (period) {
       case 'daily':
-        return {
-          start: startOfDay(date),
-          end: endOfDay(date)
-        };
+        startDate = startOfDay(date);
+        endDate = endOfDay(date);
+        break;
       case 'weekly':
-        return {
-          start: startOfWeek(date, { weekStartsOn: 1 }),
-          end: endOfWeek(date, { weekStartsOn: 1 })
-        };
+        startDate = startOfWeek(date, { weekStartsOn: 1 });
+        endDate = endOfWeek(date, { weekStartsOn: 1 });
+        break;
       case 'monthly':
-        return {
-          start: startOfMonth(date), 
-          end: endOfMonth(date)
-        };
+        startDate = startOfMonth(date);
+        endDate = endOfMonth(date);
+        break;
       default:
-        return {
-          start: startOfDay(date),
-          end: endOfDay(date)
-        };
+        startDate = startOfDay(date);
+        endDate = endOfDay(date);
     }
+    
+    // Format as ISO string but preserve local date by constructing manually
+    // This prevents timezone conversion from shifting the date
+    const formatLocalISO = (d: Date) => {
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const hours = String(d.getHours()).padStart(2, '0');
+      const minutes = String(d.getMinutes()).padStart(2, '0');
+      const seconds = String(d.getSeconds()).padStart(2, '0');
+      return `${year}-${month}-${day}T${hours}:${minutes}:${seconds}.000Z`;
+    };
+    
+    return {
+      start: formatLocalISO(startDate),
+      end: formatLocalISO(endDate)
+    };
   };
 
   const saveEntryMutation = useMutation({
@@ -249,8 +264,8 @@ export default function ScorecardMetricsDashboard() {
         
         saveEntryMutation.mutate({
           lineItemId, 
-          periodStart: bounds.start.toISOString(),
-          periodEnd: bounds.end.toISOString(),
+          periodStart: bounds.start,
+          periodEnd: bounds.end,
           value: value.trim()
         });
       }
