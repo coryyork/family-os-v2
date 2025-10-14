@@ -14,6 +14,10 @@ import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { formatDistanceToNow } from "date-fns";
 import { Clock, Target, AlertCircle, Users } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
+import { useTeam } from "@/contexts/team-context";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
 
 const dailyPulseSchema = z.object({
   accomplishmentsYesterday: z.string().min(1, "Please describe what you accomplished yesterday"),
@@ -29,6 +33,8 @@ type DailyPulseForm = z.infer<typeof dailyPulseSchema>;
 export default function DailyPulsePage() {
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState("submit");
+  const { user } = useAuth();
+  const { selectedTeamId, teams, handleTeamChange } = useTeam();
 
   // Fetch user's goals
   const { data: goals = [] } = useQuery({
@@ -105,11 +111,29 @@ export default function DailyPulsePage() {
   const isBlocked = form.watch("isBlocked");
 
   return (
-    <div className="container mx-auto p-4 max-w-6xl">
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold" data-testid="title-daily-pulse">Daily Pulse</h1>
-        <p className="text-muted-foreground">Track your daily progress and share with your team</p>
-      </div>
+    <div className="flex h-screen overflow-hidden bg-background">
+      <Sidebar 
+        user={user} 
+        teams={teams} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={handleTeamChange}
+      />
+      
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <Header 
+          onNewItem={() => {}} 
+          teams={teams}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={handleTeamChange}
+          user={user || undefined}
+        />
+        
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="container mx-auto max-w-6xl">
+            <div className="mb-6">
+              <h1 className="text-3xl font-bold" data-testid="title-daily-pulse">Daily Pulse</h1>
+              <p className="text-muted-foreground">Track your daily progress and share with your team</p>
+            </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="grid w-full grid-cols-3">
@@ -492,6 +516,9 @@ export default function DailyPulsePage() {
           </Card>
         </TabsContent>
       </Tabs>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }
