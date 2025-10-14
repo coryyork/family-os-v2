@@ -4,6 +4,7 @@ import "./index.css";
 import { pwaManager } from "./lib/pwa";
 
 // Initialize PWA functionality
+// Cache-busting update: October 14, 2025 - Navigation fix
 pwaManager.init().then(() => {
   console.log('✅ PWA Manager initialized');
   
