@@ -174,10 +174,10 @@ export const dailyPulseReports = pgTable("daily_pulse_reports", {
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   reportDate: timestamp("report_date").notNull(), // Date this report is for
   accomplishmentsYesterday: text("accomplishments_yesterday"),
-  accomplishmentGoalId: varchar("accomplishment_goal_id").references(() => goals.id),
+  accomplishmentGoalIds: text("accomplishment_goal_ids").array().default([]), // Array of goal IDs
   timeLoggedYesterday: integer("time_logged_yesterday").default(0), // Time in seconds
   goalsToday: text("goals_today"),
-  goalsTodayGoalId: varchar("goals_today_goal_id").references(() => goals.id),
+  goalsTodayGoalIds: text("goals_today_goal_ids").array().default([]), // Array of goal IDs
   isBlocked: boolean("is_blocked").default(false),
   blockingIssueId: varchar("blocking_issue_id").references(() => issues.id),
   createdAt: timestamp("created_at").defaultNow(),

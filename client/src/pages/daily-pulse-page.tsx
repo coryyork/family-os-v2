@@ -10,7 +10,10 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
+import { X } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { formatDistanceToNow } from "date-fns";
 import { Clock, Target, AlertCircle, Users } from "lucide-react";
@@ -21,9 +24,9 @@ import Header from "@/components/layout/header";
 
 const dailyPulseSchema = z.object({
   accomplishmentsYesterday: z.string().min(1, "Please describe what you accomplished yesterday"),
-  accomplishmentGoalId: z.string().optional(),
+  accomplishmentGoalIds: z.array(z.string()).default([]),
   goalsToday: z.string().min(1, "Please describe your goals for today"),
-  goalsTodayGoalId: z.string().optional(),
+  goalsTodayGoalIds: z.array(z.string()).default([]),
   isBlocked: z.boolean(),
   blockingIssueId: z.string().optional(),
 });
@@ -65,9 +68,9 @@ export default function DailyPulsePage() {
     resolver: zodResolver(dailyPulseSchema),
     defaultValues: {
       accomplishmentsYesterday: "",
-      accomplishmentGoalId: undefined,
+      accomplishmentGoalIds: [],
       goalsToday: "",
-      goalsTodayGoalId: undefined,
+      goalsTodayGoalIds: [],
       isBlocked: false,
       blockingIssueId: undefined,
     },
@@ -75,11 +78,8 @@ export default function DailyPulsePage() {
 
   const createReportMutation = useMutation({
     mutationFn: async (data: DailyPulseForm) => {
-      // Convert empty strings to undefined for optional fields
       const payload = {
         ...data,
-        accomplishmentGoalId: data.accomplishmentGoalId || undefined,
-        goalsTodayGoalId: data.goalsTodayGoalId || undefined,
         blockingIssueId: data.blockingIssueId || undefined,
         reportDate: new Date().toISOString(),
       };
@@ -186,24 +186,75 @@ export default function DailyPulsePage() {
                         />
                         <FormField
                           control={form.control}
-                          name="accomplishmentGoalId"
+                          name="accomplishmentGoalIds"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel className="text-sm text-muted-foreground">Link to Goal (optional)</FormLabel>
-                              <Select onValueChange={field.onChange} value={field.value}>
-                                <FormControl>
-                                  <SelectTrigger data-testid="select-accomplishment-goal">
-                                    <SelectValue placeholder="Select a related goal" />
-                                  </SelectTrigger>
-                                </FormControl>
-                                <SelectContent>
-                                  {goals.map((goal: any) => (
-                                    <SelectItem key={goal.id} value={goal.id} data-testid={`option-accomplishment-goal-${goal.id}`}>
-                                      {goal.title}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
+                              <FormLabel className="text-sm text-muted-foreground">Link to Goals (optional)</FormLabel>
+                              <Popover>
+                                <PopoverTrigger asChild>
+                                  <FormControl>
+                                    <Button
+                                      variant="outline"
+                                      role="combobox"
+                                      className="w-full justify-start text-left font-normal"
+                                      data-testid="select-accomplishment-goals"
+                                    >
+                                      {field.value?.length > 0 ? (
+                                        <div className="flex gap-1 flex-wrap">
+                                          {field.value.map((goalId: string) => {
+                                            const goal = goals.find((g: any) => g.id === goalId);
+                                            return goal ? (
+                                              <Badge key={goalId} variant="secondary" className="mr-1">
+                                                {goal.title}
+                                                <button
+                                                  type="button"
+                                                  className="ml-1 hover:text-destructive"
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    field.onChange(field.value.filter((id: string) => id !== goalId));
+                                                  }}
+                                                >
+                                                  <X className="h-3 w-3" />
+                                                </button>
+                                              </Badge>
+                                            ) : null;
+                                          })}
+                                        </div>
+                                      ) : (
+                                        <span className="text-muted-foreground">Select related goals</span>
+                                      )}
+                                    </Button>
+                                  </FormControl>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-[400px] p-0" align="start">
+                                  <div className="max-h-64 overflow-auto p-2">
+                                    {goals.length === 0 ? (
+                                      <p className="text-sm text-muted-foreground p-2">No goals available</p>
+                                    ) : (
+                                      goals.map((goal: any) => (
+                                        <div
+                                          key={goal.id}
+                                          className="flex items-center space-x-2 p-2 hover:bg-accent rounded-sm cursor-pointer"
+                                          onClick={() => {
+                                            const currentValue = field.value || [];
+                                            const newValue = currentValue.includes(goal.id)
+                                              ? currentValue.filter((id: string) => id !== goal.id)
+                                              : [...currentValue, goal.id];
+                                            field.onChange(newValue);
+                                          }}
+                                          data-testid={`option-accomplishment-goal-${goal.id}`}
+                                        >
+                                          <Checkbox
+                                            checked={field.value?.includes(goal.id)}
+                                            onCheckedChange={() => {}}
+                                          />
+                                          <span className="text-sm flex-1">{goal.title}</span>
+                                        </div>
+                                      ))
+                                    )}
+                                  </div>
+                                </PopoverContent>
+                              </Popover>
                             </FormItem>
                           )}
                         />
@@ -235,24 +286,75 @@ export default function DailyPulsePage() {
                         />
                         <FormField
                           control={form.control}
-                          name="goalsTodayGoalId"
+                          name="goalsTodayGoalIds"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel className="text-sm text-muted-foreground">Link to Goal (optional)</FormLabel>
-                              <Select onValueChange={field.onChange} value={field.value}>
-                                <FormControl>
-                                  <SelectTrigger data-testid="select-goals-today-goal">
-                                    <SelectValue placeholder="Select a related goal" />
-                                  </SelectTrigger>
-                                </FormControl>
-                                <SelectContent>
-                                  {goals.map((goal: any) => (
-                                    <SelectItem key={goal.id} value={goal.id} data-testid={`option-goals-today-goal-${goal.id}`}>
-                                      {goal.title}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
+                              <FormLabel className="text-sm text-muted-foreground">Link to Goals (optional)</FormLabel>
+                              <Popover>
+                                <PopoverTrigger asChild>
+                                  <FormControl>
+                                    <Button
+                                      variant="outline"
+                                      role="combobox"
+                                      className="w-full justify-start text-left font-normal"
+                                      data-testid="select-goals-today-goals"
+                                    >
+                                      {field.value?.length > 0 ? (
+                                        <div className="flex gap-1 flex-wrap">
+                                          {field.value.map((goalId: string) => {
+                                            const goal = goals.find((g: any) => g.id === goalId);
+                                            return goal ? (
+                                              <Badge key={goalId} variant="secondary" className="mr-1">
+                                                {goal.title}
+                                                <button
+                                                  type="button"
+                                                  className="ml-1 hover:text-destructive"
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    field.onChange(field.value.filter((id: string) => id !== goalId));
+                                                  }}
+                                                >
+                                                  <X className="h-3 w-3" />
+                                                </button>
+                                              </Badge>
+                                            ) : null;
+                                          })}
+                                        </div>
+                                      ) : (
+                                        <span className="text-muted-foreground">Select related goals</span>
+                                      )}
+                                    </Button>
+                                  </FormControl>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-[400px] p-0" align="start">
+                                  <div className="max-h-64 overflow-auto p-2">
+                                    {goals.length === 0 ? (
+                                      <p className="text-sm text-muted-foreground p-2">No goals available</p>
+                                    ) : (
+                                      goals.map((goal: any) => (
+                                        <div
+                                          key={goal.id}
+                                          className="flex items-center space-x-2 p-2 hover:bg-accent rounded-sm cursor-pointer"
+                                          onClick={() => {
+                                            const currentValue = field.value || [];
+                                            const newValue = currentValue.includes(goal.id)
+                                              ? currentValue.filter((id: string) => id !== goal.id)
+                                              : [...currentValue, goal.id];
+                                            field.onChange(newValue);
+                                          }}
+                                          data-testid={`option-goals-today-goal-${goal.id}`}
+                                        >
+                                          <Checkbox
+                                            checked={field.value?.includes(goal.id)}
+                                            onCheckedChange={() => {}}
+                                          />
+                                          <span className="text-sm flex-1">{goal.title}</span>
+                                        </div>
+                                      ))
+                                    )}
+                                  </div>
+                                </PopoverContent>
+                              </Popover>
                             </FormItem>
                           )}
                         />
@@ -364,12 +466,17 @@ export default function DailyPulsePage() {
                           <p className="text-sm" data-testid={`text-accomplishments-${report.id}`}>
                             {report.accomplishmentsYesterday}
                           </p>
-                          {report.accomplishmentGoal && (
-                            <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
-                              <Target className="h-3 w-3" />
-                              <span data-testid={`text-accomplishment-goal-${report.id}`}>
-                                Linked to: {report.accomplishmentGoal.title}
-                              </span>
+                          {report.accomplishmentGoals && report.accomplishmentGoals.length > 0 && (
+                            <div className="mt-2 flex items-start gap-2 text-sm text-muted-foreground">
+                              <Target className="h-3 w-3 mt-0.5 flex-shrink-0" />
+                              <div className="flex flex-wrap gap-1">
+                                <span>Linked to:</span>
+                                {report.accomplishmentGoals.map((goal: any, index: number) => (
+                                  <Badge key={goal.id} variant="outline" className="text-xs" data-testid={`badge-accomplishment-goal-${report.id}-${index}`}>
+                                    {goal.title}
+                                  </Badge>
+                                ))}
+                              </div>
                             </div>
                           )}
                           {report.timeLoggedYesterday > 0 && (
@@ -387,12 +494,17 @@ export default function DailyPulsePage() {
                           <p className="text-sm" data-testid={`text-goals-today-${report.id}`}>
                             {report.goalsToday}
                           </p>
-                          {report.goalsTodayGoal && (
-                            <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
-                              <Target className="h-3 w-3" />
-                              <span data-testid={`text-goals-today-goal-${report.id}`}>
-                                Linked to: {report.goalsTodayGoal.title}
-                              </span>
+                          {report.goalsTodayGoals && report.goalsTodayGoals.length > 0 && (
+                            <div className="mt-2 flex items-start gap-2 text-sm text-muted-foreground">
+                              <Target className="h-3 w-3 mt-0.5 flex-shrink-0" />
+                              <div className="flex flex-wrap gap-1">
+                                <span>Linked to:</span>
+                                {report.goalsTodayGoals.map((goal: any, index: number) => (
+                                  <Badge key={goal.id} variant="outline" className="text-xs" data-testid={`badge-goals-today-goal-${report.id}-${index}`}>
+                                    {goal.title}
+                                  </Badge>
+                                ))}
+                              </div>
                             </div>
                           )}
                         </div>
@@ -461,12 +573,17 @@ export default function DailyPulsePage() {
                           <p className="text-sm" data-testid={`text-team-accomplishments-${report.id}`}>
                             {report.accomplishmentsYesterday}
                           </p>
-                          {report.accomplishmentGoal && (
-                            <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
-                              <Target className="h-3 w-3" />
-                              <span data-testid={`text-team-accomplishment-goal-${report.id}`}>
-                                Linked to: {report.accomplishmentGoal.title}
-                              </span>
+                          {report.accomplishmentGoals && report.accomplishmentGoals.length > 0 && (
+                            <div className="mt-2 flex items-start gap-2 text-sm text-muted-foreground">
+                              <Target className="h-3 w-3 mt-0.5 flex-shrink-0" />
+                              <div className="flex flex-wrap gap-1">
+                                <span>Linked to:</span>
+                                {report.accomplishmentGoals.map((goal: any, index: number) => (
+                                  <Badge key={goal.id} variant="outline" className="text-xs" data-testid={`badge-team-accomplishment-goal-${report.id}-${index}`}>
+                                    {goal.title}
+                                  </Badge>
+                                ))}
+                              </div>
                             </div>
                           )}
                           {report.timeLoggedYesterday > 0 && (
@@ -484,12 +601,17 @@ export default function DailyPulsePage() {
                           <p className="text-sm" data-testid={`text-team-goals-today-${report.id}`}>
                             {report.goalsToday}
                           </p>
-                          {report.goalsTodayGoal && (
-                            <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
-                              <Target className="h-3 w-3" />
-                              <span data-testid={`text-team-goals-today-goal-${report.id}`}>
-                                Linked to: {report.goalsTodayGoal.title}
-                              </span>
+                          {report.goalsTodayGoals && report.goalsTodayGoals.length > 0 && (
+                            <div className="mt-2 flex items-start gap-2 text-sm text-muted-foreground">
+                              <Target className="h-3 w-3 mt-0.5 flex-shrink-0" />
+                              <div className="flex flex-wrap gap-1">
+                                <span>Linked to:</span>
+                                {report.goalsTodayGoals.map((goal: any, index: number) => (
+                                  <Badge key={goal.id} variant="outline" className="text-xs" data-testid={`badge-team-goals-today-goal-${report.id}-${index}`}>
+                                    {goal.title}
+                                  </Badge>
+                                ))}
+                              </div>
                             </div>
                           )}
                         </div>

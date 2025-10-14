@@ -1822,26 +1822,36 @@ export class DatabaseStorage implements IStorage {
       .select({
         report: dailyPulseReports,
         team: teams,
-        accomplishmentGoal: goals,
-        goalsTodayGoal: {
-          id: sql`goals_today.id`,
-          title: sql`goals_today.title`,
-        },
         blockingIssue: issues
       })
       .from(dailyPulseReports)
       .leftJoin(teams, eq(dailyPulseReports.teamId, teams.id))
-      .leftJoin(goals, eq(dailyPulseReports.accomplishmentGoalId, goals.id))
-      .leftJoin(sql`goals AS goals_today`, sql`${dailyPulseReports.goalsTodayGoalId} = goals_today.id`)
       .leftJoin(issues, eq(dailyPulseReports.blockingIssueId, issues.id))
       .where(eq(dailyPulseReports.userId, userId))
       .orderBy(desc(dailyPulseReports.reportDate));
 
+    // Collect all unique goal IDs from all reports
+    const allGoalIds = new Set<string>();
+    reportsData.forEach(row => {
+      row.report.accomplishmentGoalIds?.forEach(id => allGoalIds.add(id));
+      row.report.goalsTodayGoalIds?.forEach(id => allGoalIds.add(id));
+    });
+
+    // Fetch all goals at once
+    const goalsMap = new Map<string, any>();
+    if (allGoalIds.size > 0) {
+      const goalsData = await db
+        .select()
+        .from(goals)
+        .where(inArray(goals.id, Array.from(allGoalIds)));
+      goalsData.forEach(goal => goalsMap.set(goal.id, goal));
+    }
+
     return reportsData.map(row => ({
       ...row.report,
       team: row.team || undefined,
-      accomplishmentGoal: row.accomplishmentGoal || undefined,
-      goalsTodayGoal: row.goalsTodayGoal?.id ? { id: row.goalsTodayGoal.id as string, title: row.goalsTodayGoal.title as string } : undefined,
+      accomplishmentGoals: row.report.accomplishmentGoalIds?.map(id => goalsMap.get(id)).filter(Boolean) || [],
+      goalsTodayGoals: row.report.goalsTodayGoalIds?.map(id => goalsMap.get(id)).filter(Boolean) || [],
       blockingIssue: row.blockingIssue || undefined
     })) as any;
   }
@@ -1863,21 +1873,31 @@ export class DatabaseStorage implements IStorage {
         report: dailyPulseReports,
         user: users,
         team: teams,
-        accomplishmentGoal: goals,
-        goalsTodayGoal: {
-          id: sql`goals_today.id`,
-          title: sql`goals_today.title`,
-        },
         blockingIssue: issues
       })
       .from(dailyPulseReports)
       .leftJoin(users, eq(dailyPulseReports.userId, users.id))
       .leftJoin(teams, eq(dailyPulseReports.teamId, teams.id))
-      .leftJoin(goals, eq(dailyPulseReports.accomplishmentGoalId, goals.id))
-      .leftJoin(sql`goals AS goals_today`, sql`${dailyPulseReports.goalsTodayGoalId} = goals_today.id`)
       .leftJoin(issues, eq(dailyPulseReports.blockingIssueId, issues.id))
       .where(inArray(dailyPulseReports.teamId, teamIds))
       .orderBy(desc(dailyPulseReports.reportDate));
+
+    // Collect all unique goal IDs from all reports
+    const allGoalIds = new Set<string>();
+    reportsData.forEach(row => {
+      row.report.accomplishmentGoalIds?.forEach(id => allGoalIds.add(id));
+      row.report.goalsTodayGoalIds?.forEach(id => allGoalIds.add(id));
+    });
+
+    // Fetch all goals at once
+    const goalsMap = new Map<string, any>();
+    if (allGoalIds.size > 0) {
+      const goalsData = await db
+        .select()
+        .from(goals)
+        .where(inArray(goals.id, Array.from(allGoalIds)));
+      goalsData.forEach(goal => goalsMap.set(goal.id, goal));
+    }
 
     return reportsData.map(row => ({
       ...row.report,
@@ -1887,8 +1907,8 @@ export class DatabaseStorage implements IStorage {
         profilePhotoPath: row.user!.profilePhotoPath
       },
       team: row.team || undefined,
-      accomplishmentGoal: row.accomplishmentGoal || undefined,
-      goalsTodayGoal: row.goalsTodayGoal?.id ? { id: row.goalsTodayGoal.id as string, title: row.goalsTodayGoal.title as string } : undefined,
+      accomplishmentGoals: row.report.accomplishmentGoalIds?.map(id => goalsMap.get(id)).filter(Boolean) || [],
+      goalsTodayGoals: row.report.goalsTodayGoalIds?.map(id => goalsMap.get(id)).filter(Boolean) || [],
       blockingIssue: row.blockingIssue || undefined
     })) as any;
   }
