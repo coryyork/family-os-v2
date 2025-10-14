@@ -30,6 +30,7 @@ import GoalsPage from "@/pages/goals-page";
 import GoalDetailsPage from "@/pages/goal-details-page";
 import VisionMapPage from "@/pages/vision-map-page";
 import ProcessMapsPage from "@/pages/process-maps-page";
+import ProcessMapDetailPage from "@/pages/process-map-detail-page";
 import TeamInvitePage from "@/pages/team-invite-page";
 import SettingsPage from "@/pages/settings-page";
 import ProfilePage from "@/pages/profile-page";
@@ -69,6 +70,7 @@ function Router() {
         <ProtectedRoute path="/goals/:goalId" component={GoalDetailsPage} />
         <ProtectedRoute path="/vision-map" component={VisionMapPage} />
         <ProtectedRoute path="/process-maps" component={ProcessMapsPage} />
+        <ProtectedRoute path="/process-maps/:id" component={ProcessMapDetailPage} />
         <ProtectedRoute path="/scorecards" component={ScorecardsPage} />
         <ProtectedRoute path="/scorecards/line-items" component={ScorecardLineItemsPage} />
         <ProtectedRoute path="/scorecards/:id/edit" component={ScorecardEditPage} />

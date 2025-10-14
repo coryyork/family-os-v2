@@ -1,0 +1,551 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useAuth } from "@/hooks/use-auth";
+import { useTeam } from "@/contexts/team-context";
+import { useParams, useLocation } from "wouter";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Card, CardContent } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import { useToast } from "@/hooks/use-toast";
+import { Plus, Trash2, ArrowLeft, User, ChevronLeft, ChevronRight } from "lucide-react";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { ProcessStage, InsertProcessStage, OrgChartSeat } from "@shared/schema";
+
+interface ProcessMapWithStages {
+  id: string;
+  name: string;
+  description: string | null;
+  teamId: string;
+  companyId: string;
+  createdAt: string;
+  updatedAt: string;
+  stages: Array<ProcessStage & {
+    seat: OrgChartSeat | null;
+    assignedUser: { id: string; name: string; email: string } | null;
+  }>;
+}
+
+export default function ProcessMapDetailPage() {
+  const { id } = useParams();
+  const { user } = useAuth();
+  const { selectedTeamId, teams, handleTeamChange } = useTeam();
+  const { toast } = useToast();
+  const [, setLocation] = useLocation();
+  const [isAddStageDialogOpen, setIsAddStageDialogOpen] = useState(false);
+  const [editingStageId, setEditingStageId] = useState<string | null>(null);
+  const [stageName, setStageName] = useState("");
+  const [stageDescription, setStageDescription] = useState("");
+  const [selectedSeatId, setSelectedSeatId] = useState<string>("");
+
+  const { data: processMap, isLoading } = useQuery<ProcessMapWithStages>({
+    queryKey: ["/api/process-maps", id],
+    enabled: !!id,
+  });
+
+  const { data: orgChartSeats = [] } = useQuery<OrgChartSeat[]>({
+    queryKey: ["/api/org-chart/seats"],
+    enabled: !!user?.companyId,
+  });
+
+  const createStageMutation = useMutation({
+    mutationFn: async (data: InsertProcessStage) => {
+      return apiRequest("/api/process-stages", {
+        method: "POST",
+        body: JSON.stringify(data),
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/process-maps", id] });
+      setIsAddStageDialogOpen(false);
+      resetStageForm();
+      toast({
+        title: "Success",
+        description: "Stage added successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to add stage",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateStageMutation = useMutation({
+    mutationFn: async ({ stageId, updates }: { stageId: string; updates: Partial<ProcessStage> }) => {
+      return apiRequest(`/api/process-stages/${stageId}`, {
+        method: "PATCH",
+        body: JSON.stringify(updates),
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/process-maps", id] });
+      setEditingStageId(null);
+      resetStageForm();
+      toast({
+        title: "Success",
+        description: "Stage updated successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update stage",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteStageMutation = useMutation({
+    mutationFn: async (stageId: string) => {
+      return apiRequest(`/api/process-stages/${stageId}`, {
+        method: "DELETE",
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/process-maps", id] });
+      toast({
+        title: "Success",
+        description: "Stage deleted successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete stage",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const resetStageForm = () => {
+    setStageName("");
+    setStageDescription("");
+    setSelectedSeatId("");
+  };
+
+  const handleAddStage = () => {
+    if (!stageName.trim()) {
+      toast({
+        title: "Error",
+        description: "Please enter a stage name",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!processMap) return;
+
+    const maxOrder = processMap.stages.reduce((max, stage) => Math.max(max, stage.stageOrder), -1);
+
+    createStageMutation.mutate({
+      processMapId: processMap.id,
+      name: stageName.trim(),
+      description: stageDescription.trim() || null,
+      seatId: selectedSeatId && selectedSeatId !== "none" ? selectedSeatId : null,
+      stageOrder: maxOrder + 1,
+      slaValue: null,
+      slaUnit: null,
+      touchpoints: null,
+      emotions: null,
+      painPoints: null,
+    });
+  };
+
+  const handleUpdateStage = (stageId: string) => {
+    if (!stageName.trim()) {
+      toast({
+        title: "Error",
+        description: "Please enter a stage name",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    updateStageMutation.mutate({
+      stageId,
+      updates: {
+        name: stageName.trim(),
+        description: stageDescription.trim() || null,
+        seatId: selectedSeatId && selectedSeatId !== "none" ? selectedSeatId : null,
+      },
+    });
+  };
+
+  const handleEditStage = (stage: ProcessStage) => {
+    setEditingStageId(stage.id);
+    setStageName(stage.name);
+    setStageDescription(stage.description || "");
+    setSelectedSeatId(stage.seatId || "");
+    setIsAddStageDialogOpen(true);
+  };
+
+  const handleDeleteStage = (stageId: string) => {
+    if (confirm("Are you sure you want to delete this stage?")) {
+      deleteStageMutation.mutate(stageId);
+    }
+  };
+
+  const handleMoveStage = async (stageId: string, direction: "left" | "right") => {
+    if (!processMap) return;
+
+    const currentIndex = processMap.stages.findIndex(s => s.id === stageId);
+    if (currentIndex === -1) return;
+
+    const targetIndex = direction === "left" ? currentIndex - 1 : currentIndex + 1;
+    if (targetIndex < 0 || targetIndex >= processMap.stages.length) return;
+
+    const currentStage = processMap.stages[currentIndex];
+    const targetStage = processMap.stages[targetIndex];
+
+    try {
+      // Swap stage orders
+      await Promise.all([
+        apiRequest(`/api/process-stages/${currentStage.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ stageOrder: targetStage.stageOrder }),
+        }),
+        apiRequest(`/api/process-stages/${targetStage.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ stageOrder: currentStage.stageOrder }),
+        }),
+      ]);
+
+      queryClient.invalidateQueries({ queryKey: ["/api/process-maps", id] });
+      toast({
+        title: "Success",
+        description: "Stage order updated",
+      });
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to reorder stage",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleDialogClose = () => {
+    setIsAddStageDialogOpen(false);
+    setEditingStageId(null);
+    resetStageForm();
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex h-screen overflow-hidden bg-background">
+        <Sidebar 
+          user={user} 
+          teams={teams || []} 
+          selectedTeamId={selectedTeamId} 
+          onTeamChange={handleTeamChange}
+        />
+        
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <Header 
+            onNewItem={() => {}} 
+            teams={teams || []}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={handleTeamChange}
+            user={user || undefined}
+          />
+          
+          <main className="flex-1 overflow-y-auto bg-white dark:bg-gray-950 p-8">
+            <div className="h-64 bg-gray-100 dark:bg-gray-800 rounded-lg animate-pulse" />
+          </main>
+        </div>
+      </div>
+    );
+  }
+
+  if (!processMap) {
+    return (
+      <div className="flex h-screen overflow-hidden bg-background">
+        <Sidebar 
+          user={user} 
+          teams={teams || []} 
+          selectedTeamId={selectedTeamId} 
+          onTeamChange={handleTeamChange}
+        />
+        
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <Header 
+            onNewItem={() => {}} 
+            teams={teams || []}
+            selectedTeamId={selectedTeamId}
+            onTeamChange={handleTeamChange}
+            user={user || undefined}
+          />
+          
+          <main className="flex-1 overflow-y-auto bg-white dark:bg-gray-950 p-8">
+            <div className="max-w-6xl mx-auto text-center">
+              <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-4">Process Not Found</h2>
+              <Button onClick={() => setLocation("/process-maps")} data-testid="button-back-to-list">
+                <ArrowLeft className="h-4 w-4 mr-2" />
+                Back to Process Maps
+              </Button>
+            </div>
+          </main>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-background">
+      <Sidebar 
+        user={user} 
+        teams={teams || []} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={handleTeamChange}
+      />
+      
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <Header 
+          onNewItem={() => setIsAddStageDialogOpen(true)} 
+          teams={teams || []}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={handleTeamChange}
+          user={user || undefined}
+        />
+        
+        <main className="flex-1 overflow-y-auto bg-white dark:bg-gray-950">
+          <div className="p-8">
+            <div className="max-w-7xl mx-auto">
+              <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center gap-4">
+                  <Button
+                    variant="outline"
+                    onClick={() => setLocation("/process-maps")}
+                    data-testid="button-back"
+                  >
+                    <ArrowLeft className="h-4 w-4 mr-2" />
+                    Back
+                  </Button>
+                  <div>
+                    <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100" data-testid="text-process-name">
+                      {processMap.name}
+                    </h1>
+                    {processMap.description && (
+                      <p className="text-gray-600 dark:text-gray-400 mt-1" data-testid="text-process-description">
+                        {processMap.description}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <Button 
+                  onClick={() => setIsAddStageDialogOpen(true)}
+                  data-testid="button-add-stage"
+                >
+                  <Plus className="h-4 w-4 mr-2" />
+                  Add Stage
+                </Button>
+              </div>
+
+              {processMap.stages.length === 0 ? (
+                <Card className="border-dashed" data-testid="card-empty-stages">
+                  <CardContent className="flex flex-col items-center justify-center py-12">
+                    <div className="rounded-full bg-gray-100 dark:bg-gray-800 p-4 mb-4">
+                      <Plus className="h-8 w-8 text-gray-400" />
+                    </div>
+                    <h3 className="text-lg font-semibold mb-2 text-gray-900 dark:text-gray-100">No stages yet</h3>
+                    <p className="text-gray-600 dark:text-gray-400 text-center mb-4 max-w-md">
+                      Add stages to build your process flow. Each stage represents a step in your workflow.
+                    </p>
+                    <Button onClick={() => setIsAddStageDialogOpen(true)} data-testid="button-add-first-stage">
+                      <Plus className="h-4 w-4 mr-2" />
+                      Add First Stage
+                    </Button>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="bg-gray-50 dark:bg-gray-900 rounded-lg p-6 overflow-x-auto" data-testid="container-process-flow">
+                  <div className="flex items-stretch gap-4 min-w-max pb-4">
+                    {processMap.stages.map((stage, index) => (
+                      <div key={stage.id} className="flex items-center gap-4">
+                        <Card 
+                          className="w-64 hover:shadow-lg transition-shadow group"
+                          data-testid={`card-stage-${stage.id}`}
+                        >
+                          <CardContent className="p-4">
+                            <div className="flex items-start justify-between mb-3">
+                              <div className="flex-1">
+                                <div className="flex items-center gap-2 mb-1">
+                                  <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-400 flex items-center justify-center text-sm font-semibold">
+                                    {index + 1}
+                                  </div>
+                                  <h3 
+                                    className="font-semibold text-gray-900 dark:text-gray-100 cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
+                                    onClick={() => handleEditStage(stage)}
+                                    data-testid={`text-stage-name-${stage.id}`}
+                                  >
+                                    {stage.name}
+                                  </h3>
+                                </div>
+                                {stage.description && (
+                                  <p className="text-sm text-gray-600 dark:text-gray-400 ml-10" data-testid={`text-stage-description-${stage.id}`}>
+                                    {stage.description}
+                                  </p>
+                                )}
+                              </div>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleDeleteStage(stage.id)}
+                                className="opacity-0 group-hover:opacity-100 transition-opacity text-gray-400 hover:text-red-600 dark:hover:text-red-400"
+                                data-testid={`button-delete-stage-${stage.id}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+
+                            {processMap.stages.length > 1 && (
+                              <div className="flex gap-1 mt-3">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => handleMoveStage(stage.id, "left")}
+                                  disabled={index === 0}
+                                  className="flex-1"
+                                  data-testid={`button-move-left-${stage.id}`}
+                                >
+                                  <ChevronLeft className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => handleMoveStage(stage.id, "right")}
+                                  disabled={index === processMap.stages.length - 1}
+                                  className="flex-1"
+                                  data-testid={`button-move-right-${stage.id}`}
+                                >
+                                  <ChevronRight className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            )}
+
+                            {stage.seat ? (
+                              <div className="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700">
+                                <div className="flex items-center gap-2 text-sm">
+                                  <User className="h-4 w-4 text-gray-400" />
+                                  <div>
+                                    <div className="font-medium text-gray-700 dark:text-gray-300" data-testid={`text-seat-title-${stage.id}`}>
+                                      {stage.seat.title}
+                                    </div>
+                                    {stage.assignedUser && (
+                                      <div className="text-xs text-gray-500 dark:text-gray-400" data-testid={`text-assigned-user-${stage.id}`}>
+                                        {stage.assignedUser.name}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700">
+                                <button
+                                  onClick={() => handleEditStage(stage)}
+                                  className="text-sm text-blue-600 dark:text-blue-400 hover:underline"
+                                  data-testid={`button-assign-seat-${stage.id}`}
+                                >
+                                  Assign seat
+                                </button>
+                              </div>
+                            )}
+                          </CardContent>
+                        </Card>
+
+                        {index < processMap.stages.length - 1 && (
+                          <div className="flex items-center justify-center text-gray-400" data-testid={`arrow-${index}`}>
+                            <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                            </svg>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </main>
+      </div>
+
+      <Dialog open={isAddStageDialogOpen} onOpenChange={handleDialogClose}>
+        <DialogContent data-testid="dialog-stage-form">
+          <DialogHeader>
+            <DialogTitle>{editingStageId ? "Edit Stage" : "Add New Stage"}</DialogTitle>
+            <DialogDescription>
+              {editingStageId ? "Update the stage details" : "Add a new stage to your process flow"}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="stage-name">Stage Name</Label>
+              <Input
+                id="stage-name"
+                placeholder="e.g., Lead Qualification, Proposal Review"
+                value={stageName}
+                onChange={(e) => setStageName(e.target.value)}
+                data-testid="input-stage-name"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="stage-description">Description (Optional)</Label>
+              <Textarea
+                id="stage-description"
+                placeholder="Describe what happens in this stage..."
+                value={stageDescription}
+                onChange={(e) => setStageDescription(e.target.value)}
+                rows={3}
+                data-testid="input-stage-description"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="seat-assignment">Assign to Seat (Optional)</Label>
+              <Select value={selectedSeatId} onValueChange={setSelectedSeatId}>
+                <SelectTrigger id="seat-assignment" data-testid="select-seat">
+                  <SelectValue placeholder="Select a seat..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none" data-testid="option-no-seat">No seat assigned</SelectItem>
+                  {orgChartSeats.map((seat) => (
+                    <SelectItem key={seat.id} value={seat.id} data-testid={`option-seat-${seat.id}`}>
+                      {seat.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={handleDialogClose}
+              data-testid="button-cancel-stage"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => editingStageId ? handleUpdateStage(editingStageId) : handleAddStage()}
+              disabled={createStageMutation.isPending || updateStageMutation.isPending}
+              data-testid="button-submit-stage"
+            >
+              {(createStageMutation.isPending || updateStageMutation.isPending) 
+                ? "Saving..." 
+                : editingStageId ? "Update Stage" : "Add Stage"
+              }
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
