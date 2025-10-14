@@ -57,6 +57,13 @@ Preferred communication style: Simple, everyday language.
 - **Recurring Todo Scheduler**: Background task for creating recurring todo instances.
 - **Google Calendar Integration**: Read-only display of user's Google Calendar events.
 - **SendGrid Inbound Email**: Webhook for parsing inbound emails to create todos.
+- **Process Mapper**: Visual process mapping tool where teams own processes and org chart seats own individual stages. Features include:
+  - **Quick Templates**: Three pre-built templates (E-commerce Order Fulfillment, SaaS Customer Onboarding, Customer Support Ticket) with 6 pre-configured stages each
+  - **Stage Details**: Each stage includes name, description, SLA (value + unit: minutes/hours/days), touchpoints, emotions, and pain points (stored as text arrays)
+  - **Visual Flow**: Left-to-right horizontal stage display with numbered indicators and arrows between stages
+  - **Stage Reordering**: Move left/right buttons to reorder stages (swaps stageOrder values)
+  - **Seat Assignment**: Stages can be assigned to org chart seats, showing assigned users
+  - **Compensating Transactions**: If template stage creation fails, the process map is automatically deleted to prevent partial states
 
 # External Dependencies
 

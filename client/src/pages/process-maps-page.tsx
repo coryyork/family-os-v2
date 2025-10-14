@@ -12,10 +12,50 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { Plus, Trash2, ArrowRight } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ProcessMap, InsertProcessMap } from "@shared/schema";
+
+const PROCESS_TEMPLATES = {
+  ecommerce: {
+    name: "E-commerce Order Fulfillment",
+    description: "Complete order processing from cart to delivery",
+    stages: [
+      { name: "Cart Checkout", description: "Customer completes purchase", slaValue: 5, slaUnit: "minutes" as const, touchpoints: ["Website", "Email"], emotions: ["Excited", "Anxious"], painPoints: ["Payment errors", "Unclear shipping costs"] },
+      { name: "Payment Processing", description: "Verify and process payment", slaValue: 2, slaUnit: "minutes" as const, touchpoints: ["Payment Gateway"], emotions: ["Hopeful", "Worried"], painPoints: ["Payment declined", "Security concerns"] },
+      { name: "Order Confirmation", description: "Send order confirmation", slaValue: 10, slaUnit: "minutes" as const, touchpoints: ["Email", "SMS"], emotions: ["Relieved", "Happy"], painPoints: ["No confirmation received"] },
+      { name: "Warehouse Picking", description: "Pick items from inventory", slaValue: 4, slaUnit: "hours" as const, touchpoints: ["Warehouse System"], emotions: ["Anticipation"], painPoints: ["Out of stock", "Wrong items"] },
+      { name: "Packing & Shipping", description: "Pack and ship order", slaValue: 1, slaUnit: "days" as const, touchpoints: ["Shipping Carrier"], emotions: ["Excited"], painPoints: ["Packaging damage", "Delayed shipping"] },
+      { name: "Delivery", description: "Deliver to customer", slaValue: 5, slaUnit: "days" as const, touchpoints: ["Courier", "Tracking"], emotions: ["Eager", "Impatient"], painPoints: ["Late delivery", "Package lost"] },
+    ],
+  },
+  saas: {
+    name: "SaaS Customer Onboarding",
+    description: "New user signup to product activation",
+    stages: [
+      { name: "Sign Up", description: "Create account and verify email", slaValue: 5, slaUnit: "minutes" as const, touchpoints: ["Website", "Email"], emotions: ["Curious", "Hopeful"], painPoints: ["Complex form", "Email verification delay"] },
+      { name: "Welcome & Setup", description: "Initial account configuration", slaValue: 30, slaUnit: "minutes" as const, touchpoints: ["Onboarding Email", "In-app Guide"], emotions: ["Overwhelmed", "Motivated"], painPoints: ["Too many options", "Unclear next steps"] },
+      { name: "First Value", description: "Complete first meaningful action", slaValue: 2, slaUnit: "hours" as const, touchpoints: ["Product Tour", "Support Chat"], emotions: ["Confused", "Accomplished"], painPoints: ["Feature discovery", "Learning curve"] },
+      { name: "Integration Setup", description: "Connect external tools", slaValue: 1, slaUnit: "days" as const, touchpoints: ["API Docs", "Integration Wizard"], emotions: ["Frustrated", "Determined"], painPoints: ["Complex setup", "Missing documentation"] },
+      { name: "Team Invitation", description: "Invite team members", slaValue: 2, slaUnit: "days" as const, touchpoints: ["Invite Email", "Dashboard"], emotions: ["Collaborative"], painPoints: ["Permission confusion", "Invite not received"] },
+      { name: "Full Activation", description: "Regular product usage", slaValue: 7, slaUnit: "days" as const, touchpoints: ["Usage Emails", "Success Team"], emotions: ["Confident", "Satisfied"], painPoints: ["Feature gaps", "Support needs"] },
+    ],
+  },
+  support: {
+    name: "Customer Support Ticket",
+    description: "Issue resolution workflow from ticket to closure",
+    stages: [
+      { name: "Ticket Submission", description: "Customer submits issue", slaValue: 1, slaUnit: "minutes" as const, touchpoints: ["Support Form", "Email", "Chat"], emotions: ["Frustrated", "Urgent"], painPoints: ["Form complexity", "No immediate response"] },
+      { name: "Triage & Assignment", description: "Categorize and assign to agent", slaValue: 15, slaUnit: "minutes" as const, touchpoints: ["Ticket System"], emotions: ["Waiting"], painPoints: ["Wrong assignment", "Duplicate tickets"] },
+      { name: "First Response", description: "Initial acknowledgment", slaValue: 1, slaUnit: "hours" as const, touchpoints: ["Email", "Portal"], emotions: ["Hopeful", "Impatient"], painPoints: ["Generic response", "Long wait"] },
+      { name: "Investigation", description: "Troubleshoot and diagnose", slaValue: 4, slaUnit: "hours" as const, touchpoints: ["Phone", "Screen Share"], emotions: ["Anxious", "Collaborative"], painPoints: ["Repeat information", "No progress"] },
+      { name: "Resolution", description: "Implement fix or workaround", slaValue: 1, slaUnit: "days" as const, touchpoints: ["Email", "Knowledge Base"], emotions: ["Relieved"], painPoints: ["Incomplete fix", "Unclear instructions"] },
+      { name: "Follow-up", description: "Confirm resolution", slaValue: 2, slaUnit: "days" as const, touchpoints: ["Survey", "Email"], emotions: ["Satisfied", "Indifferent"], painPoints: ["Too many surveys", "No response needed"] },
+    ],
+  },
+};
 
 export default function ProcessMapsPage() {
   const { user } = useAuth();
@@ -25,6 +65,8 @@ export default function ProcessMapsPage() {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [newProcessName, setNewProcessName] = useState("");
   const [newProcessDescription, setNewProcessDescription] = useState("");
+  const [selectedTemplate, setSelectedTemplate] = useState<string>("");
+  const [isCreating, setIsCreating] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [processToDelete, setProcessToDelete] = useState<string | null>(null);
 
@@ -78,7 +120,7 @@ export default function ProcessMapsPage() {
     },
   });
 
-  const handleCreateProcess = () => {
+  const handleCreateProcess = async () => {
     if (!newProcessName.trim()) {
       toast({
         title: "Error",
@@ -97,11 +139,83 @@ export default function ProcessMapsPage() {
       return;
     }
 
-    createProcessMutation.mutate({
-      name: newProcessName.trim(),
-      description: newProcessDescription.trim() || null,
-      teamId: selectedTeamId,
-    });
+    setIsCreating(true);
+    
+    try {
+      const response = await apiRequest("POST", "/api/process-maps", {
+        name: newProcessName.trim(),
+        description: newProcessDescription.trim() || null,
+        teamId: selectedTeamId,
+      });
+      
+      const processMap = await response.json();
+      
+      // If a template is selected, create stages from template
+      if (selectedTemplate && selectedTemplate !== "none" && PROCESS_TEMPLATES[selectedTemplate as keyof typeof PROCESS_TEMPLATES]) {
+        const template = PROCESS_TEMPLATES[selectedTemplate as keyof typeof PROCESS_TEMPLATES];
+        
+        try {
+          // Create stages sequentially with proper ordering
+          for (let i = 0; i < template.stages.length; i++) {
+            const stage = template.stages[i];
+            await apiRequest("POST", "/api/process-stages", {
+              processMapId: processMap.id,
+              name: stage.name,
+              description: stage.description,
+              seatId: null,
+              stageOrder: i,
+              slaValue: stage.slaValue,
+              slaUnit: stage.slaUnit,
+              touchpoints: stage.touchpoints,
+              emotions: stage.emotions,
+              painPoints: stage.painPoints,
+            });
+          }
+        } catch (stageError) {
+          // If stage creation fails, delete the process map to avoid partial state
+          const deleteResponse = await apiRequest("DELETE", `/api/process-maps/${processMap.id}`);
+          if (!deleteResponse.ok) {
+            console.error("Failed to cleanup process map after stage creation error");
+          }
+          throw new Error("Failed to create template stages. Please try again.");
+        }
+      }
+      
+      // Only proceed with success flow if everything completed
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "process-maps"] });
+      setIsCreateDialogOpen(false);
+      setNewProcessName("");
+      setNewProcessDescription("");
+      setSelectedTemplate("");
+      setIsCreating(false);
+      
+      toast({
+        title: "Success",
+        description: selectedTemplate && selectedTemplate !== "none" ? "Process map created with template stages" : "Process map created successfully",
+      });
+      
+      // Navigate to the detail page
+      setLocation(`/process-maps/${processMap.id}`);
+    } catch (error) {
+      setIsCreating(false);
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to create process map",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleTemplateChange = (templateKey: string) => {
+    setSelectedTemplate(templateKey);
+    if (templateKey && PROCESS_TEMPLATES[templateKey as keyof typeof PROCESS_TEMPLATES]) {
+      const template = PROCESS_TEMPLATES[templateKey as keyof typeof PROCESS_TEMPLATES];
+      setNewProcessName(template.name);
+      setNewProcessDescription(template.description);
+    } else {
+      setNewProcessName("");
+      setNewProcessDescription("");
+    }
   };
 
   const handleDeleteProcess = (id: string) => {
@@ -275,6 +389,25 @@ export default function ProcessMapsPage() {
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
+              <Label htmlFor="template">Quick Start Template (Optional)</Label>
+              <Select value={selectedTemplate} onValueChange={handleTemplateChange}>
+                <SelectTrigger id="template" data-testid="select-template">
+                  <SelectValue placeholder="Start from scratch or use a template..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none" data-testid="option-no-template">Start from scratch</SelectItem>
+                  <SelectItem value="ecommerce" data-testid="option-template-ecommerce">E-commerce Order Fulfillment</SelectItem>
+                  <SelectItem value="saas" data-testid="option-template-saas">SaaS Customer Onboarding</SelectItem>
+                  <SelectItem value="support" data-testid="option-template-support">Customer Support Ticket</SelectItem>
+                </SelectContent>
+              </Select>
+              {selectedTemplate && selectedTemplate !== "none" && (
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Template will create a process with pre-configured stages, SLAs, and touchpoints
+                </p>
+              )}
+            </div>
+            <div className="space-y-2">
               <Label htmlFor="process-name">Process Name</Label>
               <Input
                 id="process-name"
@@ -303,6 +436,7 @@ export default function ProcessMapsPage() {
                 setIsCreateDialogOpen(false);
                 setNewProcessName("");
                 setNewProcessDescription("");
+                setSelectedTemplate("");
               }}
               data-testid="button-cancel-create"
             >
@@ -310,10 +444,10 @@ export default function ProcessMapsPage() {
             </Button>
             <Button
               onClick={handleCreateProcess}
-              disabled={createProcessMutation.isPending}
+              disabled={isCreating}
               data-testid="button-submit-create"
             >
-              {createProcessMutation.isPending ? "Creating..." : "Create Process"}
+              {isCreating ? (selectedTemplate && selectedTemplate !== "none" ? "Creating with template..." : "Creating...") : "Create Process"}
             </Button>
           </DialogFooter>
         </DialogContent>
