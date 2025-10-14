@@ -16,7 +16,6 @@ import { formatDistanceToNow } from "date-fns";
 import { Clock, Target, AlertCircle, Users } from "lucide-react";
 
 const dailyPulseSchema = z.object({
-  teamId: z.string().min(1, "Team is required"),
   accomplishmentsYesterday: z.string().min(1, "Please describe what you accomplished yesterday"),
   accomplishmentGoalId: z.string().optional(),
   goalsToday: z.string().min(1, "Please describe your goals for today"),
@@ -30,11 +29,6 @@ type DailyPulseForm = z.infer<typeof dailyPulseSchema>;
 export default function DailyPulsePage() {
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState("submit");
-
-  // Fetch user's teams
-  const { data: teams = [] } = useQuery({
-    queryKey: ["/api/teams"],
-  });
 
   // Fetch user's goals
   const { data: goals = [] } = useQuery({
@@ -64,7 +58,6 @@ export default function DailyPulsePage() {
   const form = useForm<DailyPulseForm>({
     resolver: zodResolver(dailyPulseSchema),
     defaultValues: {
-      teamId: "",
       accomplishmentsYesterday: "",
       accomplishmentGoalId: undefined,
       goalsToday: "",
@@ -84,10 +77,7 @@ export default function DailyPulsePage() {
         blockingIssueId: data.blockingIssueId || undefined,
         reportDate: new Date().toISOString(),
       };
-      return apiRequest("/api/daily-pulse", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
+      return apiRequest("POST", "/api/daily-pulse", payload);
     },
     onSuccess: () => {
       toast({
@@ -137,31 +127,6 @@ export default function DailyPulsePage() {
             <CardContent>
               <Form {...form}>
                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-                  <FormField
-                    control={form.control}
-                    name="teamId"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Team</FormLabel>
-                        <Select onValueChange={field.onChange} value={field.value}>
-                          <FormControl>
-                            <SelectTrigger data-testid="select-team">
-                              <SelectValue placeholder="Select a team" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {teams.map((team: any) => (
-                              <SelectItem key={team.id} value={team.id} data-testid={`option-team-${team.id}`}>
-                                {team.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
                   {yesterdayData && (
                     <div className="flex items-center gap-2 p-3 bg-muted rounded-md" data-testid="display-yesterday-hours">
                       <Clock className="h-4 w-4 text-muted-foreground" />
