@@ -5,6 +5,7 @@ import {
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees,
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, dailyPulseReports,
+  processMaps, processStages,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -49,7 +50,9 @@ import {
   type VisionAnnual, type InsertVisionAnnual,
   type VisionAnnualGoalSlot, type InsertVisionAnnualGoalSlot,
   type VisionQuarterly, type InsertVisionQuarterly,
-  type DailyPulseReport, type InsertDailyPulseReport
+  type DailyPulseReport, type InsertDailyPulseReport,
+  type ProcessMap, type InsertProcessMap,
+  type ProcessStage, type InsertProcessStage
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -483,6 +486,17 @@ export interface IStorage {
   updateVisionQuarterlyGoalSlot(id: string, goalId: string | null, companyId: string): Promise<VisionQuarterlyGoalSlot>;
   createVisionQuarterlyGoalSlot(data: InsertVisionQuarterlyGoalSlot): Promise<VisionQuarterlyGoalSlot>;
   deleteVisionQuarterlyGoalSlot(id: string, companyId: string): Promise<void>;
+  
+  // Process Mapper methods
+  getProcessMaps(teamId: string, companyId: string): Promise<any[]>;
+  getProcessMapById(id: string, companyId: string): Promise<any | undefined>;
+  createProcessMap(data: InsertProcessMap, companyId: string): Promise<ProcessMap>;
+  updateProcessMap(id: string, updates: Partial<ProcessMap>, companyId: string): Promise<ProcessMap>;
+  deleteProcessMap(id: string, companyId: string): Promise<void>;
+  getProcessStages(processMapId: string, companyId: string): Promise<any[]>;
+  createProcessStage(data: InsertProcessStage): Promise<ProcessStage>;
+  updateProcessStage(id: string, updates: Partial<ProcessStage>, companyId: string): Promise<ProcessStage>;
+  deleteProcessStage(id: string, companyId: string): Promise<void>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -6214,6 +6228,169 @@ export class DatabaseStorage implements IStorage {
     }
 
     return result;
+  }
+
+  // Process Mapper methods
+  async getProcessMaps(teamId: string, companyId: string): Promise<any[]> {
+    const results = await db
+      .select()
+      .from(processMaps)
+      .where(and(
+        eq(processMaps.teamId, teamId),
+        eq(processMaps.companyId, companyId)
+      ))
+      .orderBy(desc(processMaps.createdAt));
+    
+    return results;
+  }
+
+  async getProcessMapById(id: string, companyId: string): Promise<any | undefined> {
+    const [processMap] = await db
+      .select()
+      .from(processMaps)
+      .where(and(
+        eq(processMaps.id, id),
+        eq(processMaps.companyId, companyId)
+      ));
+    
+    if (!processMap) return undefined;
+
+    // Get stages with seat and user details
+    const stages = await db
+      .select({
+        stage: processStages,
+        seat: orgChartSeats,
+        assignedUser: users
+      })
+      .from(processStages)
+      .leftJoin(orgChartSeats, eq(processStages.seatId, orgChartSeats.id))
+      .leftJoin(users, eq(orgChartSeats.assignedUserId, users.id))
+      .where(eq(processStages.processMapId, id))
+      .orderBy(asc(processStages.stageOrder));
+
+    return {
+      ...processMap,
+      stages: stages.map(s => ({
+        ...s.stage,
+        seat: s.seat,
+        assignedUser: s.assignedUser
+      }))
+    };
+  }
+
+  async createProcessMap(data: InsertProcessMap, companyId: string): Promise<ProcessMap> {
+    const [processMap] = await db
+      .insert(processMaps)
+      .values({ ...data, companyId })
+      .returning();
+    
+    return processMap;
+  }
+
+  async updateProcessMap(id: string, updates: Partial<ProcessMap>, companyId: string): Promise<ProcessMap> {
+    const [processMap] = await db
+      .update(processMaps)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(and(
+        eq(processMaps.id, id),
+        eq(processMaps.companyId, companyId)
+      ))
+      .returning();
+    
+    return processMap;
+  }
+
+  async deleteProcessMap(id: string, companyId: string): Promise<void> {
+    await db
+      .delete(processMaps)
+      .where(and(
+        eq(processMaps.id, id),
+        eq(processMaps.companyId, companyId)
+      ));
+  }
+
+  async getProcessStages(processMapId: string, companyId: string): Promise<any[]> {
+    // Verify process map belongs to company
+    const [processMap] = await db
+      .select()
+      .from(processMaps)
+      .where(and(
+        eq(processMaps.id, processMapId),
+        eq(processMaps.companyId, companyId)
+      ));
+    
+    if (!processMap) return [];
+
+    const stages = await db
+      .select({
+        stage: processStages,
+        seat: orgChartSeats,
+        assignedUser: users
+      })
+      .from(processStages)
+      .leftJoin(orgChartSeats, eq(processStages.seatId, orgChartSeats.id))
+      .leftJoin(users, eq(orgChartSeats.assignedUserId, users.id))
+      .where(eq(processStages.processMapId, processMapId))
+      .orderBy(asc(processStages.stageOrder));
+
+    return stages.map(s => ({
+      ...s.stage,
+      seat: s.seat,
+      assignedUser: s.assignedUser
+    }));
+  }
+
+  async createProcessStage(data: InsertProcessStage): Promise<ProcessStage> {
+    const [stage] = await db
+      .insert(processStages)
+      .values(data)
+      .returning();
+    
+    return stage;
+  }
+
+  async updateProcessStage(id: string, updates: Partial<ProcessStage>, companyId: string): Promise<ProcessStage> {
+    // Verify stage belongs to process map in company
+    const [existingStage] = await db
+      .select({ stage: processStages, processMap: processMaps })
+      .from(processStages)
+      .innerJoin(processMaps, eq(processStages.processMapId, processMaps.id))
+      .where(and(
+        eq(processStages.id, id),
+        eq(processMaps.companyId, companyId)
+      ));
+    
+    if (!existingStage) {
+      throw new Error('Stage not found or access denied');
+    }
+
+    const [stage] = await db
+      .update(processStages)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(processStages.id, id))
+      .returning();
+    
+    return stage;
+  }
+
+  async deleteProcessStage(id: string, companyId: string): Promise<void> {
+    // Verify stage belongs to process map in company
+    const [existingStage] = await db
+      .select({ stage: processStages, processMap: processMaps })
+      .from(processStages)
+      .innerJoin(processMaps, eq(processStages.processMapId, processMaps.id))
+      .where(and(
+        eq(processStages.id, id),
+        eq(processMaps.companyId, companyId)
+      ));
+    
+    if (!existingStage) {
+      throw new Error('Stage not found or access denied');
+    }
+
+    await db
+      .delete(processStages)
+      .where(eq(processStages.id, id));
   }
 }
 

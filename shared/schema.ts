@@ -32,6 +32,9 @@ export const meetingAttendeeStatusEnum = pgEnum("meeting_attendee_status", ["inv
 // IDS (Identify, Discuss, Solve) framework enum
 export const idsStageEnum = pgEnum("ids_stage", ["identify", "discuss", "solve"]);
 
+// Process Mapper SLA unit enum
+export const slaUnitEnum = pgEnum("sla_unit", ["minutes", "hours", "days"]);
+
 // Companies table
 export const companies = pgTable("companies", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -1545,6 +1548,57 @@ export const visionQuarterlyGoalSlotsRelations = relations(visionQuarterlyGoalSl
   }),
 }));
 
+// Process Mapper tables
+export const processMaps = pgTable("process_maps", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  description: text("description"),
+  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  companyId: varchar("company_id").references(() => companies.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const processStages = pgTable("process_stages", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  processMapId: varchar("process_map_id").references(() => processMaps.id, { onDelete: "cascade" }).notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  seatId: varchar("seat_id").references(() => orgChartSeats.id), // Seat owner (nullable)
+  slaValue: integer("sla_value"), // SLA numeric value
+  slaUnit: slaUnitEnum("sla_unit"), // minutes, hours, days
+  touchpoints: text("touchpoints").array(), // Array of touchpoint strings
+  emotions: text("emotions").array(), // Array of emotion strings
+  painPoints: text("pain_points").array(), // Array of pain point strings
+  stageOrder: integer("stage_order").notNull().default(0), // For ordering stages left-to-right
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Process Mapper relations
+export const processMapsRelations = relations(processMaps, ({ one, many }) => ({
+  team: one(teams, {
+    fields: [processMaps.teamId],
+    references: [teams.id],
+  }),
+  company: one(companies, {
+    fields: [processMaps.companyId],
+    references: [companies.id],
+  }),
+  stages: many(processStages),
+}));
+
+export const processStagesRelations = relations(processStages, ({ one }) => ({
+  processMap: one(processMaps, {
+    fields: [processStages.processMapId],
+    references: [processMaps.id],
+  }),
+  seat: one(orgChartSeats, {
+    fields: [processStages.seatId],
+    references: [orgChartSeats.id],
+  }),
+}));
+
 // Vision Map schemas and types
 export const insertVisionMapSchema = createInsertSchema(visionMaps).omit({
   id: true,
@@ -1586,3 +1640,22 @@ export type VisionQuarterly = typeof visionQuarterlies.$inferSelect;
 export type InsertVisionQuarterly = z.infer<typeof insertVisionQuarterlySchema>;
 export type VisionQuarterlyGoalSlot = typeof visionQuarterlyGoalSlots.$inferSelect;
 export type InsertVisionQuarterlyGoalSlot = z.infer<typeof insertVisionQuarterlyGoalSlotSchema>;
+
+// Process Mapper schemas and types
+export const insertProcessMapSchema = createInsertSchema(processMaps).omit({
+  id: true,
+  companyId: true, // Set server-side
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertProcessStageSchema = createInsertSchema(processStages).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type ProcessMap = typeof processMaps.$inferSelect;
+export type InsertProcessMap = z.infer<typeof insertProcessMapSchema>;
+export type ProcessStage = typeof processStages.$inferSelect;
+export type InsertProcessStage = z.infer<typeof insertProcessStageSchema>;
