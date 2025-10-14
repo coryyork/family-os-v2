@@ -44,6 +44,7 @@ import MeetingRoomPage from "@/pages/meeting-room-page";
 import AISettingsPage from "@/pages/ai-settings-page";
 import KnowledgeBasePage from "@/pages/knowledge-base-page";
 import InstallPage from "@/pages/install-page";
+import DailyPulsePage from "@/pages/daily-pulse-page";
 
 function Router() {
   const { user } = useAuth();
@@ -76,6 +77,7 @@ function Router() {
         <ProtectedRoute path="/meetings/:meetingId" component={MeetingRoomPage} />
         <ProtectedRoute path="/knowledge-base" component={KnowledgeBasePage} />
         <ProtectedRoute path="/timesheets" component={TimesheetsPage} />
+        <ProtectedRoute path="/daily-pulse" component={DailyPulsePage} />
         <ProtectedRoute path="/settings" component={SettingsPage} />
         <ProtectedRoute path="/settings/ai" component={AISettingsPage} />
         <ProtectedRoute path="/profile/:userId" component={ProfilePage} />
