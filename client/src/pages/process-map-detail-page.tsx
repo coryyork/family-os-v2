@@ -42,6 +42,11 @@ export default function ProcessMapDetailPage() {
   const [stageName, setStageName] = useState("");
   const [stageDescription, setStageDescription] = useState("");
   const [selectedSeatId, setSelectedSeatId] = useState<string>("");
+  const [slaValue, setSlaValue] = useState<string>("");
+  const [slaUnit, setSlaUnit] = useState<string>("hours");
+  const [touchpoints, setTouchpoints] = useState<string>("");
+  const [emotions, setEmotions] = useState<string>("");
+  const [painPoints, setPainPoints] = useState<string>("");
 
   const { data: processMap, isLoading } = useQuery<ProcessMapWithStages>({
     queryKey: ["/api/process-maps", id],
@@ -55,10 +60,7 @@ export default function ProcessMapDetailPage() {
 
   const createStageMutation = useMutation({
     mutationFn: async (data: InsertProcessStage) => {
-      return apiRequest("/api/process-stages", {
-        method: "POST",
-        body: JSON.stringify(data),
-      });
+      return apiRequest("POST", "/api/process-stages", data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/process-maps", id] });
@@ -80,10 +82,7 @@ export default function ProcessMapDetailPage() {
 
   const updateStageMutation = useMutation({
     mutationFn: async ({ stageId, updates }: { stageId: string; updates: Partial<ProcessStage> }) => {
-      return apiRequest(`/api/process-stages/${stageId}`, {
-        method: "PATCH",
-        body: JSON.stringify(updates),
-      });
+      return apiRequest("PATCH", `/api/process-stages/${stageId}`, updates);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/process-maps", id] });
@@ -105,9 +104,7 @@ export default function ProcessMapDetailPage() {
 
   const deleteStageMutation = useMutation({
     mutationFn: async (stageId: string) => {
-      return apiRequest(`/api/process-stages/${stageId}`, {
-        method: "DELETE",
-      });
+      return apiRequest("DELETE", `/api/process-stages/${stageId}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/process-maps", id] });
@@ -129,6 +126,11 @@ export default function ProcessMapDetailPage() {
     setStageName("");
     setStageDescription("");
     setSelectedSeatId("");
+    setSlaValue("");
+    setSlaUnit("hours");
+    setTouchpoints("");
+    setEmotions("");
+    setPainPoints("");
   };
 
   const handleAddStage = () => {
@@ -151,11 +153,11 @@ export default function ProcessMapDetailPage() {
       description: stageDescription.trim() || null,
       seatId: selectedSeatId && selectedSeatId !== "none" ? selectedSeatId : null,
       stageOrder: maxOrder + 1,
-      slaValue: null,
-      slaUnit: null,
-      touchpoints: null,
-      emotions: null,
-      painPoints: null,
+      slaValue: slaValue ? parseInt(slaValue) : null,
+      slaUnit: slaValue ? (slaUnit as "minutes" | "hours" | "days") : null,
+      touchpoints: touchpoints.trim() ? touchpoints.split(",").map(t => t.trim()).filter(Boolean) : null,
+      emotions: emotions.trim() ? emotions.split(",").map(e => e.trim()).filter(Boolean) : null,
+      painPoints: painPoints.trim() ? painPoints.split(",").map(p => p.trim()).filter(Boolean) : null,
     });
   };
 
@@ -175,6 +177,11 @@ export default function ProcessMapDetailPage() {
         name: stageName.trim(),
         description: stageDescription.trim() || null,
         seatId: selectedSeatId && selectedSeatId !== "none" ? selectedSeatId : null,
+        slaValue: slaValue ? parseInt(slaValue) : null,
+        slaUnit: slaValue ? (slaUnit as "minutes" | "hours" | "days") : null,
+        touchpoints: touchpoints.trim() ? touchpoints.split(",").map(t => t.trim()).filter(Boolean) : null,
+        emotions: emotions.trim() ? emotions.split(",").map(e => e.trim()).filter(Boolean) : null,
+        painPoints: painPoints.trim() ? painPoints.split(",").map(p => p.trim()).filter(Boolean) : null,
       },
     });
   };
@@ -184,6 +191,11 @@ export default function ProcessMapDetailPage() {
     setStageName(stage.name);
     setStageDescription(stage.description || "");
     setSelectedSeatId(stage.seatId || "");
+    setSlaValue(stage.slaValue ? String(stage.slaValue) : "");
+    setSlaUnit(stage.slaUnit || "hours");
+    setTouchpoints(stage.touchpoints?.join(", ") || "");
+    setEmotions(stage.emotions?.join(", ") || "");
+    setPainPoints(stage.painPoints?.join(", ") || "");
     setIsAddStageDialogOpen(true);
   };
 
@@ -208,14 +220,8 @@ export default function ProcessMapDetailPage() {
     try {
       // Swap stage orders
       await Promise.all([
-        apiRequest(`/api/process-stages/${currentStage.id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ stageOrder: targetStage.stageOrder }),
-        }),
-        apiRequest(`/api/process-stages/${targetStage.id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ stageOrder: currentStage.stageOrder }),
-        }),
+        apiRequest("PATCH", `/api/process-stages/${currentStage.id}`, { stageOrder: targetStage.stageOrder }),
+        apiRequest("PATCH", `/api/process-stages/${targetStage.id}`, { stageOrder: currentStage.stageOrder }),
       ]);
 
       queryClient.invalidateQueries({ queryKey: ["/api/process-maps", id] });
@@ -394,6 +400,11 @@ export default function ProcessMapDetailPage() {
                                     {stage.description}
                                   </p>
                                 )}
+                                {stage.slaValue && stage.slaUnit && (
+                                  <div className="text-xs text-gray-500 dark:text-gray-400 ml-10 mt-1" data-testid={`text-sla-${stage.id}`}>
+                                    ⏱️ SLA: {stage.slaValue} {stage.slaUnit}
+                                  </div>
+                                )}
                               </div>
                               <Button
                                 variant="ghost"
@@ -428,6 +439,29 @@ export default function ProcessMapDetailPage() {
                                 >
                                   <ChevronRight className="h-4 w-4" />
                                 </Button>
+                              </div>
+                            )}
+
+                            {(stage.touchpoints || stage.emotions || stage.painPoints) && (
+                              <div className="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700 space-y-2">
+                                {stage.touchpoints && stage.touchpoints.length > 0 && (
+                                  <div className="text-xs" data-testid={`text-touchpoints-${stage.id}`}>
+                                    <span className="font-medium text-gray-700 dark:text-gray-300">Touchpoints:</span>{" "}
+                                    <span className="text-gray-500 dark:text-gray-400">{stage.touchpoints.join(", ")}</span>
+                                  </div>
+                                )}
+                                {stage.emotions && stage.emotions.length > 0 && (
+                                  <div className="text-xs" data-testid={`text-emotions-${stage.id}`}>
+                                    <span className="font-medium text-gray-700 dark:text-gray-300">Emotions:</span>{" "}
+                                    <span className="text-gray-500 dark:text-gray-400">{stage.emotions.join(", ")}</span>
+                                  </div>
+                                )}
+                                {stage.painPoints && stage.painPoints.length > 0 && (
+                                  <div className="text-xs" data-testid={`text-pain-points-${stage.id}`}>
+                                    <span className="font-medium text-gray-700 dark:text-gray-300">Pain Points:</span>{" "}
+                                    <span className="text-gray-500 dark:text-gray-400">{stage.painPoints.join(", ")}</span>
+                                  </div>
+                                )}
                               </div>
                             )}
 
@@ -523,6 +557,63 @@ export default function ProcessMapDetailPage() {
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="sla">SLA (Optional)</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="sla"
+                  type="number"
+                  placeholder="e.g., 2"
+                  value={slaValue}
+                  onChange={(e) => setSlaValue(e.target.value)}
+                  className="flex-1"
+                  data-testid="input-sla-value"
+                />
+                <Select value={slaUnit} onValueChange={setSlaUnit}>
+                  <SelectTrigger className="w-32" data-testid="select-sla-unit">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="minutes" data-testid="option-minutes">Minutes</SelectItem>
+                    <SelectItem value="hours" data-testid="option-hours">Hours</SelectItem>
+                    <SelectItem value="days" data-testid="option-days">Days</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="touchpoints">Touchpoints (Optional)</Label>
+              <Input
+                id="touchpoints"
+                placeholder="e.g., Email, Phone Call, Meeting (comma-separated)"
+                value={touchpoints}
+                onChange={(e) => setTouchpoints(e.target.value)}
+                data-testid="input-touchpoints"
+              />
+              <p className="text-xs text-gray-500 dark:text-gray-400">Separate multiple touchpoints with commas</p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="emotions">Emotions (Optional)</Label>
+              <Input
+                id="emotions"
+                placeholder="e.g., Excited, Anxious, Hopeful (comma-separated)"
+                value={emotions}
+                onChange={(e) => setEmotions(e.target.value)}
+                data-testid="input-emotions"
+              />
+              <p className="text-xs text-gray-500 dark:text-gray-400">Separate multiple emotions with commas</p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="pain-points">Pain Points (Optional)</Label>
+              <Input
+                id="pain-points"
+                placeholder="e.g., Unclear pricing, Long wait time (comma-separated)"
+                value={painPoints}
+                onChange={(e) => setPainPoints(e.target.value)}
+                data-testid="input-pain-points"
+              />
+              <p className="text-xs text-gray-500 dark:text-gray-400">Separate multiple pain points with commas</p>
             </div>
           </div>
           <DialogFooter>

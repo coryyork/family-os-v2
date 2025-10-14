@@ -35,10 +35,7 @@ export default function ProcessMapsPage() {
 
   const createProcessMutation = useMutation({
     mutationFn: async (data: InsertProcessMap) => {
-      return apiRequest("/api/process-maps", {
-        method: "POST",
-        body: JSON.stringify(data),
-      });
+      return apiRequest("POST", "/api/process-maps", data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "process-maps"] });
@@ -61,9 +58,7 @@ export default function ProcessMapsPage() {
 
   const deleteProcessMutation = useMutation({
     mutationFn: async (id: string) => {
-      return apiRequest(`/api/process-maps/${id}`, {
-        method: "DELETE",
-      });
+      return apiRequest("DELETE", `/api/process-maps/${id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "process-maps"] });
