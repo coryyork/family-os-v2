@@ -179,6 +179,7 @@ export const dailyPulseReports = pgTable("daily_pulse_reports", {
   goalsToday: text("goals_today"),
   goalsTodayGoalIds: text("goals_today_goal_ids").array().default([]), // Array of goal IDs
   isBlocked: boolean("is_blocked").default(false),
+  blockingDescription: text("blocking_description"), // Text description of what's blocking
   blockingIssueId: varchar("blocking_issue_id").references(() => issues.id),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

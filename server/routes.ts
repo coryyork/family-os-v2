@@ -6,8 +6,8 @@ import multer from 'multer';
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
-import { eq } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, User } from "@shared/schema";
+import { eq, and, inArray, ne, desc } from "drizzle-orm";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, User, issues, teams } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
@@ -962,6 +962,40 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       const goals = await storage.getGoalsByAllTeams(userId);
       res.json(goals);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get issues from all teams the current user is a member of
+  app.get("/api/issues", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const companyId = req.user!.companyId;
+      
+      // Get user's teams
+      const userTeams = await storage.getUserTeams(userId);
+      const userTeamIds = userTeams.map(team => team.id);
+
+      if (userTeamIds.length === 0) {
+        return res.json([]);
+      }
+
+      // Get all issues from teams user is a member of (not cancelled)
+      const allIssues = await db
+        .select()
+        .from(issues)
+        .innerJoin(teams, eq(issues.teamId, teams.id))
+        .where(
+          and(
+            inArray(issues.teamId, userTeamIds),
+            eq(teams.companyId, companyId),
+            ne(issues.status, 'cancelled')
+          )
+        )
+        .orderBy(desc(issues.createdAt));
+
+      res.json(allIssues.map(r => r.issues));
     } catch (error) {
       next(error);
     }

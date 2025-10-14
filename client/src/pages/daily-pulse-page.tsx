@@ -28,6 +28,7 @@ const dailyPulseSchema = z.object({
   goalsToday: z.string().min(1, "Please describe your goals for today"),
   goalsTodayGoalIds: z.array(z.string()).default([]),
   isBlocked: z.boolean(),
+  blockingDescription: z.string().optional(),
   blockingIssueId: z.string().optional(),
 });
 
@@ -72,6 +73,7 @@ export default function DailyPulsePage() {
       goalsToday: "",
       goalsTodayGoalIds: [],
       isBlocked: false,
+      blockingDescription: "",
       blockingIssueId: undefined,
     },
   });
@@ -385,29 +387,53 @@ export default function DailyPulsePage() {
                           )}
                         />
                         {isBlocked && (
-                          <FormField
-                            control={form.control}
-                            name="blockingIssueId"
-                            render={({ field }) => (
-                              <FormItem>
-                                <FormLabel className="text-sm text-muted-foreground">Link to Blocking Issue (optional)</FormLabel>
-                                <Select onValueChange={field.onChange} value={field.value}>
+                          <>
+                            <FormField
+                              control={form.control}
+                              name="blockingDescription"
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>What's blocking you?</FormLabel>
                                   <FormControl>
-                                    <SelectTrigger data-testid="select-blocking-issue">
-                                      <SelectValue placeholder="Select a blocking issue" />
-                                    </SelectTrigger>
+                                    <Textarea
+                                      placeholder="Describe what's blocking you..."
+                                      className="min-h-[80px]"
+                                      data-testid="input-blocking-description"
+                                      {...field}
+                                    />
                                   </FormControl>
-                                  <SelectContent>
-                                    {issues.map((issue: any) => (
-                                      <SelectItem key={issue.id} value={issue.id} data-testid={`option-blocking-issue-${issue.id}`}>
-                                        {issue.title}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                              </FormItem>
-                            )}
-                          />
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
+                            <FormField
+                              control={form.control}
+                              name="blockingIssueId"
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel className="text-sm text-muted-foreground">Link to Blocking Issue (optional)</FormLabel>
+                                  <Select onValueChange={field.onChange} value={field.value}>
+                                    <FormControl>
+                                      <SelectTrigger data-testid="select-blocking-issue">
+                                        <SelectValue placeholder="Select a blocking issue" />
+                                      </SelectTrigger>
+                                    </FormControl>
+                                    <SelectContent>
+                                      {issues.length === 0 ? (
+                                        <div className="p-2 text-sm text-muted-foreground">No issues available</div>
+                                      ) : (
+                                        issues.map((issue: any) => (
+                                          <SelectItem key={issue.id} value={issue.id} data-testid={`option-blocking-issue-${issue.id}`}>
+                                            {issue.title}
+                                          </SelectItem>
+                                        ))
+                                      )}
+                                    </SelectContent>
+                                  </Select>
+                                </FormItem>
+                              )}
+                            />
+                          </>
                         )}
                       </div>
                     </div>
@@ -515,9 +541,14 @@ export default function DailyPulsePage() {
                               <AlertCircle className="h-4 w-4 text-destructive" />
                               <p className="font-medium text-destructive">Blocked</p>
                             </div>
+                            {report.blockingDescription && (
+                              <p className="text-sm mb-2" data-testid={`text-blocking-description-${report.id}`}>
+                                {report.blockingDescription}
+                              </p>
+                            )}
                             {report.blockingIssue && (
-                              <p className="text-sm" data-testid={`text-blocking-issue-${report.id}`}>
-                                Issue: {report.blockingIssue.title}
+                              <p className="text-sm text-muted-foreground" data-testid={`text-blocking-issue-${report.id}`}>
+                                Related Issue: {report.blockingIssue.title}
                               </p>
                             )}
                           </div>
@@ -622,9 +653,14 @@ export default function DailyPulsePage() {
                               <AlertCircle className="h-4 w-4 text-destructive" />
                               <p className="font-medium text-destructive">Blocked</p>
                             </div>
+                            {report.blockingDescription && (
+                              <p className="text-sm mb-2" data-testid={`text-team-blocking-description-${report.id}`}>
+                                {report.blockingDescription}
+                              </p>
+                            )}
                             {report.blockingIssue && (
-                              <p className="text-sm" data-testid={`text-team-blocking-issue-${report.id}`}>
-                                Issue: {report.blockingIssue.title}
+                              <p className="text-sm text-muted-foreground" data-testid={`text-team-blocking-issue-${report.id}`}>
+                                Related Issue: {report.blockingIssue.title}
                               </p>
                             )}
                           </div>
