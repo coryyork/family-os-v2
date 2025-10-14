@@ -1818,11 +1818,32 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getDailyPulseReports(userId: string): Promise<DailyPulseReport[]> {
-    return await db
-      .select()
+    const reportsData = await db
+      .select({
+        report: dailyPulseReports,
+        team: teams,
+        accomplishmentGoal: goals,
+        goalsTodayGoal: {
+          id: sql`goals_today.id`,
+          title: sql`goals_today.title`,
+        },
+        blockingIssue: issues
+      })
       .from(dailyPulseReports)
+      .leftJoin(teams, eq(dailyPulseReports.teamId, teams.id))
+      .leftJoin(goals, eq(dailyPulseReports.accomplishmentGoalId, goals.id))
+      .leftJoin(sql`goals AS goals_today`, sql`${dailyPulseReports.goalsTodayGoalId} = goals_today.id`)
+      .leftJoin(issues, eq(dailyPulseReports.blockingIssueId, issues.id))
       .where(eq(dailyPulseReports.userId, userId))
       .orderBy(desc(dailyPulseReports.reportDate));
+
+    return reportsData.map(row => ({
+      ...row.report,
+      team: row.team || undefined,
+      accomplishmentGoal: row.accomplishmentGoal || undefined,
+      goalsTodayGoal: row.goalsTodayGoal?.id ? { id: row.goalsTodayGoal.id as string, title: row.goalsTodayGoal.title as string } : undefined,
+      blockingIssue: row.blockingIssue || undefined
+    })) as any;
   }
 
   async getTeamDailyPulseReports(userId: string): Promise<(DailyPulseReport & { user: Pick<User, 'id' | 'name' | 'profilePhotoPath'> })[]> {
@@ -1836,14 +1857,25 @@ export class DatabaseStorage implements IStorage {
     
     if (teamIds.length === 0) return [];
 
-    // Get reports from all team members
+    // Get reports from all team members with relations
     const reportsData = await db
       .select({
         report: dailyPulseReports,
-        user: users
+        user: users,
+        team: teams,
+        accomplishmentGoal: goals,
+        goalsTodayGoal: {
+          id: sql`goals_today.id`,
+          title: sql`goals_today.title`,
+        },
+        blockingIssue: issues
       })
       .from(dailyPulseReports)
       .leftJoin(users, eq(dailyPulseReports.userId, users.id))
+      .leftJoin(teams, eq(dailyPulseReports.teamId, teams.id))
+      .leftJoin(goals, eq(dailyPulseReports.accomplishmentGoalId, goals.id))
+      .leftJoin(sql`goals AS goals_today`, sql`${dailyPulseReports.goalsTodayGoalId} = goals_today.id`)
+      .leftJoin(issues, eq(dailyPulseReports.blockingIssueId, issues.id))
       .where(inArray(dailyPulseReports.teamId, teamIds))
       .orderBy(desc(dailyPulseReports.reportDate));
 
@@ -1853,8 +1885,12 @@ export class DatabaseStorage implements IStorage {
         id: row.user!.id,
         name: row.user!.name,
         profilePhotoPath: row.user!.profilePhotoPath
-      }
-    }));
+      },
+      team: row.team || undefined,
+      accomplishmentGoal: row.accomplishmentGoal || undefined,
+      goalsTodayGoal: row.goalsTodayGoal?.id ? { id: row.goalsTodayGoal.id as string, title: row.goalsTodayGoal.title as string } : undefined,
+      blockingIssue: row.blockingIssue || undefined
+    })) as any;
   }
 
   async getUserYesterdayTimeLogged(userId: string): Promise<number> {

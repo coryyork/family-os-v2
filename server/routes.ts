@@ -90,15 +90,29 @@ export function registerRoutes(app: Express): Server {
   // SECURITY: Authorization helpers to prevent cross-tenant data access
   async function checkUserAccessToTeam(userId: string, teamId: string, userCompanyId: string): Promise<boolean> {
     try {
+      console.log('[checkUserAccessToTeam] Checking:', { userId, teamId, userCompanyId });
+      
       // First check if team belongs to user's company
       const team = await storage.getTeam(teamId);
+      console.log('[checkUserAccessToTeam] Team found:', team);
+      
       if (!team || team.companyId !== userCompanyId) {
+        console.log('[checkUserAccessToTeam] Team company check failed:', { 
+          teamExists: !!team, 
+          teamCompanyId: team?.companyId, 
+          userCompanyId 
+        });
         return false;
       }
       
       // Then check if user is a member of the team
       const userTeams = await storage.getUserTeams(userId);
-      return userTeams.some(userTeam => userTeam.id === teamId);
+      console.log('[checkUserAccessToTeam] User teams:', userTeams.map(t => ({ id: t.id, name: t.name })));
+      
+      const isMember = userTeams.some(userTeam => userTeam.id === teamId);
+      console.log('[checkUserAccessToTeam] Is member:', isMember);
+      
+      return isMember;
     } catch (error) {
       console.error('Error checking team access:', error);
       return false;
@@ -2815,9 +2829,17 @@ export function registerRoutes(app: Express): Server {
       
       const { teamId, reportDate, accomplishmentsYesterday, accomplishmentGoalId, goalsToday, goalsTodayGoalId, isBlocked, blockingIssueId } = req.body;
       
+      console.log('[Daily Pulse] Checking access:', { userId, teamId, userCompanyId });
+      
       // Verify user has access to the team
       const hasAccess = await checkUserAccessToTeam(userId, teamId, userCompanyId);
+      console.log('[Daily Pulse] Access check result:', hasAccess);
+      
       if (!hasAccess) {
+        const team = await storage.getTeam(teamId);
+        const userTeams = await storage.getUserTeams(userId);
+        console.log('[Daily Pulse] Access denied - Team:', team);
+        console.log('[Daily Pulse] Access denied - User teams:', userTeams.map(t => ({ id: t.id, name: t.name })));
         return res.status(403).json({ error: "Access denied to this team" });
       }
       
