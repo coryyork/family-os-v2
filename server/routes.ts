@@ -2807,6 +2807,73 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Daily Pulse routes
+  app.post("/api/daily-pulse", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      const { teamId, reportDate, accomplishmentsYesterday, accomplishmentGoalId, goalsToday, goalsTodayGoalId, isBlocked, blockingIssueId } = req.body;
+      
+      // Verify user has access to the team
+      const hasAccess = await checkUserAccessToTeam(userId, teamId, userCompanyId);
+      if (!hasAccess) {
+        return res.status(403).json({ error: "Access denied to this team" });
+      }
+      
+      // Get yesterday's time logged
+      const timeLoggedYesterday = await storage.getUserYesterdayTimeLogged(userId);
+      
+      const report = await storage.createDailyPulseReport({
+        userId,
+        teamId,
+        reportDate: new Date(reportDate),
+        accomplishmentsYesterday,
+        accomplishmentGoalId,
+        timeLoggedYesterday,
+        goalsToday,
+        goalsTodayGoalId,
+        isBlocked: isBlocked || false,
+        blockingIssueId
+      });
+      
+      res.status(201).json(report);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/daily-pulse", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const reports = await storage.getDailyPulseReports(userId);
+      res.json(reports);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/daily-pulse/team", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const reports = await storage.getTeamDailyPulseReports(userId);
+      res.json(reports);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/daily-pulse/yesterday-hours", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const totalSeconds = await storage.getUserYesterdayTimeLogged(userId);
+      const hours = (totalSeconds / 3600).toFixed(2); // Convert seconds to hours
+      res.json({ hours: parseFloat(hours), seconds: totalSeconds });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Dashboard preferences
   app.get("/api/dashboard/preferences", requireAuth, async (req, res, next) => {
     try {
