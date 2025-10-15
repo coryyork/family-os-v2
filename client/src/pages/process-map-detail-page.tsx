@@ -13,8 +13,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, ArrowLeft, User, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, Trash2, ArrowLeft, User, ChevronLeft, ChevronRight, Edit, Check } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ProcessStage, InsertProcessStage, OrgChartSeat, Team } from "@shared/schema";
 
@@ -42,6 +44,7 @@ export default function ProcessMapDetailPage() {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const [isAddStageDialogOpen, setIsAddStageDialogOpen] = useState(false);
+  const [isEditTeamsDialogOpen, setIsEditTeamsDialogOpen] = useState(false);
   const [editingStageId, setEditingStageId] = useState<string | null>(null);
   const [stageName, setStageName] = useState("");
   const [stageDescription, setStageDescription] = useState("");
@@ -51,6 +54,7 @@ export default function ProcessMapDetailPage() {
   const [touchpoints, setTouchpoints] = useState<string>("");
   const [emotions, setEmotions] = useState<string>("");
   const [painPoints, setPainPoints] = useState<string>("");
+  const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
 
   const { data: processMap, isLoading } = useQuery<ProcessMapWithStages>({
     queryKey: ["/api/process-maps", id],
@@ -125,6 +129,54 @@ export default function ProcessMapDetailPage() {
       });
     },
   });
+
+  const updateTeamsMutation = useMutation({
+    mutationFn: async (teamIds: string[]) => {
+      return apiRequest("PUT", `/api/process-maps/${id}/teams`, { teamIds });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/process-maps", id] });
+      setIsEditTeamsDialogOpen(false);
+      toast({
+        title: "Success",
+        description: "Teams updated successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update teams",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const toggleTeamSelection = (teamId: string) => {
+    setSelectedTeamIds(prev => 
+      prev.includes(teamId) 
+        ? prev.filter(id => id !== teamId)
+        : [...prev, teamId]
+    );
+  };
+
+  const handleOpenEditTeams = () => {
+    if (processMap?.teams) {
+      setSelectedTeamIds(processMap.teams.map(t => t.id));
+    }
+    setIsEditTeamsDialogOpen(true);
+  };
+
+  const handleSaveTeams = () => {
+    if (selectedTeamIds.length === 0) {
+      toast({
+        title: "Error",
+        description: "Please select at least one team",
+        variant: "destructive",
+      });
+      return;
+    }
+    updateTeamsMutation.mutate(selectedTeamIds);
+  };
 
   const resetStageForm = () => {
     setStageName("");
@@ -371,6 +423,16 @@ export default function ProcessMapDetailPage() {
                             </Badge>
                           ))}
                         </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={handleOpenEditTeams}
+                          className="h-6 px-2 text-xs"
+                          data-testid="button-edit-teams"
+                        >
+                          <Edit className="h-3 w-3 mr-1" />
+                          Edit
+                        </Button>
                       </div>
                     )}
                   </div>
@@ -662,6 +724,57 @@ export default function ProcessMapDetailPage() {
                 ? "Saving..." 
                 : editingStageId ? "Update Stage" : "Add Stage"
               }
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isEditTeamsDialogOpen} onOpenChange={setIsEditTeamsDialogOpen}>
+        <DialogContent data-testid="dialog-edit-teams">
+          <DialogHeader>
+            <DialogTitle>Edit Process Teams</DialogTitle>
+            <DialogDescription>
+              Select the teams that this process should be mapped to
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <div className="space-y-2">
+              <Label>Teams</Label>
+              <div className="border rounded-md p-2 max-h-64 overflow-y-auto">
+                {teams?.map((team) => (
+                  <div
+                    key={team.id}
+                    className="flex items-center space-x-2 p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded cursor-pointer"
+                    onClick={() => toggleTeamSelection(team.id)}
+                    data-testid={`checkbox-team-${team.id}`}
+                  >
+                    <Checkbox
+                      checked={selectedTeamIds.includes(team.id)}
+                      onCheckedChange={() => toggleTeamSelection(team.id)}
+                    />
+                    <span className="flex-1 text-sm">{team.name}</span>
+                    {selectedTeamIds.includes(team.id) && (
+                      <Check className="h-4 w-4 text-blue-600" />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setIsEditTeamsDialogOpen(false)}
+              data-testid="button-cancel-edit-teams"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSaveTeams}
+              disabled={updateTeamsMutation.isPending}
+              data-testid="button-save-teams"
+            >
+              {updateTeamsMutation.isPending ? "Saving..." : "Save Teams"}
             </Button>
           </DialogFooter>
         </DialogContent>

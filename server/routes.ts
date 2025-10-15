@@ -4580,6 +4580,17 @@ export function registerRoutes(app: Express): Server {
       const { teamIds, ...processMapData } = req.body;
       const validatedData = insertProcessMapSchema.parse(processMapData);
       
+      // Validate teamIds if provided
+      if (teamIds && Array.isArray(teamIds) && teamIds.length > 0) {
+        const userTeams = await storage.getTeamsByCompany(companyId);
+        const validTeamIds = new Set(userTeams.map(t => t.id));
+        const invalidTeams = teamIds.filter(id => !validTeamIds.has(id));
+        
+        if (invalidTeams.length > 0) {
+          return res.status(403).json({ message: "Some teams do not belong to your company" });
+        }
+      }
+      
       const processMap = await storage.createProcessMap(validatedData, companyId);
       
       // Create team associations if teamIds provided
@@ -4606,6 +4617,50 @@ export function registerRoutes(app: Express): Server {
       const updates = req.body;
       
       const processMap = await storage.updateProcessMap(id, updates, companyId);
+      res.json(processMap);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update process map team associations
+  app.put("/api/process-maps/:id/teams", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const companyId = req.user!.companyId;
+      const { teamIds } = req.body;
+
+      // Validate teamIds is an array
+      if (!Array.isArray(teamIds)) {
+        return res.status(400).json({ message: "teamIds must be an array" });
+      }
+
+      // Validate each teamId is a string
+      if (teamIds.some(id => typeof id !== 'string')) {
+        return res.status(400).json({ message: "All teamIds must be strings" });
+      }
+
+      // Verify all teams belong to the user's company
+      if (teamIds.length > 0) {
+        const userTeams = await storage.getTeamsByCompany(companyId);
+        const validTeamIds = new Set(userTeams.map(t => t.id));
+        const invalidTeams = teamIds.filter(id => !validTeamIds.has(id));
+        
+        if (invalidTeams.length > 0) {
+          return res.status(403).json({ message: "Some teams do not belong to your company" });
+        }
+      }
+
+      // Update team associations atomically
+      await storage.updateProcessMapTeams(id, teamIds, companyId);
+      
+      // Return updated process map with teams
+      const processMap = await storage.getProcessMapById(id, companyId);
+      
+      if (!processMap) {
+        return res.status(404).json({ message: "Process map not found" });
+      }
+      
       res.json(processMap);
     } catch (error) {
       next(error);
