@@ -4577,9 +4577,18 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/process-maps", requireAuth, async (req, res, next) => {
     try {
       const companyId = req.user!.companyId;
-      const validatedData = insertProcessMapSchema.parse(req.body);
+      const { teamIds, ...processMapData } = req.body;
+      const validatedData = insertProcessMapSchema.parse(processMapData);
       
       const processMap = await storage.createProcessMap(validatedData, companyId);
+      
+      // Create team associations if teamIds provided
+      if (teamIds && Array.isArray(teamIds) && teamIds.length > 0) {
+        for (const teamId of teamIds) {
+          await storage.createProcessMapTeamAssociation(processMap.id, teamId);
+        }
+      }
+      
       res.status(201).json(processMap);
     } catch (error) {
       if (error instanceof z.ZodError) {

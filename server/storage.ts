@@ -5,7 +5,7 @@ import {
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees,
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, dailyPulseReports,
-  processMaps, processStages,
+  processMaps, processStages, processMapTeams,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -497,6 +497,9 @@ export interface IStorage {
   createProcessStage(data: InsertProcessStage): Promise<ProcessStage>;
   updateProcessStage(id: string, updates: Partial<ProcessStage>, companyId: string): Promise<ProcessStage>;
   deleteProcessStage(id: string, companyId: string): Promise<void>;
+  createProcessMapTeamAssociation(processMapId: string, teamId: string): Promise<void>;
+  deleteProcessMapTeamAssociation(processMapId: string, teamId: string): Promise<void>;
+  updateProcessMapTeams(processMapId: string, teamIds: string[], companyId: string): Promise<void>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -6232,14 +6235,33 @@ export class DatabaseStorage implements IStorage {
 
   // Process Mapper methods
   async getProcessMaps(teamId: string, companyId: string): Promise<any[]> {
+    // Get all process maps for this company that are associated with the given team
+    const processMapIds = await db
+      .select({ processMapId: processMapTeams.processMapId })
+      .from(processMapTeams)
+      .where(eq(processMapTeams.teamId, teamId));
+    
+    if (processMapIds.length === 0) return [];
+    
     const results = await db
       .select()
       .from(processMaps)
       .where(and(
-        eq(processMaps.teamId, teamId),
-        eq(processMaps.companyId, companyId)
+        eq(processMaps.companyId, companyId),
+        inArray(processMaps.id, processMapIds.map(pm => pm.processMapId))
       ))
       .orderBy(desc(processMaps.createdAt));
+    
+    // Get team associations for each process map
+    for (const processMap of results) {
+      const teamAssociations = await db
+        .select({ team: teams })
+        .from(processMapTeams)
+        .leftJoin(teams, eq(processMapTeams.teamId, teams.id))
+        .where(eq(processMapTeams.processMapId, processMap.id));
+      
+      (processMap as any).teams = teamAssociations.map(ta => ta.team).filter(Boolean);
+    }
     
     return results;
   }
@@ -6261,6 +6283,13 @@ export class DatabaseStorage implements IStorage {
     
     const { processMap, owningSeat } = results[0];
 
+    // Get team associations
+    const teamAssociations = await db
+      .select({ team: teams })
+      .from(processMapTeams)
+      .leftJoin(teams, eq(processMapTeams.teamId, teams.id))
+      .where(eq(processMapTeams.processMapId, id));
+
     // Get stages with seat and user details
     const stages = await db
       .select({
@@ -6277,6 +6306,7 @@ export class DatabaseStorage implements IStorage {
     return {
       ...processMap,
       owningSeat,
+      teams: teamAssociations.map(ta => ta.team).filter(Boolean),
       stages: stages.map(s => ({
         ...s.stage,
         seat: s.seat,
@@ -6398,6 +6428,48 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(processStages)
       .where(eq(processStages.id, id));
+  }
+
+  async createProcessMapTeamAssociation(processMapId: string, teamId: string): Promise<void> {
+    await db
+      .insert(processMapTeams)
+      .values({ processMapId, teamId });
+  }
+
+  async deleteProcessMapTeamAssociation(processMapId: string, teamId: string): Promise<void> {
+    await db
+      .delete(processMapTeams)
+      .where(and(
+        eq(processMapTeams.processMapId, processMapId),
+        eq(processMapTeams.teamId, teamId)
+      ));
+  }
+
+  async updateProcessMapTeams(processMapId: string, teamIds: string[], companyId: string): Promise<void> {
+    // Verify process map belongs to company
+    const [processMap] = await db
+      .select()
+      .from(processMaps)
+      .where(and(
+        eq(processMaps.id, processMapId),
+        eq(processMaps.companyId, companyId)
+      ));
+    
+    if (!processMap) {
+      throw new Error('Process map not found or access denied');
+    }
+
+    // Delete all existing associations
+    await db
+      .delete(processMapTeams)
+      .where(eq(processMapTeams.processMapId, processMapId));
+
+    // Create new associations
+    if (teamIds.length > 0) {
+      await db
+        .insert(processMapTeams)
+        .values(teamIds.map(teamId => ({ processMapId, teamId })));
+    }
   }
 }
 
