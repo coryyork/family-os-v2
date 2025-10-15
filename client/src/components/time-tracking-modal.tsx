@@ -121,9 +121,10 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
     mutationFn: async () => {
       return apiRequest('POST', `/api/todos/${todoId}/timer/pause`);
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       toast({ title: "Timer paused" });
-      queryClient.invalidateQueries({ queryKey: ['/api/timer/active'] });
+      await queryClient.invalidateQueries({ queryKey: ['/api/timer/active'] });
+      await queryClient.refetchQueries({ queryKey: ['/api/timer/active'] });
     },
   });
 
@@ -132,9 +133,10 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
     mutationFn: async () => {
       return apiRequest('POST', `/api/todos/${todoId}/timer/resume`);
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       toast({ title: "Timer resumed" });
-      queryClient.invalidateQueries({ queryKey: ['/api/timer/active'] });
+      await queryClient.invalidateQueries({ queryKey: ['/api/timer/active'] });
+      await queryClient.refetchQueries({ queryKey: ['/api/timer/active'] });
     },
   });
 

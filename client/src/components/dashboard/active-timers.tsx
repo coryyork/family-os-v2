@@ -81,8 +81,9 @@ export default function ActiveTimers() {
     mutationFn: async ({ todoId }: { todoId: string }) => {
       return await apiRequest("POST", `/api/todos/${todoId}/timer/pause`);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/active-timers`] });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/active-timers`] });
+      await queryClient.refetchQueries({ queryKey: [`/api/users/${user?.id}/active-timers`] });
       toast({
         title: "Timer paused",
         description: "Your timer has been paused.",
@@ -102,8 +103,9 @@ export default function ActiveTimers() {
     mutationFn: async ({ todoId }: { todoId: string }) => {
       return await apiRequest("POST", `/api/todos/${todoId}/timer/resume`);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/active-timers`] });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/active-timers`] });
+      await queryClient.refetchQueries({ queryKey: [`/api/users/${user?.id}/active-timers`] });
       toast({
         title: "Timer resumed",
         description: "Your timer has been resumed.",
