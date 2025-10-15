@@ -3843,7 +3843,46 @@ export function registerRoutes(app: Express): Server {
   // Organizational Chart API Routes
   // ========================================
   
-  // 1. GET /api/org-chart/:companyId - Get all seats for a company
+  // 1. GET /api/org-chart/seats - Get all seats for the current user's company
+  app.get("/api/org-chart/seats", requireAuth, async (req, res, next) => {
+    try {
+      const userCompanyId = req.user!.companyId;
+      
+      let orgChartSeats = await storage.getOrgChartSeatsByCompany(userCompanyId);
+      
+      // If company has no org chart seats, create default "Visionary" and "Integrator" seats
+      if (orgChartSeats.length === 0) {
+        console.log(`Creating default org chart seats for company ${userCompanyId}`);
+        
+        // Create Visionary seat (top level, no parent)
+        const visionarySeat = await storage.createOrgChartSeat({
+          title: "Visionary",
+          companyId: userCompanyId,
+          parentSeatId: null,
+          assignedUserId: null,
+          sortOrder: 0,
+        });
+        
+        // Create Integrator seat (under Visionary)
+        const integratorSeat = await storage.createOrgChartSeat({
+          title: "Integrator", 
+          companyId: userCompanyId,
+          parentSeatId: visionarySeat.id,
+          assignedUserId: null,
+          sortOrder: 1,
+        });
+        
+        // Fetch updated seats to return
+        orgChartSeats = await storage.getOrgChartSeatsByCompany(userCompanyId);
+      }
+      
+      res.json(orgChartSeats);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // 2. GET /api/org-chart/:companyId - Get all seats for a company
   app.get("/api/org-chart/:companyId", requireAuth, async (req, res, next) => {
     try {
       const { companyId } = req.params;
