@@ -1553,11 +1553,19 @@ export const processMaps = pgTable("process_maps", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
   description: text("description"),
-  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  teamId: varchar("team_id").references(() => teams.id), // Deprecated - use process_map_teams junction table instead
   companyId: varchar("company_id").references(() => companies.id).notNull(),
   owningSeatId: varchar("owning_seat_id").references(() => orgChartSeats.id), // Seat that owns the entire process
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Junction table for many-to-many relationship between process maps and teams
+export const processMapTeams = pgTable("process_map_teams", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  processMapId: varchar("process_map_id").references(() => processMaps.id, { onDelete: "cascade" }).notNull(),
+  teamId: varchar("team_id").references(() => teams.id, { onDelete: "cascade" }).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
 });
 
 export const processStages = pgTable("process_stages", {
@@ -1591,6 +1599,18 @@ export const processMapsRelations = relations(processMaps, ({ one, many }) => ({
     references: [orgChartSeats.id],
   }),
   stages: many(processStages),
+  processMapTeams: many(processMapTeams),
+}));
+
+export const processMapTeamsRelations = relations(processMapTeams, ({ one }) => ({
+  processMap: one(processMaps, {
+    fields: [processMapTeams.processMapId],
+    references: [processMaps.id],
+  }),
+  team: one(teams, {
+    fields: [processMapTeams.teamId],
+    references: [teams.id],
+  }),
 }));
 
 export const processStagesRelations = relations(processStages, ({ one }) => ({
@@ -1664,3 +1684,5 @@ export type ProcessMap = typeof processMaps.$inferSelect;
 export type InsertProcessMap = z.infer<typeof insertProcessMapSchema>;
 export type ProcessStage = typeof processStages.$inferSelect;
 export type InsertProcessStage = z.infer<typeof insertProcessStageSchema>;
+export type ProcessMapTeam = typeof processMapTeams.$inferSelect;
+export type InsertProcessMapTeam = typeof processMapTeams.$inferInsert;
