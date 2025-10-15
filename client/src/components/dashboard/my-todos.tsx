@@ -618,7 +618,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className={cn(
-                              "text-sm font-medium leading-tight break-words overflow-hidden",
+                              "text-sm font-medium leading-tight break-words",
                               todo.status === "completed" ? "line-through text-muted-foreground" : 
                               isOverdue ? "text-card-foreground dark:text-white" : "text-card-foreground"
                             )} data-testid={`text-todo-title-mobile-${index}`}
@@ -828,7 +828,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           <div className="flex items-start space-x-1 sm:space-x-2">
                             <div className="flex-1 min-w-0">
                               <p className={cn(
-                                "text-sm md:text-base font-medium leading-tight break-words overflow-hidden",
+                                "text-sm md:text-base font-medium leading-tight break-words",
                                 todo.status === "completed" ? "line-through text-muted-foreground" : 
                                 isOverdue ? "text-card-foreground dark:text-white" : "text-card-foreground"
                               )} data-testid={`text-todo-title-${index}`}
