@@ -295,6 +295,8 @@ export interface IStorage {
   deleteTimeEntry(id: string): Promise<void>;
   startTimer(userId: string, todoId: string, description?: string): Promise<TimeEntry>;
   stopTimer(userId: string, todoId: string): Promise<TimeEntry>;
+  pauseTimer(userId: string, todoId: string): Promise<TimeEntry>;
+  resumeTimer(userId: string, todoId: string): Promise<TimeEntry>;
   getActiveTimer(userId: string): Promise<TimeEntry | undefined>;
   getActiveTimersForTodo(todoId: string): Promise<(TimeEntry & { user: User })[]>;
   getTotalTimeForTodo(todoId: string): Promise<number>; // Total duration in seconds
@@ -2966,7 +2968,7 @@ export class DatabaseStorage implements IStorage {
     }
 
     const endTime = new Date();
-    const duration = Math.floor((endTime.getTime() - entry.startTime.getTime()) / 1000);
+    const duration = Math.floor((endTime.getTime() - entry.startTime.getTime()) / 1000) - (entry.pausedDuration || 0);
 
     const [result] = await db
       .update(timeEntries)
@@ -2974,6 +2976,74 @@ export class DatabaseStorage implements IStorage {
         endTime,
         duration,
         isRunning: false,
+        updatedAt: new Date()
+      })
+      .where(eq(timeEntries.id, entry.id))
+      .returning();
+
+    return result;
+  }
+
+  async pauseTimer(userId: string, todoId: string): Promise<TimeEntry> {
+    const [entry] = await db
+      .select()
+      .from(timeEntries)
+      .where(and(
+        eq(timeEntries.userId, userId),
+        eq(timeEntries.todoId, todoId),
+        eq(timeEntries.isRunning, true),
+        eq(timeEntries.isPaused, false)
+      ))
+      .orderBy(desc(timeEntries.startTime))
+      .limit(1);
+
+    if (!entry) {
+      throw new Error('No active timer found for this todo');
+    }
+
+    const [result] = await db
+      .update(timeEntries)
+      .set({
+        isPaused: true,
+        pausedAt: new Date(),
+        updatedAt: new Date()
+      })
+      .where(eq(timeEntries.id, entry.id))
+      .returning();
+
+    return result;
+  }
+
+  async resumeTimer(userId: string, todoId: string): Promise<TimeEntry> {
+    const [entry] = await db
+      .select()
+      .from(timeEntries)
+      .where(and(
+        eq(timeEntries.userId, userId),
+        eq(timeEntries.todoId, todoId),
+        eq(timeEntries.isRunning, true),
+        eq(timeEntries.isPaused, true)
+      ))
+      .orderBy(desc(timeEntries.startTime))
+      .limit(1);
+
+    if (!entry) {
+      throw new Error('No paused timer found for this todo');
+    }
+
+    if (!entry.pausedAt) {
+      throw new Error('Invalid paused timer state');
+    }
+
+    const pausedTime = Math.floor((new Date().getTime() - entry.pausedAt.getTime()) / 1000);
+    const totalPausedDuration = (entry.pausedDuration || 0) + pausedTime;
+
+    const [result] = await db
+      .update(timeEntries)
+      .set({
+        isPaused: false,
+        pausedAt: null,
+        pausedDuration: totalPausedDuration,
         updatedAt: new Date()
       })
       .where(eq(timeEntries.id, entry.id))

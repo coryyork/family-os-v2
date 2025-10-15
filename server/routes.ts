@@ -2393,6 +2393,28 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Pause a timer
+  app.post("/api/todos/:todoId/timer/pause", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId } = req.params;
+      const timeEntry = await storage.pauseTimer(req.user!.id, todoId);
+      res.json(timeEntry);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Resume a timer
+  app.post("/api/todos/:todoId/timer/resume", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId } = req.params;
+      const timeEntry = await storage.resumeTimer(req.user!.id, todoId);
+      res.json(timeEntry);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Get active timer for current user
   app.get("/api/timer/active", requireAuth, async (req, res, next) => {
     try {

@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { Calendar, Clock, Play, Square, User } from "lucide-react";
+import { Calendar, Clock, Play, Square, User, Pause } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +42,9 @@ interface ActiveTimer {
   todoId: string;
   startTime: string;
   isRunning: boolean;
+  isPaused?: boolean;
+  pausedAt?: string;
+  pausedDuration?: number;
   description?: string;
 }
 
@@ -113,6 +116,28 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
     },
   });
 
+  // Pause timer mutation
+  const pauseTimerMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest('POST', `/api/todos/${todoId}/timer/pause`);
+    },
+    onSuccess: () => {
+      toast({ title: "Timer paused" });
+      queryClient.invalidateQueries({ queryKey: ['/api/timer/active'] });
+    },
+  });
+
+  // Resume timer mutation
+  const resumeTimerMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest('POST', `/api/todos/${todoId}/timer/resume`);
+    },
+    onSuccess: () => {
+      toast({ title: "Timer resumed" });
+      queryClient.invalidateQueries({ queryKey: ['/api/timer/active'] });
+    },
+  });
+
   // Manual time entry mutation
   const addTimeEntryMutation = useMutation({
     mutationFn: async (data: any) => {
@@ -134,6 +159,14 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
 
   const handleStopTimer = () => {
     stopTimerMutation.mutate();
+  };
+
+  const handlePauseTimer = () => {
+    pauseTimerMutation.mutate();
+  };
+
+  const handleResumeTimer = () => {
+    resumeTimerMutation.mutate();
   };
 
   const handleAddManualTime = () => {
@@ -201,7 +234,19 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
 
   const formatRunningTimer = (startTime: string): string => {
     const start = new Date(startTime);
-    const elapsed = Math.floor((currentTime.getTime() - start.getTime()) / 1000);
+    let elapsed = Math.floor((currentTime.getTime() - start.getTime()) / 1000);
+    
+    // Subtract paused duration if exists
+    if (activeTimer?.pausedDuration) {
+      elapsed -= activeTimer.pausedDuration;
+    }
+    
+    // If currently paused, also subtract time since pause started
+    if (activeTimer?.isPaused && activeTimer?.pausedAt) {
+      const pausedTime = Math.floor((currentTime.getTime() - new Date(activeTimer.pausedAt).getTime()) / 1000);
+      elapsed -= pausedTime;
+    }
+    
     const hours = Math.floor(elapsed / 3600);
     const minutes = Math.floor((elapsed % 3600) / 60);
     const seconds = elapsed % 60;
@@ -233,9 +278,14 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-semibold">Timer</h3>
               {isActiveTimerForThisTodo && (
-                <Badge variant="destructive" className="animate-pulse">
-                  {formatRunningTimer(activeTimer.startTime)}
-                </Badge>
+                <div className="flex items-center gap-2">
+                  {activeTimer.isPaused && (
+                    <Badge variant="secondary">Paused</Badge>
+                  )}
+                  <Badge variant={activeTimer.isPaused ? "secondary" : "destructive"} className={activeTimer.isPaused ? "" : "animate-pulse"}>
+                    {formatRunningTimer(activeTimer.startTime)}
+                  </Badge>
+                </div>
               )}
             </div>
             
@@ -248,6 +298,7 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   className="mt-1"
+                  disabled={isActiveTimerForThisTodo}
                 />
               </div>
               
@@ -263,16 +314,41 @@ export function TimeTrackingModal({ todoId, todoTitle, children }: TimeTrackingM
                     Start Timer
                   </Button>
                 ) : (
-                  <Button
-                    onClick={handleStopTimer}
-                    disabled={stopTimerMutation.isPending}
-                    variant="destructive"
-                    className="flex items-center gap-2"
-                    data-testid="button-stop-timer"
-                  >
-                    <Square className="h-4 w-4" />
-                    Stop Timer
-                  </Button>
+                  <>
+                    {activeTimer.isPaused ? (
+                      <Button
+                        onClick={handleResumeTimer}
+                        disabled={resumeTimerMutation.isPending}
+                        variant="default"
+                        className="flex items-center gap-2"
+                        data-testid="button-resume-timer"
+                      >
+                        <Play className="h-4 w-4" />
+                        Resume Timer
+                      </Button>
+                    ) : (
+                      <Button
+                        onClick={handlePauseTimer}
+                        disabled={pauseTimerMutation.isPending}
+                        variant="secondary"
+                        className="flex items-center gap-2"
+                        data-testid="button-pause-timer"
+                      >
+                        <Pause className="h-4 w-4" />
+                        Pause Timer
+                      </Button>
+                    )}
+                    <Button
+                      onClick={handleStopTimer}
+                      disabled={stopTimerMutation.isPending}
+                      variant="destructive"
+                      className="flex items-center gap-2"
+                      data-testid="button-stop-timer"
+                    >
+                      <Square className="h-4 w-4" />
+                      Stop Timer
+                    </Button>
+                  </>
                 )}
               </div>
             </div>

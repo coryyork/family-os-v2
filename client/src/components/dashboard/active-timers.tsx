@@ -7,7 +7,7 @@ import { useUIInteraction } from "@/contexts/ui-interaction-context";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Clock, Square, PlayCircle } from "lucide-react";
+import { Clock, Square, PlayCircle, Pause, Play } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
 import { Link } from "wouter";
 
@@ -18,6 +18,9 @@ interface ActiveTimer {
   startTime: string;
   description?: string;
   isRunning: boolean;
+  isPaused?: boolean;
+  pausedAt?: string;
+  pausedDuration?: number;
 }
 
 export default function ActiveTimers() {
@@ -73,13 +76,75 @@ export default function ActiveTimers() {
     },
   });
 
+  // Pause timer mutation
+  const pauseTimerMutation = useMutation({
+    mutationFn: async ({ todoId }: { todoId: string }) => {
+      return await apiRequest("POST", `/api/todos/${todoId}/timer/pause`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/active-timers`] });
+      toast({
+        title: "Timer paused",
+        description: "Your timer has been paused.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error pausing timer",
+        description: error.message || "Failed to pause timer. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Resume timer mutation
+  const resumeTimerMutation = useMutation({
+    mutationFn: async ({ todoId }: { todoId: string }) => {
+      return await apiRequest("POST", `/api/todos/${todoId}/timer/resume`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/active-timers`] });
+      toast({
+        title: "Timer resumed",
+        description: "Your timer has been resumed.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error resuming timer",
+        description: error.message || "Failed to resume timer. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleStopTimer = (todoId: string) => {
     stopTimerMutation.mutate({ todoId });
   };
 
-  const calculateDuration = (startTime: string) => {
-    const start = new Date(startTime);
-    const diff = Math.floor((currentTime.getTime() - start.getTime()) / 1000);
+  const handlePauseTimer = (todoId: string) => {
+    pauseTimerMutation.mutate({ todoId });
+  };
+
+  const handleResumeTimer = (todoId: string) => {
+    resumeTimerMutation.mutate({ todoId });
+  };
+
+  const calculateDuration = (timer: ActiveTimer) => {
+    const start = new Date(timer.startTime);
+    let diff = Math.floor((currentTime.getTime() - start.getTime()) / 1000);
+    
+    // Subtract paused duration
+    if (timer.pausedDuration) {
+      diff -= timer.pausedDuration;
+    }
+    
+    // If currently paused, also subtract time since pause started
+    if (timer.isPaused && timer.pausedAt) {
+      const pausedTime = Math.floor((currentTime.getTime() - new Date(timer.pausedAt).getTime()) / 1000);
+      diff -= pausedTime;
+    }
+    
     const hours = Math.floor(diff / 3600);
     const minutes = Math.floor((diff % 3600) / 60);
     const seconds = diff % 60;
@@ -139,12 +204,15 @@ export default function ActiveTimers() {
             >
               <div className="flex-1 min-w-0 pr-3">
                 <div className="flex items-center gap-2 mb-1">
-                  <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse flex-shrink-0"></div>
+                  <div className={`w-2 h-2 rounded-full flex-shrink-0 ${timer.isPaused ? 'bg-yellow-500' : 'bg-green-500 animate-pulse'}`}></div>
                   <Link href={`/todos/${timer.todoId}`} className="min-w-0 flex-1">
                     <h4 className="font-medium text-sm hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer transition-colors underline-offset-4 hover:underline truncate">
                       {timer.todoTitle}
                     </h4>
                   </Link>
+                  {timer.isPaused && (
+                    <Badge variant="secondary" className="text-xs">Paused</Badge>
+                  )}
                 </div>
                 
                 {timer.description && (
@@ -160,11 +228,37 @@ export default function ActiveTimers() {
 
               <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
                 <div className="text-right">
-                  <div className="text-sm sm:text-lg font-mono font-bold text-green-600 dark:text-green-400">
-                    {calculateDuration(timer.startTime)}
+                  <div className={`text-sm sm:text-lg font-mono font-bold ${timer.isPaused ? 'text-yellow-600 dark:text-yellow-400' : 'text-green-600 dark:text-green-400'}`}>
+                    {calculateDuration(timer)}
                   </div>
                   <div className="text-xs text-muted-foreground hidden sm:block">Duration</div>
                 </div>
+                
+                {timer.isPaused ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleResumeTimer(timer.todoId)}
+                    disabled={resumeTimerMutation.isPending}
+                    className="border-green-200 hover:border-green-300 hover:bg-green-50 dark:border-green-800 dark:hover:border-green-700 dark:hover:bg-green-900/20"
+                    data-testid={`button-resume-timer-${timer.id}`}
+                  >
+                    <Play className="h-4 w-4 sm:mr-1 text-green-500" />
+                    <span className="hidden sm:inline">Resume</span>
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handlePauseTimer(timer.todoId)}
+                    disabled={pauseTimerMutation.isPending}
+                    className="border-yellow-200 hover:border-yellow-300 hover:bg-yellow-50 dark:border-yellow-800 dark:hover:border-yellow-700 dark:hover:bg-yellow-900/20"
+                    data-testid={`button-pause-timer-${timer.id}`}
+                  >
+                    <Pause className="h-4 w-4 sm:mr-1 text-yellow-600" />
+                    <span className="hidden sm:inline">Pause</span>
+                  </Button>
+                )}
                 
                 <Button
                   variant="outline"

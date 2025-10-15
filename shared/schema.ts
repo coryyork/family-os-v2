@@ -356,6 +356,9 @@ export const timeEntries = pgTable("time_entries", {
   description: text("description"),
   tags: text("tags").array().default([]),
   isRunning: boolean("is_running").default(false), // For active timers
+  isPaused: boolean("is_paused").default(false), // For paused timers
+  pausedAt: timestamp("paused_at"), // When the timer was paused
+  pausedDuration: integer("paused_duration").default(0), // Total time paused in seconds
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
