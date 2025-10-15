@@ -57,7 +57,13 @@ Preferred communication style: Simple, everyday language.
 - **Recurring Todo Scheduler**: Background task for creating recurring todo instances.
 - **Google Calendar Integration**: Read-only display of user's Google Calendar events.
 - **SendGrid Inbound Email**: Webhook for parsing inbound emails to create todos.
-- **Process Mapper**: Visual process mapping tool where teams own processes and org chart seats own individual stages. Features include:
+- **Process Mapper**: Visual process mapping tool where processes are owned by org chart seats and can be mapped to multiple teams. Features include:
+  - **Seat Ownership**: Every process must be assigned to an owning seat (org chart position) with validation and UI selector
+  - **Multi-Team Mapping**: Processes can be mapped to one or multiple teams using a many-to-many relationship via the process_map_teams junction table
+    - Create dialog includes team multi-select with Popover and Checkbox UI
+    - Detail page displays team badges and includes edit dialog for managing team associations
+    - Backend validates teamIds belong to user's company and handles atomic updates via PUT /api/process-maps/:id/teams
+    - Backward compatible with legacy teamId field
   - **Quick Templates**: Three pre-built templates (E-commerce Order Fulfillment, SaaS Customer Onboarding, Customer Support Ticket) with 6 pre-configured stages each
   - **Stage Details**: Each stage includes name, description, SLA (value + unit: minutes/hours/days), touchpoints, emotions, and pain points (stored as text arrays)
   - **Visual Flow**: Left-to-right horizontal stage display with numbered indicators and arrows between stages
