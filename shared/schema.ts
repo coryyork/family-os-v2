@@ -1555,6 +1555,7 @@ export const processMaps = pgTable("process_maps", {
   description: text("description"),
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   companyId: varchar("company_id").references(() => companies.id).notNull(),
+  owningSeatId: varchar("owning_seat_id").references(() => orgChartSeats.id), // Seat that owns the entire process
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -1584,6 +1585,10 @@ export const processMapsRelations = relations(processMaps, ({ one, many }) => ({
   company: one(companies, {
     fields: [processMaps.companyId],
     references: [companies.id],
+  }),
+  owningSeat: one(orgChartSeats, {
+    fields: [processMaps.owningSeatId],
+    references: [orgChartSeats.id],
   }),
   stages: many(processStages),
 }));
