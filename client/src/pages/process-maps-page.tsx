@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { Plus, Trash2, ArrowRight } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { ProcessMap, InsertProcessMap } from "@shared/schema";
+import type { ProcessMap, InsertProcessMap, OrgChartSeat } from "@shared/schema";
 
 const PROCESS_TEMPLATES = {
   ecommerce: {
@@ -66,6 +66,7 @@ export default function ProcessMapsPage() {
   const [newProcessName, setNewProcessName] = useState("");
   const [newProcessDescription, setNewProcessDescription] = useState("");
   const [selectedTemplate, setSelectedTemplate] = useState<string>("");
+  const [selectedOwningSeatId, setSelectedOwningSeatId] = useState<string>("");
   const [isCreating, setIsCreating] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [processToDelete, setProcessToDelete] = useState<string | null>(null);
@@ -73,6 +74,11 @@ export default function ProcessMapsPage() {
   const { data: processMaps = [], isLoading } = useQuery<ProcessMap[]>({
     queryKey: ["/api/teams", selectedTeamId, "process-maps"],
     enabled: !!selectedTeamId,
+  });
+
+  const { data: orgChartSeats = [] } = useQuery<OrgChartSeat[]>({
+    queryKey: ["/api/org-chart/seats"],
+    enabled: !!user?.companyId,
   });
 
   const createProcessMutation = useMutation({
@@ -139,6 +145,15 @@ export default function ProcessMapsPage() {
       return;
     }
 
+    if (!selectedOwningSeatId) {
+      toast({
+        title: "Error",
+        description: "Please select a seat that will own this process",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsCreating(true);
     
     try {
@@ -146,6 +161,7 @@ export default function ProcessMapsPage() {
         name: newProcessName.trim(),
         description: newProcessDescription.trim() || null,
         teamId: selectedTeamId,
+        owningSeatId: selectedOwningSeatId,
       });
       
       const processMap = await response.json();
@@ -187,6 +203,7 @@ export default function ProcessMapsPage() {
       setNewProcessName("");
       setNewProcessDescription("");
       setSelectedTemplate("");
+      setSelectedOwningSeatId("");
       setIsCreating(false);
       
       toast({
@@ -406,6 +423,24 @@ export default function ProcessMapsPage() {
                   Template will create a process with pre-configured stages, SLAs, and touchpoints
                 </p>
               )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="owning-seat">Process Owner (Seat)</Label>
+              <Select value={selectedOwningSeatId} onValueChange={setSelectedOwningSeatId}>
+                <SelectTrigger id="owning-seat" data-testid="select-owning-seat">
+                  <SelectValue placeholder="Select the seat that will own this process..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {orgChartSeats.map((seat) => (
+                    <SelectItem key={seat.id} value={seat.id} data-testid={`option-seat-${seat.id}`}>
+                      {seat.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                This seat will own and be accountable for the entire process
+              </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="process-name">Process Name</Label>
