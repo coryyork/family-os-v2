@@ -1310,8 +1310,13 @@ export function registerRoutes(app: Express): Server {
         startTime: timer.startTime,
         description: timer.description,
         isRunning: timer.isRunning,
+        isPaused: timer.isPaused,
+        pausedAt: timer.pausedAt,
+        pausedDuration: timer.pausedDuration,
       }));
       
+      // Disable HTTP caching for real-time timer data
+      res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.json(formattedTimers);
     } catch (error) {
       next(error);
