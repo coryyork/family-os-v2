@@ -11,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal, RefreshCw, Archive } from "lucide-react";
+import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal, RefreshCw, Archive, Timer } from "lucide-react";
 import { Todo } from "@shared/schema";
 import { Link } from "wouter";
 import { format, addDays, addWeeks, setHours, setMinutes, nextMonday } from "date-fns";
@@ -25,6 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { RecurringTodoDialog } from "@/components/forms/recurring-todo-dialog";
+import { TimeTrackingModal } from "@/components/time-tracking-modal";
 // @ts-ignore
 import confetti from "canvas-confetti";
 
@@ -795,6 +796,22 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                         >
                           {rescheduleLoading[todo.id] === 'nextWeek' ? '⏳' : 'W'}
                         </Button>
+                        
+                        <TimeTrackingModal todoId={todo.id} todoTitle={todo.title}>
+                          <Button 
+                            variant="ghost" 
+                            size="sm" 
+                            className="h-7 w-7 p-0 text-xs font-medium text-teal-600 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-900 transition-all shrink-0 rounded"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                            }}
+                            data-testid={`button-time-track-mobile-${index}`}
+                            title="Track Time"
+                          >
+                            <Timer className="h-3.5 w-3.5" />
+                          </Button>
+                        </TimeTrackingModal>
                       </div>
                     </div>
                   </div>
@@ -1156,6 +1173,22 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                         >
                           {rescheduleLoading[todo.id] === 'nextWeek' ? '⏳' : 'W'}
                         </Button>
+                        
+                        <TimeTrackingModal todoId={todo.id} todoTitle={todo.title}>
+                          <Button 
+                            variant="ghost" 
+                            size="sm" 
+                            className="h-6 w-6 sm:h-7 sm:w-7 p-0 text-xs font-medium text-teal-600 hover:bg-teal-50 transition-all shrink-0 rounded-sm"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                            }}
+                            data-testid={`button-time-track-${index}`}
+                            title="Track Time"
+                          >
+                            <Timer className="h-3.5 w-3.5" />
+                          </Button>
+                        </TimeTrackingModal>
                       </div>
                     </div>
                   </div>
