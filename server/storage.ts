@@ -6245,15 +6245,21 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getProcessMapById(id: string, companyId: string): Promise<any | undefined> {
-    const [processMap] = await db
-      .select()
+    const results = await db
+      .select({
+        processMap: processMaps,
+        owningSeat: orgChartSeats
+      })
       .from(processMaps)
+      .leftJoin(orgChartSeats, eq(processMaps.owningSeatId, orgChartSeats.id))
       .where(and(
         eq(processMaps.id, id),
         eq(processMaps.companyId, companyId)
       ));
     
-    if (!processMap) return undefined;
+    if (results.length === 0) return undefined;
+    
+    const { processMap, owningSeat } = results[0];
 
     // Get stages with seat and user details
     const stages = await db
@@ -6270,6 +6276,7 @@ export class DatabaseStorage implements IStorage {
 
     return {
       ...processMap,
+      owningSeat,
       stages: stages.map(s => ({
         ...s.stage,
         seat: s.seat,

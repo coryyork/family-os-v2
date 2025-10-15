@@ -23,8 +23,10 @@ interface ProcessMapWithStages {
   description: string | null;
   teamId: string;
   companyId: string;
+  owningSeatId: string | null;
   createdAt: string;
   updatedAt: string;
+  owningSeat: OrgChartSeat | null;
   stages: Array<ProcessStage & {
     seat: OrgChartSeat | null;
     assignedUser: { id: string; name: string; email: string } | null;
@@ -343,6 +345,14 @@ export default function ProcessMapDetailPage() {
                       <p className="text-gray-600 dark:text-gray-400 mt-1" data-testid="text-process-description">
                         {processMap.description}
                       </p>
+                    )}
+                    {processMap.owningSeat && (
+                      <div className="flex items-center gap-2 mt-2" data-testid="container-owning-seat">
+                        <span className="text-sm text-gray-500 dark:text-gray-400">Process Owner:</span>
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200" data-testid="badge-owning-seat">
+                          {processMap.owningSeat.title}
+                        </span>
+                      </div>
                     )}
                   </div>
                 </div>
