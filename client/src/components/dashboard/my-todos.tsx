@@ -802,10 +802,6 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                             variant="ghost" 
                             size="sm" 
                             className="h-7 w-7 p-0 text-xs font-medium text-teal-600 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-900 transition-all shrink-0 rounded"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                            }}
                             data-testid={`button-time-track-mobile-${index}`}
                             title="Track Time"
                           >
@@ -1179,10 +1175,6 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                             variant="ghost" 
                             size="sm" 
                             className="h-6 w-6 sm:h-7 sm:w-7 p-0 text-xs font-medium text-teal-600 hover:bg-teal-50 transition-all shrink-0 rounded-sm"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                            }}
                             data-testid={`button-time-track-${index}`}
                             title="Track Time"
                           >
