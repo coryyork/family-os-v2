@@ -13,10 +13,12 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, ArrowRight } from "lucide-react";
+import { Plus, Trash2, ArrowRight, Check } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { ProcessMap, InsertProcessMap, OrgChartSeat } from "@shared/schema";
+import type { ProcessMap, InsertProcessMap, OrgChartSeat, Team } from "@shared/schema";
 
 const PROCESS_TEMPLATES = {
   ecommerce: {
@@ -67,6 +69,7 @@ export default function ProcessMapsPage() {
   const [newProcessDescription, setNewProcessDescription] = useState("");
   const [selectedTemplate, setSelectedTemplate] = useState<string>("");
   const [selectedOwningSeatId, setSelectedOwningSeatId] = useState<string>("");
+  const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [processToDelete, setProcessToDelete] = useState<string | null>(null);
@@ -126,20 +129,19 @@ export default function ProcessMapsPage() {
     },
   });
 
+  const toggleTeamSelection = (teamId: string) => {
+    setSelectedTeamIds(prev => 
+      prev.includes(teamId) 
+        ? prev.filter(id => id !== teamId)
+        : [...prev, teamId]
+    );
+  };
+
   const handleCreateProcess = async () => {
     if (!newProcessName.trim()) {
       toast({
         title: "Error",
         description: "Please enter a name for the process",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (!selectedTeamId) {
-      toast({
-        title: "Error",
-        description: "Please select a team first",
         variant: "destructive",
       });
       return;
@@ -154,13 +156,23 @@ export default function ProcessMapsPage() {
       return;
     }
 
+    if (selectedTeamIds.length === 0) {
+      toast({
+        title: "Error",
+        description: "Please select at least one team for this process",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsCreating(true);
     
     try {
       const response = await apiRequest("POST", "/api/process-maps", {
         name: newProcessName.trim(),
         description: newProcessDescription.trim() || null,
-        teamId: selectedTeamId,
+        teamId: selectedTeamIds[0], // Backward compatible - use first team
+        teamIds: selectedTeamIds, // New multi-team support
         owningSeatId: selectedOwningSeatId,
       });
       
@@ -204,6 +216,7 @@ export default function ProcessMapsPage() {
       setNewProcessDescription("");
       setSelectedTemplate("");
       setSelectedOwningSeatId("");
+      setSelectedTeamIds([]);
       setIsCreating(false);
       
       toast({
@@ -443,6 +456,46 @@ export default function ProcessMapsPage() {
               </p>
             </div>
             <div className="space-y-2">
+              <Label>Map to Teams</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className="w-full justify-start text-left font-normal"
+                    data-testid="button-select-teams"
+                  >
+                    {selectedTeamIds.length === 0
+                      ? "Select teams for this process..."
+                      : `${selectedTeamIds.length} team${selectedTeamIds.length > 1 ? 's' : ''} selected`}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-full p-0" align="start">
+                  <div className="p-2 space-y-1">
+                    {teams?.map((team) => (
+                      <div
+                        key={team.id}
+                        className="flex items-center space-x-2 p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded cursor-pointer"
+                        onClick={() => toggleTeamSelection(team.id)}
+                        data-testid={`checkbox-team-${team.id}`}
+                      >
+                        <Checkbox
+                          checked={selectedTeamIds.includes(team.id)}
+                          onCheckedChange={() => toggleTeamSelection(team.id)}
+                        />
+                        <span className="flex-1 text-sm">{team.name}</span>
+                        {selectedTeamIds.includes(team.id) && (
+                          <Check className="h-4 w-4 text-blue-600" />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </PopoverContent>
+              </Popover>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                This process will be available to all selected teams
+              </p>
+            </div>
+            <div className="space-y-2">
               <Label htmlFor="process-name">Process Name</Label>
               <Input
                 id="process-name"
@@ -472,6 +525,8 @@ export default function ProcessMapsPage() {
                 setNewProcessName("");
                 setNewProcessDescription("");
                 setSelectedTemplate("");
+                setSelectedOwningSeatId("");
+                setSelectedTeamIds([]);
               }}
               data-testid="button-cancel-create"
             >
