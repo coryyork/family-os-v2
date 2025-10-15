@@ -12,10 +12,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { Plus, Trash2, ArrowLeft, User, ChevronLeft, ChevronRight } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { ProcessStage, InsertProcessStage, OrgChartSeat } from "@shared/schema";
+import type { ProcessStage, InsertProcessStage, OrgChartSeat, Team } from "@shared/schema";
 
 interface ProcessMapWithStages {
   id: string;
@@ -27,6 +28,7 @@ interface ProcessMapWithStages {
   createdAt: string;
   updatedAt: string;
   owningSeat: OrgChartSeat | null;
+  teams: Team[];
   stages: Array<ProcessStage & {
     seat: OrgChartSeat | null;
     assignedUser: { id: string; name: string; email: string } | null;
@@ -352,6 +354,23 @@ export default function ProcessMapDetailPage() {
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200" data-testid="badge-owning-seat">
                           {processMap.owningSeat.title}
                         </span>
+                      </div>
+                    )}
+                    {processMap.teams && processMap.teams.length > 0 && (
+                      <div className="flex items-center gap-2 mt-2" data-testid="container-teams">
+                        <span className="text-sm text-gray-500 dark:text-gray-400">Teams:</span>
+                        <div className="flex flex-wrap gap-1">
+                          {processMap.teams.map((team) => (
+                            <Badge 
+                              key={team.id} 
+                              variant="outline"
+                              className="text-xs"
+                              data-testid={`badge-team-${team.id}`}
+                            >
+                              {team.name}
+                            </Badge>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </div>
