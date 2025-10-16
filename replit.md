@@ -39,10 +39,11 @@ Preferred communication style: Simple, everyday language.
 - Consistent UI design leveraging shadcn/ui.
 - Dynamic content display in meetings based on active agenda items.
 - Read-only interfaces for non-editable pulse metrics and Google Calendar events.
-- **Mobile-First Meetings**: Fully responsive meeting experience optimized for mobile devices:
-  - Mobile agenda overlay slides in from right side (controlled by `isMobileAgendaOpen` state)
+- **Mobile-First Meetings**: Fully responsive meeting experience optimized for mobile devices and medium screens:
+  - **Desktop Layout (1024px+)**: Fixed-width agenda sidebar (320px on lg, 384px on xl) with flex-1 content area for optimal space usage
+  - **Responsive Breakpoints**: Agenda visible at LG breakpoint (1024px+) to ensure proper display on 14-inch laptops and larger screens
+  - **Mobile Layout (<1024px)**: Agenda hidden with mobile overlay that slides in from right side (controlled by `isMobileAgendaOpen` state)
   - Touch-friendly buttons with minimum 44px height for accessibility
-  - Responsive layouts that stack vertically on mobile, horizontal on desktop
   - Team data sections (goals, scorecard, todos, etc.) accessible on all screen sizes
   - Attendees list with ScrollArea and mobile-optimized card presentation
   - Meeting timer and controls adapt to viewport size with appropriate text scaling
