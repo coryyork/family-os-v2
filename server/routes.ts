@@ -566,6 +566,40 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  app.patch("/api/teams/:teamId", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      
+      // Verify team exists and belongs to user's company
+      const team = await storage.getTeam(teamId);
+      if (!team) {
+        return res.status(404).json({ error: "Team not found" });
+      }
+      
+      if (team.companyId !== req.user!.companyId) {
+        return res.status(403).json({ error: "Not authorized to update this team" });
+      }
+      
+      // Check if user is company admin or team leader
+      if (req.user!.role !== 'company_admin' && team.leaderId !== req.user!.id) {
+        return res.status(403).json({ error: "Only company admins and team leaders can update teams" });
+      }
+      
+      // Validate updates - only allow name, description, and isPrivate
+      const updateSchema = z.object({
+        name: z.string().min(1).optional(),
+        description: z.string().optional(),
+        isPrivate: z.boolean().optional(),
+      });
+      
+      const validatedUpdates = updateSchema.parse(req.body);
+      
+      const updatedTeam = await storage.updateTeam(teamId, validatedUpdates);
+      res.json(updatedTeam);
+    } catch (error) {
+      next(error);
+    }
+  });
 
   app.get("/api/teams/:teamId/qr", requireAuth, async (req, res, next) => {
     try {
