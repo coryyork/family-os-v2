@@ -104,6 +104,7 @@ export interface IStorage {
   getTeamMembers(teamId: string): Promise<User[]>;
   getAllTeamMembers(userId: string): Promise<User[]>;
   updateTeamQRCode(teamId: string, qrCode: string): Promise<Team>;
+  updateTeam(teamId: string, updates: Partial<Team>): Promise<Team>;
   deleteTeam(teamId: string): Promise<void>;
   
   // Goal methods
@@ -830,6 +831,15 @@ export class DatabaseStorage implements IStorage {
     const [team] = await db
       .update(teams)
       .set({ qrCode })
+      .where(eq(teams.id, teamId))
+      .returning();
+    return team;
+  }
+
+  async updateTeam(teamId: string, updates: Partial<Team>): Promise<Team> {
+    const [team] = await db
+      .update(teams)
+      .set(updates)
       .where(eq(teams.id, teamId))
       .returning();
     return team;
