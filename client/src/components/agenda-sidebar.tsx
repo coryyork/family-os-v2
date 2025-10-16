@@ -577,7 +577,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
   return (
     <>
       {/* Desktop Sidebar */}
-      <div className={`hidden lg:flex lg:w-80 border-l border-border bg-card flex-col h-full ${className}`}>
+      <div className={`flex flex-col h-full bg-card ${className}`}>
       {/* Header */}
       <div className="p-4 border-b border-border">
         <div className="flex items-center justify-between mb-3">
