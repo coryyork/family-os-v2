@@ -46,6 +46,11 @@ Preferred communication style: Simple, everyday language.
   - Team data sections (goals, scorecard, todos, etc.) accessible on all screen sizes
   - Attendees list with ScrollArea and mobile-optimized card presentation
   - Meeting timer and controls adapt to viewport size with appropriate text scaling
+- **My Todos Widget Layout**: Flexbox-based responsive layout optimized for horizontal space:
+  - Mobile: Flexbox row with checkbox (flex-shrink-0), todo title (flex-1 min-w-0), and link icon (flex-shrink-0)
+  - Desktop: Flexbox row with checkbox (flex-shrink-0), todo title (flex-1 min-w-0), and hover-revealed actions (flex-shrink-0)
+  - Title container uses flex-1 min-w-0 pattern to maximize available horizontal space while allowing natural text wrapping
+  - Fixed-width elements use flex-shrink-0 to prevent them from stealing title space
 
 ## Technical Implementations
 - **Pulse Metric Feature**: Automatic generation and rollup of daily, weekly, monthly, quarterly, and annual metric versions from daily entries. Each period displays green when meeting its goal and red when off goal, with period-specific comparison (e.g., weekly value vs weekly goal). Supports all orientation rules and works in both light/dark modes.

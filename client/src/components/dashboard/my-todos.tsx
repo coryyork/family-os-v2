@@ -596,17 +596,17 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                   isOverdue && "animate-pulse border-red-500 bg-red-50 dark:bg-red-950 dark:border-red-700",
                   isDueToday && !isOverdue && "border-green-400 bg-green-50/30 dark:bg-green-950/30 shadow-md shadow-green-300/30 dark:shadow-green-800/30 ring-1 ring-green-200 dark:ring-green-700"
                 )} data-testid={`card-todo-${index}`}>
-                  {/* Mobile: Grid-based layout with more room for titles */}
+                  {/* Mobile: Flexbox layout with more room for titles */}
                   <div className="block sm:hidden p-3">
-                    {/* Grid: checkbox | title (full width) | link */}
-                    <div className="grid grid-cols-[auto_1fr_auto] gap-3 items-start mb-3">
+                    {/* Flexbox: checkbox | title (full width) | link */}
+                    <div className="flex items-start gap-3 mb-3">
                       <Checkbox 
                         checked={todo.status === "completed"}
                         onCheckedChange={() => handleToggleComplete(todo)}
-                        className="text-blue-500 h-5 w-5 mt-0.5"
+                        className="text-blue-500 h-5 w-5 mt-0.5 flex-shrink-0"
                         data-testid={`checkbox-todo-mobile-${index}`}
                       />
-                      <div className="min-w-0">
+                      <div className="flex-1 min-w-0">
                         <p className={cn(
                           "text-sm font-medium leading-snug",
                           todo.status === "completed" ? "line-through text-muted-foreground" : 
@@ -626,7 +626,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           </div>
                         )}
                       </div>
-                      <Link href={`/todos/${todo.id}`} data-testid={`link-todo-mobile-${index}`}>
+                      <Link href={`/todos/${todo.id}`} data-testid={`link-todo-mobile-${index}`} className="flex-shrink-0">
                         <ExternalLink className={cn(
                           "h-4 w-4 mt-0.5",
                           isOverdue ? "text-muted-foreground dark:text-gray-300" : "text-muted-foreground"
@@ -788,17 +788,17 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                     </div>
                   </div>
                   
-                  {/* Desktop: Grid-based layout with more room for titles */}
+                  {/* Desktop: Flexbox layout with more room for titles */}
                   <div className="hidden sm:block p-3 sm:p-4">
-                    {/* Grid: checkbox | title (full width) | actions */}
-                    <div className="grid grid-cols-[auto_1fr_auto] gap-3 sm:gap-4 items-start">
+                    {/* Flexbox: checkbox | title (full width) | actions */}
+                    <div className="flex items-start gap-3 sm:gap-4">
                       <Checkbox 
                         checked={todo.status === "completed"}
                         onCheckedChange={() => handleToggleComplete(todo)}
-                        className="text-blue-500 h-5 w-5 mt-0.5"
+                        className="text-blue-500 h-5 w-5 mt-0.5 flex-shrink-0"
                         data-testid={`checkbox-todo-${index}`}
                       />
-                      <div className="min-w-0">
+                      <div className="flex-1 min-w-0">
                         {/* Title */}
                         <p className={cn(
                           "text-sm md:text-base font-medium leading-snug mb-2",
@@ -1027,7 +1027,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                         </div>
 
                       {/* Right side: Quick Actions */}
-                      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
                         <Button 
                           variant="ghost" 
                           size="sm" 
