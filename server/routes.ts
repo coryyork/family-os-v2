@@ -1899,6 +1899,8 @@ export function registerRoutes(app: Express): Server {
   app.patch("/api/todos/:id", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
+      console.log('📝 PATCH /api/todos/:id - Request body:', JSON.stringify(req.body));
+      
       const updates = { ...req.body };
       
       // Handle date fields - convert ISO strings to Date objects for Drizzle
@@ -1918,6 +1920,20 @@ export function registerRoutes(app: Express): Server {
         }
       }
 
+      // Filter out any invalid fields - only allow fields that exist in the todos table
+      const allowedFields = ['title', 'description', 'status', 'archived', 'startDate', 'dueDate', 
+                            'teamId', 'assigneeId', 'goalId', 'priority', 'recurrenceType', 
+                            'recurrenceInterval', 'recurrenceEndDate', 'parentTodoId', 'instanceDate'];
+      const filteredUpdates: any = {};
+      for (const key of Object.keys(updates)) {
+        if (allowedFields.includes(key)) {
+          filteredUpdates[key] = updates[key];
+        } else {
+          console.warn(`⚠️ Ignoring invalid field in todo update: ${key}`);
+        }
+      }
+      
+      console.log('📝 Filtered updates:', JSON.stringify(filteredUpdates));
       
       // Get original todo to track changes
       const originalTodo = await storage.getTodo(id);
@@ -1925,7 +1941,7 @@ export function registerRoutes(app: Express): Server {
         return res.status(404).json({ error: "Todo not found" });
       }
       
-      const todo = await storage.updateTodo(id, updates);
+      const todo = await storage.updateTodo(id, filteredUpdates);
       
       // Track changes in todo activity
       const changes: any = {};
