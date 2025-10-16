@@ -734,10 +734,11 @@ export default function GoalDetailsPage() {
     },
   });
 
-  // Toggle todo status
+  // Toggle todo status - updated to use status field
   const toggleTodoStatusMutation = useMutation({
     mutationFn: async ({ todoId, completed }: { todoId: string; completed: boolean }) => {
-      return apiRequest('PATCH', `/api/todos/${todoId}`, { status: completed ? 'in_progress' : 'completed' });
+      const newStatus = completed ? 'in_progress' : 'completed';
+      return apiRequest('PATCH', `/api/todos/${todoId}`, { status: newStatus });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
