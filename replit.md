@@ -75,6 +75,12 @@ Preferred communication style: Simple, everyday language.
   - **Stage Reordering**: Move left/right buttons to reorder stages (swaps stageOrder values)
   - **Seat Assignment**: Stages can be assigned to org chart seats, showing assigned users
   - **Compensating Transactions**: If template stage creation fails, the process map is automatically deleted to prevent partial states
+- **Team Name Editing**: Inline editing capability for team names on the teams page with authorization controls:
+  - **Authorization**: Only company admins and team leaders can edit team names
+  - **UI Pattern**: Edit button appears on hover for authorized users, transitions to inline input field with save/cancel actions
+  - **Keyboard Support**: Enter key saves changes, Escape key cancels editing
+  - **API**: PATCH /api/teams/:teamId endpoint validates user permissions (company admin or team leader) and accepts name, description, and isPrivate fields
+  - **State Management**: Uses TanStack Query mutation with cache invalidation for /api/teams to ensure UI updates across components
 
 # External Dependencies
 
