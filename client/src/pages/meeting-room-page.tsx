@@ -682,7 +682,7 @@ export default function MeetingRoomPage() {
                       <CardContent className="p-0 h-full">
                         <div className="flex h-full flex-col lg:flex-row">
                           {/* Agenda Sidebar - Desktop only, mobile shown as overlay */}
-                          <div className="hidden lg:block lg:w-1/3 border-r h-full">
+                          <div className="hidden lg:block lg:w-80 xl:w-96 border-r h-full shrink-0">
                             <AgendaSidebar 
                               meeting={meeting} 
                               sectionTimings={sectionTimings}
@@ -694,8 +694,8 @@ export default function MeetingRoomPage() {
                             />
                           </div>
                           
-                          {/* Team Data Section - Full width on mobile, 2/3 on desktop */}
-                          <div className="w-full lg:w-2/3 p-4 overflow-auto">
+                          {/* Team Data Section - Full width on mobile, flex-1 on desktop to take remaining space */}
+                          <div className="w-full lg:flex-1 p-4 overflow-auto">
                             {(() => {
                               // Add window debugging
                               if (typeof window !== 'undefined') {
