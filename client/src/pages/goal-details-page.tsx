@@ -737,7 +737,7 @@ export default function GoalDetailsPage() {
   // Toggle todo status
   const toggleTodoStatusMutation = useMutation({
     mutationFn: async ({ todoId, completed }: { todoId: string; completed: boolean }) => {
-      return apiRequest('PATCH', `/api/todos/${todoId}`, { completed: !completed });
+      return apiRequest('PATCH', `/api/todos/${todoId}`, { status: completed ? 'in_progress' : 'completed' });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
