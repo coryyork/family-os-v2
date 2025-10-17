@@ -81,7 +81,8 @@ ${knowledgeContext || 'No knowledge items'}
 
 INSTRUCTIONS:
 - You have complete access to the user's current work context
-- When user asks about their todos, goals, or issues, reference the data above
+- When user asks about their todos, goals, issues, or ANY information from the KNOWLEDGE BASE, reference the data above
+- The KNOWLEDGE BASE contains important company information, processes, and documentation - use it to answer questions
 - Use the appropriate tool functions to create, update, or manage items
 - Always include the user's timezone when creating time-sensitive items
 `.trim();
@@ -190,6 +191,8 @@ KNOWLEDGE BASE:
 - "Add to knowledge base" → Use create_knowledge tool
 - "Search knowledge" → Use search_knowledge tool
 - "What's in the knowledge base" → Use list_knowledge
+- When answering questions, ALWAYS check if the answer is in the KNOWLEDGE BASE context provided above
+- The knowledge base contains company information, processes, and documentation - reference it when relevant
 
 OTHER TOOLS:
 - Teams, time tracking, milestones, headlines, and more are available
