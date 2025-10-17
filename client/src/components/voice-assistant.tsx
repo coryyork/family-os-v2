@@ -31,6 +31,7 @@ export function VoiceAssistant() {
   const streamRef = useRef<MediaStream | null>(null);
   const nextPlayTimeRef = useRef<number>(0);
   const activeAudioSourcesRef = useRef<AudioBufferSourceNode[]>([]);
+  const isConnectingRef = useRef<boolean>(false);
   
   useEffect(() => {
     let isActive = true;
@@ -38,6 +39,12 @@ export function VoiceAssistant() {
     const initialize = async () => {
       if (!isVoiceEnabled || !user) {
         await cleanup();
+        return;
+      }
+      
+      // Prevent duplicate connections
+      if (isConnectingRef.current || wsRef.current?.readyState === WebSocket.OPEN) {
+        console.log('⚠️ Connection already in progress or active, skipping duplicate');
         return;
       }
       
@@ -193,6 +200,14 @@ export function VoiceAssistant() {
   };
   
   const connectWebSocket = () => {
+    // Prevent duplicate connections
+    if (isConnectingRef.current || wsRef.current?.readyState === WebSocket.OPEN) {
+      console.log('⚠️ Skipping WebSocket connection - already connecting or connected');
+      return;
+    }
+    
+    isConnectingRef.current = true;
+    
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${wsProtocol}//${window.location.host}/api/voice/realtime`);
     
@@ -201,6 +216,7 @@ export function VoiceAssistant() {
     ws.onopen = () => {
       console.log("Voice WebSocket connected");
       connectionSucceeded = true;
+      isConnectingRef.current = false;
       setVoiceConnected(true);
       setError(null);
       // Server handles all session configuration
@@ -242,6 +258,7 @@ export function VoiceAssistant() {
     
     ws.onerror = (error) => {
       console.error("WebSocket error:", error);
+      isConnectingRef.current = false;
       // Don't set error here if connection never succeeded - let onclose handle it
       if (connectionSucceeded) {
         setError("Connection interrupted. Please try again.");
@@ -250,6 +267,7 @@ export function VoiceAssistant() {
     
     ws.onclose = (event) => {
       console.log("Voice WebSocket disconnected", event.code, event.reason);
+      isConnectingRef.current = false;
       setVoiceConnected(false);
       setIsListening(false);
       setIsSpeaking(false);
@@ -353,6 +371,9 @@ export function VoiceAssistant() {
       }
       wsRef.current = null;
     }
+    
+    // Reset connection flag
+    isConnectingRef.current = false;
     
     setVoiceConnected(false);
     setIsListening(false);
