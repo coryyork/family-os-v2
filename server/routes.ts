@@ -7,7 +7,7 @@ import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, User, issues, teams } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, User, issues, teams } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
@@ -2659,6 +2659,16 @@ export function registerRoutes(app: Express): Server {
         return res.status(404).json({ error: "Issue not found" });
       }
       
+      // Prevent receiving team from closing/completing delegated issues
+      if (originalIssue.isDelegated && originalIssue.delegatedToTeamId === originalIssue.teamId) {
+        // This is a received issue (current team is the delegatedToTeamId)
+        if (validatedUpdates.status && (validatedUpdates.status === 'resolved' || validatedUpdates.status === 'cancelled')) {
+          return res.status(403).json({ 
+            error: "Cannot close a delegated issue. Please send it back to the original team to close it." 
+          });
+        }
+      }
+      
       const issue = await storage.updateIssue(id, validatedUpdates);
       
       // Track changes in issue activity
@@ -2714,6 +2724,137 @@ export function registerRoutes(app: Express): Server {
       }
       
       res.json(issue);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delegate issue to another team
+  app.post("/api/issues/:id/delegate", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const validatedData = delegateIssueSchema.parse(req.body);
+      
+      // Get the issue to verify ownership
+      const issue = await storage.getIssue(id);
+      if (!issue) {
+        return res.status(404).json({ message: "Issue not found" });
+      }
+      
+      // Verify the user is part of the team that owns the issue
+      const userTeams = await storage.getUserTeams(req.user!.id);
+      const isTeamMember = userTeams.some(t => t.id === issue.teamId);
+      
+      if (!isTeamMember && req.user!.role !== 'company_admin') {
+        return res.status(403).json({ message: "Not authorized to delegate this issue" });
+      }
+      
+      // Delegate the issue
+      const delegatedIssue = await storage.delegateIssue(id, validatedData.toTeamId, issue.teamId);
+      
+      // Create activity log
+      try {
+        await storage.createIssueActivity({
+          issueId: id,
+          userId: req.user!.id,
+          action: 'delegated',
+          changes: JSON.stringify({ 
+            delegatedTo: validatedData.toTeamId,
+            delegatedFrom: issue.teamId 
+          })
+        });
+      } catch (activityError) {
+        console.error('Failed to create issue activity:', activityError);
+      }
+      
+      res.json(delegatedIssue);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Send issue back to original team
+  app.post("/api/issues/:id/send-back", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      
+      // Get the issue to verify it's delegated
+      const issue = await storage.getIssue(id);
+      if (!issue) {
+        return res.status(404).json({ message: "Issue not found" });
+      }
+      
+      if (!issue.isDelegated || !issue.delegatedFromTeamId) {
+        return res.status(400).json({ message: "Issue is not delegated" });
+      }
+      
+      // Verify the user is part of the team that received the issue
+      const userTeams = await storage.getUserTeams(req.user!.id);
+      const isTeamMember = userTeams.some(t => t.id === issue.teamId);
+      
+      if (!isTeamMember && req.user!.role !== 'company_admin') {
+        return res.status(403).json({ message: "Not authorized to send back this issue" });
+      }
+      
+      // Send back the issue
+      const sentBackIssue = await storage.sendBackIssue(id);
+      
+      // Create activity log
+      try {
+        await storage.createIssueActivity({
+          issueId: id,
+          userId: req.user!.id,
+          action: 'sent_back',
+          changes: JSON.stringify({ 
+            sentBackTo: issue.delegatedFromTeamId,
+            sentBackFrom: issue.teamId 
+          })
+        });
+      } catch (activityError) {
+        console.error('Failed to create issue activity:', activityError);
+      }
+      
+      res.json(sentBackIssue);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get issues delegated by this team to other teams
+  app.get("/api/teams/:teamId/delegated-issues", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      
+      // Verify user has access to this team
+      const userTeams = await storage.getUserTeams(req.user!.id);
+      const hasAccess = userTeams.some(t => t.id === teamId) || req.user!.role === 'company_admin';
+      
+      if (!hasAccess) {
+        return res.status(403).json({ message: "Not authorized to access this team" });
+      }
+      
+      const delegatedIssues = await storage.getDelegatedIssues(teamId);
+      res.json(delegatedIssues);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get issues received by this team from other teams
+  app.get("/api/teams/:teamId/received-issues", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      
+      // Verify user has access to this team
+      const userTeams = await storage.getUserTeams(req.user!.id);
+      const hasAccess = userTeams.some(t => t.id === teamId) || req.user!.role === 'company_admin';
+      
+      if (!hasAccess) {
+        return res.status(403).json({ message: "Not authorized to access this team" });
+      }
+      
+      const receivedIssues = await storage.getReceivedIssues(teamId);
+      res.json(receivedIssues);
     } catch (error) {
       next(error);
     }

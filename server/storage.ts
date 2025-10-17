@@ -221,6 +221,12 @@ export interface IStorage {
   getIssueFile(fileId: string): Promise<(IssueFile & { uploadedBy: User }) | undefined>;
   deleteIssueFile(fileId: string): Promise<void>;
   
+  // Issue delegation methods
+  delegateIssue(issueId: string, toTeamId: string, fromTeamId: string): Promise<Issue>;
+  sendBackIssue(issueId: string): Promise<Issue>;
+  getDelegatedIssues(teamId: string): Promise<Issue[]>;
+  getReceivedIssues(teamId: string): Promise<Issue[]>;
+  
   // Daily Pulse methods
   createDailyPulseReport(report: InsertDailyPulseReport): Promise<DailyPulseReport>;
   getDailyPulseReports(userId: string): Promise<DailyPulseReport[]>;
@@ -2478,6 +2484,71 @@ export class DatabaseStorage implements IStorage {
       .where(eq(issues.id, id))
       .returning();
     return issue;
+  }
+
+  async delegateIssue(issueId: string, toTeamId: string, fromTeamId: string): Promise<Issue> {
+    const [issue] = await db
+      .update(issues)
+      .set({
+        delegatedToTeamId: toTeamId,
+        delegatedFromTeamId: fromTeamId,
+        delegatedAt: new Date(),
+        isDelegated: true,
+        teamId: toTeamId, // Change ownership to the receiving team
+      })
+      .where(eq(issues.id, issueId))
+      .returning();
+    return issue;
+  }
+
+  async sendBackIssue(issueId: string): Promise<Issue> {
+    // Get the issue to find the original team
+    const issue = await this.getIssue(issueId);
+    if (!issue || !issue.delegatedFromTeamId) {
+      throw new Error("Issue is not delegated or original team not found");
+    }
+
+    // Send back to the original team
+    const [updatedIssue] = await db
+      .update(issues)
+      .set({
+        teamId: issue.delegatedFromTeamId, // Return to original team
+        delegatedToTeamId: null,
+        delegatedFromTeamId: null,
+        delegatedAt: null,
+        isDelegated: false,
+      })
+      .where(eq(issues.id, issueId))
+      .returning();
+    return updatedIssue;
+  }
+
+  async getDelegatedIssues(teamId: string): Promise<Issue[]> {
+    // Issues that this team has sent to other teams
+    return await db
+      .select()
+      .from(issues)
+      .where(
+        and(
+          eq(issues.delegatedFromTeamId, teamId),
+          eq(issues.isDelegated, true)
+        )
+      )
+      .orderBy(desc(issues.delegatedAt));
+  }
+
+  async getReceivedIssues(teamId: string): Promise<Issue[]> {
+    // Issues that this team has received from other teams
+    return await db
+      .select()
+      .from(issues)
+      .where(
+        and(
+          eq(issues.delegatedToTeamId, teamId),
+          eq(issues.isDelegated, true)
+        )
+      )
+      .orderBy(desc(issues.delegatedAt));
   }
 
   async createIssueActivity(activity: InsertIssueActivity): Promise<IssueActivity> {

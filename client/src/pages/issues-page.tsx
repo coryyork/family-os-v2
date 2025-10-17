@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye } from "lucide-react";
+import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye, ArrowRight, Undo2, Users } from "lucide-react";
 import { useLocation } from "wouter";
 
 const createIssueSchema = z.object({
@@ -49,12 +49,27 @@ export default function IssuesPage() {
   const [showArchived, setShowArchived] = useState<boolean>(false);
   const [issueTypeFilter, setIssueTypeFilter] = useState<string>("all");
   const [showCreateDialog, setShowCreateDialog] = useState<boolean>(false);
+  const [delegateDialogOpen, setDelegateDialogOpen] = useState<boolean>(false);
+  const [selectedIssueForDelegation, setSelectedIssueForDelegation] = useState<Issue | null>(null);
+  const [selectedTargetTeam, setSelectedTargetTeam] = useState<string>("");
   const quickIssueInputRef = useRef<HTMLInputElement>(null);
 
 
   // Fetch issues for selected team
   const { data: issues, isLoading: issuesLoading } = useQuery<Issue[]>({
     queryKey: ["/api/teams", selectedTeamId, "issues"],
+    enabled: !!selectedTeamId,
+  });
+
+  // Fetch delegated issues (sent to other teams)
+  const { data: delegatedIssues } = useQuery<Issue[]>({
+    queryKey: ["/api/teams", selectedTeamId, "delegated-issues"],
+    enabled: !!selectedTeamId,
+  });
+
+  // Fetch received issues (from other teams)
+  const { data: receivedIssues } = useQuery<Issue[]>({
+    queryKey: ["/api/teams", selectedTeamId, "received-issues"],
     enabled: !!selectedTeamId,
   });
 
@@ -264,6 +279,55 @@ export default function IssuesPage() {
       toast({
         title: "Error",
         description: "Failed to update issue status",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delegate issue to another team
+  const delegateIssueMutation = useMutation({
+    mutationFn: async ({ issueId, toTeamId }: { issueId: string; toTeamId: string }) => {
+      const res = await apiRequest("POST", `/api/issues/${issueId}/delegate`, { toTeamId });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "delegated-issues"] });
+      setDelegateDialogOpen(false);
+      setSelectedIssueForDelegation(null);
+      setSelectedTargetTeam("");
+      toast({
+        title: "Success",
+        description: "Issue delegated successfully",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to delegate issue",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Send issue back to original team
+  const sendBackIssueMutation = useMutation({
+    mutationFn: async (issueId: string) => {
+      const res = await apiRequest("POST", `/api/issues/${issueId}/send-back`, {});
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "received-issues"] });
+      toast({
+        title: "Success",
+        description: "Issue sent back to original team",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to send back issue",
         variant: "destructive",
       });
     },
@@ -643,6 +707,15 @@ export default function IssuesPage() {
                                   Day {Math.floor((new Date().getTime() - new Date(issue.createdAt).getTime()) / (1000 * 60 * 60 * 24))}
                                 </Badge>
                               )}
+                              {/* Delegation Status Badge */}
+                              {(issue as any).isDelegated && (issue as any).delegatedToTeamId && (
+                                <Badge variant="secondary" className="text-xs">
+                                  {(issue as any).delegatedToTeamId === selectedTeamId 
+                                    ? `From: ${teams?.find(t => t.id === (issue as any).delegatedFromTeamId)?.name || "Unknown"}`
+                                    : `To: ${teams?.find(t => t.id === (issue as any).delegatedToTeamId)?.name || "Unknown"}`
+                                  }
+                                </Badge>
+                              )}
                             </div>
                             
                             {issue.description && (
@@ -666,8 +739,13 @@ export default function IssuesPage() {
                                     <SelectContent>
                                       <SelectItem value="open">Open</SelectItem>
                                       <SelectItem value="in_progress">In Progress</SelectItem>
-                                      <SelectItem value="resolved">Resolved</SelectItem>
-                                      <SelectItem value="cancelled">Cancelled</SelectItem>
+                                      {/* Hide resolved/cancelled for received issues */}
+                                      {!((issue as any).isDelegated && (issue as any).delegatedToTeamId === selectedTeamId) && (
+                                        <>
+                                          <SelectItem value="resolved">Resolved</SelectItem>
+                                          <SelectItem value="cancelled">Cancelled</SelectItem>
+                                        </>
+                                      )}
                                     </SelectContent>
                                   </Select>
                                 ) : (
@@ -715,6 +793,35 @@ export default function IssuesPage() {
                         </div>
                         
                         <div className="flex items-start gap-2 flex-shrink-0">
+                          {/* Show Send Back button if this is a received issue */}
+                          {(issue as any).isDelegated && (issue as any).delegatedToTeamId === selectedTeamId ? (
+                            <Button 
+                              variant="outline" 
+                              size="sm" 
+                              className="text-xs px-3 py-1" 
+                              onClick={() => sendBackIssueMutation.mutate(issue.id)}
+                              disabled={sendBackIssueMutation.isPending}
+                              data-testid={`button-send-back-issue-${issue.id}`}
+                            >
+                              <Undo2 className="h-3 w-3 mr-1" />
+                              Send Back
+                            </Button>
+                          ) : (
+                            /* Show Send to Team button for regular issues */
+                            <Button 
+                              variant="outline" 
+                              size="sm" 
+                              className="text-xs px-3 py-1" 
+                              onClick={() => {
+                                setSelectedIssueForDelegation(issue);
+                                setDelegateDialogOpen(true);
+                              }}
+                              data-testid={`button-delegate-issue-${issue.id}`}
+                            >
+                              <ArrowRight className="h-3 w-3 mr-1" />
+                              Send to Team
+                            </Button>
+                          )}
                           <Button 
                             variant="outline" 
                             size="sm" 
@@ -750,6 +857,106 @@ export default function IssuesPage() {
                   )}
                 </CardContent>
               </Card>
+            )}
+
+            {/* Issues Sent to Other Teams Section */}
+            {selectedTeamId && delegatedIssues && delegatedIssues.length > 0 && (
+              <div className="mt-8">
+                <h2 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
+                  <Users className="h-5 w-5" />
+                  Issues Sent to Other Teams
+                </h2>
+                <div className="space-y-4">
+                  {delegatedIssues.map(issue => (
+                    <Card key={issue.id} className="hover:shadow-md transition-shadow" data-testid={`card-delegated-issue-${issue.id}`}>
+                      <CardContent className="p-4">
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 mb-2">
+                              <h3 className="font-medium text-card-foreground">{issue.title}</h3>
+                              <Badge variant={(issue as any).isDelegated ? "secondary" : "outline"} className="text-xs">
+                                {getLevelLabel(issue.priority || "3")}
+                              </Badge>
+                            </div>
+                            {issue.description && (
+                              <p className="text-sm text-muted-foreground mb-2">{issue.description}</p>
+                            )}
+                            <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                              <span>Status: {formatStatus(issue.status || "open")}</span>
+                              <span>Delegated to: {teams?.find(t => t.id === (issue as any).delegatedToTeamId)?.name || "Unknown Team"}</span>
+                            </div>
+                          </div>
+                          <Button 
+                            variant="outline" 
+                            size="sm" 
+                            onClick={() => setLocation(`/issues/${issue.id}`)}
+                            data-testid={`button-view-delegated-issue-${issue.id}`}
+                          >
+                            <Eye className="h-3 w-3 mr-1" />
+                            View
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Issues Received from Other Teams Section */}
+            {selectedTeamId && receivedIssues && receivedIssues.length > 0 && (
+              <div className="mt-8">
+                <h2 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
+                  <Users className="h-5 w-5" />
+                  Issues Received from Other Teams
+                </h2>
+                <div className="space-y-4">
+                  {receivedIssues.map(issue => (
+                    <Card key={issue.id} className="hover:shadow-md transition-shadow" data-testid={`card-received-issue-${issue.id}`}>
+                      <CardContent className="p-4">
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 mb-2">
+                              <h3 className="font-medium text-card-foreground">{issue.title}</h3>
+                              <Badge variant="secondary" className="text-xs">
+                                {getLevelLabel(issue.priority || "3")}
+                              </Badge>
+                            </div>
+                            {issue.description && (
+                              <p className="text-sm text-muted-foreground mb-2">{issue.description}</p>
+                            )}
+                            <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                              <span>Status: {formatStatus(issue.status || "open")}</span>
+                              <span>Received from: {teams?.find(t => t.id === (issue as any).delegatedFromTeamId)?.name || "Unknown Team"}</span>
+                            </div>
+                          </div>
+                          <div className="flex gap-2">
+                            <Button 
+                              variant="outline" 
+                              size="sm" 
+                              onClick={() => sendBackIssueMutation.mutate(issue.id)}
+                              disabled={sendBackIssueMutation.isPending}
+                              data-testid={`button-send-back-received-issue-${issue.id}`}
+                            >
+                              <Undo2 className="h-3 w-3 mr-1" />
+                              Send Back
+                            </Button>
+                            <Button 
+                              variant="outline" 
+                              size="sm" 
+                              onClick={() => setLocation(`/issues/${issue.id}`)}
+                              data-testid={`button-view-received-issue-${issue.id}`}
+                            >
+                              <Eye className="h-3 w-3 mr-1" />
+                              View
+                            </Button>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
             )}
               </div>
             ) : (
@@ -922,6 +1129,67 @@ export default function IssuesPage() {
               </div>
             </form>
           </Form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delegation Dialog */}
+      <Dialog open={delegateDialogOpen} onOpenChange={setDelegateDialogOpen}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle>Delegate Issue to Another Team</DialogTitle>
+            <DialogDescription>
+              Select which team should work on this issue
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium mb-2 block">
+                Target Team
+              </label>
+              <Select 
+                value={selectedTargetTeam} 
+                onValueChange={setSelectedTargetTeam}
+              >
+                <SelectTrigger data-testid="select-target-team">
+                  <SelectValue placeholder="Select a team" />
+                </SelectTrigger>
+                <SelectContent>
+                  {teams?.filter(t => t.id !== selectedTeamId).map(team => (
+                    <SelectItem key={team.id} value={team.id}>
+                      {team.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex justify-end gap-3">
+              <Button 
+                variant="outline" 
+                onClick={() => {
+                  setDelegateDialogOpen(false);
+                  setSelectedIssueForDelegation(null);
+                  setSelectedTargetTeam("");
+                }}
+                data-testid="button-cancel-delegate"
+              >
+                Cancel
+              </Button>
+              <Button 
+                onClick={() => {
+                  if (selectedIssueForDelegation && selectedTargetTeam) {
+                    delegateIssueMutation.mutate({
+                      issueId: selectedIssueForDelegation.id,
+                      toTeamId: selectedTargetTeam
+                    });
+                  }
+                }}
+                disabled={!selectedTargetTeam || delegateIssueMutation.isPending}
+                data-testid="button-confirm-delegate"
+              >
+                {delegateIssueMutation.isPending ? "Delegating..." : "Delegate Issue"}
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

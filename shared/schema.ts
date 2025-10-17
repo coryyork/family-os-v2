@@ -167,6 +167,11 @@ export const issues = pgTable("issues", {
   proposedSolutions: json("proposed_solutions"),
   selectedSolutionIds: text("selected_solution_ids").array(),
   recommendedSolutionId: text("recommended_solution_id"),
+  // Delegation fields
+  delegatedToTeamId: varchar("delegated_to_team_id").references(() => teams.id),
+  delegatedFromTeamId: varchar("delegated_from_team_id").references(() => teams.id),
+  delegatedAt: timestamp("delegated_at"),
+  isDelegated: boolean("is_delegated").default(false),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -911,6 +916,15 @@ export const insertTodoSchema = createInsertSchema(todos).omit({
 export const insertIssueSchema = createInsertSchema(issues).omit({
   id: true,
   createdAt: true,
+});
+
+// Issue delegation schemas
+export const delegateIssueSchema = z.object({
+  toTeamId: z.string().min(1, "Target team is required"),
+});
+
+export const sendBackIssueSchema = z.object({
+  // No fields needed - the issue knows where to go back to
 });
 
 export const insertDailyPulseReportSchema = createInsertSchema(dailyPulseReports).omit({
