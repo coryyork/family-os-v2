@@ -38,7 +38,8 @@ export function VoiceAssistant() {
     
     const initialize = async () => {
       if (!isVoiceEnabled || !user) {
-        await cleanup();
+        // Immediate synchronous cleanup when disabled
+        cleanupSync();
         return;
       }
       
@@ -60,7 +61,7 @@ export function VoiceAssistant() {
     
     return () => {
       isActive = false;
-      cleanup();
+      cleanupSync();
     };
   }, [isVoiceEnabled, user]);
   
@@ -329,14 +330,16 @@ export function VoiceAssistant() {
     }
   };
   
-  const cleanup = async () => {
-    console.log('🧹 Starting voice assistant cleanup...');
+  const cleanupSync = () => {
+    console.log('🧹 Starting IMMEDIATE voice assistant cleanup...');
     
-    // Stop all active audio sources first
+    // Stop all active audio sources IMMEDIATELY
     stopAllAudio();
     
+    // Disconnect audio processor IMMEDIATELY to stop microphone input
     if (processorRef.current) {
       processorRef.current.disconnect();
+      processorRef.current.onaudioprocess = null; // Remove handler immediately
       processorRef.current = null;
     }
     
@@ -345,18 +348,23 @@ export function VoiceAssistant() {
       sourceRef.current = null;
     }
     
+    // Stop microphone stream IMMEDIATELY
     if (streamRef.current) {
-      streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current.getTracks().forEach(track => {
+        track.stop();
+        console.log('🎤 Microphone track stopped');
+      });
       streamRef.current = null;
     }
     
-    // CRITICAL: Wait for AudioContext to fully close on iOS
+    // Close AudioContext (async but initiate immediately)
     if (audioContextRef.current) {
       try {
         if (audioContextRef.current.state !== 'closed') {
           console.log('🎵 Closing AudioContext, current state:', audioContextRef.current.state);
-          await audioContextRef.current.close();
-          console.log('✅ AudioContext closed successfully');
+          audioContextRef.current.close().catch(err => {
+            console.error('Error closing AudioContext:', err);
+          });
         }
       } catch (err) {
         console.error('Error closing AudioContext:', err);
@@ -364,10 +372,11 @@ export function VoiceAssistant() {
       audioContextRef.current = null;
     }
     
-    // Ensure WebSocket is fully closed
+    // Close WebSocket IMMEDIATELY
     if (wsRef.current) {
       if (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING) {
         wsRef.current.close();
+        console.log('🔌 WebSocket closed');
       }
       wsRef.current = null;
     }
@@ -375,10 +384,11 @@ export function VoiceAssistant() {
     // Reset connection flag
     isConnectingRef.current = false;
     
+    // Update UI state
     setVoiceConnected(false);
     setIsListening(false);
     setIsSpeaking(false);
-    console.log('✅ Voice assistant cleanup complete');
+    console.log('✅ Voice assistant IMMEDIATE cleanup complete');
   };
   
   const toggleMute = () => {
