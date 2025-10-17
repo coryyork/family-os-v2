@@ -215,12 +215,12 @@ export const aiToolFunctions: ToolFunction[] = [
       
       console.log(`🔍 find_goal_by_title: Searching for "${params.goalTitle}" among ${goals.length} goals`);
       
-      const searchTerms = params.goalTitle.toLowerCase().split(' ').filter(term => term.length > 2); // Split search into words, ignore short words
+      const searchTerms = params.goalTitle.toLowerCase().split(' ').filter((term: string) => term.length > 2); // Split search into words, ignore short words
       
       // Score each goal based on how many search terms match
       const scoredGoals = goals.map((goal: any) => {
         const goalTitle = goal.title.toLowerCase();
-        const matchCount = searchTerms.filter(term => goalTitle.includes(term)).length;
+        const matchCount = searchTerms.filter((term: string) => goalTitle.includes(term)).length;
         return { goal, score: matchCount };
       });
       
@@ -276,12 +276,12 @@ export const aiToolFunctions: ToolFunction[] = [
   // Todos - Read/Write
   {
     name: "list_todos",
-    description: "LIST ALL TODOS - MANDATORY before updating todos. Use this to find todo IDs by title or see all todos. Always call this first when user asks to update, complete, or change a todo.",
+    description: "LIST ALL TODOS - MANDATORY before updating todos. Use this to find todo IDs by title or see all todos. Can query ANY user's todos by name (e.g., 'What are Wisdom's todos' or 'Show me Cory's todo list'). Always call this first when user asks to update, complete, or change a todo.",
     parameters: {
       type: "object",
       properties: {
         teamId: { type: "string", description: "Optional team ID or team name to filter todos. You can use team names like 'leadership', 'development', etc." },
-        assigneeId: { type: "string", description: "Optional assignee ID to filter todos" }
+        assigneeId: { type: "string", description: "Optional assignee ID, username, or full name to filter todos. Can be any team member's name (e.g., 'Wisdom', 'Cory', 'John Smith') to see their todos." }
       }
     },
     execute: async (params, context) => {

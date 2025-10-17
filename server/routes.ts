@@ -3104,10 +3104,10 @@ export function registerRoutes(app: Express): Server {
         teamId,
         reportDate: new Date(reportDate),
         accomplishmentsYesterday,
-        accomplishmentGoalId,
+        accomplishmentGoalIds: accomplishmentGoalId ? [accomplishmentGoalId] : undefined,
         timeLoggedYesterday,
         goalsToday,
-        goalsTodayGoalId,
+        goalsTodayGoalIds: goalsTodayGoalId ? [goalsTodayGoalId] : undefined,
         isBlocked: isBlocked || false,
         blockingIssueId
       });
@@ -5264,7 +5264,13 @@ CRITICAL TODO CLOSE RULE: When user asks to close, complete, or mark done a todo
 3. NEVER use list_todos + update_todo for closing - use find_and_close_todo instead
 4. Example: User says "close todo call joey" → You call find_and_close_todo with todoTitle="call joey"
 
-CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from list_todos response. NEVER make up or generate IDs. The exact UUID must be copied character-for-character from the list_todos result.`;
+CRITICAL ID RULE: If you must use update_todo, you MUST copy the exact UUID from list_todos response. NEVER make up or generate IDs. The exact UUID must be copied character-for-character from the list_todos result.
+
+CROSS-USER QUERIES: You can query ANY team member's todos by using their name:
+- "What's on Wisdom's todo list?" → Use list_todos with assigneeId="Wisdom"
+- "Show me Cory's todos today" → Use list_todos with assigneeId="Cory"
+- "What are [name]'s todos?" → Use list_todos with assigneeId=[name]
+The list_todos tool accepts names, usernames, or user IDs in the assigneeId parameter.`;
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;

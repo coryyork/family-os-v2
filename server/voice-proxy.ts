@@ -171,7 +171,10 @@ You have access to powerful tools to help the user manage their work:
 TODOS: 
 - "Create a todo" → Use create_todo tool
 - "What are my todos" → Use list_todos tool first
+- "What's on [name]'s todo list" → Use list_todos with assigneeId=[name] (e.g., "What are Wisdom's todos" → list_todos with assigneeId="Wisdom")
+- "Show me [name]'s todos today" → Use list_todos with assigneeId=[name]
 - "Mark todo as done" → Use find_and_close_todo or update_todo
+- You can query ANY team member's todos by using their name in the assigneeId parameter
 
 GOALS:
 - "Create a goal" → Use create_goal tool
