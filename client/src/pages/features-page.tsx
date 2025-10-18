@@ -22,7 +22,8 @@ import {
   GitBranch,
   Lock,
   Globe,
-  Repeat
+  Repeat,
+  Headphones
 } from "lucide-react";
 
 export default function FeaturesPage() {
@@ -170,6 +171,18 @@ export default function FeaturesPage() {
         "Automatic section transitions",
         "Meeting notes and action items",
         "Attendee tracking and participation",
+      ]
+    },
+    {
+      icon: <Headphones className="h-8 w-8" />,
+      title: "Limitless AI Integration",
+      description: "Connect your Limitless AI pendant to seamlessly integrate conversation recordings into your workflow.",
+      features: [
+        "View and search your Limitless lifelogs",
+        "Create todos directly from conversation recordings",
+        "Secure personal API key integration",
+        "Full conversation transcripts and metadata",
+        "Time-stamped recording details",
       ]
     },
   ];
@@ -378,6 +391,7 @@ export default function FeaturesPage() {
               <div className="flex flex-wrap justify-center gap-4">
                 <Badge variant="secondary" className="px-4 py-2">Google Calendar</Badge>
                 <Badge variant="secondary" className="px-4 py-2">Email Integration</Badge>
+                <Badge variant="secondary" className="px-4 py-2">Limitless AI</Badge>
                 <Badge variant="secondary" className="px-4 py-2">REST API</Badge>
                 <Badge variant="secondary" className="px-4 py-2">Webhooks</Badge>
               </div>
