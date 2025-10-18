@@ -14,7 +14,8 @@ import {
   Shield,
   BarChart3,
   ArrowRight,
-  LogIn
+  LogIn,
+  Headphones
 } from "lucide-react";
 
 export default function LandingPage() {
@@ -55,7 +56,8 @@ export default function LandingPage() {
       "Issue Tracking & Resolution",
       "Todo Management",
       "Accountability Charts",
-      "Time Tracking"
+      "Time Tracking",
+      "Limitless AI Integration"
     ]
   };
   const features = [
@@ -108,6 +110,11 @@ export default function LandingPage() {
       icon: <Calendar className="h-6 w-6" />,
       title: "Meeting Management",
       description: "Run effective meetings with structured agendas and automatic content display.",
+    },
+    {
+      icon: <Headphones className="h-6 w-6" />,
+      title: "Limitless AI",
+      description: "Connect your Limitless AI pendant to access and manage your recorded conversations and insights.",
     },
   ];
 
