@@ -231,7 +231,7 @@ export default function KnowledgeBasePage() {
           teams={teams || []}
           selectedTeamId={selectedTeamId}
           onTeamChange={handleTeamChange}
-          user={user}
+          user={user || undefined}
         />
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
