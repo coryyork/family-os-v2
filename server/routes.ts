@@ -47,6 +47,31 @@ async function hashPassword(password: string) {
   return `${buf.toString("hex")}.${salt}`;
 }
 
+// Helper function to sanitize user objects before sending to clients
+// Removes sensitive fields like API keys that should never be exposed
+function sanitizeUser<T extends User>(user: T): Omit<T, 'limitlessApiKey'> {
+  const { limitlessApiKey, ...sanitizedUser } = user;
+  return sanitizedUser;
+}
+
+// Helper function to sanitize an array of users
+function sanitizeUsers<T extends User>(users: T[]): Omit<T, 'limitlessApiKey'>[] {
+  return users.map(sanitizeUser);
+}
+
+// Helper function to sanitize objects with nested user objects (like comments/activities)
+function sanitizeWithUser<T extends { user: User }>(item: T): Omit<T, 'user'> & { user: Omit<User, 'limitlessApiKey'> } {
+  return {
+    ...item,
+    user: sanitizeUser(item.user)
+  };
+}
+
+// Helper function to sanitize arrays of objects with nested user objects
+function sanitizeWithUsers<T extends { user: User }>(items: T[]): (Omit<T, 'user'> & { user: Omit<User, 'limitlessApiKey'> })[] {
+  return items.map(sanitizeWithUser);
+}
+
 export function registerRoutes(app: Express): Server {
   // Configure multer for handling multipart/form-data from SendGrid
   const upload = multer({ 
@@ -373,7 +398,7 @@ export function registerRoutes(app: Express): Server {
     try {
       const { companyId } = req.params;
       const users = await storage.getUsersByCompany(companyId);
-      res.json(users);
+      res.json(sanitizeUsers(users));
     } catch (error) {
       next(error);
     }
@@ -660,10 +685,10 @@ export function registerRoutes(app: Express): Server {
       if (teamId === "ALL") {
         // For company admins requesting ALL teams' members
         const members = await storage.getAllTeamMembers(userId!);
-        res.json(members);
+        res.json(sanitizeUsers(members));
       } else {
         const members = await storage.getTeamMembers(teamId);
-        res.json(members);
+        res.json(sanitizeUsers(members));
       }
     } catch (error) {
       next(error);
@@ -1643,7 +1668,7 @@ export function registerRoutes(app: Express): Server {
     try {
       const { goalId } = req.params;
       const comments = await storage.getGoalComments(goalId);
-      res.json(comments);
+      res.json(sanitizeWithUsers(comments));
     } catch (error) {
       next(error);
     }
@@ -2080,7 +2105,7 @@ export function registerRoutes(app: Express): Server {
     try {
       const { todoId } = req.params;
       const activities = await storage.getTodoActivities(todoId);
-      res.json(activities);
+      res.json(sanitizeWithUsers(activities));
     } catch (error) {
       next(error);
     }
@@ -2091,7 +2116,7 @@ export function registerRoutes(app: Express): Server {
     try {
       const { todoId } = req.params;
       const comments = await storage.getTodoComments(todoId);
-      res.json(comments);
+      res.json(sanitizeWithUsers(comments));
     } catch (error) {
       next(error);
     }
@@ -2865,7 +2890,7 @@ export function registerRoutes(app: Express): Server {
     try {
       const { issueId } = req.params;
       const activities = await storage.getIssueActivities(issueId);
-      res.json(activities);
+      res.json(sanitizeWithUsers(activities));
     } catch (error) {
       next(error);
     }
@@ -2876,7 +2901,7 @@ export function registerRoutes(app: Express): Server {
     try {
       const { issueId } = req.params;
       const comments = await storage.getIssueComments(issueId);
-      res.json(comments);
+      res.json(sanitizeWithUsers(comments));
     } catch (error) {
       next(error);
     }
@@ -7283,6 +7308,136 @@ The list_todos tool accepts names, usernames, or user IDs in the assigneeId para
         status: "failed",
         processingTimeMs: processingTime
       });
+    }
+  });
+
+  // Limitless AI Integration routes
+  app.get("/api/limitless/settings", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+
+      const user = await storage.getUser(userId);
+      
+      // Return only connection status, never the actual API key
+      res.json({ 
+        connected: !!user?.limitlessApiKey,
+        hasApiKey: !!user?.limitlessApiKey
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/limitless/settings", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { apiKey } = req.body;
+
+      if (!apiKey) {
+        return res.status(400).json({ message: "API key is required" });
+      }
+
+      // Update user's Limitless API key
+      await storage.updateUser(userId, { limitlessApiKey: apiKey });
+
+      res.json({ success: true, message: "Limitless API key saved successfully", connected: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/limitless/settings", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+
+      // Remove user's Limitless API key
+      await storage.updateUser(userId, { limitlessApiKey: null });
+
+      res.json({ success: true, message: "Limitless API key removed successfully" });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/limitless/lifelogs", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { date, search, sort = 'desc', cursor } = req.query;
+
+      const user = await storage.getUser(userId);
+      if (!user?.limitlessApiKey) {
+        return res.status(400).json({ message: "Limitless API key not configured. Please add your API key in settings." });
+      }
+
+      // Build query parameters
+      const params = new URLSearchParams();
+      if (date) params.append('date', date as string);
+      if (search) params.append('search', search as string);
+      if (sort) params.append('sort', sort as string);
+      if (cursor) params.append('cursor', cursor as string);
+
+      const timezone = user.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+      params.append('timezone', timezone);
+
+      const response = await fetch(
+        `https://api.limitless.ai/v1/lifelogs?${params.toString()}`,
+        {
+          headers: {
+            'X-API-Key': user.limitlessApiKey
+          }
+        }
+      );
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          return res.status(401).json({ message: "Invalid Limitless API key. Please check your settings." });
+        }
+        if (response.status === 429) {
+          return res.status(429).json({ message: "Rate limit exceeded. Please try again later." });
+        }
+        throw new Error(`Limitless API error: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      res.json(data);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/limitless/lifelogs/:id", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { id } = req.params;
+
+      const user = await storage.getUser(userId);
+      if (!user?.limitlessApiKey) {
+        return res.status(400).json({ message: "Limitless API key not configured. Please add your API key in settings." });
+      }
+
+      const response = await fetch(
+        `https://api.limitless.ai/v1/lifelogs/${id}`,
+        {
+          headers: {
+            'X-API-Key': user.limitlessApiKey
+          }
+        }
+      );
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          return res.status(401).json({ message: "Invalid Limitless API key. Please check your settings." });
+        }
+        if (response.status === 404) {
+          return res.status(404).json({ message: "Lifelog not found." });
+        }
+        throw new Error(`Limitless API error: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      res.json(data);
+    } catch (error) {
+      next(error);
     }
   });
 

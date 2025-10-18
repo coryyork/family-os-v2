@@ -1,0 +1,414 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useTeam } from "@/contexts/team-context";
+import { useAuth } from "@/hooks/use-auth";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { useToast } from "@/hooks/use-toast";
+import { Mic, Search, Loader2, Plus, Star, Calendar as CalendarIcon, Clock } from "lucide-react";
+import { format } from "date-fns";
+import { Link } from "wouter";
+import { apiRequest } from "@/lib/queryClient";
+
+interface Lifelog {
+  id: string;
+  title: string;
+  markdown: string;
+  startTime: string;
+  endTime: string;
+  isStarred: boolean;
+  updatedAt: string;
+  contents: LifelogContent[];
+}
+
+interface LifelogContent {
+  type: string;
+  content: string;
+  startTime: string;
+  endTime: string;
+  startOffsetMs: number;
+  endOffsetMs: number;
+  speakerName?: string;
+  speakerIdentifier?: string;
+  children?: LifelogContent[];
+}
+
+interface LifelogsResponse {
+  data: {
+    lifelogs: Lifelog[];
+  };
+  meta: {
+    lifelogs: {
+      nextCursor?: string;
+      count: number;
+    };
+  };
+}
+
+export default function LimitlessPage() {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const { selectedTeamId, teams, handleTeamChange } = useTeam();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedLifelog, setSelectedLifelog] = useState<Lifelog | null>(null);
+  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const [todoTitle, setTodoTitle] = useState("");
+  const [todoDescription, setTodoDescription] = useState("");
+  const [isCreatingTodo, setIsCreatingTodo] = useState(false);
+
+  // Fetch lifelogs
+  const { data: lifelogsData, isLoading, error } = useQuery<LifelogsResponse>({
+    queryKey: ["/api/limitless/lifelogs", searchQuery],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (searchQuery) params.append('search', searchQuery);
+      
+      const response = await fetch(`/api/limitless/lifelogs?${params.toString()}`, {
+        credentials: 'include',
+      });
+      
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to fetch lifelogs');
+      }
+      
+      return response.json();
+    },
+  });
+
+  // Fetch specific lifelog details
+  const fetchLifelogDetails = async (id: string) => {
+    const response = await fetch(`/api/limitless/lifelogs/${id}`, {
+      credentials: 'include',
+    });
+    
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.message || 'Failed to fetch lifelog details');
+    }
+    
+    return response.json();
+  };
+
+  // Create todo from lifelog
+  const createTodoMutation = useMutation({
+    mutationFn: async (data: { title: string; description: string }) => {
+      const res = await apiRequest("POST", "/api/todos", data);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todos"] });
+      toast({
+        title: "Todo Created",
+        description: "Successfully created todo from lifelog.",
+      });
+      setIsCreatingTodo(false);
+      setTodoTitle("");
+      setTodoDescription("");
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to create todo",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleLifelogClick = async (lifelog: Lifelog) => {
+    setSelectedLifelog(lifelog);
+    setIsDetailsOpen(true);
+    
+    // Optionally fetch full details if needed
+    try {
+      const details = await fetchLifelogDetails(lifelog.id);
+      setSelectedLifelog(details.data);
+    } catch (error) {
+      console.error('Error fetching lifelog details:', error);
+    }
+  };
+
+  const handleCreateTodo = () => {
+    if (!selectedLifelog) return;
+    
+    // Pre-fill with lifelog info
+    setTodoTitle(selectedLifelog.title);
+    setTodoDescription(`From Limitless recording:\n\n${selectedLifelog.markdown.substring(0, 500)}...`);
+    setIsCreatingTodo(true);
+  };
+
+  const handleSubmitTodo = () => {
+    if (!todoTitle.trim()) {
+      toast({
+        title: "Error",
+        description: "Todo title is required",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    createTodoMutation.mutate({
+      title: todoTitle,
+      description: todoDescription,
+    });
+  };
+
+  const lifelogs = lifelogsData?.data?.lifelogs || [];
+
+  return (
+    <div className="flex h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
+      <Sidebar 
+        user={user} 
+        teams={teams || []} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={handleTeamChange} 
+      />
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <Header 
+          user={user || undefined} 
+          teams={teams} 
+          selectedTeamId={selectedTeamId} 
+          onTeamChange={handleTeamChange}
+          onNewItem={() => setIsCreatingTodo(true)}
+        />
+        <main className="flex-1 overflow-y-auto p-8">
+          <div className="max-w-6xl mx-auto space-y-6">
+            {/* Header */}
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">
+                  Limitless Lifelogs
+                </h1>
+                <p className="text-muted-foreground mt-1">
+                  View and manage your pendant recordings
+                </p>
+              </div>
+              <Link href="/settings">
+                <Button variant="outline" data-testid="button-settings">
+                  Settings
+                </Button>
+              </Link>
+            </div>
+
+            {/* Search */}
+            <Card className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50">
+              <CardContent className="pt-6">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    placeholder="Search your lifelogs..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-10"
+                    data-testid="input-search-lifelogs"
+                  />
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Error State */}
+            {error && (
+              <Card className="bg-red-900/20 border-red-700/50">
+                <CardContent className="pt-6">
+                  <p className="text-red-400">
+                    {error instanceof Error ? error.message : "Failed to load lifelogs"}
+                  </p>
+                  <Link href="/settings">
+                    <Button className="mt-4" variant="outline">
+                      Configure Limitless Settings
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Loading State */}
+            {isLoading && (
+              <div className="flex items-center justify-center py-12">
+                <Loader2 className="h-8 w-8 animate-spin text-purple-500" />
+              </div>
+            )}
+
+            {/* Lifelogs Grid */}
+            {!isLoading && !error && (
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {lifelogs.length === 0 ? (
+                  <Card className="col-span-full bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50">
+                    <CardContent className="pt-6 text-center">
+                      <Mic className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+                      <p className="text-muted-foreground">
+                        {searchQuery ? "No lifelogs found matching your search" : "No lifelogs found"}
+                      </p>
+                    </CardContent>
+                  </Card>
+                ) : (
+                  lifelogs.map((lifelog) => (
+                    <Card
+                      key={lifelog.id}
+                      className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50 hover:border-purple-500/50 transition-colors cursor-pointer"
+                      onClick={() => handleLifelogClick(lifelog)}
+                      data-testid={`card-lifelog-${lifelog.id}`}
+                    >
+                      <CardHeader>
+                        <div className="flex items-start justify-between">
+                          <CardTitle className="text-lg line-clamp-2">
+                            {lifelog.title}
+                          </CardTitle>
+                          {lifelog.isStarred && (
+                            <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
+                          )}
+                        </div>
+                        <CardDescription className="line-clamp-2">
+                          {lifelog.markdown.substring(0, 100)}...
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="flex flex-col gap-2 text-xs text-muted-foreground">
+                          <div className="flex items-center gap-1">
+                            <CalendarIcon className="h-3 w-3" />
+                            {format(new Date(lifelog.startTime), "MMM d, yyyy")}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <Clock className="h-3 w-3" />
+                            {format(new Date(lifelog.startTime), "h:mm a")} - {format(new Date(lifelog.endTime), "h:mm a")}
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))
+                )}
+              </div>
+            )}
+
+            {/* Load More */}
+            {lifelogsData?.meta?.lifelogs?.nextCursor && (
+              <div className="flex justify-center">
+                <Button variant="outline">
+                  Load More
+                </Button>
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+
+      {/* Lifelog Details Dialog */}
+      <Dialog open={isDetailsOpen} onOpenChange={setIsDetailsOpen}>
+        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center justify-between">
+              <span>{selectedLifelog?.title}</span>
+              {selectedLifelog?.isStarred && (
+                <Star className="h-5 w-5 text-yellow-500 fill-yellow-500" />
+              )}
+            </DialogTitle>
+            <DialogDescription>
+              {selectedLifelog && (
+                <div className="flex flex-col gap-1 text-sm">
+                  <div className="flex items-center gap-1">
+                    <CalendarIcon className="h-3 w-3" />
+                    {format(new Date(selectedLifelog.startTime), "MMMM d, yyyy")}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Clock className="h-3 w-3" />
+                    {format(new Date(selectedLifelog.startTime), "h:mm a")} - {format(new Date(selectedLifelog.endTime), "h:mm a")}
+                  </div>
+                </div>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="mt-4 space-y-4">
+            {/* Transcript */}
+            <div className="prose prose-invert max-w-none">
+              <div className="whitespace-pre-wrap text-sm">
+                {selectedLifelog?.markdown}
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="flex gap-2 pt-4 border-t border-slate-700">
+              <Button
+                onClick={handleCreateTodo}
+                className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
+                data-testid="button-create-todo-from-lifelog"
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Create Todo
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create Todo Dialog */}
+      <Dialog open={isCreatingTodo} onOpenChange={setIsCreatingTodo}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create Todo from Lifelog</DialogTitle>
+            <DialogDescription>
+              Create a new todo based on this recording
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 mt-4">
+            <div className="space-y-2">
+              <Label htmlFor="todo-title">Title *</Label>
+              <Input
+                id="todo-title"
+                value={todoTitle}
+                onChange={(e) => setTodoTitle(e.target.value)}
+                placeholder="Todo title"
+                data-testid="input-todo-title"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="todo-description">Description</Label>
+              <Textarea
+                id="todo-description"
+                value={todoDescription}
+                onChange={(e) => setTodoDescription(e.target.value)}
+                placeholder="Todo description"
+                rows={6}
+                data-testid="textarea-todo-description"
+              />
+            </div>
+
+            <div className="flex gap-2 justify-end">
+              <Button
+                variant="outline"
+                onClick={() => setIsCreatingTodo(false)}
+                data-testid="button-cancel-todo"
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleSubmitTodo}
+                disabled={createTodoMutation.isPending || !todoTitle.trim()}
+                className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
+                data-testid="button-submit-todo"
+              >
+                {createTodoMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <Plus className="h-4 w-4 mr-2" />
+                )}
+                Create Todo
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

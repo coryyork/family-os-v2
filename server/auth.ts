@@ -137,7 +137,9 @@ export function setupAuth(app: Express) {
 
       req.login(user, (err) => {
         if (err) return next(err);
-        res.status(201).json(user);
+        // Sanitize user object - remove sensitive fields
+        const { limitlessApiKey, ...sanitizedUser } = user;
+        res.status(201).json(sanitizedUser);
       });
     } catch (error) {
       next(error);
@@ -148,10 +150,14 @@ export function setupAuth(app: Express) {
     try {
       // Update last login and online status
       await storage.updateUserLastLogin(req.user!.id);
-      res.status(200).json(req.user);
+      // Sanitize user object - remove sensitive fields
+      const { limitlessApiKey, ...sanitizedUser } = req.user!;
+      res.status(200).json(sanitizedUser);
     } catch (error) {
       console.error('Error updating last login:', error);
-      res.status(200).json(req.user); // Still return success even if tracking fails
+      // Sanitize user object - remove sensitive fields
+      const { limitlessApiKey, ...sanitizedUser } = req.user!;
+      res.status(200).json(sanitizedUser); // Still return success even if tracking fails
     }
   });
 
@@ -179,7 +185,10 @@ export function setupAuth(app: Express) {
     try {
       const user = await storage.getUser(req.user!.id);
       if (!user) return res.sendStatus(404);
-      res.json(user);
+      
+      // Sanitize user object - remove sensitive fields like API keys
+      const { limitlessApiKey, ...sanitizedUser } = user;
+      res.json(sanitizedUser);
     } catch (error) {
       next(error);
     }

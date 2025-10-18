@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Camera, User, Loader2, Bot, Calendar, Info, Copy, Check } from "lucide-react";
+import { Camera, User, Loader2, Bot, Calendar, Info, Copy, Check, Mic } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { Team } from "@shared/schema";
@@ -39,6 +39,8 @@ export default function SettingsPage() {
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [showSetupInstructions, setShowSetupInstructions] = useState(false);
   const [copiedRedirectUri, setCopiedRedirectUri] = useState(false);
+  const [limitlessApiKey, setLimitlessApiKey] = useState("");
+  const [isLimitlessConnected, setIsLimitlessConnected] = useState(false);
 
   // Fetch teams for sidebar
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -183,6 +185,79 @@ export default function SettingsPage() {
       });
     },
   });
+
+  // Limitless save API key mutation
+  const saveLimitlessApiKey = useMutation({
+    mutationFn: async (apiKey: string) => {
+      const response = await fetch("/api/limitless/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ apiKey }),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Failed to save API key");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      setIsLimitlessConnected(true);
+      setLimitlessApiKey("");
+      queryClient.invalidateQueries({ queryKey: ["/api/limitless/settings"] });
+      toast({
+        title: "Limitless Connected",
+        description: "Your Limitless AI pendant has been successfully connected.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Connection Failed",
+        description: error instanceof Error ? error.message : "Failed to save Limitless API key",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Limitless disconnect mutation
+  const disconnectLimitless = useMutation({
+    mutationFn: async () => {
+      const response = await fetch("/api/limitless/settings", {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!response.ok) throw new Error("Failed to disconnect");
+      return response.json();
+    },
+    onSuccess: () => {
+      setIsLimitlessConnected(false);
+      setLimitlessApiKey("");
+      queryClient.invalidateQueries({ queryKey: ["/api/limitless/settings"] });
+      toast({
+        title: "Limitless Disconnected",
+        description: "Your Limitless AI pendant has been disconnected.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to disconnect Limitless",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Fetch Limitless connection status
+  const { data: limitlessStatus } = useQuery<{ connected: boolean; hasApiKey: boolean }>({
+    queryKey: ["/api/limitless/settings"],
+  });
+
+  // Update connection status when data changes
+  useEffect(() => {
+    if (limitlessStatus) {
+      setIsLimitlessConnected(limitlessStatus.connected);
+    }
+  }, [limitlessStatus]);
 
   // Simple file upload for profile photo
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -552,6 +627,88 @@ export default function SettingsPage() {
                 </CollapsibleContent>
               </Collapsible>
             )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Limitless AI Integration */}
+      <Card className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Mic className="h-5 w-5" />
+            Limitless AI Pendant
+          </CardTitle>
+          <CardDescription>
+            Connect your Limitless AI pendant to view and manage your recorded conversations
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            {isLimitlessConnected ? (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="h-2 w-2 bg-green-500 rounded-full"></div>
+                  <span className="text-sm font-medium text-green-400">Connected to Limitless</span>
+                </div>
+                <div className="flex gap-2">
+                  <Link href="/limitless">
+                    <Button 
+                      className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
+                      data-testid="button-view-lifelogs"
+                    >
+                      <Mic className="h-4 w-4 mr-2" />
+                      View Lifelogs
+                    </Button>
+                  </Link>
+                  <Button 
+                    variant="outline" 
+                    onClick={() => disconnectLimitless.mutate()}
+                    disabled={disconnectLimitless.isPending}
+                    className="border-red-600 text-red-400 hover:bg-red-900/20"
+                    data-testid="button-disconnect-limitless"
+                  >
+                    {disconnectLimitless.isPending ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : null}
+                    Disconnect
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="h-2 w-2 bg-gray-400 rounded-full"></div>
+                  <span className="text-sm text-muted-foreground">Not connected</span>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="limitless-api-key">Limitless API Key</Label>
+                  <Input
+                    id="limitless-api-key"
+                    type="password"
+                    placeholder="Enter your Limitless API key"
+                    value={limitlessApiKey}
+                    onChange={(e) => setLimitlessApiKey(e.target.value)}
+                    data-testid="input-limitless-api-key"
+                  />
+                </div>
+                <Button 
+                  onClick={() => saveLimitlessApiKey.mutate(limitlessApiKey)}
+                  disabled={saveLimitlessApiKey.isPending || !limitlessApiKey.trim()}
+                  className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
+                  data-testid="button-connect-limitless"
+                >
+                  {saveLimitlessApiKey.isPending ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Mic className="h-4 w-4 mr-2" />
+                  )}
+                  {saveLimitlessApiKey.isPending ? "Connecting..." : "Connect Limitless"}
+                </Button>
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Your Limitless pendant recordings will be accessible in the Limitless page. Get your API key from the Limitless Developer settings.
+            </p>
           </div>
         </CardContent>
       </Card>
