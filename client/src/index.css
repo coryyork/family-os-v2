@@ -157,3 +157,29 @@
   font-weight: bold;
   font-size: 18px;
 }
+
+.ProseMirror {
+  outline: none;
+}
+
+.ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: hsl(0, 0%, 60%);
+  pointer-events: none;
+  height: 0;
+}
+
+.mention {
+  background-color: hsl(0, 0%, 20%);
+  border: 1px solid hsl(0, 0%, 30%);
+  border-radius: 0.25rem;
+  padding: 0.1rem 0.3rem;
+  color: hsl(0, 0%, 90%);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mention:hover {
+  background-color: hsl(0, 0%, 25%);
+}

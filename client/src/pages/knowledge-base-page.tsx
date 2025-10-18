@@ -5,7 +5,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -16,6 +15,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
+import { RichTextEditor } from "@/components/rich-text-editor";
+import { sanitizeHTML } from "@/lib/sanitize-html";
 import { 
   Plus, 
   FileText, 
@@ -129,6 +130,19 @@ export default function KnowledgeBasePage() {
       deleteKnowledgeItemMutation.mutate(id);
     }
   };
+
+  const handleMentionClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    if (target.classList.contains('mention')) {
+      const mentionId = target.getAttribute('data-id');
+      if (mentionId && knowledgeItems) {
+        const mentionedItem = knowledgeItems.find((item: AIKnowledgeItem) => item.id === mentionId);
+        if (mentionedItem) {
+          handleEditItem(mentionedItem);
+        }
+      }
+    }
+  };
   
   const getScopeIcon = (scope: string) => {
     switch (scope) {
@@ -184,9 +198,11 @@ export default function KnowledgeBasePage() {
                     {item.type.toUpperCase()}
                   </Badge>
                 </div>
-                <p className="text-sm text-muted-foreground line-clamp-2">
-                  {item.content}
-                </p>
+                <div 
+                  className="text-sm text-muted-foreground line-clamp-3 prose prose-sm prose-invert max-w-none"
+                  dangerouslySetInnerHTML={{ __html: sanitizeHTML(item.content) }}
+                  onClick={handleMentionClick}
+                />
                 <p className="text-xs text-muted-foreground mt-2">
                   Added {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : 'Unknown'}
                 </p>
@@ -272,13 +288,13 @@ export default function KnowledgeBasePage() {
                   Add Knowledge
                 </Button>
               </DialogTrigger>
-              <DialogContent className="sm:max-w-[525px]">
+              <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                   <DialogTitle>
                     {editingItem ? "Edit" : "Add"} Knowledge Item
                   </DialogTitle>
                   <DialogDescription>
-                    Add information that your AI assistant can reference when helping you
+                    Add information that your AI assistant can reference when helping you. Use @ to mention other knowledge items.
                   </DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-4 py-4">
@@ -324,13 +340,14 @@ export default function KnowledgeBasePage() {
                   
                   <div className="grid gap-2">
                     <Label htmlFor="content">Content</Label>
-                    <Textarea
-                      id="content"
-                      value={formData.content}
-                      onChange={(e) => setFormData({ ...formData, content: e.target.value })}
-                      placeholder="Enter the information or document content..."
-                      className="min-h-[150px]"
-                      data-testid="input-knowledge-content"
+                    <RichTextEditor
+                      content={formData.content}
+                      onChange={(content) => setFormData({ ...formData, content })}
+                      placeholder="Enter the information or document content... Use @ to mention other knowledge items."
+                      knowledgeItems={knowledgeItems?.map((item: AIKnowledgeItem) => ({
+                        id: item.id,
+                        title: item.title,
+                      })) || []}
                     />
                   </div>
                 </div>
