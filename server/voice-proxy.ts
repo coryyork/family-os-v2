@@ -192,6 +192,12 @@ KNOWLEDGE BASE:
 - "Search knowledge" → Use search_knowledge tool
 - "What's in the knowledge base" → Use list_knowledge
 - When answering questions, ALWAYS check if the answer is in the KNOWLEDGE BASE context provided above
+
+LIMITLESS RECORDINGS:
+- "What did I talk about yesterday" → Use search_limitless_lifelogs tool
+- "Search my recordings" → Use search_limitless_lifelogs tool
+- "What did I discuss in my last meeting" → Use search_limitless_lifelogs tool
+- When user asks about past conversations or meetings, use search_limitless_lifelogs to access their Limitless pendant recordings
 - The knowledge base contains company information, processes, and documentation - reference it when relevant
 
 OTHER TOOLS:

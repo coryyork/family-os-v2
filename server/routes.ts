@@ -5295,7 +5295,13 @@ CROSS-USER QUERIES: You can query ANY team member's todos by using their name:
 - "What's on Wisdom's todo list?" → Use list_todos with assigneeId="Wisdom"
 - "Show me Cory's todos today" → Use list_todos with assigneeId="Cory"
 - "What are [name]'s todos?" → Use list_todos with assigneeId=[name]
-The list_todos tool accepts names, usernames, or user IDs in the assigneeId parameter.`;
+The list_todos tool accepts names, usernames, or user IDs in the assigneeId parameter.
+
+LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you can search their recordings:
+- "What did I talk about yesterday?" → Use search_limitless_lifelogs tool
+- "Search my recordings for project updates" → Use search_limitless_lifelogs tool
+- "What did I discuss in my last meeting?" → Use search_limitless_lifelogs tool
+- When user asks about past conversations or meetings, use search_limitless_lifelogs to access their pendant recordings`;
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;
@@ -7436,6 +7442,153 @@ The list_todos tool accepts names, usernames, or user IDs in the assigneeId para
 
       const data = await response.json();
       res.json(data);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/limitless/chats", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { cursor } = req.query;
+
+      const user = await storage.getUser(userId);
+      if (!user?.limitlessApiKey) {
+        return res.status(400).json({ message: "Limitless API key not configured. Please add your API key in settings." });
+      }
+
+      const params = new URLSearchParams();
+      if (cursor) params.append('cursor', cursor as string);
+
+      const response = await fetch(
+        `https://api.limitless.ai/v1/chats?${params.toString()}`,
+        {
+          headers: {
+            'X-API-Key': user.limitlessApiKey
+          }
+        }
+      );
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          return res.status(401).json({ message: "Invalid Limitless API key. Please check your settings." });
+        }
+        if (response.status === 429) {
+          return res.status(429).json({ message: "Rate limit exceeded. Please try again later." });
+        }
+        throw new Error(`Limitless API error: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      res.json(data);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/limitless/chats/:id", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { id } = req.params;
+
+      const user = await storage.getUser(userId);
+      if (!user?.limitlessApiKey) {
+        return res.status(400).json({ message: "Limitless API key not configured. Please add your API key in settings." });
+      }
+
+      const response = await fetch(
+        `https://api.limitless.ai/v1/chats/${id}`,
+        {
+          headers: {
+            'X-API-Key': user.limitlessApiKey
+          }
+        }
+      );
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          return res.status(401).json({ message: "Invalid Limitless API key. Please check your settings." });
+        }
+        if (response.status === 404) {
+          return res.status(404).json({ message: "Chat not found." });
+        }
+        throw new Error(`Limitless API error: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      res.json(data);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/ai/search-lifelogs", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { query } = req.body;
+
+      if (!query) {
+        return res.status(400).json({ message: "Search query is required" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user?.limitlessApiKey) {
+        return res.status(200).json({ 
+          results: [],
+          message: "Limitless API key not configured. User needs to connect their Limitless account in settings."
+        });
+      }
+
+      // Search lifelogs using natural language query
+      const params = new URLSearchParams();
+      params.append('search', query);
+      params.append('sort', 'desc');
+
+      const response = await fetch(
+        `https://api.limitless.ai/v1/lifelogs?${params.toString()}`,
+        {
+          headers: {
+            'X-API-Key': user.limitlessApiKey
+          }
+        }
+      );
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          return res.status(200).json({ 
+            results: [],
+            message: "Invalid Limitless API key. User needs to reconnect their Limitless account."
+          });
+        }
+        if (response.status === 429) {
+          return res.status(200).json({ 
+            results: [],
+            message: "Limitless API rate limit exceeded. Please try again later."
+          });
+        }
+        throw new Error(`Limitless API error: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      const lifelogs = data.data?.lifelogs || [];
+
+      // Format results for AI consumption
+      const results = lifelogs.map((lifelog: any) => ({
+        id: lifelog.id,
+        title: lifelog.title,
+        content: lifelog.markdown,
+        startTime: lifelog.startTime,
+        endTime: lifelog.endTime,
+        isStarred: lifelog.isStarred
+      }));
+
+      res.json({ 
+        results,
+        count: results.length,
+        message: results.length > 0 
+          ? `Found ${results.length} relevant recording(s) from your Limitless pendant.`
+          : "No relevant recordings found in your Limitless lifelogs."
+      });
     } catch (error) {
       next(error);
     }

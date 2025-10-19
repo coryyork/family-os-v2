@@ -48,6 +48,7 @@ import KnowledgeBasePage from "@/pages/knowledge-base-page";
 import InstallPage from "@/pages/install-page";
 import DailyPulsePage from "@/pages/daily-pulse-page";
 import LimitlessPage from "@/pages/limitless-page";
+import LimitlessChatsPage from "@/pages/limitless-chats-page";
 
 function Router() {
   const { user } = useAuth();
@@ -84,6 +85,7 @@ function Router() {
         <ProtectedRoute path="/timesheets" component={TimesheetsPage} />
         <ProtectedRoute path="/daily-pulse" component={DailyPulsePage} />
         <ProtectedRoute path="/limitless" component={LimitlessPage} />
+        <ProtectedRoute path="/limitless/chats" component={LimitlessChatsPage} />
         <ProtectedRoute path="/settings" component={SettingsPage} />
         <ProtectedRoute path="/settings/ai" component={AISettingsPage} />
         <ProtectedRoute path="/profile/:userId" component={ProfilePage} />

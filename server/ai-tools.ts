@@ -69,6 +69,93 @@ export interface ToolFunction {
 }
 
 export const aiToolFunctions: ToolFunction[] = [
+  // Limitless AI Integration
+  {
+    name: "search_limitless_lifelogs",
+    description: "SEARCH USER'S LIMITLESS RECORDINGS - Use when user asks about past conversations, meetings, or things they discussed. Examples: 'what did I talk about yesterday', 'search my recordings for project updates', 'what did I discuss in my last meeting'. This searches the user's Limitless AI pendant recordings.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Natural language search query describing what to look for in the user's recordings" }
+      },
+      required: ["query"]
+    },
+    execute: async (params, context) => {
+      try {
+        const user = await storage.getUser(context.userId);
+        
+        if (!user?.limitlessApiKey) {
+          return {
+            success: false,
+            results: [],
+            message: "Limitless API key not configured. User needs to connect their Limitless account in settings."
+          };
+        }
+
+        // Search lifelogs using natural language query
+        const searchParams = new URLSearchParams();
+        searchParams.append('search', params.query);
+        searchParams.append('sort', 'desc');
+
+        const response = await fetch(
+          `https://api.limitless.ai/v1/lifelogs?${searchParams.toString()}`,
+          {
+            headers: {
+              'X-API-Key': user.limitlessApiKey
+            }
+          }
+        );
+
+        if (!response.ok) {
+          if (response.status === 401) {
+            return {
+              success: false,
+              results: [],
+              message: "Invalid Limitless API key. User needs to reconnect their Limitless account."
+            };
+          }
+          if (response.status === 429) {
+            return {
+              success: false,
+              results: [],
+              message: "Limitless API rate limit exceeded. Please try again later."
+            };
+          }
+          throw new Error(`Limitless API error: ${response.statusText}`);
+        }
+
+        const data = await response.json();
+        const lifelogs = data.data?.lifelogs || [];
+
+        // Format results for AI consumption
+        const results = lifelogs.map((lifelog: any) => ({
+          id: lifelog.id,
+          title: lifelog.title,
+          content: lifelog.markdown,
+          startTime: lifelog.startTime,
+          endTime: lifelog.endTime,
+          isStarred: lifelog.isStarred
+        }));
+
+        return {
+          success: true,
+          results,
+          count: results.length,
+          message: results.length > 0 
+            ? `Found ${results.length} relevant recording(s) from your Limitless pendant.`
+            : "No relevant recordings found in your Limitless lifelogs."
+        };
+      } catch (error) {
+        console.error('Error searching lifelogs:', error);
+        return {
+          success: false,
+          results: [],
+          message: "Failed to search Limitless recordings. Please try again."
+        };
+      }
+    }
+  },
+
   // Goals - Read/Write
   {
     name: "list_goals",

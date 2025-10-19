@@ -219,11 +219,18 @@ export default function LimitlessPage() {
                   View and manage your pendant recordings
                 </p>
               </div>
-              <Link href="/settings">
-                <Button variant="outline" data-testid="button-settings">
-                  Settings
-                </Button>
-              </Link>
+              <div className="flex gap-2">
+                <Link href="/limitless/chats">
+                  <Button variant="outline" data-testid="button-chats">
+                    View Chats
+                  </Button>
+                </Link>
+                <Link href="/settings">
+                  <Button variant="outline" data-testid="button-settings">
+                    Settings
+                  </Button>
+                </Link>
+              </div>
             </div>
 
             {/* Search */}
