@@ -64,6 +64,7 @@ export default function LimitlessPage() {
   const [todoTitle, setTodoTitle] = useState("");
   const [todoDescription, setTodoDescription] = useState("");
   const [isCreatingTodo, setIsCreatingTodo] = useState(false);
+  const [loadingLifelogId, setLoadingLifelogId] = useState<string | null>(null);
 
   const safeFormatDate = (dateString: string | undefined, formatString: string, fallback = "N/A") => {
     if (!dateString) return fallback;
@@ -136,15 +137,21 @@ export default function LimitlessPage() {
   });
 
   const handleLifelogClick = async (lifelog: Lifelog) => {
-    setSelectedLifelog(lifelog);
-    setIsDetailsOpen(true);
-    
-    // Optionally fetch full details if needed
+    // Fetch full details first before opening dialog
+    setLoadingLifelogId(lifelog.id);
     try {
       const details = await fetchLifelogDetails(lifelog.id);
       setSelectedLifelog(details.data);
+      setIsDetailsOpen(true);
     } catch (error) {
       console.error('Error fetching lifelog details:', error);
+      toast({
+        title: "Error",
+        description: "Failed to load lifelog details",
+        variant: "destructive",
+      });
+    } finally {
+      setLoadingLifelogId(null);
     }
   };
 
@@ -154,6 +161,9 @@ export default function LimitlessPage() {
     // Pre-fill with lifelog info
     setTodoTitle(selectedLifelog.title);
     setTodoDescription(`From Limitless recording:\n\n${selectedLifelog.markdown.substring(0, 500)}...`);
+    
+    // Close details dialog before opening todo dialog
+    setIsDetailsOpen(false);
     setIsCreatingTodo(true);
   };
 
@@ -265,10 +275,15 @@ export default function LimitlessPage() {
                   lifelogs.map((lifelog) => (
                     <Card
                       key={lifelog.id}
-                      className="bg-[#272727] dark:bg-[#272727] border-gray-700 dark:border-gray-700 hover:border-gray-500 dark:hover:border-gray-500 transition-colors cursor-pointer"
+                      className="bg-[#272727] dark:bg-[#272727] border-gray-700 dark:border-gray-700 hover:border-gray-500 dark:hover:border-gray-500 transition-colors cursor-pointer relative"
                       onClick={() => handleLifelogClick(lifelog)}
                       data-testid={`card-lifelog-${lifelog.id}`}
                     >
+                      {loadingLifelogId === lifelog.id && (
+                        <div className="absolute inset-0 bg-black/50 flex items-center justify-center rounded-lg z-10">
+                          <Loader2 className="h-6 w-6 animate-spin text-white" />
+                        </div>
+                      )}
                       <CardHeader>
                         <div className="flex items-start justify-between">
                           <CardTitle className="text-lg line-clamp-2 text-white dark:text-white">
@@ -322,17 +337,17 @@ export default function LimitlessPage() {
                 <Star className="h-5 w-5 text-white dark:text-white fill-white dark:fill-white" />
               )}
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription asChild>
               {selectedLifelog && (
                 <div className="flex flex-col gap-1 text-sm">
-                  <div className="flex items-center gap-1">
+                  <span className="flex items-center gap-1">
                     <CalendarIcon className="h-3 w-3" />
                     {safeFormatDate(selectedLifelog.startTime, "MMMM d, yyyy")}
-                  </div>
-                  <div className="flex items-center gap-1">
+                  </span>
+                  <span className="flex items-center gap-1">
                     <Clock className="h-3 w-3" />
                     {safeFormatDate(selectedLifelog.startTime, "h:mm a")} - {safeFormatDate(selectedLifelog.endTime, "h:mm a")}
-                  </div>
+                  </span>
                 </div>
               )}
             </DialogDescription>
