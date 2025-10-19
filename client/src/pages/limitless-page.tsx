@@ -53,6 +53,12 @@ interface LifelogsResponse {
   };
 }
 
+interface LifelogDetailResponse {
+  data: {
+    lifelog: Lifelog;
+  };
+}
+
 export default function LimitlessPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -140,8 +146,8 @@ export default function LimitlessPage() {
     // Fetch full details first before opening dialog
     setLoadingLifelogId(lifelog.id);
     try {
-      const details = await fetchLifelogDetails(lifelog.id);
-      setSelectedLifelog(details.data);
+      const details: LifelogDetailResponse = await fetchLifelogDetails(lifelog.id);
+      setSelectedLifelog(details.data.lifelog);
       setIsDetailsOpen(true);
     } catch (error) {
       console.error('Error fetching lifelog details:', error);
