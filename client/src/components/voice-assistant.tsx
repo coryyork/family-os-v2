@@ -290,6 +290,12 @@ export function VoiceAssistant() {
   const playAudioChunk = async (base64Audio: string) => {
     if (!audioContextRef.current) return;
     
+    // Don't play audio if muted
+    if (isMuted) {
+      console.log('🔇 Audio muted - skipping playback');
+      return;
+    }
+    
     try {
       const binaryString = atob(base64Audio);
       const bytes = new Uint8Array(binaryString.length);
@@ -392,7 +398,15 @@ export function VoiceAssistant() {
   };
   
   const toggleMute = () => {
-    setIsMuted(!isMuted);
+    const newMutedState = !isMuted;
+    setIsMuted(newMutedState);
+    
+    // If muting, stop all currently playing audio immediately
+    if (newMutedState) {
+      console.log('🔇 Muting - stopping all audio playback');
+      stopAllAudio();
+      setIsSpeaking(false);
+    }
   };
   
   if (!isVoiceEnabled) return null;
