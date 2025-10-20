@@ -40,9 +40,9 @@ Preferred communication style: Simple, everyday language.
 - Dynamic content display in meetings based on active agenda items.
 - Read-only interfaces for non-editable pulse metrics and Google Calendar events.
 - **Mobile-First Meetings**: Fully responsive meeting experience optimized for mobile devices and medium screens:
-  - **Desktop Layout (1024px+)**: Fixed-width agenda sidebar (320px on lg, 384px on xl) with flex-1 content area for optimal space usage
-  - **Responsive Breakpoints**: Agenda visible at LG breakpoint (1024px+) to ensure proper display on 14-inch laptops and larger screens
-  - **Mobile Layout (<1024px)**: Agenda hidden with mobile overlay that slides in from right side (controlled by `isMobileAgendaOpen` state)
+  - **Desktop/Tablet Layout (768px+)**: Fixed-width agenda sidebar (320px on md/lg, 384px on xl) with flex-1 content area for optimal space usage
+  - **Responsive Breakpoints**: Agenda visible at MD breakpoint (768px+) to ensure proper display on tablets, laptops, and larger screens
+  - **Mobile Layout (<768px)**: Agenda hidden with mobile overlay that slides in from right side (controlled by `isMobileAgendaOpen` state)
   - Touch-friendly buttons with minimum 44px height for accessibility
   - Team data sections (goals, scorecard, todos, etc.) accessible on all screen sizes
   - Attendees list with ScrollArea and mobile-optimized card presentation

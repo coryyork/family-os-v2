@@ -859,7 +859,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
 
       {/* Mobile Overlay */}
       {isMobileOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 bg-black/50" onClick={onMobileClose}>
+        <div className="md:hidden fixed inset-0 z-50 bg-black/50" onClick={onMobileClose}>
           <div 
             className="fixed right-0 top-0 h-full w-80 max-w-[90vw] bg-card border-l border-border flex flex-col transform transition-transform duration-300 ease-in-out" 
             onClick={(e) => e.stopPropagation()}

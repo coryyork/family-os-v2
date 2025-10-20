@@ -653,7 +653,7 @@ export default function MeetingRoomPage() {
                       variant="outline"
                       size="sm"
                       onClick={() => setIsMobileAgendaOpen(true)}
-                      className="lg:hidden"
+                      className="md:hidden"
                       data-testid="button-mobile-agenda-toggle"
                     >
                       <Menu className="h-4 w-4" />
@@ -680,9 +680,9 @@ export default function MeetingRoomPage() {
                   <div className="w-full overflow-hidden flex-1">
                     <Card className="h-full">
                       <CardContent className="p-0 h-full">
-                        <div className="flex h-full flex-col lg:flex-row">
-                          {/* Agenda Sidebar - Desktop only, mobile shown as overlay */}
-                          <div className="hidden lg:block lg:w-80 xl:w-96 border-r h-full shrink-0">
+                        <div className="flex h-full flex-col md:flex-row">
+                          {/* Agenda Sidebar - Visible on md+ screens, mobile shown as overlay */}
+                          <div className="hidden md:block md:w-80 lg:w-80 xl:w-96 border-r h-full shrink-0">
                             <AgendaSidebar 
                               meeting={meeting} 
                               sectionTimings={sectionTimings}
