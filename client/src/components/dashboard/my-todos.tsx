@@ -11,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal, RefreshCw, Archive, Timer } from "lucide-react";
+import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal, RefreshCw, Archive, Timer, Mic } from "lucide-react";
 import { Todo } from "@shared/schema";
 import { Link } from "wouter";
 import { format, addDays, addWeeks, setHours, setMinutes, nextMonday } from "date-fns";
@@ -615,16 +615,32 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                            title={todo.title}>
                           {todo.title}
                         </p>
-                        {/* Recurring indicator */}
-                        {todo.recurrenceType && todo.recurrenceType !== 'none' && (
-                          <div className={cn(
-                            "flex items-center mt-1",
-                            isOverdue ? "text-blue-600 dark:text-blue-300" : "text-blue-600 dark:text-blue-400"
-                          )} title={`Recurring ${todo.recurrenceType}`}>
-                            <RefreshCw className="h-3 w-3 mr-1" />
-                            <span className="text-xs">{todo.recurrenceType}</span>
-                          </div>
-                        )}
+                        <div className="flex flex-wrap items-center gap-2 mt-1">
+                          {/* Limitless indicator */}
+                          {todo.limitlessLifelogId && (
+                            <Link href={`/limitless?lifelog=${todo.limitlessLifelogId}`}>
+                              <Badge 
+                                variant="outline" 
+                                className="flex items-center gap-1 cursor-pointer hover:bg-purple-50 dark:hover:bg-purple-900/20 text-purple-600 dark:text-purple-400 border-purple-300 dark:border-purple-700"
+                                title="Created from Limitless recording - click to view"
+                                data-testid={`badge-limitless-mobile-${index}`}
+                              >
+                                <Mic className="h-3 w-3" />
+                                <span className="text-xs">Limitless</span>
+                              </Badge>
+                            </Link>
+                          )}
+                          {/* Recurring indicator */}
+                          {todo.recurrenceType && todo.recurrenceType !== 'none' && (
+                            <div className={cn(
+                              "flex items-center",
+                              isOverdue ? "text-blue-600 dark:text-blue-300" : "text-blue-600 dark:text-blue-400"
+                            )} title={`Recurring ${todo.recurrenceType}`}>
+                              <RefreshCw className="h-3 w-3 mr-1" />
+                              <span className="text-xs">{todo.recurrenceType}</span>
+                            </div>
+                          )}
+                        </div>
                       </div>
                       <Link href={`/todos/${todo.id}`} data-testid={`link-todo-mobile-${index}`} className="flex-shrink-0">
                         <ExternalLink className={cn(
@@ -811,6 +827,20 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                           
                           {/* Metadata row */}
                           <div className="flex items-center flex-wrap gap-1 sm:gap-2 text-xs">
+                            {/* Limitless indicator */}
+                            {todo.limitlessLifelogId && (
+                              <Link href={`/limitless?lifelog=${todo.limitlessLifelogId}`}>
+                                <Badge 
+                                  variant="outline" 
+                                  className="flex items-center gap-1 cursor-pointer hover:bg-purple-50 dark:hover:bg-purple-900/20 text-purple-600 dark:text-purple-400 border-purple-300 dark:border-purple-700"
+                                  title="Created from Limitless recording - click to view"
+                                  data-testid={`badge-limitless-${index}`}
+                                >
+                                  <Mic className="h-3 w-3" />
+                                  Limitless
+                                </Badge>
+                              </Link>
+                            )}
                             {/* Recurring indicator */}
                             {todo.recurrenceType && todo.recurrenceType !== 'none' && (
                               <span className={cn(

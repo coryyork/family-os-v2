@@ -59,6 +59,21 @@ interface LifelogDetailResponse {
   };
 }
 
+interface ActionItem {
+  title: string;
+  description?: string;
+  suggestedDueDate?: string | null;
+  priority?: number;
+  assignee?: string | null;
+}
+
+interface ExtractTodosResponse {
+  lifelogId: string;
+  lifelogTitle: string;
+  actionItems: ActionItem[];
+  count: number;
+}
+
 export default function LimitlessPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -71,6 +86,8 @@ export default function LimitlessPage() {
   const [todoDescription, setTodoDescription] = useState("");
   const [isCreatingTodo, setIsCreatingTodo] = useState(false);
   const [loadingLifelogId, setLoadingLifelogId] = useState<string | null>(null);
+  const [extractedActionItems, setExtractedActionItems] = useState<ActionItem[]>([]);
+  const [isExtractingActions, setIsExtractingActions] = useState(false);
 
   const safeFormatDate = (dateString: string | undefined, formatString: string, fallback = "N/A") => {
     if (!dateString) return fallback;
@@ -117,9 +134,27 @@ export default function LimitlessPage() {
     return response.json();
   };
 
+  // Extract action items from lifelog
+  const extractActionItems = async (id: string) => {
+    const response = await fetch(`/api/limitless/lifelogs/${id}/extract-todos`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
+    
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.message || 'Failed to extract action items');
+    }
+    
+    return response.json();
+  };
+
   // Create todo from lifelog
   const createTodoMutation = useMutation({
-    mutationFn: async (data: { title: string; description: string }) => {
+    mutationFn: async (data: { title: string; description: string; limitlessLifelogId?: string; teamId: string }) => {
       const res = await apiRequest("POST", "/api/todos", data);
       return await res.json();
     },
@@ -145,10 +180,29 @@ export default function LimitlessPage() {
   const handleLifelogClick = async (lifelog: Lifelog) => {
     // Fetch full details first before opening dialog
     setLoadingLifelogId(lifelog.id);
+    setExtractedActionItems([]); // Clear previous action items
+    
     try {
       const details: LifelogDetailResponse = await fetchLifelogDetails(lifelog.id);
       setSelectedLifelog(details.data.lifelog);
       setIsDetailsOpen(true);
+      
+      // Extract action items in background
+      setIsExtractingActions(true);
+      try {
+        const actionItemsData = await extractActionItems(lifelog.id);
+        // Normalize response: handle both array and object formats
+        const normalizedItems = Array.isArray(actionItemsData) 
+          ? actionItemsData 
+          : (actionItemsData?.actionItems || []);
+        setExtractedActionItems(normalizedItems);
+      } catch (actionError) {
+        console.error('Error extracting action items:', actionError);
+        setExtractedActionItems([]); // Set to empty array on error
+        // Don't show error toast - action extraction is optional
+      } finally {
+        setIsExtractingActions(false);
+      }
     } catch (error) {
       console.error('Error fetching lifelog details:', error);
       toast({
@@ -183,9 +237,20 @@ export default function LimitlessPage() {
       return;
     }
     
+    if (!selectedTeamId) {
+      toast({
+        title: "Error",
+        description: "Please select a team first",
+        variant: "destructive",
+      });
+      return;
+    }
+    
     createTodoMutation.mutate({
       title: todoTitle,
       description: todoDescription,
+      limitlessLifelogId: selectedLifelog?.id,
+      teamId: selectedTeamId,
     });
   };
 
@@ -374,6 +439,81 @@ export default function LimitlessPage() {
               </div>
             </div>
 
+            {/* Action Items Section */}
+            <div className="border-t border-gray-700 dark:border-gray-700 pt-4">
+              <h3 className="text-lg font-semibold mb-3">Detected Action Items</h3>
+              
+              {isExtractingActions && (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-6 w-6 animate-spin text-gray-400 dark:text-gray-400" />
+                  <span className="ml-2 text-sm text-gray-400 dark:text-gray-400">
+                    Analyzing conversation for action items...
+                  </span>
+                </div>
+              )}
+              
+              {!isExtractingActions && (!extractedActionItems || extractedActionItems.length === 0) && (
+                <p className="text-sm text-gray-400 dark:text-gray-400 py-4">
+                  No action items detected in this conversation.
+                </p>
+              )}
+              
+              {!isExtractingActions && extractedActionItems && extractedActionItems.length > 0 && (
+                <div className="space-y-3">
+                  {extractedActionItems.map((item, index) => (
+                    <Card key={index} className="bg-[#272727] dark:bg-[#272727] border-gray-700 dark:border-gray-700">
+                      <CardContent className="pt-4">
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="flex-1 space-y-1">
+                            <p className="font-medium text-white dark:text-white">
+                              {item.title}
+                            </p>
+                            {item.description && (
+                              <p className="text-sm text-gray-400 dark:text-gray-400">
+                                {item.description}
+                              </p>
+                            )}
+                            <div className="flex flex-wrap gap-2 mt-2">
+                              {item.priority && (
+                                <Badge variant="outline" className="text-xs">
+                                  Priority {item.priority}
+                                </Badge>
+                              )}
+                              {item.suggestedDueDate && (
+                                <Badge variant="outline" className="text-xs">
+                                  <CalendarIcon className="h-3 w-3 mr-1" />
+                                  {safeFormatDate(item.suggestedDueDate, "MMM d, yyyy")}
+                                </Badge>
+                              )}
+                              {item.assignee && (
+                                <Badge variant="outline" className="text-xs">
+                                  {item.assignee}
+                                </Badge>
+                              )}
+                            </div>
+                          </div>
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              setTodoTitle(item.title);
+                              setTodoDescription(item.description || `From Limitless recording:\n\n${selectedLifelog?.markdown.substring(0, 500)}...`);
+                              setIsDetailsOpen(false);
+                              setIsCreatingTodo(true);
+                            }}
+                            className="bg-white dark:bg-white text-black dark:text-black hover:bg-gray-200 dark:hover:bg-gray-200 flex-shrink-0"
+                            data-testid={`button-create-todo-action-${index}`}
+                          >
+                            <Plus className="h-4 w-4 mr-1" />
+                            Create
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* Actions */}
             <div className="flex gap-2 pt-4 border-t border-gray-700 dark:border-gray-700">
               <Button
@@ -382,7 +522,7 @@ export default function LimitlessPage() {
                 data-testid="button-create-todo-from-lifelog"
               >
                 <Plus className="h-4 w-4 mr-2" />
-                Create Todo
+                Create Custom Todo
               </Button>
             </div>
           </div>
