@@ -7522,6 +7522,112 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
     }
   });
 
+  // Extract action items from a lifelog using AI
+  app.post("/api/limitless/lifelogs/:id/extract-todos", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { id } = req.params;
+
+      const user = await storage.getUser(userId);
+      if (!user?.limitlessApiKey) {
+        return res.status(400).json({ message: "Limitless API key not configured. Please add your API key in settings." });
+      }
+
+      // Validate OpenAI API key
+      if (!process.env.OPENAI_API_KEY) {
+        return res.status(500).json({ message: "AI service is not configured. Please contact support." });
+      }
+
+      // Fetch the lifelog from Limitless API
+      const response = await fetch(
+        `https://api.limitless.ai/v1/lifelogs/${id}`,
+        {
+          headers: {
+            'X-API-Key': user.limitlessApiKey
+          }
+        }
+      );
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          return res.status(401).json({ message: "Invalid Limitless API key. Please check your settings." });
+        }
+        if (response.status === 404) {
+          return res.status(404).json({ message: "Lifelog not found." });
+        }
+        throw new Error(`Limitless API error: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      const lifelog = data.data?.lifelog;
+      
+      if (!lifelog || !lifelog.markdown) {
+        return res.status(400).json({ message: "No content found in lifelog." });
+      }
+
+      // Use OpenAI to extract action items from the lifelog content
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [
+          {
+            role: "system",
+            content: `You are an AI assistant that extracts actionable tasks from conversation transcripts. 
+Analyze the conversation and identify concrete action items, tasks, commitments, or things that need to be done.
+
+For each action item, provide:
+- title: A clear, concise task title (max 80 characters)
+- description: More context about the task if available
+- suggestedDueDate: An ISO date string if a deadline is mentioned (e.g., "2025-01-20T00:00:00Z"), or null if no deadline
+- priority: Estimate urgency as 1 (highest) to 5 (lowest), default to 3
+- assignee: The person's name if mentioned, or null
+
+Return a JSON array of action items. If no clear action items are found, return an empty array.
+
+Example output:
+[
+  {
+    "title": "Send project proposal to client",
+    "description": "Follow up on the discussion about the Q1 roadmap",
+    "suggestedDueDate": "2025-01-25T00:00:00Z",
+    "priority": 2,
+    "assignee": "John"
+  }
+]`
+          },
+          {
+            role: "user",
+            content: `Extract action items from this conversation:\n\n${lifelog.markdown}`
+          }
+        ],
+        temperature: 0.3,
+        response_format: { type: "json_object" }
+      });
+
+      const result = completion.choices[0]?.message?.content;
+      let actionItems = [];
+      
+      if (result) {
+        try {
+          const parsed = JSON.parse(result);
+          // Handle both direct array and wrapped object formats
+          actionItems = Array.isArray(parsed) ? parsed : (parsed.actionItems || parsed.items || []);
+        } catch (parseError) {
+          console.error("Failed to parse OpenAI response:", parseError);
+          actionItems = [];
+        }
+      }
+
+      res.json({
+        lifelogId: id,
+        lifelogTitle: lifelog.title,
+        actionItems,
+        count: actionItems.length
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post("/api/ai/search-lifelogs", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
