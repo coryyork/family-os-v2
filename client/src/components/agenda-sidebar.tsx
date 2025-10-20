@@ -37,7 +37,7 @@ interface AgendaSidebarProps {
   sectionTimings?: SectionTiming[];
   className?: string;
   currentViewSection?: string;
-  onSectionChange?: (section: string) => void;
+  onSectionChange?: (section: string, isManual?: boolean) => void;
   isMobileOpen?: boolean;
   onMobileClose?: () => void;
 }
@@ -551,8 +551,8 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
         
         const nextViewSection = contentMap[nextSection.id] || "overview";
         
-        // Navigate to the next section
-        onSectionChange(nextViewSection);
+        // Navigate to the next section - mark as manual navigation to prevent auto-override
+        onSectionChange(nextViewSection, true);
         
         toast({
           title: "Section Completed",

@@ -110,6 +110,7 @@ export default function MeetingRoomPage() {
   const [currentViewSection, setCurrentViewSection] = useState<string>("overview");
   const [activeAgendaItem, setActiveAgendaItem] = useState<string | null>(null); // Track active agenda item
   const previousAgendaItemRef = useRef<string | null>(null); // Track previous agenda item for timing
+  const isManualNavigationRef = useRef<boolean>(false); // Track if navigation was manual (from handleCompleteSection)
   
   // Mobile agenda sidebar state
   const [isMobileAgendaOpen, setIsMobileAgendaOpen] = useState(false);
@@ -148,6 +149,19 @@ export default function MeetingRoomPage() {
 
   // Auto-display content when agenda section changes to "in_progress"
   useEffect(() => {
+    // FIXED: Don't override manual navigation from handleCompleteSection
+    // Only auto-update if this wasn't a manual navigation
+    if (isManualNavigationRef.current) {
+      console.log("🚫 Skipping auto-display - manual navigation in progress");
+      // Reset the flag after 6 seconds (longer than the 5-second poll interval)
+      // This ensures the flag is still set when the next poll happens
+      setTimeout(() => {
+        isManualNavigationRef.current = false;
+        console.log("✅ Manual navigation flag cleared after timeout");
+      }, 6000); // 6 second buffer (> 5 second poll interval)
+      return;
+    }
+    
     // Find the session that is currently in progress
     const activeSession = sessions.find(session => session.status === "in_progress");
     
@@ -405,8 +419,14 @@ export default function MeetingRoomPage() {
   };
 
   // Section change handler that manages both view and timing
-  const handleSectionChange = useCallback((newViewSection: string) => {
-    console.log("🎯 handleSectionChange called with:", newViewSection);
+  const handleSectionChange = useCallback((newViewSection: string, isManual: boolean = false) => {
+    console.log("🎯 handleSectionChange called with:", newViewSection, "isManual:", isManual);
+    
+    // Set manual navigation flag if this is from handleCompleteSection
+    if (isManual) {
+      isManualNavigationRef.current = true;
+      console.log("✅ Manual navigation flag set");
+    }
     
     // For agenda items (scorecard, goals, headlines, todos, issues), 
     // stay in overview mode but track what content to show
