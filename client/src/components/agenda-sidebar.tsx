@@ -572,7 +572,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
         variant: "destructive"
       });
     }
-  }, [completeSectionMutation, startSectionMutation, normalizedSections, sessions, onSectionChange, toast]);
+  }, [completeSectionMutation, startSectionMutation, normalizedSections, onSectionChange, toast]);
 
   return (
     <>
