@@ -496,8 +496,8 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
       console.log("✅ Completing current section:", currentSection.id);
       await completeSectionMutation.mutateAsync(currentSection.id);
       
-      // Find the next section in order
-      const sortedSections = [...displaySections].sort((a, b) => a.order - b.order);
+      // FIXED: Use normalizedSections to maintain correct order (not displaySections which is sorted by status)
+      const sortedSections = [...normalizedSections].sort((a, b) => a.order - b.order);
       const currentIndex = sortedSections.findIndex(s => s.id === currentSection.id);
       const nextSection = sortedSections[currentIndex + 1];
       console.log("🔍 Next section found:", nextSection);
@@ -572,7 +572,7 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
         variant: "destructive"
       });
     }
-  }, [completeSectionMutation, startSectionMutation, displaySections, onSectionChange, toast]);
+  }, [completeSectionMutation, startSectionMutation, normalizedSections, sessions, onSectionChange, toast]);
 
   return (
     <>
