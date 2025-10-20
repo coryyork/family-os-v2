@@ -131,6 +131,7 @@ export const todos = pgTable("todos", {
   createdBy: varchar("created_by").references(() => users.id).notNull(),
   goalId: varchar("goal_id").references(() => goals.id),
   issueId: varchar("issue_id").references(() => issues.id), // For todos created from issues
+  limitlessLifelogId: text("limitless_lifelog_id"), // For todos created from Limitless recordings
   priority: priorityEnum("priority").default("3"),
   // Recurrence fields
   recurrenceType: recurrenceTypeEnum("recurrence_type").default("none"),
