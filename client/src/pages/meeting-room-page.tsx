@@ -505,10 +505,11 @@ export default function MeetingRoomPage() {
   useEffect(() => {
     // When meeting transitions to in_progress, auto-start first agenda section (ONLY ONCE)
     if (meeting?.status === "in_progress" && !isInitialLoad && !hasAutoEnteredSection) {
-      // Check if any section is already in progress
+      // Check if any section is already in progress OR if user has already selected a view
       const activeSectionExists = sectionTimings.some((s: any) => s.status === "in_progress");
+      const userHasSelectedView = currentViewSection !== "overview" || currentActiveSection !== "overview";
       
-      if (!activeSectionExists) {
+      if (!activeSectionExists && !userHasSelectedView) {
         // Mark that we've auto-entered to prevent duplicate calls
         setHasAutoEnteredSection(true);
         
@@ -526,7 +527,7 @@ export default function MeetingRoomPage() {
     if (meeting?.status !== "in_progress") {
       setHasAutoEnteredSection(false);
     }
-  }, [meeting?.status, isInitialLoad, hasAutoEnteredSection]); // Remove dependencies that cause loops
+  }, [meeting?.status, isInitialLoad, hasAutoEnteredSection, currentViewSection, currentActiveSection]); // Remove dependencies that cause loops
 
   // Handle initial load state reset
   useEffect(() => {
