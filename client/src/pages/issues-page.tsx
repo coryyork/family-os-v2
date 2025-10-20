@@ -45,9 +45,9 @@ export default function IssuesPage() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
+  const [issueTypeFilter, setIssueTypeFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("level-high-to-low");
   const [showArchived, setShowArchived] = useState<boolean>(false);
-  const [issueTypeFilter, setIssueTypeFilter] = useState<string>("all");
   const [showCreateDialog, setShowCreateDialog] = useState<boolean>(false);
   const [delegateDialogOpen, setDelegateDialogOpen] = useState<boolean>(false);
   const [selectedIssueForDelegation, setSelectedIssueForDelegation] = useState<Issue | null>(null);
@@ -284,6 +284,28 @@ export default function IssuesPage() {
     },
   });
 
+  // Update issue type mutation
+  const updateIssueTypeMutation = useMutation({
+    mutationFn: async ({ issueId, issueType }: { issueId: string; issueType: string }) => {
+      const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { issueType });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId, "issues"] });
+      toast({
+        title: "Success",
+        description: "Issue type updated successfully",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to update issue type",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Delegate issue to another team
   const delegateIssueMutation = useMutation({
     mutationFn: async ({ issueId, toTeamId }: { issueId: string; toTeamId: string }) => {
@@ -346,7 +368,9 @@ export default function IssuesPage() {
       : ((issue as any).archived !== true); // Show only non-archived issues
     
     // Filter based on issue type (handle backward compatibility for undefined issueType)
-    const matchesIssueType = issueTypeFilter === "all" || issue.issueType === issueTypeFilter;
+    // Treat undefined/null issueType as "short_term" for legacy issues
+    const issueType = issue.issueType || "short_term";
+    const matchesIssueType = issueTypeFilter === "all" || issueType === issueTypeFilter;
     
     return matchesSearch && matchesStatus && matchesLevel && matchesArchiveView && matchesIssueType;
   }).sort((a, b) => {
@@ -785,6 +809,28 @@ export default function IssuesPage() {
                                 <span className="font-medium">Goal:</span>
                                 <span>{getGoalTitle(issue.goalId || null)}</span>
                               </div>
+                              
+                              {/* Issue Type Inline Edit */}
+                              <div className="flex items-center gap-1">
+                                <span className="font-medium">Type:</span>
+                                {!showArchived ? (
+                                  <Select 
+                                    value={(issue as any).issueType || "short_term"}
+                                    onValueChange={(value) => updateIssueTypeMutation.mutate({ issueId: issue.id, issueType: value })}
+                                  >
+                                    <SelectTrigger className="h-5 text-xs border-none shadow-none p-0 text-muted-foreground hover:text-foreground" data-testid={`select-issue-type-${issue.id}`}>
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="short_term">Short Term</SelectItem>
+                                      <SelectItem value="long_term">Long Term</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                ) : (
+                                  <span>{(issue as any).issueType === "long_term" ? "Long Term" : "Short Term"}</span>
+                                )}
+                              </div>
+                              
                               {issue.createdAt && (
                                 <span>{new Date(issue.createdAt).toLocaleDateString()}</span>
                               )}
