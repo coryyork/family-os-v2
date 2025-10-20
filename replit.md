@@ -39,14 +39,14 @@ Preferred communication style: Simple, everyday language.
 - Consistent UI design leveraging shadcn/ui.
 - Dynamic content display in meetings based on active agenda items.
 - Read-only interfaces for non-editable pulse metrics and Google Calendar events.
-- **Mobile-First Meetings**: Fully responsive meeting experience optimized for mobile devices and medium screens:
-  - **Desktop/Tablet Layout (768px+)**: Fixed-width agenda sidebar (320px on md/lg, 384px on xl) with flex-1 content area for optimal space usage
-  - **Responsive Breakpoints**: Agenda visible at MD breakpoint (768px+) to ensure proper display on tablets, laptops, and larger screens
-  - **Mobile Layout (<768px)**: Agenda hidden with mobile overlay that slides in from right side (controlled by `isMobileAgendaOpen` state)
+- **Meeting UI**: Fully responsive meeting experience with always-visible agenda sidebar:
+  - **Agenda Sidebar**: Always visible on all screen sizes with fixed width (288px on mobile, 320px on sm+, 384px on xl+)
+  - **Layout Structure**: Horizontal split with agenda sidebar on left and content area (flex-1) on right
+  - **Section Tracking**: Real-time tracking of meeting progress through 7 Weekly Pulse sections (Segue, Scorecard Review, Goals Review, Headlines, To-Do List, IDS, Conclude)
+  - **Dynamic Content**: Team data sections (goals, scorecard, todos, issues) automatically display when agenda items are selected
   - Touch-friendly buttons with minimum 44px height for accessibility
-  - Team data sections (goals, scorecard, todos, etc.) accessible on all screen sizes
-  - Attendees list with ScrollArea and mobile-optimized card presentation
-  - Meeting timer and controls adapt to viewport size with appropriate text scaling
+  - Attendees list with ScrollArea and responsive card presentation
+  - Meeting timer and controls with proper status indicators (In Progress, Paused, Completed)
 - **My Todos Widget Layout**: Flexbox-based responsive layout optimized for horizontal space:
   - Mobile: Flexbox row with checkbox (flex-shrink-0), todo title (flex-1 min-w-0), and link icon (flex-shrink-0)
   - Desktop: Flexbox row with checkbox (flex-shrink-0), todo title (flex-1 min-w-0), and hover-revealed actions (flex-shrink-0)

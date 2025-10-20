@@ -648,17 +648,6 @@ export default function MeetingRoomPage() {
                     <Badge className={getStatusColor(meeting.status)} data-testid="badge-meeting-status">
                       {meeting.status?.replace('_', ' ').toUpperCase() || 'UNKNOWN'}
                     </Badge>
-                    {/* Mobile Agenda Toggle */}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setIsMobileAgendaOpen(true)}
-                      className="md:hidden"
-                      data-testid="button-mobile-agenda-toggle"
-                    >
-                      <Menu className="h-4 w-4" />
-                      <span className="ml-2 hidden sm:inline">Agenda</span>
-                    </Button>
                   </div>
                 </div>
 
@@ -674,28 +663,28 @@ export default function MeetingRoomPage() {
               </div>
 
               {/* Content Sections */}
-              <div className="flex-1 overflow-hidden p-3 sm:p-4">
+              <div className="flex-1 overflow-auto p-3 sm:p-4">
                 <div className="h-full flex flex-col gap-4">
                   {/* Top Section - Agenda and Team Data */}
-                  <div className="w-full overflow-hidden flex-1">
+                  <div className="w-full min-h-[500px]">
                     <Card className="h-full">
                       <CardContent className="p-0 h-full">
-                        <div className="flex h-full flex-col md:flex-row">
-                          {/* Agenda Sidebar - Visible on md+ screens, mobile shown as overlay */}
-                          <div className="hidden md:block md:w-80 lg:w-80 xl:w-96 border-r h-full shrink-0">
+                        <div className="flex h-full flex-row min-h-[500px]">
+                          {/* Agenda Sidebar - Always visible */}
+                          <div className="w-72 sm:w-80 xl:w-96 border-r h-full shrink-0 bg-card">
                             <AgendaSidebar 
                               meeting={meeting} 
                               sectionTimings={sectionTimings}
                               currentViewSection={activeAgendaItem || currentViewSection}
                               onSectionChange={handleSectionChange}
-                              isMobileOpen={isMobileAgendaOpen}
-                              onMobileClose={() => setIsMobileAgendaOpen(false)}
+                              isMobileOpen={false}
+                              onMobileClose={() => {}}
                               className="h-full"
                             />
                           </div>
                           
                           {/* Team Data Section - Full width on mobile, flex-1 on desktop to take remaining space */}
-                          <div className="w-full lg:flex-1 p-4 overflow-auto">
+                          <div className="w-full flex-1 p-4 overflow-auto">
                             {(() => {
                               // Add window debugging
                               if (typeof window !== 'undefined') {
