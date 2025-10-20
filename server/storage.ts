@@ -5144,11 +5144,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   async startMeetingSession(sessionId: string): Promise<MeetingSession> {
+    const now = new Date();
     const [session] = await db
       .update(meetingSessions)
       .set({ 
         status: 'in_progress',
-        startedAt: new Date(),
+        startedAt: now,
+        lastStartedAt: now, // FIXED: Set lastStartedAt for timer calculation
         totalPausedMs: 0, // Reset paused time on start
         pausedAt: null
       })
@@ -5231,16 +5233,18 @@ export class DatabaseStorage implements IStorage {
       throw new Error("Session not found");
     }
     
+    const now = new Date();
     let additionalPausedMs = 0;
     if (currentSession.pausedAt) {
       // Calculate how long the session was paused
-      additionalPausedMs = Date.now() - new Date(currentSession.pausedAt).getTime();
+      additionalPausedMs = now.getTime() - new Date(currentSession.pausedAt).getTime();
     }
     
     const [session] = await db
       .update(meetingSessions)
       .set({ 
         status: 'in_progress',
+        lastStartedAt: now, // FIXED: Set lastStartedAt for timer calculation after resume
         totalPausedMs: (currentSession.totalPausedMs || 0) + additionalPausedMs,
         pausedAt: null // Clear paused timestamp
       })
