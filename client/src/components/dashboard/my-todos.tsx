@@ -596,245 +596,236 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                   isOverdue && "animate-pulse border-red-500 bg-red-50 dark:bg-red-950 dark:border-red-700",
                   isDueToday && !isOverdue && "border-green-400 bg-green-50/30 dark:bg-green-950/30 shadow-md shadow-green-300/30 dark:shadow-green-800/30 ring-1 ring-green-200 dark:ring-green-700"
                 )} data-testid={`card-todo-${index}`}>
-                  {/* Mobile: Compact horizontal layout */}
-                  <div className="block sm:hidden p-2.5">
-                    {/* Main row: checkbox | title | quick actions | more */}
-                    <div className="flex items-start gap-2">
+                  {/* Mobile: Clean vertical layout */}
+                  <div className="block sm:hidden p-3 space-y-2">
+                    {/* Row 1: Checkbox | Title | External Link */}
+                    <div className="flex items-start gap-3">
                       <Checkbox 
                         checked={todo.status === "completed"}
                         onCheckedChange={() => handleToggleComplete(todo)}
-                        className="text-blue-500 h-4 w-4 mt-1 flex-shrink-0"
+                        className="text-blue-500 h-5 w-5 mt-0.5 flex-shrink-0"
                         data-testid={`checkbox-todo-mobile-${index}`}
                       />
-                      
-                      {/* Title and metadata */}
                       <div className="flex-1 min-w-0">
                         <p className={cn(
-                          "text-sm font-medium leading-tight line-clamp-2 mb-1",
+                          "text-base font-medium leading-snug",
                           todo.status === "completed" ? "line-through text-muted-foreground" : 
                           isOverdue ? "text-card-foreground dark:text-white" : "text-card-foreground"
                         )} data-testid={`text-todo-title-mobile-${index}`}
                            title={todo.title}>
                           {todo.title}
                         </p>
-                        
-                        {/* Compact metadata badges */}
-                        <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                          {/* Due Date Badge */}
-                          <button
-                            onClick={() => handleStartEditDueDate(todo)}
-                            className={cn(
-                              "inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-medium transition-colors",
-                              isOverdue 
-                                ? "text-red-700 dark:text-red-300 bg-red-100 dark:bg-red-900/30" 
-                                : isDueToday 
-                                ? "text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/30"
-                                : todo.dueDate
-                                ? "text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-900/30"
-                                : "text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800"
+                        {/* Badges row for Limitless/Recurring */}
+                        {(todo.limitlessLifelogId || (todo.recurrenceType && todo.recurrenceType !== 'none')) && (
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                            {todo.limitlessLifelogId && (
+                              <Link href={`/limitless?lifelog=${todo.limitlessLifelogId}`}>
+                                <Badge 
+                                  variant="outline" 
+                                  className="flex items-center gap-1 cursor-pointer hover:bg-purple-50 dark:hover:bg-purple-900/20 text-purple-600 dark:text-purple-400 border-purple-300 dark:border-purple-700 text-xs"
+                                  title="From Limitless"
+                                  data-testid={`badge-limitless-mobile-${index}`}
+                                >
+                                  <Mic className="h-3 w-3" />
+                                  Limitless
+                                </Badge>
+                              </Link>
                             )}
-                            data-testid={`button-edit-due-date-mobile-${index}`}
-                          >
-                            <CalendarIcon className="h-2.5 w-2.5" />
-                            <span className="leading-none">
-                              {todo.dueDate ? formatDueDate(typeof todo.dueDate === 'string' ? todo.dueDate : todo.dueDate.toISOString()) : "Set"}
-                            </span>
-                          </button>
-                          
-                          {/* Priority Badge */}
-                          {editingPriority === todo.id ? (
-                            <Select 
-                              value={todo.priority || '3'} 
-                              onValueChange={(value) => handleUpdatePriority(todo, value)}
-                            >
-                              <SelectTrigger className="h-5 text-[10px] border-none p-1 w-auto min-w-12 bg-transparent">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="1">Critical</SelectItem>
-                                <SelectItem value="2">High</SelectItem>
-                                <SelectItem value="3">Medium</SelectItem>
-                                <SelectItem value="4">Low</SelectItem>
-                                <SelectItem value="5">Lowest</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          ) : (
-                            <button
-                              onClick={() => setEditingPriority(todo.id)}
-                              className={cn(
-                                "inline-flex items-center px-1.5 py-0.5 rounded font-medium leading-none",
-                                todo.priority === "1" ? "text-white bg-red-500" :
-                                todo.priority === "2" ? "text-white bg-orange-500" :
-                                todo.priority === "3" ? "text-white bg-blue-500" :
-                                todo.priority === "4" ? "text-white bg-green-500" :
-                                "text-white bg-gray-500"
-                              )}
-                              data-testid={`button-edit-priority-mobile-${index}`}
-                            >
-                              {todo.priority === "1" ? "Critical" : 
-                               todo.priority === "2" ? "High" : 
-                               todo.priority === "3" ? "Medium" : 
-                               todo.priority === "4" ? "Low" : "Lowest"}
-                            </button>
-                          )}
-                          
-                          {/* Limitless Badge */}
-                          {todo.limitlessLifelogId && (
-                            <Link href={`/limitless?lifelog=${todo.limitlessLifelogId}`}>
-                              <span 
-                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-medium bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 cursor-pointer hover:bg-purple-200 dark:hover:bg-purple-800/40"
-                                title="From Limitless"
-                                data-testid={`badge-limitless-mobile-${index}`}
+                            {todo.recurrenceType && todo.recurrenceType !== 'none' && (
+                              <Badge 
+                                variant="outline" 
+                                className="flex items-center gap-1 text-blue-600 dark:text-blue-400 border-blue-300 dark:border-blue-700 text-xs"
+                                title={`Recurring ${todo.recurrenceType}`}
                               >
-                                <Mic className="h-2.5 w-2.5" />
-                                <span className="leading-none">Limitless</span>
-                              </span>
-                            </Link>
-                          )}
-                          
-                          {/* Recurring Badge */}
-                          {todo.recurrenceType && todo.recurrenceType !== 'none' && (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-medium bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300" title={`Recurring ${todo.recurrenceType}`}>
-                              <RefreshCw className="h-2.5 w-2.5" />
-                              <span className="leading-none">{todo.recurrenceType}</span>
-                            </span>
-                          )}
-                        </div>
+                                <RefreshCw className="h-3 w-3" />
+                                {todo.recurrenceType}
+                              </Badge>
+                            )}
+                          </div>
+                        )}
                       </div>
+                      <Link href={`/todos/${todo.id}`} data-testid={`link-todo-mobile-${index}`} className="flex-shrink-0">
+                        <ExternalLink className="h-5 w-5 mt-0.5 text-muted-foreground" />
+                      </Link>
+                    </div>
+
+                    {/* Row 2: Due Date (full width) */}
+                    <button
+                      onClick={() => handleStartEditDueDate(todo)}
+                      className={cn(
+                        "w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors",
+                        isOverdue 
+                          ? "text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800" 
+                          : isDueToday 
+                          ? "text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800"
+                          : todo.dueDate
+                          ? "text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800"
+                          : "text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
+                      )}
+                      data-testid={`button-edit-due-date-mobile-${index}`}
+                    >
+                      <CalendarIcon className="h-4 w-4 flex-shrink-0" />
+                      <span className="flex-1 text-left">
+                        {todo.dueDate ? formatDueDate(typeof todo.dueDate === 'string' ? todo.dueDate : todo.dueDate.toISOString()) : "Set due date"}
+                      </span>
+                    </button>
+                    
+                    {/* Row 3: Priority | Quick Actions | Timer */}
+                    <div className="flex items-center gap-2">
+                      {/* Priority */}
+                      {editingPriority === todo.id ? (
+                        <Select 
+                          value={todo.priority || '3'} 
+                          onValueChange={(value) => handleUpdatePriority(todo, value)}
+                        >
+                          <SelectTrigger className="h-9 text-sm px-3 w-auto min-w-24">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="1">Critical</SelectItem>
+                            <SelectItem value="2">High</SelectItem>
+                            <SelectItem value="3">Medium</SelectItem>
+                            <SelectItem value="4">Low</SelectItem>
+                            <SelectItem value="5">Lowest</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <button
+                          onClick={() => setEditingPriority(todo.id)}
+                          className={cn(
+                            "px-3 py-1.5 rounded-md text-sm font-medium",
+                            todo.priority === "1" ? "text-white bg-red-500" :
+                            todo.priority === "2" ? "text-white bg-orange-500" :
+                            todo.priority === "3" ? "text-white bg-blue-500" :
+                            todo.priority === "4" ? "text-white bg-green-500" :
+                            "text-white bg-gray-500"
+                          )}
+                          data-testid={`button-edit-priority-mobile-${index}`}
+                        >
+                          {todo.priority === "1" ? "Critical" : 
+                           todo.priority === "2" ? "High" : 
+                           todo.priority === "3" ? "Medium" : 
+                           todo.priority === "4" ? "Low" : "Lowest"}
+                        </button>
+                      )}
                       
-                      {/* Quick actions column */}
-                      <div className="flex flex-col gap-0.5 flex-shrink-0">
-                        <div className="flex items-center gap-0.5">
+                      {/* Quick Actions */}
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className={cn(
+                          "h-9 w-9 p-0 text-lg font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900",
+                          rescheduleLoading[todo.id] === 'today' && "bg-blue-100 dark:bg-blue-800 animate-pulse"
+                        )}
+                        onClick={() => {
+                          const newDate = getQuickRescheduleDate('today');
+                          handleReschedule(todo, newDate, 'today');
+                        }}
+                        disabled={rescheduleLoading[todo.id] === 'today'}
+                        data-testid={`button-reschedule-today-mobile-${index}`}
+                        title="Today 5PM"
+                      >
+                        {rescheduleLoading[todo.id] === 'today' ? '⏳' : 'N'}
+                      </Button>
+                      
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className={cn(
+                          "h-9 w-9 p-0 text-lg font-semibold text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-900",
+                          rescheduleLoading[todo.id] === 'tomorrow' && "bg-orange-100 dark:bg-orange-800 animate-pulse"
+                        )}
+                        onClick={() => {
+                          const newDate = getQuickRescheduleDate('tomorrow');
+                          handleReschedule(todo, newDate, 'tomorrow');
+                        }}
+                        disabled={rescheduleLoading[todo.id] === 'tomorrow'}
+                        data-testid={`button-reschedule-tomorrow-mobile-${index}`}
+                        title="Tomorrow 5PM"
+                      >
+                        {rescheduleLoading[todo.id] === 'tomorrow' ? '⏳' : 'T'}
+                      </Button>
+                      
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className={cn(
+                          "h-9 w-9 p-0 text-lg font-semibold text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900",
+                          rescheduleLoading[todo.id] === 'nextMonday' && "bg-green-100 dark:bg-green-800 animate-pulse"
+                        )}
+                        onClick={() => {
+                          const newDate = getQuickRescheduleDate('nextMonday');
+                          handleReschedule(todo, newDate, 'nextMonday');
+                        }}
+                        disabled={rescheduleLoading[todo.id] === 'nextMonday'}
+                        data-testid={`button-reschedule-monday-mobile-${index}`}
+                        title="Next Monday 5PM"
+                      >
+                        {rescheduleLoading[todo.id] === 'nextMonday' ? '⏳' : 'M'}
+                      </Button>
+                      
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className={cn(
+                          "h-9 w-9 p-0 text-lg font-semibold text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-900",
+                          rescheduleLoading[todo.id] === 'nextWeek' && "bg-purple-100 dark:bg-purple-800 animate-pulse"
+                        )}
+                        onClick={() => {
+                          const newDate = getQuickRescheduleDate('nextWeek');
+                          handleReschedule(todo, newDate, 'nextWeek');
+                        }}
+                        disabled={rescheduleLoading[todo.id] === 'nextWeek'}
+                        data-testid={`button-reschedule-week-mobile-${index}`}
+                        title="1 Week Later 5PM"
+                      >
+                        {rescheduleLoading[todo.id] === 'nextWeek' ? '⏳' : 'W'}
+                      </Button>
+                      
+                      <TimeTrackingModal todoId={todo.id} todoTitle={todo.title}>
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          className="h-9 w-9 p-0 text-teal-600 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-900"
+                          data-testid={`button-time-track-mobile-${index}`}
+                          title="Track Time"
+                        >
+                          <Timer className="h-4 w-4" />
+                        </Button>
+                      </TimeTrackingModal>
+                      
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
                           <Button 
                             variant="ghost" 
                             size="sm" 
-                            className={cn(
-                              "h-6 w-6 p-0 text-[10px] font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900",
-                              rescheduleLoading[todo.id] === 'today' && "bg-blue-100 dark:bg-blue-800 animate-pulse"
-                            )}
-                            onClick={() => {
-                              const newDate = getQuickRescheduleDate('today');
-                              handleReschedule(todo, newDate, 'today');
-                            }}
-                            disabled={rescheduleLoading[todo.id] === 'today'}
-                            data-testid={`button-reschedule-today-mobile-${index}`}
-                            title="Today 5PM"
+                            className="h-9 w-9 p-0 text-muted-foreground hover:text-foreground hover:bg-muted"
+                            data-testid={`button-more-mobile-${index}`}
                           >
-                            {rescheduleLoading[todo.id] === 'today' ? '⏳' : 'N'}
+                            <MoreHorizontal className="h-4 w-4" />
                           </Button>
-                          
-                          <Button 
-                            variant="ghost" 
-                            size="sm" 
-                            className={cn(
-                              "h-6 w-6 p-0 text-[10px] font-semibold text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-900",
-                              rescheduleLoading[todo.id] === 'tomorrow' && "bg-orange-100 dark:bg-orange-800 animate-pulse"
-                            )}
-                            onClick={() => {
-                              const newDate = getQuickRescheduleDate('tomorrow');
-                              handleReschedule(todo, newDate, 'tomorrow');
-                            }}
-                            disabled={rescheduleLoading[todo.id] === 'tomorrow'}
-                            data-testid={`button-reschedule-tomorrow-mobile-${index}`}
-                            title="Tomorrow 5PM"
-                          >
-                            {rescheduleLoading[todo.id] === 'tomorrow' ? '⏳' : 'T'}
-                          </Button>
-                          
-                          <Button 
-                            variant="ghost" 
-                            size="sm" 
-                            className={cn(
-                              "h-6 w-6 p-0 text-[10px] font-semibold text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900",
-                              rescheduleLoading[todo.id] === 'nextMonday' && "bg-green-100 dark:bg-green-800 animate-pulse"
-                            )}
-                            onClick={() => {
-                              const newDate = getQuickRescheduleDate('nextMonday');
-                              handleReschedule(todo, newDate, 'nextMonday');
-                            }}
-                            disabled={rescheduleLoading[todo.id] === 'nextMonday'}
-                            data-testid={`button-reschedule-monday-mobile-${index}`}
-                            title="Next Monday 5PM"
-                          >
-                            {rescheduleLoading[todo.id] === 'nextMonday' ? '⏳' : 'M'}
-                          </Button>
-                          
-                          <Button 
-                            variant="ghost" 
-                            size="sm" 
-                            className={cn(
-                              "h-6 w-6 p-0 text-[10px] font-semibold text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-900",
-                              rescheduleLoading[todo.id] === 'nextWeek' && "bg-purple-100 dark:bg-purple-800 animate-pulse"
-                            )}
-                            onClick={() => {
-                              const newDate = getQuickRescheduleDate('nextWeek');
-                              handleReschedule(todo, newDate, 'nextWeek');
-                            }}
-                            disabled={rescheduleLoading[todo.id] === 'nextWeek'}
-                            data-testid={`button-reschedule-week-mobile-${index}`}
-                            title="1 Week Later 5PM"
-                          >
-                            {rescheduleLoading[todo.id] === 'nextWeek' ? '⏳' : 'W'}
-                          </Button>
-                        </div>
-                        
-                        <div className="flex items-center gap-0.5">
-                          <TimeTrackingModal todoId={todo.id} todoTitle={todo.title}>
-                            <Button 
-                              variant="ghost" 
-                              size="sm" 
-                              className="h-6 w-6 p-0 text-teal-600 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-900"
-                              data-testid={`button-time-track-mobile-${index}`}
-                              title="Track Time"
-                            >
-                              <Timer className="h-3 w-3" />
-                            </Button>
-                          </TimeTrackingModal>
-                          
-                          <Link href={`/todos/${todo.id}`} data-testid={`link-todo-mobile-${index}`}>
-                            <Button 
-                              variant="ghost" 
-                              size="sm" 
-                              className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground hover:bg-muted"
-                            >
-                              <ExternalLink className="h-3 w-3" />
-                            </Button>
-                          </Link>
-                          
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button 
-                                variant="ghost" 
-                                size="sm" 
-                                className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground hover:bg-muted"
-                                data-testid={`button-more-mobile-${index}`}
-                              >
-                                <MoreHorizontal className="h-3 w-3" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => {
-                                setSelectedTodoForRecurring(todo);
-                                setRecurringDialogOpen(true);
-                              }}>
-                                <RefreshCw className="h-4 w-4 mr-2" />
-                                Make Recurring
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => handleArchive(todo)}>
-                                <Archive className="h-4 w-4 mr-2" />
-                                Archive
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-                      </div>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => {
+                            setSelectedTodoForRecurring(todo);
+                            setRecurringDialogOpen(true);
+                          }}>
+                            <RefreshCw className="h-4 w-4 mr-2" />
+                            Make Recurring
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handleArchive(todo)}>
+                            <Archive className="h-4 w-4 mr-2" />
+                            Archive
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </div>
                   
-                  {/* Desktop: Flexbox layout with more room for titles */}
-                  <div className="hidden sm:block p-3 sm:p-4">
-                    {/* Flexbox: checkbox | title (full width) | actions */}
-                    <div className="flex items-start gap-3 sm:gap-4">
+                  {/* Desktop: Same vertical layout as mobile */}
+                  <div className="hidden sm:block p-3 space-y-2">
+                    {/* Row 1: Checkbox | Title | External Link */}
+                    <div className="flex items-start gap-3">
                       <Checkbox 
                         checked={todo.status === "completed"}
                         onCheckedChange={() => handleToggleComplete(todo)}
@@ -842,25 +833,23 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                         data-testid={`checkbox-todo-${index}`}
                       />
                       <div className="flex-1 min-w-0">
-                        {/* Title */}
                         <p className={cn(
-                          "text-sm md:text-base font-medium leading-snug mb-2",
+                          "text-base font-medium leading-snug",
                           todo.status === "completed" ? "line-through text-muted-foreground" : 
                           isOverdue ? "text-card-foreground dark:text-white" : "text-card-foreground"
                         )} data-testid={`text-todo-title-${index}`}
                            title={todo.title}>
                           {todo.title}
                         </p>
-                          
-                          {/* Metadata row */}
-                          <div className="flex items-center flex-wrap gap-1 sm:gap-2 text-xs">
-                            {/* Limitless indicator */}
+                        {/* Badges row for Limitless/Recurring */}
+                        {(todo.limitlessLifelogId || (todo.recurrenceType && todo.recurrenceType !== 'none')) && (
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1">
                             {todo.limitlessLifelogId && (
                               <Link href={`/limitless?lifelog=${todo.limitlessLifelogId}`}>
                                 <Badge 
                                   variant="outline" 
-                                  className="flex items-center gap-1 cursor-pointer hover:bg-purple-50 dark:hover:bg-purple-900/20 text-purple-600 dark:text-purple-400 border-purple-300 dark:border-purple-700"
-                                  title="Created from Limitless recording - click to view"
+                                  className="flex items-center gap-1 cursor-pointer hover:bg-purple-50 dark:hover:bg-purple-900/20 text-purple-600 dark:text-purple-400 border-purple-300 dark:border-purple-700 text-xs"
+                                  title="From Limitless"
                                   data-testid={`badge-limitless-${index}`}
                                 >
                                   <Mic className="h-3 w-3" />
@@ -868,25 +857,44 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                 </Badge>
                               </Link>
                             )}
-                            {/* Recurring indicator */}
                             {todo.recurrenceType && todo.recurrenceType !== 'none' && (
-                              <span className={cn(
-                                "flex items-center",
-                                isOverdue ? "text-blue-600 dark:text-blue-300" : "text-blue-600 dark:text-blue-400"
-                              )} title={`Recurring ${todo.recurrenceType}`}>
-                                <RefreshCw className="h-3 w-3 mr-1" />
+                              <Badge 
+                                variant="outline" 
+                                className="flex items-center gap-1 text-blue-600 dark:text-blue-400 border-blue-300 dark:border-blue-700 text-xs"
+                                title={`Recurring ${todo.recurrenceType}`}
+                              >
+                                <RefreshCw className="h-3 w-3" />
                                 {todo.recurrenceType}
-                              </span>
+                              </Badge>
                             )}
-                            {/* Due Date - Desktop Only */}
-                            {isDesktop && editingDueDate === todo.id ? (
-                                <Popover open={true} onOpenChange={(open) => !open && setEditingDueDate(null)}>
-                                  <PopoverTrigger asChild>
-                                    <Button variant="ghost" className="h-auto p-0 text-xs">
-                                      <CalendarIcon className="h-3 w-3 mr-1" />
-                                      {todo.dueDate ? format(new Date(todo.dueDate), "MMM d h:mm a") : "Set date"}
-                                    </Button>
-                                  </PopoverTrigger>
+                          </div>
+                        )}
+                      </div>
+                      <Link href={`/todos/${todo.id}`} data-testid={`link-todo-${index}`} className="flex-shrink-0">
+                        <ExternalLink className="h-5 w-5 mt-0.5 text-muted-foreground" />
+                      </Link>
+                    </div>
+
+                    {/* Row 2: Due Date (full width) */}
+                    {editingDueDate === todo.id ? (
+                      <Popover open={true} onOpenChange={(open) => !open && setEditingDueDate(null)}>
+                        <PopoverTrigger asChild>
+                          <button className={cn(
+                            "w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors",
+                            isOverdue 
+                              ? "text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800" 
+                              : isDueToday 
+                              ? "text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800"
+                              : todo.dueDate
+                              ? "text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800"
+                              : "text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
+                          )}>
+                            <CalendarIcon className="h-4 w-4 flex-shrink-0" />
+                            <span className="flex-1 text-left">
+                              {todo.dueDate ? formatDueDate(typeof todo.dueDate === 'string' ? todo.dueDate : todo.dueDate.toISOString()) : "Set due date"}
+                            </span>
+                          </button>
+                        </PopoverTrigger>
                                   <PopoverContent className="w-80 p-0 shadow-lg border border-border" align="start">
                                   <div className="bg-card rounded-lg overflow-hidden">
                                     {/* Calendar */}
@@ -1014,187 +1022,178 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                     </div>
                                   </div>
                                 </PopoverContent>
-                              </Popover>
-                            ) : (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className={cn(
-                                  "h-7 px-2 py-1 text-xs font-medium rounded-md border transition-all duration-200 hover:scale-105",
-                                  "min-w-[80px] justify-start gap-1",
-                                  isOverdue 
-                                    ? "text-red-600 border-red-200 bg-red-50 hover:bg-red-100 hover:border-red-300" 
-                                    : isDueToday 
-                                    ? "text-amber-600 border-amber-200 bg-amber-50 hover:bg-amber-100 hover:border-amber-300"
-                                    : todo.dueDate
-                                    ? "text-blue-600 border-blue-200 bg-blue-50 hover:bg-blue-100 hover:border-blue-300"
-                                    : "text-muted-foreground border-gray-200 bg-gray-50 hover:bg-gray-100 hover:border-gray-300"
-                                )}
-                                onClick={() => handleStartEditDueDate(todo)}
-                                data-testid={`button-edit-due-date-${index}`}
-                              >
-                                <CalendarIcon className="h-3 w-3 flex-shrink-0" />
-                                <span className="truncate">
-                                  {todo.dueDate ? formatDueDate(typeof todo.dueDate === 'string' ? todo.dueDate : todo.dueDate.toISOString()) : "Set date"}
-                                </span>
-                              </Button>
-                            )}
-                            
-                            <span className="text-muted-foreground">•</span>
-                            
-                            {/* Priority */}
-                            {editingPriority === todo.id ? (
-                              <Select 
-                                value={todo.priority || '3'} 
-                                onValueChange={(value) => handleUpdatePriority(todo, value)}
-                              >
-                                <SelectTrigger className="h-6 text-xs border-none p-0 w-auto">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="1">Critical</SelectItem>
-                                  <SelectItem value="2">High</SelectItem>
-                                  <SelectItem value="3">Medium</SelectItem>
-                                  <SelectItem value="4">Low</SelectItem>
-                                  <SelectItem value="5">Lowest</SelectItem>
-                                </SelectContent>
-                              </Select>
-                            ) : (
-                              <span 
-                                className={cn(
-                                  "cursor-pointer hover:underline",
-                                  todo.priority === "1" ? "text-red-600 font-medium" :
-                                  todo.priority === "2" ? "text-orange-600 font-medium" :
-                                  "text-muted-foreground"
-                                )}
-                                onClick={() => setEditingPriority(todo.id)}
-                              >
-                                <span className="hidden sm:inline">
-                                  {todo.priority === "1" ? "Critical" : 
-                                   todo.priority === "2" ? "High" : 
-                                   todo.priority === "3" ? "Medium" : 
-                                   todo.priority === "4" ? "Low" : "Lowest"}
-                                </span>
-                                <span className="sm:hidden">
-                                  P{todo.priority || "3"}
-                                </span>
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                      {/* Right side: Quick Actions */}
-                      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                      </Popover>
+                    ) : (
+                      <button
+                        onClick={() => handleStartEditDueDate(todo)}
+                        className={cn(
+                          "w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors",
+                          isOverdue 
+                            ? "text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800" 
+                            : isDueToday 
+                            ? "text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800"
+                            : todo.dueDate
+                            ? "text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800"
+                            : "text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
+                        )}
+                        data-testid={`button-edit-due-date-${index}`}
+                      >
+                        <CalendarIcon className="h-4 w-4 flex-shrink-0" />
+                        <span className="flex-1 text-left">
+                          {todo.dueDate ? formatDueDate(typeof todo.dueDate === 'string' ? todo.dueDate : todo.dueDate.toISOString()) : "Set due date"}
+                        </span>
+                      </button>
+                    )}
+                    
+                    {/* Row 3: Priority | Quick Actions | Timer */}
+                    <div className="flex items-center gap-2">
+                      {/* Priority */}
+                      {editingPriority === todo.id ? (
+                        <Select 
+                          value={todo.priority || '3'} 
+                          onValueChange={(value) => handleUpdatePriority(todo, value)}
+                        >
+                          <SelectTrigger className="h-9 text-sm px-3 w-auto min-w-24">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="1">Critical</SelectItem>
+                            <SelectItem value="2">High</SelectItem>
+                            <SelectItem value="3">Medium</SelectItem>
+                            <SelectItem value="4">Low</SelectItem>
+                            <SelectItem value="5">Lowest</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <button
+                          onClick={() => setEditingPriority(todo.id)}
+                          className={cn(
+                            "px-3 py-1.5 rounded-md text-sm font-medium",
+                            todo.priority === "1" ? "text-white bg-red-500" :
+                            todo.priority === "2" ? "text-white bg-orange-500" :
+                            todo.priority === "3" ? "text-white bg-blue-500" :
+                            todo.priority === "4" ? "text-white bg-green-500" :
+                            "text-white bg-gray-500"
+                          )}
+                          data-testid={`button-edit-priority-${index}`}
+                        >
+                          {todo.priority === "1" ? "Critical" : 
+                           todo.priority === "2" ? "High" : 
+                           todo.priority === "3" ? "Medium" : 
+                           todo.priority === "4" ? "Low" : "Lowest"}
+                        </button>
+                      )}
+                      
+                      {/* Quick Actions */}
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className={cn(
+                          "h-9 w-9 p-0 text-lg font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900",
+                          rescheduleLoading[todo.id] === 'today' && "bg-blue-100 dark:bg-blue-800 animate-pulse"
+                        )}
+                        onClick={() => {
+                          const newDate = getQuickRescheduleDate('today');
+                          handleReschedule(todo, newDate, 'today');
+                        }}
+                        disabled={rescheduleLoading[todo.id] === 'today'}
+                        data-testid={`button-reschedule-today-${index}`}
+                        title="Today 5PM"
+                      >
+                        {rescheduleLoading[todo.id] === 'today' ? '⏳' : 'N'}
+                      </Button>
+                      
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className={cn(
+                          "h-9 w-9 p-0 text-lg font-semibold text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-900",
+                          rescheduleLoading[todo.id] === 'tomorrow' && "bg-orange-100 dark:bg-orange-800 animate-pulse"
+                        )}
+                        onClick={() => {
+                          const newDate = getQuickRescheduleDate('tomorrow');
+                          handleReschedule(todo, newDate, 'tomorrow');
+                        }}
+                        disabled={rescheduleLoading[todo.id] === 'tomorrow'}
+                        data-testid={`button-reschedule-tomorrow-${index}`}
+                        title="Tomorrow 5PM"
+                      >
+                        {rescheduleLoading[todo.id] === 'tomorrow' ? '⏳' : 'T'}
+                      </Button>
+                      
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className={cn(
+                          "h-9 w-9 p-0 text-lg font-semibold text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900",
+                          rescheduleLoading[todo.id] === 'nextMonday' && "bg-green-100 dark:bg-green-800 animate-pulse"
+                        )}
+                        onClick={() => {
+                          const newDate = getQuickRescheduleDate('nextMonday');
+                          handleReschedule(todo, newDate, 'nextMonday');
+                        }}
+                        disabled={rescheduleLoading[todo.id] === 'nextMonday'}
+                        data-testid={`button-reschedule-monday-${index}`}
+                        title="Next Monday 5PM"
+                      >
+                        {rescheduleLoading[todo.id] === 'nextMonday' ? '⏳' : 'M'}
+                      </Button>
+                      
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className={cn(
+                          "h-9 w-9 p-0 text-lg font-semibold text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-900",
+                          rescheduleLoading[todo.id] === 'nextWeek' && "bg-purple-100 dark:bg-purple-800 animate-pulse"
+                        )}
+                        onClick={() => {
+                          const newDate = getQuickRescheduleDate('nextWeek');
+                          handleReschedule(todo, newDate, 'nextWeek');
+                        }}
+                        disabled={rescheduleLoading[todo.id] === 'nextWeek'}
+                        data-testid={`button-reschedule-week-${index}`}
+                        title="1 Week Later 5PM"
+                      >
+                        {rescheduleLoading[todo.id] === 'nextWeek' ? '⏳' : 'W'}
+                      </Button>
+                      
+                      <TimeTrackingModal todoId={todo.id} todoTitle={todo.title}>
                         <Button 
                           variant="ghost" 
                           size="sm" 
-                          className={cn(
-                            "h-7 w-7 p-0 text-xs font-medium text-blue-600 hover:bg-blue-50",
-                            rescheduleLoading[todo.id] === 'today' && "bg-blue-100 animate-pulse"
-                          )}
-                          onClick={() => {
-                            const newDate = getQuickRescheduleDate('today');
-                            handleReschedule(todo, newDate, 'today');
-                          }}
-                          disabled={rescheduleLoading[todo.id] === 'today'}
-                          data-testid={`button-reschedule-today-${index}`}
-                          title="Today 5PM"
+                          className="h-9 w-9 p-0 text-teal-600 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-900"
+                          data-testid={`button-time-track-${index}`}
+                          title="Track Time"
                         >
-                          {rescheduleLoading[todo.id] === 'today' ? '⏳' : 'N'}
+                          <Timer className="h-4 w-4" />
                         </Button>
-                        
-                        <Button 
-                          variant="ghost" 
-                          size="sm" 
-                          className={cn(
-                            "h-7 w-7 p-0 text-xs font-medium text-orange-600 hover:bg-orange-50",
-                            rescheduleLoading[todo.id] === 'tomorrow' && "bg-orange-100 animate-pulse"
-                          )}
-                          onClick={() => {
-                            const newDate = getQuickRescheduleDate('tomorrow');
-                            handleReschedule(todo, newDate, 'tomorrow');
-                          }}
-                          disabled={rescheduleLoading[todo.id] === 'tomorrow'}
-                          data-testid={`button-reschedule-tomorrow-${index}`}
-                          title="Tomorrow 5PM"
-                        >
-                          {rescheduleLoading[todo.id] === 'tomorrow' ? '⏳' : 'T'}
-                        </Button>
-                        
-                        <Button 
-                          variant="ghost" 
-                          size="sm" 
-                          className={cn(
-                            "h-7 w-7 p-0 text-xs font-medium text-green-600 hover:bg-green-50",
-                            rescheduleLoading[todo.id] === 'nextMonday' && "bg-green-100 animate-pulse"
-                          )}
-                          onClick={() => {
-                            const newDate = getQuickRescheduleDate('nextMonday');
-                            handleReschedule(todo, newDate, 'nextMonday');
-                          }}
-                          disabled={rescheduleLoading[todo.id] === 'nextMonday'}
-                          data-testid={`button-reschedule-monday-${index}`}
-                          title="Next Monday 5PM"
-                        >
-                          {rescheduleLoading[todo.id] === 'nextMonday' ? '⏳' : 'M'}
-                        </Button>
-                        
-                        <Button 
-                          variant="ghost" 
-                          size="sm" 
-                          className={cn(
-                            "h-7 w-7 p-0 text-xs font-medium text-purple-600 hover:bg-purple-50",
-                            rescheduleLoading[todo.id] === 'nextWeek' && "bg-purple-100 animate-pulse"
-                          )}
-                          onClick={() => {
-                            const newDate = getQuickRescheduleDate('nextWeek');
-                            handleReschedule(todo, newDate, 'nextWeek');
-                          }}
-                          disabled={rescheduleLoading[todo.id] === 'nextWeek'}
-                          data-testid={`button-reschedule-week-${index}`}
-                          title="1 Week Later 5PM"
-                        >
-                          {rescheduleLoading[todo.id] === 'nextWeek' ? '⏳' : 'W'}
-                        </Button>
-                        
-                        <TimeTrackingModal todoId={todo.id} todoTitle={todo.title}>
+                      </TimeTrackingModal>
+                      
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
                           <Button 
                             variant="ghost" 
                             size="sm" 
-                            className="h-7 w-7 p-0 text-teal-600 hover:bg-teal-50"
-                            data-testid={`button-time-track-${index}`}
-                            title="Track Time"
+                            className="h-9 w-9 p-0 text-muted-foreground hover:text-foreground hover:bg-muted"
+                            data-testid={`button-more-${index}`}
                           >
-                            <Timer className="h-3.5 w-3.5" />
+                            <MoreHorizontal className="h-4 w-4" />
                           </Button>
-                        </TimeTrackingModal>
-                        
-                        <Link href={`/todos/${todo.id}`}>
-                          <Button variant="ghost" size="sm" className="h-7 w-7 p-0" data-testid={`link-todo-details-${index}`}>
-                            <ExternalLink className="h-3 w-3" />
-                          </Button>
-                        </Link>
-                        
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
-                              <MoreHorizontal className="h-3 w-3" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem 
-                              onClick={() => {
-                                setSelectedTodoForRecurring(todo);
-                                setRecurringDialogOpen(true);
-                              }}
-                              disabled={!todo.dueDate || !!(todo.recurrenceType && todo.recurrenceType !== 'none')}
-                            >
-                              <RefreshCw className="h-4 w-4 mr-2" />
-                              Make Recurring
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </div>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => {
+                            setSelectedTodoForRecurring(todo);
+                            setRecurringDialogOpen(true);
+                          }}>
+                            <RefreshCw className="h-4 w-4 mr-2" />
+                            Make Recurring
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handleArchive(todo)}>
+                            <Archive className="h-4 w-4 mr-2" />
+                            Archive
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </div>
                 </div>
