@@ -1,7 +1,7 @@
 import { WebSocket } from 'ws';
 import OpenAI from 'openai';
 import { storage } from './storage';
-import { aiToolFunctions, executeTool } from './ai-tools';
+import { aiToolFunctions, executeTool, extractTranscript, chunkTranscript } from './ai-tools';
 import { webSocketBroadcaster } from './websocket-broadcaster';
 
 const openai = new OpenAI({
@@ -61,12 +61,53 @@ async function prepareKnowledgeBaseContext(companyId: string, userId: string): P
           const lifelogs = data.data?.lifelogs || [];
           
           if (lifelogs.length > 0) {
-            limitlessContext = lifelogs
-              .map((log: any, index: number) => `
-RECENT RECORDING ${index + 1}: ${log.title || 'Untitled'}
-TIME: ${log.startTime ? new Date(log.startTime).toLocaleString() : 'Unknown'}
-SUMMARY: ${log.markdown || 'No summary available'}
-ID: ${log.id}`)
+            // Fetch detailed transcripts for the most recent recordings
+            const detailedLogs = await Promise.all(
+              lifelogs.slice(0, 2).map(async (log: any) => {
+                try {
+                  const detailResponse = await fetch(
+                    `https://api.limitless.ai/v1/lifelogs/${log.id}`,
+                    {
+                      headers: {
+                        'X-API-Key': user.limitlessApiKey!
+                      }
+                    }
+                  );
+                  
+                  if (detailResponse.ok) {
+                    const detailData = await detailResponse.json();
+                    const detailedLog = detailData.data?.lifelog;
+                    const fullTranscript = extractTranscript(detailedLog?.contents || []);
+                    const transcriptExcerpt = chunkTranscript(fullTranscript, 500); // Smaller chunk for context
+                    
+                    return {
+                      title: log.title || 'Untitled',
+                      time: log.startTime ? new Date(log.startTime).toLocaleString() : 'Unknown',
+                      id: log.id,
+                      transcriptExcerpt
+                    };
+                  }
+                } catch (err) {
+                  console.error(`Error fetching detail for lifelog ${log.id}:`, err);
+                }
+                
+                // Fallback to summary if detail fetch fails
+                return {
+                  title: log.title || 'Untitled',
+                  time: log.startTime ? new Date(log.startTime).toLocaleString() : 'Unknown',
+                  id: log.id,
+                  transcriptExcerpt: log.markdown || 'No transcript available'
+                };
+              })
+            );
+            
+            limitlessContext = detailedLogs
+              .map((log, index) => `
+RECENT RECORDING ${index + 1}: ${log.title}
+TIME: ${log.time}
+ID: ${log.id}
+TRANSCRIPT EXCERPT:
+${log.transcriptExcerpt}`)
               .join('\n');
           }
         }

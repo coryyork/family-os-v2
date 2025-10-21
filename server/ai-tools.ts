@@ -58,7 +58,7 @@ function resolveTeamByName(teamName: string, userTeams: any[]): any | null {
 }
 
 // Helper function to extract full transcript from Limitless contents array
-function extractTranscript(contents: any[]): string {
+export function extractTranscript(contents: any[]): string {
   if (!contents || contents.length === 0) {
     return '';
   }
@@ -83,6 +83,39 @@ function extractTranscript(contents: any[]): string {
   }
   
   return transcript.trim();
+}
+
+// Helper function to chunk long transcripts to stay within token limits
+export function chunkTranscript(transcript: string, maxTokens: number = 3000): string {
+  if (!transcript) return '';
+  
+  // Rough approximation: 1 token ≈ 4 characters
+  const maxChars = maxTokens * 4;
+  
+  if (transcript.length <= maxChars) {
+    return transcript;
+  }
+  
+  // Find a good breaking point (end of sentence or speaker turn)
+  let breakPoint = maxChars;
+  
+  // Try to break at a speaker change
+  const speakerBreak = transcript.lastIndexOf('\n[', maxChars);
+  if (speakerBreak > maxChars * 0.7) {
+    breakPoint = speakerBreak;
+  } else {
+    // Try to break at sentence end
+    const sentenceBreaks = ['. ', '? ', '! ', '\n'];
+    for (const delimiter of sentenceBreaks) {
+      const pos = transcript.lastIndexOf(delimiter, maxChars);
+      if (pos > maxChars * 0.7) {
+        breakPoint = pos + delimiter.length;
+        break;
+      }
+    }
+  }
+  
+  return transcript.substring(0, breakPoint) + '\n\n[TRANSCRIPT TRUNCATED - Use get_limitless_transcript for full content]';
 }
 
 export interface ToolFunction {
@@ -175,13 +208,16 @@ export const aiToolFunctions: ToolFunction[] = [
                 const detailedLog = detailData.data?.lifelog;
                 
                 // Extract full transcript from contents array
-                const transcript = extractTranscript(detailedLog?.contents || []);
+                const fullTranscript = extractTranscript(detailedLog?.contents || []);
+                // Chunk the transcript to stay within token limits
+                const chunkedTranscript = chunkTranscript(fullTranscript, 2000);
                 
                 return {
                   id: lifelog.id,
                   title: lifelog.title,
                   summary: lifelog.markdown,
-                  transcript: transcript,
+                  transcript: chunkedTranscript,
+                  fullTranscriptLength: fullTranscript.length,
                   startTime: lifelog.startTime,
                   endTime: lifelog.endTime,
                   isStarred: lifelog.isStarred
