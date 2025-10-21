@@ -74,6 +74,42 @@ interface ExtractTodosResponse {
   count: number;
 }
 
+function TranscriptRenderer({ contents }: { contents: LifelogContent[] }) {
+  const renderContent = (item: LifelogContent, index: number) => {
+    const speakerName = item.speakerName || item.speakerIdentifier || "Unknown";
+    const timestamp = item.startTime ? format(new Date(item.startTime), "h:mm a") : "";
+    
+    return (
+      <div key={index} className="mb-3">
+        {item.content && (
+          <div className="flex gap-3">
+            <div className="flex-shrink-0 min-w-0">
+              <span className="text-xs text-muted-foreground">{timestamp}</span>
+              <span className="font-semibold text-foreground ml-2">
+                {speakerName}:
+              </span>
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm text-foreground break-words">{item.content}</p>
+            </div>
+          </div>
+        )}
+        {item.children && item.children.length > 0 && (
+          <div className="ml-4">
+            {item.children.map((child, childIndex) => renderContent(child, childIndex))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-1">
+      {contents.map((item, index) => renderContent(item, index))}
+    </div>
+  );
+}
+
 export default function LimitlessPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -432,12 +468,27 @@ export default function LimitlessPage() {
           </DialogHeader>
 
           <div className="mt-4 space-y-4">
-            {/* Transcript */}
-            <div className="prose prose-invert max-w-none">
-              <div className="whitespace-pre-wrap text-sm">
-                {selectedLifelog?.markdown}
+            {/* AI Summary */}
+            {selectedLifelog?.markdown && (
+              <div className="space-y-2">
+                <h3 className="text-sm font-semibold text-foreground">AI Summary</h3>
+                <div className="bg-muted/50 rounded-lg p-4">
+                  <div className="whitespace-pre-wrap text-sm text-muted-foreground">
+                    {selectedLifelog.markdown}
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
+
+            {/* Full Transcript */}
+            {selectedLifelog?.contents && selectedLifelog.contents.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-sm font-semibold text-foreground">Full Transcript</h3>
+                <div className="bg-background border border-border rounded-lg p-4 max-h-96 overflow-y-auto">
+                  <TranscriptRenderer contents={selectedLifelog.contents} />
+                </div>
+              </div>
+            )}
 
             {/* Action Items Section */}
             <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
