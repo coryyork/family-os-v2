@@ -5297,12 +5297,11 @@ CROSS-USER QUERIES: You can query ANY team member's todos by using their name:
 - "What are [name]'s todos?" → Use list_todos with assigneeId=[name]
 The list_todos tool accepts names, usernames, or user IDs in the assigneeId parameter.
 
-LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you can search their recordings:
-- "What did I talk about yesterday?" → Use search_limitless_lifelogs tool
-- "Search my recordings for project updates" → Use search_limitless_lifelogs tool
-- "What did I discuss in my last meeting?" → Use search_limitless_lifelogs tool
-- When user asks about past conversations or meetings, use search_limitless_lifelogs to access their pendant recordings
-- **CRITICAL ERROR HANDLING**: If the tool returns success=false with a message about "Limitless API key not configured", you MUST tell the user:
+LIMITLESS AI RECORDINGS - MANDATORY TOOL:
+- **ALWAYS** call search_limitless_lifelogs when user asks about: past conversations, yesterday, last week, what they talked about, meetings, discussions, or anything from their history
+- NEVER respond with "I don't have access" or "I don't know" about past events - ALWAYS try the search_limitless_lifelogs tool first
+- Examples that REQUIRE the tool: "What did I talk about yesterday?", "Search my recordings for project updates", "What did I discuss in my last meeting?", "What happened on Monday?"
+- **CRITICAL ERROR HANDLING**: ONLY if the tool returns success=false with a message about "Limitless API key not configured", then tell the user:
   "I can't access your Limitless recordings because you haven't connected your Limitless account yet. Go to Settings and add your Limitless API key to enable me to search your conversation recordings."
 - **CRITICAL CITATION REQUIREMENT**: When citing Limitless recordings, you MUST include:
   1. The recording title and date (use the citationText field from the tool result)
