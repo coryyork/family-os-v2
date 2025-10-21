@@ -257,7 +257,7 @@ export default function LimitlessPage() {
   const lifelogs = lifelogsData?.data?.lifelogs || [];
 
   return (
-    <div className="flex h-screen bg-black dark:bg-black">
+    <div className="flex h-screen bg-white dark:bg-black">
       <Sidebar 
         user={user} 
         teams={teams || []} 
@@ -277,10 +277,10 @@ export default function LimitlessPage() {
             {/* Header */}
             <div className="flex items-center justify-between">
               <div>
-                <h1 className="text-3xl font-bold text-white dark:text-white">
+                <h1 className="text-3xl font-bold text-black dark:text-white">
                   Limitless Lifelogs
                 </h1>
-                <p className="text-gray-400 dark:text-gray-400 mt-1">
+                <p className="text-gray-600 dark:text-gray-400 mt-1">
                   View and manage your pendant recordings
                 </p>
               </div>
@@ -299,15 +299,15 @@ export default function LimitlessPage() {
             </div>
 
             {/* Search */}
-            <Card className="bg-[#272727] dark:bg-[#272727] border-gray-700 dark:border-gray-700">
+            <Card className="bg-gray-50 dark:bg-[#272727] border-gray-200 dark:border-gray-700">
               <CardContent className="pt-6">
                 <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 dark:text-gray-400" />
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 dark:text-gray-400" />
                   <Input
                     placeholder="Search your lifelogs..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-10 bg-black dark:bg-black text-white dark:text-white border-gray-600 dark:border-gray-600"
+                    className="pl-10 bg-white dark:bg-black text-black dark:text-white border-gray-300 dark:border-gray-600"
                     data-testid="input-search-lifelogs"
                   />
                 </div>
@@ -333,7 +333,7 @@ export default function LimitlessPage() {
             {/* Loading State */}
             {isLoading && (
               <div className="flex items-center justify-center py-12">
-                <Loader2 className="h-8 w-8 animate-spin text-gray-400 dark:text-gray-400" />
+                <Loader2 className="h-8 w-8 animate-spin text-gray-600 dark:text-gray-400" />
               </div>
             )}
 
@@ -341,10 +341,10 @@ export default function LimitlessPage() {
             {!isLoading && !error && (
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {lifelogs.length === 0 ? (
-                  <Card className="col-span-full bg-[#272727] dark:bg-[#272727] border-gray-700 dark:border-gray-700">
+                  <Card className="col-span-full bg-gray-50 dark:bg-[#272727] border-gray-200 dark:border-gray-700">
                     <CardContent className="pt-6 text-center">
-                      <Mic className="h-12 w-12 mx-auto mb-4 text-gray-400 dark:text-gray-400" />
-                      <p className="text-gray-400 dark:text-gray-400">
+                      <Mic className="h-12 w-12 mx-auto mb-4 text-gray-500 dark:text-gray-400" />
+                      <p className="text-gray-600 dark:text-gray-400">
                         {searchQuery ? "No lifelogs found matching your search" : "No lifelogs found"}
                       </p>
                     </CardContent>
@@ -353,30 +353,30 @@ export default function LimitlessPage() {
                   lifelogs.map((lifelog) => (
                     <Card
                       key={lifelog.id}
-                      className="bg-[#272727] dark:bg-[#272727] border-gray-700 dark:border-gray-700 hover:border-gray-500 dark:hover:border-gray-500 transition-colors cursor-pointer relative"
+                      className="bg-gray-50 dark:bg-[#272727] border-gray-200 dark:border-gray-700 hover:border-gray-400 dark:hover:border-gray-500 transition-colors cursor-pointer relative"
                       onClick={() => handleLifelogClick(lifelog)}
                       data-testid={`card-lifelog-${lifelog.id}`}
                     >
                       {loadingLifelogId === lifelog.id && (
-                        <div className="absolute inset-0 bg-black/50 flex items-center justify-center rounded-lg z-10">
-                          <Loader2 className="h-6 w-6 animate-spin text-white" />
+                        <div className="absolute inset-0 bg-white/80 dark:bg-black/50 flex items-center justify-center rounded-lg z-10">
+                          <Loader2 className="h-6 w-6 animate-spin text-black dark:text-white" />
                         </div>
                       )}
                       <CardHeader>
                         <div className="flex items-start justify-between">
-                          <CardTitle className="text-lg line-clamp-2 text-white dark:text-white">
+                          <CardTitle className="text-lg line-clamp-2 text-black dark:text-white">
                             {lifelog.title}
                           </CardTitle>
                           {lifelog.isStarred && (
-                            <Star className="h-4 w-4 text-white fill-white" />
+                            <Star className="h-4 w-4 text-yellow-500 dark:text-white fill-yellow-500 dark:fill-white" />
                           )}
                         </div>
-                        <CardDescription className="line-clamp-2 text-gray-400 dark:text-gray-400">
+                        <CardDescription className="line-clamp-2 text-gray-600 dark:text-gray-400">
                           {lifelog.markdown.substring(0, 100)}...
                         </CardDescription>
                       </CardHeader>
                       <CardContent>
-                        <div className="flex flex-col gap-2 text-xs text-gray-400 dark:text-gray-400">
+                        <div className="flex flex-col gap-2 text-xs text-gray-600 dark:text-gray-400">
                           <div className="flex items-center gap-1">
                             <CalendarIcon className="h-3 w-3" />
                             {safeFormatDate(lifelog.startTime, "MMM d, yyyy")}
@@ -440,20 +440,20 @@ export default function LimitlessPage() {
             </div>
 
             {/* Action Items Section */}
-            <div className="border-t border-gray-700 dark:border-gray-700 pt-4">
+            <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
               <h3 className="text-lg font-semibold mb-3">Detected Action Items</h3>
               
               {isExtractingActions && (
                 <div className="flex items-center justify-center py-8">
-                  <Loader2 className="h-6 w-6 animate-spin text-gray-400 dark:text-gray-400" />
-                  <span className="ml-2 text-sm text-gray-400 dark:text-gray-400">
+                  <Loader2 className="h-6 w-6 animate-spin text-gray-600 dark:text-gray-400" />
+                  <span className="ml-2 text-sm text-gray-600 dark:text-gray-400">
                     Analyzing conversation for action items...
                   </span>
                 </div>
               )}
               
               {!isExtractingActions && (!extractedActionItems || extractedActionItems.length === 0) && (
-                <p className="text-sm text-gray-400 dark:text-gray-400 py-4">
+                <p className="text-sm text-gray-600 dark:text-gray-400 py-4">
                   No action items detected in this conversation.
                 </p>
               )}
@@ -461,15 +461,15 @@ export default function LimitlessPage() {
               {!isExtractingActions && extractedActionItems && extractedActionItems.length > 0 && (
                 <div className="space-y-3">
                   {extractedActionItems.map((item, index) => (
-                    <Card key={index} className="bg-[#272727] dark:bg-[#272727] border-gray-700 dark:border-gray-700">
+                    <Card key={index} className="bg-gray-50 dark:bg-[#272727] border-gray-200 dark:border-gray-700">
                       <CardContent className="pt-4">
                         <div className="flex items-start justify-between gap-4">
                           <div className="flex-1 space-y-1">
-                            <p className="font-medium text-white dark:text-white">
+                            <p className="font-medium text-black dark:text-white">
                               {item.title}
                             </p>
                             {item.description && (
-                              <p className="text-sm text-gray-400 dark:text-gray-400">
+                              <p className="text-sm text-gray-600 dark:text-gray-400">
                                 {item.description}
                               </p>
                             )}
@@ -500,7 +500,7 @@ export default function LimitlessPage() {
                               setIsDetailsOpen(false);
                               setIsCreatingTodo(true);
                             }}
-                            className="bg-white dark:bg-white text-black dark:text-black hover:bg-gray-200 dark:hover:bg-gray-200 flex-shrink-0"
+                            className="bg-black dark:bg-white text-white dark:text-black hover:bg-gray-800 dark:hover:bg-gray-200 flex-shrink-0"
                             data-testid={`button-create-todo-action-${index}`}
                           >
                             <Plus className="h-4 w-4 mr-1" />
@@ -515,10 +515,10 @@ export default function LimitlessPage() {
             </div>
 
             {/* Actions */}
-            <div className="flex gap-2 pt-4 border-t border-gray-700 dark:border-gray-700">
+            <div className="flex gap-2 pt-4 border-t border-gray-200 dark:border-gray-700">
               <Button
                 onClick={handleCreateTodo}
-                className="bg-white dark:bg-white text-black dark:text-black hover:bg-gray-200 dark:hover:bg-gray-200"
+                className="bg-black dark:bg-white text-white dark:text-black hover:bg-gray-800 dark:hover:bg-gray-200"
                 data-testid="button-create-todo-from-lifelog"
               >
                 <Plus className="h-4 w-4 mr-2" />
@@ -574,7 +574,7 @@ export default function LimitlessPage() {
               <Button
                 onClick={handleSubmitTodo}
                 disabled={createTodoMutation.isPending || !todoTitle.trim()}
-                className="bg-white dark:bg-white text-black dark:text-black hover:bg-gray-200 dark:hover:bg-gray-200"
+                className="bg-black dark:bg-white text-white dark:text-black hover:bg-gray-800 dark:hover:bg-gray-200"
                 data-testid="button-submit-todo"
               >
                 {createTodoMutation.isPending ? (
