@@ -82,11 +82,9 @@ export const aiToolFunctions: ToolFunction[] = [
     },
     execute: async (params, context) => {
       try {
-        console.log('🔍 Searching Limitless recordings with query:', params.query);
         const user = await storage.getUser(context.userId);
         
         if (!user?.limitlessApiKey) {
-          console.log('❌ No Limitless API key found for user');
           return {
             success: false,
             results: [],
@@ -94,8 +92,6 @@ export const aiToolFunctions: ToolFunction[] = [
           };
         }
 
-        console.log('✅ User has Limitless API key, making API request...');
-        
         // Search lifelogs using natural language query
         const searchParams = new URLSearchParams();
         searchParams.append('search', params.query);
@@ -110,11 +106,8 @@ export const aiToolFunctions: ToolFunction[] = [
           }
         );
 
-        console.log(`📡 Limitless API response status: ${response.status}`);
-
         if (!response.ok) {
           if (response.status === 401) {
-            console.log('❌ Invalid Limitless API key');
             return {
               success: false,
               results: [],
@@ -122,21 +115,17 @@ export const aiToolFunctions: ToolFunction[] = [
             };
           }
           if (response.status === 429) {
-            console.log('⏱️ Rate limit exceeded');
             return {
               success: false,
               results: [],
               message: "Limitless API rate limit exceeded. Please try again later."
             };
           }
-          const errorText = await response.text();
-          console.log('❌ Limitless API error:', errorText);
           throw new Error(`Limitless API error: ${response.statusText}`);
         }
 
         const data = await response.json();
         const lifelogs = data.data?.lifelogs || [];
-        console.log(`📚 Found ${lifelogs.length} Limitless recordings`);
 
         // Helper function to extract full transcript from contents array
         const extractTranscript = (contents: any[]): string => {
