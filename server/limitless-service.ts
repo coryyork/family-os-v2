@@ -1,0 +1,192 @@
+import { storage } from "./storage";
+
+/**
+ * Shared service for fetching Limitless lifelogs
+ * Used by both the API routes and the voice AI tools
+ */
+
+export interface LimitlessSearchParams {
+  search?: string;
+  date?: string;
+  sort?: 'asc' | 'desc';
+  cursor?: string;
+}
+
+export interface LimitlessLifelog {
+  id: string;
+  title: string;
+  markdown: string;
+  contents?: any[];
+  startTime?: string;
+  endTime?: string;
+  isStarred?: boolean;
+}
+
+export interface LimitlessSearchResult {
+  success: boolean;
+  results: Array<{
+    id: string;
+    title: string;
+    summary: string;
+    transcript: string;
+    fullContent: string;
+    startTime?: string;
+    endTime?: string;
+    isStarred?: boolean;
+    citationText: string;
+    viewUrl: string;
+  }>;
+  count: number;
+  message: string;
+  citationInstructions?: string;
+}
+
+// Helper function to extract full transcript from contents array
+function extractTranscript(contents: any[]): string {
+  if (!contents || contents.length === 0) return '';
+  
+  const transcriptParts: string[] = [];
+  
+  const processContent = (content: any) => {
+    if (content.type === 'transcript' && content.content) {
+      // Try multiple speaker field options in order of preference
+      const speaker = content.speakerName || 
+                    content.speakerIdentifier || 
+                    content.speaker || 
+                    content.name ||
+                    'Unknown Speaker';
+      
+      const timestamp = content.startTime ? new Date(content.startTime).toLocaleTimeString() : '';
+      transcriptParts.push(`[${timestamp}] ${speaker}: ${content.content}`);
+    }
+    
+    // Recursively process children if they exist
+    if (content.children && Array.isArray(content.children)) {
+      content.children.forEach(processContent);
+    }
+  };
+  
+  contents.forEach(processContent);
+  return transcriptParts.join('\n');
+}
+
+/**
+ * Search Limitless lifelogs for a user
+ * This is the single source of truth for fetching Limitless data
+ */
+export async function searchLimitlessLifelogs(
+  userId: string,
+  params: LimitlessSearchParams
+): Promise<LimitlessSearchResult> {
+  try {
+    console.log('🔍 [Limitless Service] Searching with params:', params);
+    
+    // Get user and verify API key
+    const user = await storage.getUser(userId);
+    console.log('👤 [Limitless Service] User has API key:', !!user?.limitlessApiKey);
+    
+    if (!user?.limitlessApiKey) {
+      console.log('❌ [Limitless Service] No API key found');
+      return {
+        success: false,
+        results: [],
+        count: 0,
+        message: "Limitless API key not configured. User needs to connect their Limitless account in settings."
+      };
+    }
+
+    // Build query parameters
+    const searchParams = new URLSearchParams();
+    if (params.search) searchParams.append('search', params.search);
+    if (params.date) searchParams.append('date', params.date);
+    if (params.sort) searchParams.append('sort', params.sort);
+    if (params.cursor) searchParams.append('cursor', params.cursor);
+    
+    // Add timezone
+    const timezone = user.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+    searchParams.append('timezone', timezone);
+
+    const apiUrl = `https://api.limitless.ai/v1/lifelogs?${searchParams.toString()}`;
+    console.log('📡 [Limitless Service] Calling API:', apiUrl);
+
+    const response = await fetch(apiUrl, {
+      headers: {
+        'X-API-Key': user.limitlessApiKey
+      }
+    });
+
+    console.log('📥 [Limitless Service] Response status:', response.status);
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.log('❌ [Limitless Service] API error:', response.status, errorText);
+      
+      if (response.status === 401) {
+        return {
+          success: false,
+          results: [],
+          count: 0,
+          message: "Invalid Limitless API key. User needs to reconnect their Limitless account."
+        };
+      }
+      if (response.status === 429) {
+        return {
+          success: false,
+          results: [],
+          count: 0,
+          message: "Limitless API rate limit exceeded. Please try again later."
+        };
+      }
+      
+      return {
+        success: false,
+        results: [],
+        count: 0,
+        message: `Limitless API error: ${response.statusText}`
+      };
+    }
+
+    const data = await response.json();
+    const lifelogs: LimitlessLifelog[] = data.data?.lifelogs || [];
+    console.log('✅ [Limitless Service] Found', lifelogs.length, 'recordings');
+
+    // Format results with full transcript and citation info
+    const results = lifelogs.map((lifelog) => {
+      const fullTranscript = extractTranscript(lifelog.contents || []);
+      const recordingDate = lifelog.startTime ? new Date(lifelog.startTime).toLocaleDateString() : 'Unknown date';
+      const recordingTime = lifelog.startTime ? new Date(lifelog.startTime).toLocaleTimeString() : '';
+      
+      return {
+        id: lifelog.id,
+        title: lifelog.title,
+        summary: lifelog.markdown,
+        transcript: fullTranscript,
+        fullContent: fullTranscript || lifelog.markdown,
+        startTime: lifelog.startTime,
+        endTime: lifelog.endTime,
+        isStarred: lifelog.isStarred,
+        // Citation info for the AI to use
+        citationText: `"${lifelog.title}" from ${recordingDate} at ${recordingTime}`,
+        viewUrl: `/limitless?highlight=${lifelog.id}`
+      };
+    });
+
+    return {
+      success: true,
+      results,
+      count: results.length,
+      message: results.length > 0 
+        ? `Found ${results.length} relevant recording(s). IMPORTANT: Always cite your sources by mentioning the recording title and providing the view link.`
+        : "No relevant recordings found in your Limitless lifelogs.",
+      citationInstructions: "When referencing information from these recordings, you MUST cite your source by saying: 'Based on your recording [citationText]' and include a markdown link at the end of your response: [View recording](viewUrl)"
+    };
+  } catch (error) {
+    console.error('[Limitless Service] Error:', error);
+    return {
+      success: false,
+      results: [],
+      count: 0,
+      message: "Failed to search Limitless recordings. Please try again."
+    };
+  }
+}

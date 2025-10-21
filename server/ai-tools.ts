@@ -1,5 +1,6 @@
 import { storage } from "./storage";
 import { webSocketBroadcaster } from "./websocket-broadcaster";
+import { searchLimitlessLifelogs } from "./limitless-service";
 import type { User, Team, Todo, Goal, Issue, Headline, TimeEntry } from "@shared/schema";
 
 // Helper functions for numbered options
@@ -72,7 +73,7 @@ export const aiToolFunctions: ToolFunction[] = [
   // Limitless AI Integration
   {
     name: "search_limitless_lifelogs",
-    description: "SEARCH USER'S LIMITLESS RECORDINGS - Use when user asks about past conversations, meetings, or things they discussed. Examples: 'what did I talk about yesterday', 'search my recordings for project updates', 'what did I discuss in my last meeting'. This searches the user's Limitless AI pendant recordings.",
+    description: "SEARCH USER'S LIMITLESS RECORDINGS - ALWAYS use this tool when user asks about past conversations, meetings, or things they discussed. NEVER respond about Limitless without calling this tool first. Examples: 'what did I talk about yesterday', 'search my recordings for project updates', 'what did I discuss in my last meeting'. This tool handles all authentication and error messages - do not make assumptions about the user's Limitless connection status.",
     parameters: {
       type: "object",
       properties: {
@@ -81,153 +82,27 @@ export const aiToolFunctions: ToolFunction[] = [
       required: ["query"]
     },
     execute: async (params, context) => {
-      try {
-        console.log('🔍 Searching Limitless recordings with query:', params.query);
-        const user = await storage.getUser(context.userId);
-        console.log('👤 User has Limitless API key:', !!user?.limitlessApiKey);
-        
-        if (!user?.limitlessApiKey) {
-          console.log('❌ No Limitless API key found for user');
-          return {
-            success: false,
-            results: [],
-            message: "Limitless API key not configured. User needs to connect their Limitless account in settings."
-          };
-        }
+      console.log('🔧 [AI Tool] search_limitless_lifelogs called with query:', params.query);
+      
+      // Use the shared Limitless service - single source of truth
+      const result = await searchLimitlessLifelogs(context.userId, {
+        search: params.query,
+        sort: 'desc'
+      });
 
-        // Search lifelogs using natural language query
-        const searchParams = new URLSearchParams();
-        searchParams.append('search', params.query);
-        searchParams.append('sort', 'desc');
+      console.log('🎯 [AI Tool] Returning to AI:', JSON.stringify({
+        success: result.success,
+        count: result.count,
+        message: result.message,
+        resultsPreview: result.results.slice(0, 2).map(r => ({
+          id: r.id,
+          title: r.title,
+          hasTranscript: !!r.transcript,
+          transcriptLength: r.transcript?.length || 0
+        }))
+      }, null, 2));
 
-        const apiUrl = `https://api.limitless.ai/v1/lifelogs?${searchParams.toString()}`;
-        console.log('📡 Calling Limitless API:', apiUrl);
-
-        const response = await fetch(apiUrl, {
-          headers: {
-            'X-API-Key': user.limitlessApiKey
-          }
-        });
-
-        console.log('📥 Limitless API response status:', response.status);
-
-        if (!response.ok) {
-          const errorText = await response.text();
-          console.log('❌ Limitless API error:', response.status, errorText);
-          
-          if (response.status === 401) {
-            return {
-              success: false,
-              results: [],
-              message: "Invalid Limitless API key. User needs to reconnect their Limitless account."
-            };
-          }
-          if (response.status === 429) {
-            return {
-              success: false,
-              results: [],
-              message: "Limitless API rate limit exceeded. Please try again later."
-            };
-          }
-          throw new Error(`Limitless API error: ${response.statusText} - ${errorText}`);
-        }
-
-        const data = await response.json();
-        const lifelogs = data.data?.lifelogs || [];
-        console.log('✅ Found', lifelogs.length, 'Limitless recordings');
-
-        // Helper function to extract full transcript from contents array
-        const extractTranscript = (contents: any[]): string => {
-          if (!contents || contents.length === 0) return '';
-          
-          const transcriptParts: string[] = [];
-          
-          const processContent = (content: any) => {
-            if (content.type === 'transcript' && content.content) {
-              // Try multiple speaker field options in order of preference
-              const speaker = content.speakerName || 
-                            content.speakerIdentifier || 
-                            content.speaker || 
-                            content.name ||
-                            'Unknown Speaker';
-              
-              const timestamp = content.startTime ? new Date(content.startTime).toLocaleTimeString() : '';
-              transcriptParts.push(`[${timestamp}] ${speaker}: ${content.content}`);
-              
-              // Debug logging to see what fields are available (only log first few for debugging)
-              if (transcriptParts.length <= 3) {
-                console.log('📝 Limitless transcript segment fields:', {
-                  speakerName: content.speakerName,
-                  speakerIdentifier: content.speakerIdentifier,
-                  speaker: content.speaker,
-                  name: content.name,
-                  hasContent: !!content.content
-                });
-              }
-            }
-            
-            // Recursively process children if they exist
-            if (content.children && Array.isArray(content.children)) {
-              content.children.forEach(processContent);
-            }
-          };
-          
-          contents.forEach(processContent);
-          return transcriptParts.join('\n');
-        };
-
-        // Format results for AI consumption with full transcript and citation info
-        const results = lifelogs.map((lifelog: any) => {
-          const fullTranscript = extractTranscript(lifelog.contents || []);
-          const recordingDate = lifelog.startTime ? new Date(lifelog.startTime).toLocaleDateString() : 'Unknown date';
-          const recordingTime = lifelog.startTime ? new Date(lifelog.startTime).toLocaleTimeString() : '';
-          
-          return {
-            id: lifelog.id,
-            title: lifelog.title,
-            summary: lifelog.markdown,
-            transcript: fullTranscript,
-            fullContent: fullTranscript || lifelog.markdown,
-            startTime: lifelog.startTime,
-            endTime: lifelog.endTime,
-            isStarred: lifelog.isStarred,
-            // Citation info for the AI to use
-            citationText: `"${lifelog.title}" from ${recordingDate} at ${recordingTime}`,
-            viewUrl: `/limitless?highlight=${lifelog.id}`
-          };
-        });
-
-        const toolResponse = {
-          success: true,
-          results,
-          count: results.length,
-          message: results.length > 0 
-            ? `Found ${results.length} relevant recording(s). IMPORTANT: Always cite your sources by mentioning the recording title and providing the view link.`
-            : "No relevant recordings found in your Limitless lifelogs.",
-          citationInstructions: "When referencing information from these recordings, you MUST cite your source by saying: 'Based on your recording [citationText]' and include a markdown link at the end of your response: [View recording](viewUrl)"
-        };
-
-        console.log('🎯 RETURNING TO AI:', JSON.stringify({
-          success: toolResponse.success,
-          count: toolResponse.count,
-          message: toolResponse.message,
-          resultsPreview: results.slice(0, 2).map(r => ({
-            id: r.id,
-            title: r.title,
-            hasTranscript: !!r.transcript,
-            transcriptLength: r.transcript?.length || 0
-          }))
-        }, null, 2));
-
-        return toolResponse;
-      } catch (error) {
-        console.error('Error searching lifelogs:', error);
-        return {
-          success: false,
-          results: [],
-          message: "Failed to search Limitless recordings. Please try again."
-        };
-      }
+      return result;
     }
   },
 
