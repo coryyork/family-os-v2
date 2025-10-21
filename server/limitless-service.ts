@@ -5,6 +5,11 @@ import { storage } from "./storage";
  * Used by both the API routes and the voice AI tools
  */
 
+// Simple in-memory cache to speed up voice AI responses
+// Cache expires after 5 minutes
+const cache = new Map<string, { data: any; timestamp: number }>();
+const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+
 export interface LimitlessSearchParams {
   search?: string;
   date?: string;
@@ -80,6 +85,14 @@ export async function searchLimitlessLifelogs(
 ): Promise<LimitlessSearchResult> {
   try {
     console.log('🔍 [Limitless Service] Searching with params:', params);
+    
+    // Check cache first for faster voice AI responses
+    const cacheKey = `${userId}:${JSON.stringify(params)}`;
+    const cached = cache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
+      console.log('⚡ [Limitless Service] Returning cached data');
+      return cached.data;
+    }
     
     // Get user and verify API key
     const user = await storage.getUser(userId);
@@ -171,7 +184,7 @@ export async function searchLimitlessLifelogs(
       };
     });
 
-    return {
+    const result = {
       success: true,
       results,
       count: results.length,
@@ -180,6 +193,11 @@ export async function searchLimitlessLifelogs(
         : "No relevant recordings found in your Limitless lifelogs.",
       citationInstructions: "When referencing information from these recordings, you MUST cite your source by saying: 'Based on your recording [citationText]' and include a markdown link at the end of your response: [View recording](viewUrl)"
     };
+    
+    // Cache the result for faster subsequent requests
+    cache.set(cacheKey, { data: result, timestamp: Date.now() });
+    
+    return result;
   } catch (error) {
     console.error('[Limitless Service] Error:', error);
     return {
