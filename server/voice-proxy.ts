@@ -297,6 +297,8 @@ CONVERSATION GUIDELINES:
               { userId, companyId }
             );
             
+            console.log(`✅ Tool ${message.name} result:`, JSON.stringify(result).substring(0, 500) + '...');
+            
             openaiWs.send(JSON.stringify({
               type: 'conversation.item.create',
               item: {
