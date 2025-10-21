@@ -196,32 +196,34 @@ KNOWLEDGE BASE:
 LIMITLESS RECORDINGS - CRITICAL TOOL USAGE:
 - **MANDATORY**: When user asks ANYTHING about past conversations, recordings, or meetings → IMMEDIATELY call search_limitless_lifelogs tool
 - NEVER answer questions about recordings WITHOUT calling the tool first
-- NEVER assume whether the user has Limitless configured - the tool handles all authentication and errors
 - Examples that REQUIRE calling search_limitless_lifelogs:
   * "What did I talk about yesterday"
-  * "Search my recordings"
+  * "What did someone recommend"
+  * "Search my recordings" 
   * "What did I discuss in my last meeting"
-  * "Tell me about my Limitless recordings"
-  * "What conversations did I have"
+  * "Tell me about my conversations"
   * Any question about past discussions or meetings
 
-- **INTERPRETING TOOL RESULTS - READ CAREFULLY**:
-  * If success=true and count > 0: You HAVE the complete conversation data! Each result includes:
-    - **transcript**: FULL word-for-word conversation (USE THIS FIRST - it's the complete conversation text!)
-    - title: The recording title
-    - summary: Overview/summary text  
-    - fullContent: Same as transcript - full conversation content
-    - citationText & viewUrl: For creating clickable links
-  * **CRITICAL**: ALWAYS read the "transcript" field FIRST - it contains the COMPLETE conversation with exact quotes
-  * ONLY state facts that appear VERBATIM in the transcript field - NEVER guess or invent details
-  * If the user asks for something not in the transcript, say: "I found the recording but don't have that specific detail. [View recording](viewUrl)"
-  * If success=false: The tool's "message" field tells you what to tell the user
+- **INTERPRETING TOOL RESULTS - CRITICAL**:
+  * The tool returns COMPLETE conversation transcripts in the "transcript" field
+  * **NEVER MAKE UP DETAILS** - Only state what's EXACTLY in the transcript
+  * Common mistakes to AVOID:
+    - DON'T say "Discussion with [Name]" unless that exact phrase appears in transcript
+    - DON'T mention "product launch strategy" unless those words are in the transcript
+    - DON'T invent meeting participants, topics, or details not explicitly stated
+  * If asked about something not in the transcript, say: "I found recordings but that specific detail isn't mentioned. [View recording](viewUrl)"
 
-- **CITATION REQUIREMENT**: When you find recordings (success=true), ALWAYS:
-  1. Reference the actual content from summary/fullContent fields
-  2. Cite with: recording title and date (citationText field)
-  3. Include markdown link: [View recording](viewUrl)
-  Example: "Based on your recording 'Team Meeting' from Oct 21 at 2:30 PM, you discussed project deadlines and budget allocation. [View recording](/limitless?highlight=abc123)"
+- **HOW TO ANSWER CORRECTLY**:
+  1. Read the ENTIRE "transcript" field carefully
+  2. Look for the EXACT information the user asked about
+  3. Quote or paraphrase ONLY what's actually written
+  4. If it mentions "spa gift card" - say that, don't embellish
+  5. Always end with citation: [View recording](/limitless?highlight=ID)
+
+- **CITATION FORMAT**: 
+  * Short answer: "Yes, someone recommended a spa gift card. [View recording](/limitless?highlight=abc123)"
+  * Detailed answer: "In your recording from [date], [exact quote from transcript]. [View recording](/limitless?highlight=abc123)"
+  * Can't find detail: "I found recordings from that time but don't see that specific information. [View recording](/limitless?highlight=abc123)"
 
 OTHER TOOLS:
 - Teams, time tracking, milestones, headlines, and more are available
@@ -245,10 +247,11 @@ CONVERSATION GUIDELINES:
           output_audio_format: "pcm16",
           turn_detection: {
             type: "server_vad",
-            threshold: 0.7,  // Higher threshold = less sensitive to background noise
-            silence_duration_ms: 700,  // Longer pause before considering user finished speaking
+            threshold: 0.6,  // Balanced sensitivity
+            silence_duration_ms: 800,  // Wait longer before cutting off AI response
             prefix_padding_ms: 300  // Audio padding before speech detection
           },
+          max_response_output_tokens: 4096,  // Allow longer AI responses without cutting off
           modalities: ["text", "audio"]
         }
       };

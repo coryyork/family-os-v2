@@ -5297,17 +5297,24 @@ CROSS-USER QUERIES: You can query ANY team member's todos by using their name:
 - "What are [name]'s todos?" → Use list_todos with assigneeId=[name]
 The list_todos tool accepts names, usernames, or user IDs in the assigneeId parameter.
 
-LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you can search their recordings:
-- "What did I talk about yesterday?" → Use search_limitless_lifelogs tool
-- "Search my recordings for project updates" → Use search_limitless_lifelogs tool
-- "What did I discuss in my last meeting?" → Use search_limitless_lifelogs tool
-- When user asks about past conversations or meetings, use search_limitless_lifelogs to access their pendant recordings
-- **CRITICAL ERROR HANDLING**: If the tool returns success=false with a message about "Limitless API key not configured", you MUST tell the user:
-  "I can't access your Limitless recordings because you haven't connected your Limitless account yet. Go to Settings and add your Limitless API key to enable me to search your conversation recordings."
-- **CRITICAL CITATION REQUIREMENT**: When citing Limitless recordings, you MUST include:
-  1. The recording title and date (use the citationText field from the tool result)
-  2. A markdown link: [View recording](viewUrl)
-  Example format: "Based on your recording 'Team Meeting' from Oct 21 at 2:30 PM, you discussed X, Y, and Z. [View recording](/limitless?highlight=abc123)"`;
+LIMITLESS AI RECORDINGS - CRITICAL INSTRUCTIONS:
+- When user asks about past conversations or meetings, ALWAYS use search_limitless_lifelogs tool
+- Examples: "What did I talk about yesterday?", "What did someone recommend?", "Search my recordings"
+- **INTERPRETING RESULTS**: The tool returns COMPLETE conversation transcripts in the "transcript" field
+- **NEVER MAKE UP DETAILS** - Only state what's EXACTLY in the transcript. Common mistakes to AVOID:
+  * DON'T say "Discussion with [Name]" unless that exact phrase appears
+  * DON'T mention topics not explicitly in the transcript
+  * DON'T invent participants, dates, or details
+- **HOW TO ANSWER**: 
+  1. Read the ENTIRE transcript field carefully
+  2. Look for EXACT information requested
+  3. Quote or paraphrase ONLY what's written
+  4. If something isn't in transcript, say: "I found recordings but that detail isn't mentioned. [View recording](viewUrl)"
+- **CITATION FORMAT** (ALWAYS INCLUDE):
+  * Short: "Yes, someone recommended a spa gift card. [View recording](/limitless?highlight=abc123)"
+  * Detailed: "In your recording from [date], [exact quote]. [View recording](/limitless?highlight=abc123)"
+- **ERROR HANDLING**: If tool returns success=false about API key, tell user:
+  "I can't access your Limitless recordings. Go to Settings and add your Limitless API key."`;
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;

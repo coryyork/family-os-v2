@@ -207,9 +207,12 @@ export async function searchLimitlessLifelogs(
         startTime: lifelog.startTime,
         endTime: lifelog.endTime,
         isStarred: lifelog.isStarred,
-        // Citation info for the AI to use
+        // Citation info for the AI to use - MUST be included in responses
         citationText: `"${lifelog.title}" from ${recordingDate} at ${recordingTime}`,
-        viewUrl: `/limitless?highlight=${lifelog.id}`
+        viewUrl: `/limitless?highlight=${lifelog.id}`,
+        // Additional citation formats for AI
+        shortCitation: `[View recording](/limitless?highlight=${lifelog.id})`,
+        fullCitation: `[View recording: ${lifelog.title}](/limitless?highlight=${lifelog.id})`
       };
     });
 
