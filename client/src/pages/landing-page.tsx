@@ -15,7 +15,9 @@ import {
   BarChart3,
   ArrowRight,
   LogIn,
-  Headphones
+  Headphones,
+  Clock,
+  MessageSquare
 } from "lucide-react";
 
 export default function LandingPage() {
@@ -55,8 +57,9 @@ export default function LandingPage() {
       "Meeting Management",
       "Issue Tracking & Resolution",
       "Todo Management",
-      "Accountability Charts",
       "Time Tracking",
+      "Daily Pulse Check-ins",
+      "Accountability Charts",
       "Limitless AI Integration"
     ]
   };
@@ -80,6 +83,16 @@ export default function LandingPage() {
       icon: <CheckCircle2 className="h-6 w-6" />,
       title: "Todo Management",
       description: "Never miss a deadline with powerful task management and recurring todo support.",
+    },
+    {
+      icon: <Clock className="h-6 w-6" />,
+      title: "Time Tracking",
+      description: "Track time spent on tasks with start/stop timers, manual entries, and detailed timesheet analytics.",
+    },
+    {
+      icon: <MessageSquare className="h-6 w-6" />,
+      title: "Daily Pulse",
+      description: "Stay accountable with daily check-ins tracking accomplishments, goals, and blockers.",
     },
     {
       icon: <Users className="h-6 w-6" />,
@@ -115,6 +128,8 @@ export default function LandingPage() {
       icon: <Headphones className="h-6 w-6" />,
       title: "Limitless AI",
       description: "Connect your Limitless AI pendant to access and manage your recorded conversations and insights.",
+      link: "https://limitless.ai",
+      linkText: "Learn more about Limitless AI",
     },
   ];
 
@@ -246,6 +261,18 @@ export default function LandingPage() {
                   <CardDescription className="text-base">
                     {feature.description}
                   </CardDescription>
+                  {feature.link && (
+                    <a 
+                      href={feature.link} 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center text-sm text-primary hover:underline mt-3"
+                      data-testid={`link-feature-${index}`}
+                    >
+                      {feature.linkText}
+                      <ArrowRight className="h-4 w-4 ml-1" />
+                    </a>
+                  )}
                 </CardContent>
               </Card>
             ))}
