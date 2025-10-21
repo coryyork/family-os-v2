@@ -4,7 +4,7 @@ import {
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees,
-  visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, dailyPulseReports,
+  visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
   processMaps, processStages, processMapTeams,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
@@ -1115,9 +1115,44 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteGoal(id: string): Promise<void> {
-    await db
-      .delete(goals)
-      .where(eq(goals.id, id));
+    // Delete all related data before deleting the goal
+    // 1. Delete milestones
+    await db.delete(goalMilestones).where(eq(goalMilestones.goalId, id));
+    
+    // 2. Delete comments
+    await db.delete(goalComments).where(eq(goalComments.goalId, id));
+    
+    // 3. Delete goal-todo relationships
+    await db.delete(goalTodos).where(eq(goalTodos.goalId, id));
+    
+    // 4. Delete goal-issue relationships
+    await db.delete(goalIssues).where(eq(goalIssues.goalId, id));
+    
+    // 5. Delete goal files
+    await db.delete(goalFiles).where(eq(goalFiles.goalId, id));
+    
+    // 6. Nullify references in daily pulse reports
+    await db.update(dailyPulseReports)
+      .set({ goalId: null })
+      .where(eq(dailyPulseReports.goalId, id));
+    
+    // 7. Nullify references in todos
+    await db.update(todos)
+      .set({ goalId: null })
+      .where(eq(todos.goalId, id));
+    
+    // 8. Nullify references in vision annual goal slots
+    await db.update(visionAnnualGoalSlots)
+      .set({ goalId: null })
+      .where(eq(visionAnnualGoalSlots.goalId, id));
+    
+    // 9. Nullify references in vision quarterly goal slots
+    await db.update(visionQuarterlyGoalSlots)
+      .set({ goalId: null })
+      .where(eq(visionQuarterlyGoalSlots.goalId, id));
+    
+    // 10. Finally, delete the goal itself (goalTeams will cascade automatically)
+    await db.delete(goals).where(eq(goals.id, id));
   }
 
   async getGoalWithDetails(goalId: string, userCompanyId?: string) {
