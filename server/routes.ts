@@ -5301,7 +5301,11 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
 - "What did I talk about yesterday?" → Use search_limitless_lifelogs tool
 - "Search my recordings for project updates" → Use search_limitless_lifelogs tool
 - "What did I discuss in my last meeting?" → Use search_limitless_lifelogs tool
-- When user asks about past conversations or meetings, use search_limitless_lifelogs to access their pendant recordings`;
+- When user asks about past conversations or meetings, use search_limitless_lifelogs to access their pendant recordings
+- **CRITICAL CITATION REQUIREMENT**: When citing Limitless recordings, you MUST include:
+  1. The recording title and date (use the citationText field from the tool result)
+  2. A markdown link: [View recording](viewUrl)
+  Example format: "Based on your recording 'Team Meeting' from Oct 21 at 2:30 PM, you discussed X, Y, and Z. [View recording](/limitless?highlight=abc123)"`;
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;

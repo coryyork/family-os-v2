@@ -167,19 +167,24 @@ export const aiToolFunctions: ToolFunction[] = [
           return transcriptParts.join('\n');
         };
 
-        // Format results for AI consumption with full transcript
+        // Format results for AI consumption with full transcript and citation info
         const results = lifelogs.map((lifelog: any) => {
           const fullTranscript = extractTranscript(lifelog.contents || []);
+          const recordingDate = lifelog.startTime ? new Date(lifelog.startTime).toLocaleDateString() : 'Unknown date';
+          const recordingTime = lifelog.startTime ? new Date(lifelog.startTime).toLocaleTimeString() : '';
           
           return {
             id: lifelog.id,
             title: lifelog.title,
             summary: lifelog.markdown,
             transcript: fullTranscript,
-            fullContent: fullTranscript || lifelog.markdown, // Use transcript if available, otherwise fall back to summary
+            fullContent: fullTranscript || lifelog.markdown,
             startTime: lifelog.startTime,
             endTime: lifelog.endTime,
-            isStarred: lifelog.isStarred
+            isStarred: lifelog.isStarred,
+            // Citation info for the AI to use
+            citationText: `"${lifelog.title}" from ${recordingDate} at ${recordingTime}`,
+            viewUrl: `/limitless?highlight=${lifelog.id}`
           };
         });
 
@@ -188,8 +193,9 @@ export const aiToolFunctions: ToolFunction[] = [
           results,
           count: results.length,
           message: results.length > 0 
-            ? `Found ${results.length} relevant recording(s) from your Limitless pendant.`
-            : "No relevant recordings found in your Limitless lifelogs."
+            ? `Found ${results.length} relevant recording(s). IMPORTANT: Always cite your sources by mentioning the recording title and providing the view link.`
+            : "No relevant recordings found in your Limitless lifelogs.",
+          citationInstructions: "When referencing information from these recordings, you MUST cite your source by saying: 'Based on your recording [citationText]' and include a markdown link at the end of your response: [View recording](viewUrl)"
         };
       } catch (error) {
         console.error('Error searching lifelogs:', error);

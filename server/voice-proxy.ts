@@ -198,7 +198,10 @@ LIMITLESS RECORDINGS:
 - "Search my recordings" → Use search_limitless_lifelogs tool
 - "What did I discuss in my last meeting" → Use search_limitless_lifelogs tool
 - When user asks about past conversations or meetings, use search_limitless_lifelogs to access their Limitless pendant recordings
-- The knowledge base contains company information, processes, and documentation - reference it when relevant
+- **CRITICAL**: When citing Limitless recordings, ALWAYS include:
+  1. The recording title and date (use the citationText field)
+  2. A markdown link at the end: [View recording](viewUrl)
+  Example: "Based on your recording 'Team Meeting' from Oct 21 at 2:30 PM, you discussed... [View recording](/limitless?highlight=abc123)"
 
 OTHER TOOLS:
 - Teams, time tracking, milestones, headlines, and more are available
