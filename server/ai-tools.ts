@@ -135,9 +135,26 @@ export const aiToolFunctions: ToolFunction[] = [
           
           const processContent = (content: any) => {
             if (content.type === 'transcript' && content.content) {
-              const speaker = content.speakerName || 'Unknown Speaker';
+              // Try multiple speaker field options in order of preference
+              const speaker = content.speakerName || 
+                            content.speakerIdentifier || 
+                            content.speaker || 
+                            content.name ||
+                            'Unknown Speaker';
+              
               const timestamp = content.startTime ? new Date(content.startTime).toLocaleTimeString() : '';
               transcriptParts.push(`[${timestamp}] ${speaker}: ${content.content}`);
+              
+              // Debug logging to see what fields are available (only log first few for debugging)
+              if (transcriptParts.length <= 3) {
+                console.log('📝 Limitless transcript segment fields:', {
+                  speakerName: content.speakerName,
+                  speakerIdentifier: content.speakerIdentifier,
+                  speaker: content.speaker,
+                  name: content.name,
+                  hasContent: !!content.content
+                });
+              }
             }
             
             // Recursively process children if they exist
