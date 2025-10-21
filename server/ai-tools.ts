@@ -127,15 +127,44 @@ export const aiToolFunctions: ToolFunction[] = [
         const data = await response.json();
         const lifelogs = data.data?.lifelogs || [];
 
-        // Format results for AI consumption
-        const results = lifelogs.map((lifelog: any) => ({
-          id: lifelog.id,
-          title: lifelog.title,
-          content: lifelog.markdown,
-          startTime: lifelog.startTime,
-          endTime: lifelog.endTime,
-          isStarred: lifelog.isStarred
-        }));
+        // Helper function to extract full transcript from contents array
+        const extractTranscript = (contents: any[]): string => {
+          if (!contents || contents.length === 0) return '';
+          
+          const transcriptParts: string[] = [];
+          
+          const processContent = (content: any) => {
+            if (content.type === 'transcript' && content.content) {
+              const speaker = content.speakerName || 'Unknown Speaker';
+              const timestamp = content.startTime ? new Date(content.startTime).toLocaleTimeString() : '';
+              transcriptParts.push(`[${timestamp}] ${speaker}: ${content.content}`);
+            }
+            
+            // Recursively process children if they exist
+            if (content.children && Array.isArray(content.children)) {
+              content.children.forEach(processContent);
+            }
+          };
+          
+          contents.forEach(processContent);
+          return transcriptParts.join('\n');
+        };
+
+        // Format results for AI consumption with full transcript
+        const results = lifelogs.map((lifelog: any) => {
+          const fullTranscript = extractTranscript(lifelog.contents || []);
+          
+          return {
+            id: lifelog.id,
+            title: lifelog.title,
+            summary: lifelog.markdown,
+            transcript: fullTranscript,
+            fullContent: fullTranscript || lifelog.markdown, // Use transcript if available, otherwise fall back to summary
+            startTime: lifelog.startTime,
+            endTime: lifelog.endTime,
+            isStarred: lifelog.isStarred
+          };
+        });
 
         return {
           success: true,
