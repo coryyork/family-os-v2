@@ -90,6 +90,21 @@ export const aiToolFunctions: ToolFunction[] = [
         sort: 'desc'
       });
 
+      // Add explicit warnings about data accuracy
+      if (result.success && result.results.length > 0) {
+        // Log the actual transcript content for verification
+        const firstTranscript = result.results[0].transcript;
+        console.log('📋 [AI Tool] First result transcript preview (500 chars):', 
+          firstTranscript?.substring(0, 500) || 'EMPTY TRANSCRIPT');
+        
+        // Add stronger instructions in the message
+        result.message = `Found ${result.results.length} recording(s). 
+⚠️ CRITICAL: You MUST only state what appears VERBATIM in the transcript field.
+FORBIDDEN: Mentioning names, topics, or details not in the transcript.
+If transcript says "AI's Inability to Recall" - say that, NOT "1-on-1 meetings"
+ALWAYS include: [View recording](/limitless?highlight=ID)`;
+      }
+
       console.log('🎯 [AI Tool] Returning to AI:', JSON.stringify({
         success: result.success,
         count: result.count,
@@ -98,7 +113,8 @@ export const aiToolFunctions: ToolFunction[] = [
           id: r.id,
           title: r.title,
           hasTranscript: !!r.transcript,
-          transcriptLength: r.transcript?.length || 0
+          transcriptLength: r.transcript?.length || 0,
+          transcriptStart: r.transcript?.substring(0, 100) + '...'
         }))
       }, null, 2));
 

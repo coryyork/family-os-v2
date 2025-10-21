@@ -5297,24 +5297,32 @@ CROSS-USER QUERIES: You can query ANY team member's todos by using their name:
 - "What are [name]'s todos?" → Use list_todos with assigneeId=[name]
 The list_todos tool accepts names, usernames, or user IDs in the assigneeId parameter.
 
-LIMITLESS AI RECORDINGS - CRITICAL INSTRUCTIONS:
-- When user asks about past conversations or meetings, ALWAYS use search_limitless_lifelogs tool
-- Examples: "What did I talk about yesterday?", "What did someone recommend?", "Search my recordings"
-- **INTERPRETING RESULTS**: The tool returns COMPLETE conversation transcripts in the "transcript" field
-- **NEVER MAKE UP DETAILS** - Only state what's EXACTLY in the transcript. Common mistakes to AVOID:
-  * DON'T say "Discussion with [Name]" unless that exact phrase appears
-  * DON'T mention topics not explicitly in the transcript
-  * DON'T invent participants, dates, or details
-- **HOW TO ANSWER**: 
-  1. Read the ENTIRE transcript field carefully
-  2. Look for EXACT information requested
-  3. Quote or paraphrase ONLY what's written
-  4. If something isn't in transcript, say: "I found recordings but that detail isn't mentioned. [View recording](viewUrl)"
-- **CITATION FORMAT** (ALWAYS INCLUDE):
-  * Short: "Yes, someone recommended a spa gift card. [View recording](/limitless?highlight=abc123)"
-  * Detailed: "In your recording from [date], [exact quote]. [View recording](/limitless?highlight=abc123)"
-- **ERROR HANDLING**: If tool returns success=false about API key, tell user:
-  "I can't access your Limitless recordings. Go to Settings and add your Limitless API key."`;
+LIMITLESS AI RECORDINGS - ABSOLUTE REQUIREMENTS:
+- When user asks about past conversations → ALWAYS use search_limitless_lifelogs tool FIRST
+- **CRITICAL DATA ACCURACY RULES**:
+  1. The "transcript" field is the ONLY source of truth - read it character by character
+  2. FORBIDDEN: Making up ANY information not in the transcript, including:
+     - Names like "Cory", "Alana", "John" unless they appear EXACTLY in the transcript
+     - Topics like "1-on-1 meetings", "Day Zero project", "product launch" unless EXACTLY in transcript
+     - Actions like "expressed desire", "mentioned working on" unless EXACTLY stated
+  3. If transcript says "AI's Inability to Recall Past Conversations" - report that EXACTLY
+  4. If transcript mentions "spa gift card" - say ONLY "spa gift card" with no embellishment
+
+- **VERIFICATION PROCESS** (MANDATORY):
+  1. Call search_limitless_lifelogs tool
+  2. Find the "transcript" field in response
+  3. Search for keywords in the actual transcript text
+  4. Report ONLY what you find verbatim
+  5. Always include: [View recording](/limitless?highlight=ACTUAL_ID_FROM_RESPONSE)
+
+- **CORRECT RESPONSE EXAMPLE**:
+  User: "What did I talk about yesterday?"
+  If transcript contains: "## AI's Inability to Recall Past Conversations"
+  You say: "Your recording from yesterday was about 'AI's Inability to Recall Past Conversations'. [View recording](/limitless?highlight=abc123)"
+  NOT: "You discussed 1-on-1 meetings with Cory" (this would be FABRICATED)
+
+- **IF INFO NOT FOUND**: Say "I found recordings but that specific topic isn't mentioned. [View recording](/limitless?highlight=ID)"
+- **ERROR HANDLING**: If no API key: "I can't access your Limitless recordings. Go to Settings and add your Limitless API key."`;
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;
