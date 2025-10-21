@@ -197,7 +197,7 @@ export const aiToolFunctions: ToolFunction[] = [
           };
         });
 
-        return {
+        const toolResponse = {
           success: true,
           results,
           count: results.length,
@@ -206,6 +206,20 @@ export const aiToolFunctions: ToolFunction[] = [
             : "No relevant recordings found in your Limitless lifelogs.",
           citationInstructions: "When referencing information from these recordings, you MUST cite your source by saying: 'Based on your recording [citationText]' and include a markdown link at the end of your response: [View recording](viewUrl)"
         };
+
+        console.log('🎯 RETURNING TO AI:', JSON.stringify({
+          success: toolResponse.success,
+          count: toolResponse.count,
+          message: toolResponse.message,
+          resultsPreview: results.slice(0, 2).map(r => ({
+            id: r.id,
+            title: r.title,
+            hasTranscript: !!r.transcript,
+            transcriptLength: r.transcript?.length || 0
+          }))
+        }, null, 2));
+
+        return toolResponse;
       } catch (error) {
         console.error('Error searching lifelogs:', error);
         return {

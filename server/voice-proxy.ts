@@ -299,6 +299,22 @@ CONVERSATION GUIDELINES:
             
             console.log(`✅ Tool ${message.name} result:`, JSON.stringify(result).substring(0, 500) + '...');
             
+            // Special detailed logging for Limitless tool
+            if (message.name === 'search_limitless_lifelogs') {
+              console.log('🔍 LIMITLESS TOOL - Full response structure:', JSON.stringify({
+                success: result.success,
+                count: result.count,
+                message: result.message,
+                hasResults: !!(result.results && result.results.length > 0),
+                firstResultSample: result.results?.[0] ? {
+                  id: result.results[0].id,
+                  title: result.results[0].title,
+                  hasTranscript: !!result.results[0].transcript,
+                  transcriptLength: result.results[0].transcript?.length || 0
+                } : null
+              }, null, 2));
+            }
+            
             openaiWs.send(JSON.stringify({
               type: 'conversation.item.create',
               item: {
