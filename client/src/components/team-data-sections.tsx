@@ -420,13 +420,13 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
                         <table className="w-full border-collapse text-sm">
                           <thead>
                             <tr>
-                              <th className="text-left p-2 border-b font-medium sticky left-0 bg-background z-10 min-w-[150px]">Measurable</th>
-                              <th className="text-center p-2 border-b font-medium bg-blue-50 dark:bg-blue-900/20 min-w-[70px]">
+                              <th className="text-left p-2 border-b font-semibold text-foreground sticky left-0 bg-background z-10 min-w-[150px]">Measurable</th>
+                              <th className="text-center p-2 border-b font-semibold text-foreground bg-blue-50 dark:bg-blue-900/20 min-w-[70px]">
                                 <div>Total</div>
                               </th>
-                              <th className="text-center p-2 border-b font-medium bg-yellow-50 dark:bg-yellow-900/20 min-w-[70px]">Goal</th>
+                              <th className="text-center p-2 border-b font-semibold text-foreground bg-yellow-50 dark:bg-yellow-900/20 min-w-[70px]">Goal</th>
                               {periods.map((period) => (
-                                <th key={period.dateKey} className="text-center p-2 border-b font-medium min-w-[80px] text-xs">
+                                <th key={period.dateKey} className="text-center p-2 border-b font-semibold text-foreground min-w-[80px] text-xs">
                                   {period.displayDate}
                                 </th>
                               ))}
