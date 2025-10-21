@@ -301,6 +301,9 @@ CONVERSATION GUIDELINES:
             type: 'transcript_assistant',
             text: message.delta
           }));
+        } else if (message.type === 'response.audio_transcript.done') {
+          // Log complete AI response transcript for debugging
+          console.log('🗣️ AI Response Transcript:', message.transcript);
         } else if (message.type === 'response.function_call_arguments.done') {
           console.log(`🔧 Function call: ${message.name}`);
           const args = JSON.parse(message.arguments);
