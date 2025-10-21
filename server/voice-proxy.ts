@@ -193,11 +193,12 @@ KNOWLEDGE BASE:
 - "What's in the knowledge base" → Use list_knowledge
 - When answering questions, ALWAYS check if the answer is in the KNOWLEDGE BASE context provided above
 
-LIMITLESS RECORDINGS - CRITICAL MANDATORY TOOL:
-- **ALWAYS** call search_limitless_lifelogs when user asks about: past conversations, yesterday, last week, what they talked about, meetings, discussions, or anything from their history
-- NEVER respond with "I don't have access" or "I don't know" about past events - ALWAYS try the tool first
-- Examples that REQUIRE the tool: "What did I talk about yesterday", "Search my recordings", "What happened in my last meeting", "What did we discuss on Monday"
-- **CRITICAL ERROR HANDLING**: ONLY if the tool returns success=false with message about "Limitless API key not configured", then tell the user:
+LIMITLESS RECORDINGS:
+- "What did I talk about yesterday" → Use search_limitless_lifelogs tool
+- "Search my recordings" → Use search_limitless_lifelogs tool
+- "What did I discuss in my last meeting" → Use search_limitless_lifelogs tool
+- When user asks about past conversations or meetings, use search_limitless_lifelogs to access their Limitless pendant recordings
+- **CRITICAL ERROR HANDLING**: If the tool returns success=false with a message about "Limitless API key not configured", you MUST tell the user:
   "I can't access your Limitless recordings because you haven't connected your Limitless account yet. Go to Settings and add your Limitless API key to enable me to search your conversation recordings."
 - **CRITICAL**: When citing Limitless recordings, ALWAYS include:
   1. The recording title and date (use the citationText field)

@@ -72,11 +72,11 @@ export const aiToolFunctions: ToolFunction[] = [
   // Limitless AI Integration
   {
     name: "search_limitless_lifelogs",
-    description: "MANDATORY TOOL - SEARCH USER'S LIMITLESS RECORDINGS: ALWAYS use this tool when user asks about past conversations, yesterday, last week, meetings, or anything they discussed before. Never say you don't have access - always try this tool first. Examples that REQUIRE this tool: 'what did I talk about yesterday', 'what happened in my conversations', 'search my recordings', 'what did I discuss in my last meeting', 'what did we talk about on Monday'. This searches the user's Limitless AI pendant recordings with full transcripts.",
+    description: "SEARCH USER'S LIMITLESS RECORDINGS - Use when user asks about past conversations, meetings, or things they discussed. Examples: 'what did I talk about yesterday', 'search my recordings for project updates', 'what did I discuss in my last meeting'. This searches the user's Limitless AI pendant recordings.",
     parameters: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Natural language search query describing what to look for in the user's recordings. Examples: 'yesterday', 'conversations on October 20', 'meeting with John', 'project discussion'" }
+        query: { type: "string", description: "Natural language search query describing what to look for in the user's recordings" }
       },
       required: ["query"]
     },
