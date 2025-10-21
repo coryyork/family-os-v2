@@ -197,7 +197,6 @@ LIMITLESS RECORDINGS - CRITICAL TOOL USAGE:
 - **MANDATORY**: When user asks ANYTHING about past conversations, recordings, or meetings → IMMEDIATELY call search_limitless_lifelogs tool
 - NEVER answer questions about recordings WITHOUT calling the tool first
 - NEVER assume whether the user has Limitless configured - the tool handles all authentication and errors
-- The tool will return the actual data or proper error message - trust it completely
 - Examples that REQUIRE calling search_limitless_lifelogs:
   * "What did I talk about yesterday"
   * "Search my recordings"
@@ -205,10 +204,21 @@ LIMITLESS RECORDINGS - CRITICAL TOOL USAGE:
   * "Tell me about my Limitless recordings"
   * "What conversations did I have"
   * Any question about past discussions or meetings
-- **CITATION REQUIREMENT**: When the tool returns recordings, ALWAYS include:
-  1. The recording title and date (use the citationText field)
-  2. A markdown link: [View recording](viewUrl)
-  Example: "Based on your recording 'Team Meeting' from Oct 21 at 2:30 PM, you discussed... [View recording](/limitless?highlight=abc123)"
+
+- **INTERPRETING TOOL RESULTS**:
+  * If success=true and count > 0: You HAVE the data! Each result includes:
+    - title: The recording title
+    - summary: The conversation summary (markdown format with actual conversation content)
+    - fullContent: The full content to reference (use this!)
+    - citationText & viewUrl: For citations
+  * ALWAYS look at the "summary" and "fullContent" fields - they contain the actual conversation data
+  * If success=false: The tool's "message" field tells you what to tell the user
+
+- **CITATION REQUIREMENT**: When you find recordings (success=true), ALWAYS:
+  1. Reference the actual content from summary/fullContent fields
+  2. Cite with: recording title and date (citationText field)
+  3. Include markdown link: [View recording](viewUrl)
+  Example: "Based on your recording 'Team Meeting' from Oct 21 at 2:30 PM, you discussed project deadlines and budget allocation. [View recording](/limitless?highlight=abc123)"
 
 OTHER TOOLS:
 - Teams, time tracking, milestones, headlines, and more are available
