@@ -538,21 +538,9 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
           console.warn("❌ Could not find session data for next section:", nextSection);
         }
         
-        // Map the next section to the appropriate view section
-        const contentMap: Record<string, string> = {
-          "segue": "overview",
-          "scorecard": "scorecard",
-          "goals": "goals",
-          "headlines": "headlines",
-          "todos": "todos",
-          "ids": "issues",
-          "conclude": "overview"
-        };
-        
-        const nextViewSection = contentMap[nextSection.id] || "overview";
-        
-        // Navigate to the next section - mark as manual navigation to prevent auto-override
-        onSectionChange(nextViewSection, true);
+        // Don't manually trigger section change - let the auto-display logic in
+        // meeting-room-page.tsx detect the "in_progress" status and show content automatically
+        // This ensures the scorecard/goals/todos/etc display immediately when their section starts
         
         toast({
           title: "Section Completed",
