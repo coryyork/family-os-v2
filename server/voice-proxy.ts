@@ -28,15 +28,52 @@ async function prepareKnowledgeBaseContext(companyId: string, userId: string): P
       userGoals,
       userIssues,
       knowledgeItems,
-      userTeams
+      userTeams,
+      user
     ] = await Promise.all([
       storage.getCompany(companyId),
       storage.getUserTodos(userId),
       storage.getGoalsByUser(userId),
       storage.getUserAssignedIssues(userId, companyId),
       storage.listKnowledgeItems({ companyId, userId }),
-      storage.getUserTeams(userId)
+      storage.getUserTeams(userId),
+      storage.getUser(userId)
     ]);
+    
+    // Fetch recent Limitless recordings if API key is configured
+    let limitlessContext = '';
+    if (user?.limitlessApiKey) {
+      try {
+        // Get today's date for fetching recent recordings
+        const today = new Date().toISOString().split('T')[0];
+        
+        const response = await fetch(
+          `https://api.limitless.ai/v1/lifelogs?date=${today}&limit=3`,
+          {
+            headers: {
+              'X-API-Key': user.limitlessApiKey
+            }
+          }
+        );
+        
+        if (response.ok) {
+          const data = await response.json();
+          const lifelogs = data.data?.lifelogs || [];
+          
+          if (lifelogs.length > 0) {
+            limitlessContext = lifelogs
+              .map((log: any, index: number) => `
+RECENT RECORDING ${index + 1}: ${log.title || 'Untitled'}
+TIME: ${log.startTime ? new Date(log.startTime).toLocaleString() : 'Unknown'}
+SUMMARY: ${log.markdown || 'No summary available'}
+ID: ${log.id}`)
+              .join('\n');
+          }
+        }
+      } catch (error) {
+        console.error('Error fetching Limitless recordings for context:', error);
+      }
+    }
     
     const todosContext = userTodos
       .map(todo => `- ${todo.title} (${todo.status}${todo.dueDate ? `, due: ${todo.dueDate}` : ''})`)
@@ -76,6 +113,12 @@ ${goalsContext || 'No goals'}
 USER'S ISSUES:
 ${issuesContext || 'No issues'}
 
+${limitlessContext ? `RECENT LIMITLESS RECORDINGS:
+${limitlessContext}
+
+NOTE: These are summaries of recent conversations from your Limitless pendant. Use search_limitless_lifelogs to search all recordings or get_limitless_transcript to get full transcripts when the user asks about specific conversations.
+` : ''}
+
 KNOWLEDGE BASE:
 ${knowledgeContext || 'No knowledge items'}
 
@@ -83,6 +126,8 @@ INSTRUCTIONS:
 - You have complete access to the user's current work context
 - When user asks about their todos, goals, issues, or ANY information from the KNOWLEDGE BASE, reference the data above
 - The KNOWLEDGE BASE contains important company information, processes, and documentation - use it to answer questions
+${limitlessContext ? '- When users ask about past conversations or meetings, use search_limitless_lifelogs to search their Limitless recordings for relevant information' : ''}
+${limitlessContext ? '- IMPORTANT: Always access FULL TRANSCRIPTS using get_limitless_transcript when answering detailed questions about conversations' : ''}
 - Use the appropriate tool functions to create, update, or manage items
 - Always include the user's timezone when creating time-sensitive items
 `.trim();
@@ -198,7 +243,10 @@ LIMITLESS RECORDINGS:
 - "Search my recordings" → Use search_limitless_lifelogs tool
 - "What did I discuss in my last meeting" → Use search_limitless_lifelogs tool
 - When user asks about past conversations or meetings, use search_limitless_lifelogs to access their Limitless pendant recordings
-- The knowledge base contains company information, processes, and documentation - reference it when relevant
+- CRITICAL: search_limitless_lifelogs returns FULL TRANSCRIPTS, not just summaries - use the complete transcript data to answer questions accurately
+- For detailed questions about specific conversations, use get_limitless_transcript with the recording ID to access the complete word-for-word transcript
+- Always prefer using the full transcript over the summary when answering questions about what was said
+- The transcripts contain speaker names and exact dialogue - use this for precise quotes and context
 
 OTHER TOOLS:
 - Teams, time tracking, milestones, headlines, and more are available

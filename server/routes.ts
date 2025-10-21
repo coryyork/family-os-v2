@@ -5301,7 +5301,11 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
 - "What did I talk about yesterday?" → Use search_limitless_lifelogs tool
 - "Search my recordings for project updates" → Use search_limitless_lifelogs tool
 - "What did I discuss in my last meeting?" → Use search_limitless_lifelogs tool
-- When user asks about past conversations or meetings, use search_limitless_lifelogs to access their pendant recordings`;
+- When user asks about past conversations or meetings, use search_limitless_lifelogs to access their pendant recordings
+- IMPORTANT: search_limitless_lifelogs now returns FULL TRANSCRIPTS with complete conversation details, not just summaries
+- For specific recordings, use get_limitless_transcript with the recording ID to get the complete word-for-word transcript
+- The transcripts include speaker names and exact dialogue - use this detailed information to provide accurate answers
+- Always prefer analyzing the full transcript data over summaries when answering questions about conversations`;
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;

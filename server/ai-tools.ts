@@ -57,6 +57,34 @@ function resolveTeamByName(teamName: string, userTeams: any[]): any | null {
   return null;
 }
 
+// Helper function to extract full transcript from Limitless contents array
+function extractTranscript(contents: any[]): string {
+  if (!contents || contents.length === 0) {
+    return '';
+  }
+
+  let transcript = '';
+  
+  for (const item of contents) {
+    // Add speaker if available
+    if (item.speakerName) {
+      transcript += `\n[${item.speakerName}]: `;
+    }
+    
+    // Add content
+    if (item.content) {
+      transcript += item.content;
+    }
+    
+    // Process children recursively if they exist
+    if (item.children && item.children.length > 0) {
+      transcript += extractTranscript(item.children);
+    }
+  }
+  
+  return transcript.trim();
+}
+
 export interface ToolFunction {
   name: string;
   description: string;
@@ -96,6 +124,7 @@ export const aiToolFunctions: ToolFunction[] = [
         const searchParams = new URLSearchParams();
         searchParams.append('search', params.query);
         searchParams.append('sort', 'desc');
+        searchParams.append('limit', '5'); // Limit to 5 results to avoid token limits
 
         const response = await fetch(
           `https://api.limitless.ai/v1/lifelogs?${searchParams.toString()}`,
@@ -127,22 +156,60 @@ export const aiToolFunctions: ToolFunction[] = [
         const data = await response.json();
         const lifelogs = data.data?.lifelogs || [];
 
-        // Format results for AI consumption
-        const results = lifelogs.map((lifelog: any) => ({
-          id: lifelog.id,
-          title: lifelog.title,
-          content: lifelog.markdown,
-          startTime: lifelog.startTime,
-          endTime: lifelog.endTime,
-          isStarred: lifelog.isStarred
-        }));
+        // For each lifelog, fetch the detailed version with full transcript
+        const resultsWithTranscripts = await Promise.all(
+          lifelogs.slice(0, 3).map(async (lifelog: any) => { // Limit to 3 for performance
+            try {
+              // Fetch individual lifelog for full transcript
+              const detailResponse = await fetch(
+                `https://api.limitless.ai/v1/lifelogs/${lifelog.id}`,
+                {
+                  headers: {
+                    'X-API-Key': user.limitlessApiKey!
+                  }
+                }
+              );
+
+              if (detailResponse.ok) {
+                const detailData = await detailResponse.json();
+                const detailedLog = detailData.data?.lifelog;
+                
+                // Extract full transcript from contents array
+                const transcript = extractTranscript(detailedLog?.contents || []);
+                
+                return {
+                  id: lifelog.id,
+                  title: lifelog.title,
+                  summary: lifelog.markdown,
+                  transcript: transcript,
+                  startTime: lifelog.startTime,
+                  endTime: lifelog.endTime,
+                  isStarred: lifelog.isStarred
+                };
+              }
+            } catch (err) {
+              console.error(`Error fetching detail for lifelog ${lifelog.id}:`, err);
+            }
+            
+            // Fallback to summary only if detail fetch fails
+            return {
+              id: lifelog.id,
+              title: lifelog.title,
+              summary: lifelog.markdown,
+              transcript: null,
+              startTime: lifelog.startTime,
+              endTime: lifelog.endTime,
+              isStarred: lifelog.isStarred
+            };
+          })
+        );
 
         return {
           success: true,
-          results,
-          count: results.length,
-          message: results.length > 0 
-            ? `Found ${results.length} relevant recording(s) from your Limitless pendant.`
+          results: resultsWithTranscripts,
+          count: resultsWithTranscripts.length,
+          message: resultsWithTranscripts.length > 0 
+            ? `Found ${resultsWithTranscripts.length} relevant recording(s) with full transcripts from your Limitless pendant.`
             : "No relevant recordings found in your Limitless lifelogs."
         };
       } catch (error) {
@@ -151,6 +218,98 @@ export const aiToolFunctions: ToolFunction[] = [
           success: false,
           results: [],
           message: "Failed to search Limitless recordings. Please try again."
+        };
+      }
+    }
+  },
+
+  {
+    name: "get_limitless_transcript",
+    description: "GET FULL TRANSCRIPT OF A SPECIFIC RECORDING - Use this when you need to get the complete, detailed transcript of a specific Limitless recording by its ID. Useful when user asks for details about a specific conversation or meeting.",
+    parameters: {
+      type: "object",
+      properties: {
+        lifelogId: { type: "string", description: "The ID of the lifelog to retrieve the full transcript for" }
+      },
+      required: ["lifelogId"]
+    },
+    execute: async (params, context) => {
+      try {
+        const user = await storage.getUser(context.userId);
+        
+        if (!user?.limitlessApiKey) {
+          return {
+            success: false,
+            message: "Limitless API key not configured. User needs to connect their Limitless account in settings."
+          };
+        }
+
+        // Fetch the specific lifelog with full transcript
+        const response = await fetch(
+          `https://api.limitless.ai/v1/lifelogs/${params.lifelogId}`,
+          {
+            headers: {
+              'X-API-Key': user.limitlessApiKey
+            }
+          }
+        );
+
+        if (!response.ok) {
+          if (response.status === 401) {
+            return {
+              success: false,
+              message: "Invalid Limitless API key. User needs to reconnect their Limitless account."
+            };
+          }
+          if (response.status === 404) {
+            return {
+              success: false,
+              message: "Recording not found. The lifelog ID may be incorrect or the recording may have been deleted."
+            };
+          }
+          if (response.status === 429) {
+            return {
+              success: false,
+              message: "Limitless API rate limit exceeded. Please try again later."
+            };
+          }
+          throw new Error(`Limitless API error: ${response.statusText}`);
+        }
+
+        const data = await response.json();
+        const lifelog = data.data?.lifelog;
+        
+        if (!lifelog) {
+          return {
+            success: false,
+            message: "No data found for this recording."
+          };
+        }
+
+        // Extract full transcript from contents array
+        const fullTranscript = extractTranscript(lifelog.contents || []);
+        
+        return {
+          success: true,
+          lifelog: {
+            id: lifelog.id,
+            title: lifelog.title,
+            summary: lifelog.markdown,
+            fullTranscript: fullTranscript,
+            startTime: lifelog.startTime,
+            endTime: lifelog.endTime,
+            isStarred: lifelog.isStarred,
+            updatedAt: lifelog.updatedAt
+          },
+          message: fullTranscript ? 
+            "Successfully retrieved the full transcript of the recording." : 
+            "Recording found but no transcript content available."
+        };
+      } catch (error) {
+        console.error('Error fetching lifelog transcript:', error);
+        return {
+          success: false,
+          message: "Failed to retrieve the recording transcript. Please try again."
         };
       }
     }
