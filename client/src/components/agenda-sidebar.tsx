@@ -505,24 +505,14 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
       if (nextSection && onSectionChange) {
         // Find the actual session ID for the next section from the sessions data
         console.log("🔍 Available sessions:", sessions);
-        const nextSessionData = sessions.find(session => {
-          // Map section names to find the corresponding session
-          // These MUST match the names created in server/storage.ts ensureWeeklyPulseSessions
-          const sectionNameMap: Record<string, string> = {
-            "segue": "Segue",
-            "scorecard": "Scorecard",
-            "goals": "Goals",  // Fixed: backend creates "Goals" not "Goals Review"
-            "headlines": "Headlines",
-            "todos": "ToDos",
-            "ids": "IDS (Issues)",
-            "conclude": "Conclude"
-          };
-          const match = session.sectionName === sectionNameMap[nextSection.id] || 
-                 session.sectionName === nextSection.name ||
-                 session.id === nextSection.id;
-          console.log(`🔍 Checking session "${session.sectionName}" vs "${sectionNameMap[nextSection.id]}" or "${nextSection.name}": ${match}`);
-          return match;
-        });
+        console.log("🔍 Looking for next section:", nextSection);
+        
+        // Match by session ID (most reliable since nextSection is built from sessions)
+        // or by section order (fallback)
+        const nextSessionData = sessions.find(session => 
+          session.id === nextSection.id || 
+          session.sectionOrder === nextSection.order
+        );
         
         console.log("🎯 Found next session data:", nextSessionData);
         
