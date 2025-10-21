@@ -165,16 +165,20 @@ export async function searchLimitlessLifelogs(
 
     // Format results with full transcript and citation info
     const results = lifelogs.map((lifelog) => {
-      const fullTranscript = extractTranscript(lifelog.contents || []);
+      // The markdown field IS the full transcript - it contains the complete conversation
+      // Try to extract from contents array first (structured), fallback to markdown
+      const structuredTranscript = extractTranscript(lifelog.contents || []);
+      const fullTranscript = structuredTranscript || lifelog.markdown || '';
+      
       const recordingDate = lifelog.startTime ? new Date(lifelog.startTime).toLocaleDateString() : 'Unknown date';
       const recordingTime = lifelog.startTime ? new Date(lifelog.startTime).toLocaleTimeString() : '';
       
       return {
         id: lifelog.id,
         title: lifelog.title,
-        summary: lifelog.markdown,
-        transcript: fullTranscript,
-        fullContent: fullTranscript || lifelog.markdown,
+        summary: lifelog.markdown, // Keep for backward compatibility
+        transcript: fullTranscript, // This is the FULL conversation data
+        fullContent: fullTranscript,
         startTime: lifelog.startTime,
         endTime: lifelog.endTime,
         isStarred: lifelog.isStarred,
@@ -189,9 +193,19 @@ export async function searchLimitlessLifelogs(
       results,
       count: results.length,
       message: results.length > 0 
-        ? `Found ${results.length} relevant recording(s). IMPORTANT: Always cite your sources by mentioning the recording title and providing the view link.`
+        ? `Found ${results.length} relevant recording(s). Each result contains:
+- "transcript" field: FULL conversation word-for-word (USE THIS FIRST if available)
+- "summary" field: Overview/summary (only use if transcript is empty)
+        
+CRITICAL INSTRUCTIONS:
+1. ALWAYS use the "transcript" field FIRST - it contains the complete conversation
+2. Only use "summary" if the "transcript" field is empty
+3. ONLY state information that appears VERBATIM in the transcript or summary
+4. NEVER invent, guess, or extrapolate details not explicitly present
+5. If asked for specifics not in the data, say: "I found recordings but don't have that detail. [View recording](viewUrl)"
+6. ALWAYS include citation links for ANY information you reference`
         : "No relevant recordings found in your Limitless lifelogs.",
-      citationInstructions: "When referencing information from these recordings, you MUST cite your source by saying: 'Based on your recording [citationText]' and include a markdown link at the end of your response: [View recording](viewUrl)"
+      citationInstructions: "When referencing information, cite your source: 'Based on your recording [citationText]' with link: [View recording](viewUrl)"
     };
     
     // Cache the result for faster subsequent requests
