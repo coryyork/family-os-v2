@@ -82,9 +82,12 @@ export const aiToolFunctions: ToolFunction[] = [
     },
     execute: async (params, context) => {
       try {
+        console.log('🔍 Searching Limitless recordings with query:', params.query);
         const user = await storage.getUser(context.userId);
+        console.log('👤 User has Limitless API key:', !!user?.limitlessApiKey);
         
         if (!user?.limitlessApiKey) {
+          console.log('❌ No Limitless API key found for user');
           return {
             success: false,
             results: [],
@@ -97,16 +100,21 @@ export const aiToolFunctions: ToolFunction[] = [
         searchParams.append('search', params.query);
         searchParams.append('sort', 'desc');
 
-        const response = await fetch(
-          `https://api.limitless.ai/v1/lifelogs?${searchParams.toString()}`,
-          {
-            headers: {
-              'X-API-Key': user.limitlessApiKey
-            }
+        const apiUrl = `https://api.limitless.ai/v1/lifelogs?${searchParams.toString()}`;
+        console.log('📡 Calling Limitless API:', apiUrl);
+
+        const response = await fetch(apiUrl, {
+          headers: {
+            'X-API-Key': user.limitlessApiKey
           }
-        );
+        });
+
+        console.log('📥 Limitless API response status:', response.status);
 
         if (!response.ok) {
+          const errorText = await response.text();
+          console.log('❌ Limitless API error:', response.status, errorText);
+          
           if (response.status === 401) {
             return {
               success: false,
@@ -121,11 +129,12 @@ export const aiToolFunctions: ToolFunction[] = [
               message: "Limitless API rate limit exceeded. Please try again later."
             };
           }
-          throw new Error(`Limitless API error: ${response.statusText}`);
+          throw new Error(`Limitless API error: ${response.statusText} - ${errorText}`);
         }
 
         const data = await response.json();
         const lifelogs = data.data?.lifelogs || [];
+        console.log('✅ Found', lifelogs.length, 'Limitless recordings');
 
         // Helper function to extract full transcript from contents array
         const extractTranscript = (contents: any[]): string => {
