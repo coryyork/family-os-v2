@@ -507,10 +507,11 @@ export function AgendaSidebar({ meeting, sectionTimings = [], className = "", cu
         console.log("🔍 Available sessions:", sessions);
         const nextSessionData = sessions.find(session => {
           // Map section names to find the corresponding session
+          // These MUST match the names created in server/storage.ts ensureWeeklyPulseSessions
           const sectionNameMap: Record<string, string> = {
             "segue": "Segue",
             "scorecard": "Scorecard",
-            "goals": "Goals Review", 
+            "goals": "Goals",  // Fixed: backend creates "Goals" not "Goals Review"
             "headlines": "Headlines",
             "todos": "ToDos",
             "ids": "IDS (Issues)",
