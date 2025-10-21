@@ -84,7 +84,7 @@ export const aiToolFunctions: ToolFunction[] = [
     execute: async (params, context) => {
       console.log('🔧 [AI Tool] search_limitless_lifelogs called with query:', params.query);
       
-      // Use the shared Limitless service - single source of truth
+      // Use the shared Limitless service - same source of truth as the API route
       const result = await searchLimitlessLifelogs(context.userId, {
         search: params.query,
         sort: 'desc'
