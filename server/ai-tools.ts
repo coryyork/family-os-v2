@@ -1,6 +1,5 @@
 import { storage } from "./storage";
 import { webSocketBroadcaster } from "./websocket-broadcaster";
-import { searchLimitlessLifelogs } from "./limitless-service";
 import type { User, Team, Todo, Goal, Issue, Headline, TimeEntry } from "@shared/schema";
 
 // Helper functions for numbered options
@@ -73,7 +72,7 @@ export const aiToolFunctions: ToolFunction[] = [
   // Limitless AI Integration
   {
     name: "search_limitless_lifelogs",
-    description: "SEARCH USER'S LIMITLESS RECORDINGS - ALWAYS use this tool when user asks about past conversations, meetings, or things they discussed. NEVER respond about Limitless without calling this tool first. Examples: 'what did I talk about yesterday', 'search my recordings for project updates', 'what did I discuss in my last meeting'. This tool handles all authentication and error messages - do not make assumptions about the user's Limitless connection status.",
+    description: "SEARCH USER'S LIMITLESS RECORDINGS - Use when user asks about past conversations, meetings, or things they discussed. Examples: 'what did I talk about yesterday', 'search my recordings for project updates', 'what did I discuss in my last meeting'. This searches the user's Limitless AI pendant recordings.",
     parameters: {
       type: "object",
       properties: {
@@ -82,43 +81,78 @@ export const aiToolFunctions: ToolFunction[] = [
       required: ["query"]
     },
     execute: async (params, context) => {
-      console.log('🔧 [AI Tool] search_limitless_lifelogs called with query:', params.query);
-      
-      // Use the shared Limitless service - same source of truth as the API route
-      const result = await searchLimitlessLifelogs(context.userId, {
-        search: params.query,
-        sort: 'desc'
-      });
-
-      // Add explicit warnings about data accuracy
-      if (result.success && result.results.length > 0) {
-        // Log the actual transcript content for verification
-        const firstTranscript = result.results[0].transcript;
-        console.log('📋 [AI Tool] First result transcript preview (500 chars):', 
-          firstTranscript?.substring(0, 500) || 'EMPTY TRANSCRIPT');
+      try {
+        const user = await storage.getUser(context.userId);
         
-        // Add stronger instructions in the message
-        result.message = `Found ${result.results.length} recording(s). 
-⚠️ CRITICAL: You MUST only state what appears VERBATIM in the transcript field.
-FORBIDDEN: Mentioning names, topics, or details not in the transcript.
-If transcript says "AI's Inability to Recall" - say that, NOT "1-on-1 meetings"
-ALWAYS include: [View recording](/limitless?highlight=ID)`;
+        if (!user?.limitlessApiKey) {
+          return {
+            success: false,
+            results: [],
+            message: "Limitless API key not configured. User needs to connect their Limitless account in settings."
+          };
+        }
+
+        // Search lifelogs using natural language query
+        const searchParams = new URLSearchParams();
+        searchParams.append('search', params.query);
+        searchParams.append('sort', 'desc');
+
+        const response = await fetch(
+          `https://api.limitless.ai/v1/lifelogs?${searchParams.toString()}`,
+          {
+            headers: {
+              'X-API-Key': user.limitlessApiKey
+            }
+          }
+        );
+
+        if (!response.ok) {
+          if (response.status === 401) {
+            return {
+              success: false,
+              results: [],
+              message: "Invalid Limitless API key. User needs to reconnect their Limitless account."
+            };
+          }
+          if (response.status === 429) {
+            return {
+              success: false,
+              results: [],
+              message: "Limitless API rate limit exceeded. Please try again later."
+            };
+          }
+          throw new Error(`Limitless API error: ${response.statusText}`);
+        }
+
+        const data = await response.json();
+        const lifelogs = data.data?.lifelogs || [];
+
+        // Format results for AI consumption
+        const results = lifelogs.map((lifelog: any) => ({
+          id: lifelog.id,
+          title: lifelog.title,
+          content: lifelog.markdown,
+          startTime: lifelog.startTime,
+          endTime: lifelog.endTime,
+          isStarred: lifelog.isStarred
+        }));
+
+        return {
+          success: true,
+          results,
+          count: results.length,
+          message: results.length > 0 
+            ? `Found ${results.length} relevant recording(s) from your Limitless pendant.`
+            : "No relevant recordings found in your Limitless lifelogs."
+        };
+      } catch (error) {
+        console.error('Error searching lifelogs:', error);
+        return {
+          success: false,
+          results: [],
+          message: "Failed to search Limitless recordings. Please try again."
+        };
       }
-
-      console.log('🎯 [AI Tool] Returning to AI:', JSON.stringify({
-        success: result.success,
-        count: result.count,
-        message: result.message,
-        resultsPreview: result.results.slice(0, 2).map(r => ({
-          id: r.id,
-          title: r.title,
-          hasTranscript: !!r.transcript,
-          transcriptLength: r.transcript?.length || 0,
-          transcriptStart: r.transcript?.substring(0, 100) + '...'
-        }))
-      }, null, 2));
-
-      return result;
     }
   },
 

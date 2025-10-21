@@ -193,34 +193,12 @@ KNOWLEDGE BASE:
 - "What's in the knowledge base" → Use list_knowledge
 - When answering questions, ALWAYS check if the answer is in the KNOWLEDGE BASE context provided above
 
-LIMITLESS RECORDINGS - ABSOLUTE REQUIREMENTS:
-- When user asks about past conversations → ALWAYS call search_limitless_lifelogs tool FIRST
-- **CRITICAL DATA ACCURACY RULES**:
-  1. The tool returns transcripts in the "transcript" field - this is the ONLY source of truth
-  2. You MUST read the actual transcript text character by character
-  3. FORBIDDEN: Making up ANY information not in the transcript, including:
-     - Names like "Cory", "Alana", "John" unless they appear EXACTLY in the transcript
-     - Topics like "1-on-1 meetings", "Day Zero project", "product launch" unless EXACTLY in transcript
-     - Actions like "expressed desire", "mentioned working on" unless EXACTLY stated
-  4. If the transcript says "AI's Inability to Recall Past Conversations" - that's what you say, NOT "discussion about 1-on-1 meetings"
-  5. If transcript mentions "spa gift card" - say ONLY "spa gift card" with no extra context
-
-- **VERIFICATION PROCESS** (YOU MUST FOLLOW):
-  1. Call search_limitless_lifelogs tool
-  2. Find the "transcript" field in the response
-  3. Search for keywords related to user's question
-  4. ONLY report what you find verbatim - no interpretation
-  5. Always include: [View recording](/limitless?highlight=ACTUAL_ID_FROM_RESPONSE)
-
-- **EXAMPLE OF CORRECT RESPONSE**:
-  User: "What did I talk about yesterday?"
-  If transcript says: "## AI's Inability to Recall Past Conversations"
-  You say: "Your recording from yesterday was about 'AI's Inability to Recall Past Conversations'. [View recording](/limitless?highlight=abc123)"
-  NOT: "You discussed 1-on-1 meetings with Cory" (this would be MAKING IT UP)
-
-- **IF YOU CANNOT FIND SPECIFIC INFO**:
-  Say: "I found recordings but that specific topic isn't mentioned. [View recording](/limitless?highlight=ID)"
-  NEVER make up details to be helpful
+LIMITLESS RECORDINGS:
+- "What did I talk about yesterday" → Use search_limitless_lifelogs tool
+- "Search my recordings" → Use search_limitless_lifelogs tool
+- "What did I discuss in my last meeting" → Use search_limitless_lifelogs tool
+- When user asks about past conversations or meetings, use search_limitless_lifelogs to access their Limitless pendant recordings
+- The knowledge base contains company information, processes, and documentation - reference it when relevant
 
 OTHER TOOLS:
 - Teams, time tracking, milestones, headlines, and more are available
@@ -244,11 +222,10 @@ CONVERSATION GUIDELINES:
           output_audio_format: "pcm16",
           turn_detection: {
             type: "server_vad",
-            threshold: 0.6,  // Balanced sensitivity
-            silence_duration_ms: 800,  // Wait longer before cutting off AI response
-            prefix_padding_ms: 300  // Audio padding before speech detection
+            threshold: 0.5,  // Balanced sensitivity to reduce false triggers
+            silence_duration_ms: 500,  // Allow natural pauses without cutting off
+            prefix_padding_ms: 300  // Better interruption detection with less sensitivity
           },
-          max_response_output_tokens: 4096,  // Allow longer AI responses without cutting off
           modalities: ["text", "audio"]
         }
       };
@@ -304,9 +281,6 @@ CONVERSATION GUIDELINES:
             type: 'transcript_assistant',
             text: message.delta
           }));
-        } else if (message.type === 'response.audio_transcript.done') {
-          // Log complete AI response transcript for debugging
-          console.log('🗣️ AI Response Transcript:', message.transcript);
         } else if (message.type === 'response.function_call_arguments.done') {
           console.log(`🔧 Function call: ${message.name}`);
           const args = JSON.parse(message.arguments);
@@ -317,24 +291,6 @@ CONVERSATION GUIDELINES:
               args,
               { userId, companyId }
             );
-            
-            console.log(`✅ Tool ${message.name} result:`, JSON.stringify(result).substring(0, 500) + '...');
-            
-            // Special detailed logging for Limitless tool
-            if (message.name === 'search_limitless_lifelogs') {
-              console.log('🔍 LIMITLESS TOOL - Full response structure:', JSON.stringify({
-                success: result.success,
-                count: result.count,
-                message: result.message,
-                hasResults: !!(result.results && result.results.length > 0),
-                firstResultSample: result.results?.[0] ? {
-                  id: result.results[0].id,
-                  title: result.results[0].title,
-                  hasTranscript: !!result.results[0].transcript,
-                  transcriptLength: result.results[0].transcript?.length || 0
-                } : null
-              }, null, 2));
-            }
             
             openaiWs.send(JSON.stringify({
               type: 'conversation.item.create',

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTeam } from "@/contexts/team-context";
@@ -15,7 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { Mic, Search, Loader2, Plus, Star, Calendar as CalendarIcon, Clock } from "lucide-react";
 import { format } from "date-fns";
-import { Link, useLocation } from "wouter";
+import { Link } from "wouter";
 import { apiRequest } from "@/lib/queryClient";
 
 interface Lifelog {
@@ -79,7 +79,6 @@ export default function LimitlessPage() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const { selectedTeamId, teams, handleTeamChange } = useTeam();
-  const [location] = useLocation();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedLifelog, setSelectedLifelog] = useState<Lifelog | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
@@ -177,23 +176,6 @@ export default function LimitlessPage() {
       });
     },
   });
-
-  // Handle highlight query parameter
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const highlightId = params.get('highlight');
-    
-    if (highlightId && lifelogsData?.data?.lifelogs) {
-      const lifelogToHighlight = lifelogsData.data.lifelogs.find(l => l.id === highlightId);
-      if (lifelogToHighlight) {
-        // Automatically open the highlighted lifelog
-        handleLifelogClick(lifelogToHighlight);
-        
-        // Clear the query parameter after opening
-        window.history.replaceState({}, '', '/limitless');
-      }
-    }
-  }, [lifelogsData]);
 
   const handleLifelogClick = async (lifelog: Lifelog) => {
     // Fetch full details first before opening dialog
