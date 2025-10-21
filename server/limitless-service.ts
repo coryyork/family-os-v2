@@ -10,6 +10,12 @@ import { storage } from "./storage";
 const cache = new Map<string, { data: any; timestamp: number }>();
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
+// Export function to clear cache for testing
+export function clearLimitlessCache() {
+  cache.clear();
+  console.log('🗑️ [Limitless Service] Cache cleared');
+}
+
 export interface LimitlessSearchParams {
   search?: string;
   date?: string;
@@ -164,11 +170,30 @@ export async function searchLimitlessLifelogs(
     console.log('✅ [Limitless Service] Found', lifelogs.length, 'recordings');
 
     // Format results with full transcript and citation info
-    const results = lifelogs.map((lifelog) => {
+    const results = lifelogs.map((lifelog, index) => {
       // The markdown field IS the full transcript - it contains the complete conversation
       // Try to extract from contents array first (structured), fallback to markdown
       const structuredTranscript = extractTranscript(lifelog.contents || []);
       const fullTranscript = structuredTranscript || lifelog.markdown || '';
+      
+      // Warn if transcript is empty - this means we're not getting conversation data
+      if (!fullTranscript || fullTranscript.trim().length === 0) {
+        console.warn(`⚠️ [Limitless Service] Recording "${lifelog.title}" (${lifelog.id}) has EMPTY transcript! 
+          - contents array: ${lifelog.contents ? lifelog.contents.length + ' items' : 'null/undefined'}
+          - markdown field: ${lifelog.markdown ? lifelog.markdown.length + ' chars' : 'empty/undefined'}
+          AI will not have conversation details for this recording!`);
+      }
+      
+      // Log the first result to verify we're getting the full conversation
+      if (index === 0) {
+        console.log('📝 [Limitless Service] First result data:', 
+          '\n  Title:', lifelog.title,
+          '\n  Markdown length:', (lifelog.markdown || '').length, 'characters',
+          '\n  Contents array:', lifelog.contents ? lifelog.contents.length + ' items' : 'none',
+          '\n  Final transcript length:', fullTranscript.length, 'characters',
+          '\n  Transcript preview:', fullTranscript.substring(0, 300) + '...'
+        );
+      }
       
       const recordingDate = lifelog.startTime ? new Date(lifelog.startTime).toLocaleDateString() : 'Unknown date';
       const recordingTime = lifelog.startTime ? new Date(lifelog.startTime).toLocaleTimeString() : '';
@@ -176,7 +201,7 @@ export async function searchLimitlessLifelogs(
       return {
         id: lifelog.id,
         title: lifelog.title,
-        summary: lifelog.markdown, // Keep for backward compatibility
+        summary: lifelog.markdown || '', // Keep for backward compatibility
         transcript: fullTranscript, // This is the FULL conversation data
         fullContent: fullTranscript,
         startTime: lifelog.startTime,
