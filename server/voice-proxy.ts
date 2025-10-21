@@ -205,13 +205,16 @@ LIMITLESS RECORDINGS - CRITICAL TOOL USAGE:
   * "What conversations did I have"
   * Any question about past discussions or meetings
 
-- **INTERPRETING TOOL RESULTS**:
-  * If success=true and count > 0: You HAVE the data! Each result includes:
+- **INTERPRETING TOOL RESULTS - READ CAREFULLY**:
+  * If success=true and count > 0: You HAVE the complete conversation data! Each result includes:
+    - **transcript**: FULL word-for-word conversation (USE THIS FIRST - it's the complete conversation text!)
     - title: The recording title
-    - summary: The conversation summary (markdown format with actual conversation content)
-    - fullContent: The full content to reference (use this!)
-    - citationText & viewUrl: For citations
-  * ALWAYS look at the "summary" and "fullContent" fields - they contain the actual conversation data
+    - summary: Overview/summary text  
+    - fullContent: Same as transcript - full conversation content
+    - citationText & viewUrl: For creating clickable links
+  * **CRITICAL**: ALWAYS read the "transcript" field FIRST - it contains the COMPLETE conversation with exact quotes
+  * ONLY state facts that appear VERBATIM in the transcript field - NEVER guess or invent details
+  * If the user asks for something not in the transcript, say: "I found the recording but don't have that specific detail. [View recording](viewUrl)"
   * If success=false: The tool's "message" field tells you what to tell the user
 
 - **CITATION REQUIREMENT**: When you find recordings (success=true), ALWAYS:
@@ -242,9 +245,9 @@ CONVERSATION GUIDELINES:
           output_audio_format: "pcm16",
           turn_detection: {
             type: "server_vad",
-            threshold: 0.5,  // Balanced sensitivity to reduce false triggers
-            silence_duration_ms: 500,  // Allow natural pauses without cutting off
-            prefix_padding_ms: 300  // Better interruption detection with less sensitivity
+            threshold: 0.7,  // Higher threshold = less sensitive to background noise
+            silence_duration_ms: 700,  // Longer pause before considering user finished speaking
+            prefix_padding_ms: 300  // Audio padding before speech detection
           },
           modalities: ["text", "audio"]
         }
