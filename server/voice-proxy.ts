@@ -193,16 +193,21 @@ KNOWLEDGE BASE:
 - "What's in the knowledge base" → Use list_knowledge
 - When answering questions, ALWAYS check if the answer is in the KNOWLEDGE BASE context provided above
 
-LIMITLESS RECORDINGS:
-- "What did I talk about yesterday" → Use search_limitless_lifelogs tool
-- "Search my recordings" → Use search_limitless_lifelogs tool
-- "What did I discuss in my last meeting" → Use search_limitless_lifelogs tool
-- When user asks about past conversations or meetings, use search_limitless_lifelogs to access their Limitless pendant recordings
-- **CRITICAL ERROR HANDLING**: If the tool returns success=false with a message about "Limitless API key not configured", you MUST tell the user:
-  "I can't access your Limitless recordings because you haven't connected your Limitless account yet. Go to Settings and add your Limitless API key to enable me to search your conversation recordings."
-- **CRITICAL**: When citing Limitless recordings, ALWAYS include:
+LIMITLESS RECORDINGS - CRITICAL TOOL USAGE:
+- **MANDATORY**: When user asks ANYTHING about past conversations, recordings, or meetings → IMMEDIATELY call search_limitless_lifelogs tool
+- NEVER answer questions about recordings WITHOUT calling the tool first
+- NEVER assume whether the user has Limitless configured - the tool handles all authentication and errors
+- The tool will return the actual data or proper error message - trust it completely
+- Examples that REQUIRE calling search_limitless_lifelogs:
+  * "What did I talk about yesterday"
+  * "Search my recordings"
+  * "What did I discuss in my last meeting"
+  * "Tell me about my Limitless recordings"
+  * "What conversations did I have"
+  * Any question about past discussions or meetings
+- **CITATION REQUIREMENT**: When the tool returns recordings, ALWAYS include:
   1. The recording title and date (use the citationText field)
-  2. A markdown link at the end: [View recording](viewUrl)
+  2. A markdown link: [View recording](viewUrl)
   Example: "Based on your recording 'Team Meeting' from Oct 21 at 2:30 PM, you discussed... [View recording](/limitless?highlight=abc123)"
 
 OTHER TOOLS:
