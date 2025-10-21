@@ -198,6 +198,8 @@ LIMITLESS RECORDINGS:
 - "Search my recordings" → Use search_limitless_lifelogs tool
 - "What did I discuss in my last meeting" → Use search_limitless_lifelogs tool
 - When user asks about past conversations or meetings, use search_limitless_lifelogs to access their Limitless pendant recordings
+- **CRITICAL ERROR HANDLING**: If the tool returns success=false with a message about "Limitless API key not configured", you MUST tell the user:
+  "I can't access your Limitless recordings because you haven't connected your Limitless account yet. Go to Settings and add your Limitless API key to enable me to search your conversation recordings."
 - **CRITICAL**: When citing Limitless recordings, ALWAYS include:
   1. The recording title and date (use the citationText field)
   2. A markdown link at the end: [View recording](viewUrl)
