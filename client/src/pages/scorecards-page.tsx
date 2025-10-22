@@ -534,9 +534,10 @@ export default function ScorecardsPage() {
         newDailyData[entryKey] = entry.value || '';
       });
       
-      // Then, preserve dirty fields from previous state
+      // Then, ONLY preserve fields that have active pending saves (in saveTimeoutsRef)
+      // This prevents stale dirty flags from keeping old values
       Object.keys(dirtyFields).forEach(fieldKey => {
-        if (dirtyFields[fieldKey] && prev[fieldKey] !== undefined) {
+        if (dirtyFields[fieldKey] && saveTimeoutsRef.current[fieldKey] && prev[fieldKey] !== undefined) {
           newDailyData[fieldKey] = prev[fieldKey];
         }
       });
