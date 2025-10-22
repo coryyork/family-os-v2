@@ -1578,13 +1578,22 @@ export const aiToolFunctions: ToolFunction[] = [
         // Get team IDs for cache invalidation
         const teamIds = goal.teams?.map((team: any) => team.id) || [];
         
+        // Build cache keys - include both old and new assignee if owner changed
+        const assigneeCacheKeys = [];
+        if (milestone.assigneeId) {
+          assigneeCacheKeys.push(`/api/users/${milestone.assigneeId}/milestones`); // Old assignee
+        }
+        if (updatedMilestone.assigneeId && updatedMilestone.assigneeId !== milestone.assigneeId) {
+          assigneeCacheKeys.push(`/api/users/${updatedMilestone.assigneeId}/milestones`); // New assignee
+        }
+        
         // Broadcast comprehensive cache invalidation
         const cacheKeys = [
           `/api/goals`,
           `/api/goals/${milestone.goalId}`,
           `/api/goals/${milestone.goalId}/details`,
           `/api/goals/${milestone.goalId}/milestones`,
-          `/api/users/${updatedMilestone.assigneeId}/milestones`,
+          ...assigneeCacheKeys,
           `/api/dashboard/stats`,
           ...teamIds.map(teamId => `/api/teams/${teamId}/goals`)
         ];
