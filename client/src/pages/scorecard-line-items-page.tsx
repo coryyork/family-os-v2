@@ -500,14 +500,14 @@ export default function ScorecardLineItemsPage() {
                       Create Measurable
                     </Button>
                   </DialogTrigger>
-                <DialogContent className="max-w-2xl">
+                <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col">
                   <DialogHeader>
                     <DialogTitle>Create Measurable</DialogTitle>
                     <DialogDescription>
                       Create a new measurable line item that can be reused across multiple scorecards.
                     </DialogDescription>
                   </DialogHeader>
-                  <div className="space-y-6">
+                  <div className="space-y-6 overflow-y-auto flex-1 pr-2">
                     {/* Title */}
                     <div className="space-y-2">
                       <Label htmlFor="title">Title</Label>
@@ -684,26 +684,25 @@ export default function ScorecardLineItemsPage() {
                         </div>
                       </div>
                     </div>
-
-                    <div className="flex justify-end space-x-2 pt-4">
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          resetForm();
-                          setShowCreateDialog(false);
-                        }}
-                        data-testid="button-cancel-line-item"
-                      >
-                        Cancel
-                      </Button>
-                      <Button
-                        onClick={handleCreate}
-                        disabled={!formData.title.trim()}
-                        data-testid="button-save-line-item"
-                      >
-                        Create Measurable
-                      </Button>
-                    </div>
+                  </div>
+                  <div className="flex justify-end space-x-2 pt-4 border-t mt-4">
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        resetForm();
+                        setShowCreateDialog(false);
+                      }}
+                      data-testid="button-cancel-line-item"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      onClick={handleCreate}
+                      disabled={!formData.title.trim()}
+                      data-testid="button-save-line-item"
+                    >
+                      Create Measurable
+                    </Button>
                   </div>
                 </DialogContent>
               </Dialog>
