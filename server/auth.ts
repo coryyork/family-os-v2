@@ -251,7 +251,7 @@ The DayZero.TEAM Team`;
 
       const emailSent = await sendEmail({
         to: email,
-        from: 'cory@webware.io',
+        from: process.env.SENDGRID_FROM_EMAIL || 'cory@webware.io',
         subject: 'Password Reset - DayZero.TEAM',
         text: emailText,
         html: emailHtml,

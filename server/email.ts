@@ -154,7 +154,7 @@ export async function sendInvitationEmail(
 
   return await sendEmail({
     to: userEmail,
-    from: 'cory@webware.io',
+    from: process.env.SENDGRID_FROM_EMAIL || 'cory@webware.io',
     subject,
     text: textContent,
     html: htmlContent,
@@ -241,7 +241,7 @@ DayZero.TEAM`;
 
   return sendEmail({
     to: assigneeEmail,
-    from: 'cory@webware.io',
+    from: process.env.SENDGRID_FROM_EMAIL || 'cory@webware.io',
     subject,
     text,
     html,
@@ -400,7 +400,7 @@ DayZero.TEAM`;
 
   return sendEmail({
     to: mentionedUserEmail,
-    from: 'cory@webware.io',
+    from: process.env.SENDGRID_FROM_EMAIL || 'cory@webware.io',
     subject,
     text,
     html,
@@ -477,7 +477,7 @@ DayZero.TEAM`;
 
   return sendEmail({
     to: mentionedUserEmail,
-    from: 'cory@webware.io',
+    from: process.env.SENDGRID_FROM_EMAIL || 'cory@webware.io',
     subject,
     text,
     html,
