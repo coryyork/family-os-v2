@@ -275,16 +275,20 @@ export default function AdminAccountsPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Account</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to permanently delete <strong>{accountToDelete?.name}</strong>? 
-              This will delete all associated data including:
-              <ul className="list-disc list-inside mt-2 space-y-1">
-                <li>{accountToDelete?.userCount} user(s)</li>
-                <li>{accountToDelete?.activeGoalsCount} active goal(s)</li>
-                <li>{accountToDelete?.totalTodosCount} todo(s)</li>
-                <li>All teams, issues, meetings, and other data</li>
-              </ul>
-              <p className="mt-3 font-semibold text-destructive">This action cannot be undone.</p>
+            <AlertDialogDescription asChild>
+              <div>
+                <p>
+                  Are you sure you want to permanently delete <strong>{accountToDelete?.name}</strong>? 
+                  This will delete all associated data including:
+                </p>
+                <ul className="list-disc list-inside mt-2 space-y-1">
+                  <li>{accountToDelete?.userCount} user(s)</li>
+                  <li>{accountToDelete?.activeGoalsCount} active goal(s)</li>
+                  <li>{accountToDelete?.totalTodosCount} todo(s)</li>
+                  <li>All teams, issues, meetings, and other data</li>
+                </ul>
+                <p className="mt-3 font-semibold text-destructive">This action cannot be undone.</p>
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
