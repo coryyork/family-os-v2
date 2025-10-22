@@ -1490,12 +1490,15 @@ export default function ScorecardsPage() {
       
       {/* Create Measurable Sheet */}
       <Sheet open={showCreateMeasurable} onOpenChange={setShowCreateMeasurable}>
-        <SheetContent side="right" className="w-full sm:w-[540px] sm:max-w-[90vw] overflow-y-auto p-4 sm:p-6">
-          <SheetHeader>
-            <SheetTitle>Create Measurable</SheetTitle>
-          </SheetHeader>
+        <SheetContent side="right" className="w-full sm:w-[540px] sm:max-w-[90vw] p-0 flex flex-col">
+          <div className="p-4 sm:p-6 border-b">
+            <SheetHeader>
+              <SheetTitle>Create Measurable</SheetTitle>
+            </SheetHeader>
+          </div>
           
-          <div className="space-y-6 py-6">
+          <ScrollArea className="flex-1 px-4 sm:px-6">
+            <div className="space-y-6 py-6">
             {/* Title */}
             <div>
               <Label htmlFor="measurable-title">Title</Label>
@@ -1710,7 +1713,7 @@ export default function ScorecardsPage() {
             </div>
             
             {/* Action Buttons */}
-            <div className="flex justify-end gap-3 pt-4">
+            <div className="flex justify-end gap-3 pt-4 pb-6">
               <Button
                 variant="outline"
                 onClick={() => setShowCreateMeasurable(false)}
@@ -1724,7 +1727,8 @@ export default function ScorecardsPage() {
                 {createLineItemMutation.isPending ? "Creating..." : "Create Measurable"}
               </Button>
             </div>
-          </div>
+            </div>
+          </ScrollArea>
         </SheetContent>
       </Sheet>
       
