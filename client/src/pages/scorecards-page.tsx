@@ -1127,22 +1127,22 @@ export default function ScorecardsPage() {
 
                             {/* Desktop table view - hidden on mobile */}
                             <div className="hidden md:block overflow-x-auto">
-                              <table className="w-full border-collapse">
+                              <table className="w-full border-collapse table-fixed" style={{ minWidth: '800px' }}>
                               <thead>
                                 <tr className="border-b">
-                                  <th className="text-center p-3 font-medium w-12">
+                                  <th className="text-center p-3 font-medium" style={{ width: '50px' }}>
                                     <Checkbox
                                       checked={selectAllMode && assignments[scorecard.id]?.length > 0}
                                       onCheckedChange={(checked) => handleSelectAllAssignments(scorecard.id, checked as boolean)}
                                       data-testid={`checkbox-select-all-${scorecard.id}`}
                                     />
                                   </th>
-                                  <th className="text-left p-3 font-medium min-w-[200px]">
+                                  <th className="text-left p-3 font-medium" style={{ width: '250px' }}>
                                     Measurable
                                   </th>
                                   {/* Add Total column if any measurable has showTotal enabled */}
                                   {assignments[scorecard.id]?.some((a: any) => a.lineItem.showTotal) && (
-                                    <th className="text-center p-3 font-medium min-w-[90px] bg-blue-50 dark:bg-blue-900/20">
+                                    <th className="text-center p-3 font-medium bg-blue-50 dark:bg-blue-900/20" style={{ width: '100px' }}>
                                       <div className="text-xs font-semibold text-blue-700 dark:text-blue-300">
                                         Total
                                       </div>
@@ -1150,7 +1150,7 @@ export default function ScorecardsPage() {
                                   )}
                                   {/* Add Average column if any measurable has showAverage enabled */}
                                   {assignments[scorecard.id]?.some((a: any) => a.lineItem.showAverage) && (
-                                    <th className="text-center p-3 font-medium min-w-[90px] bg-green-50 dark:bg-green-900/20">
+                                    <th className="text-center p-3 font-medium bg-green-50 dark:bg-green-900/20" style={{ width: '100px' }}>
                                       <div className="text-xs font-semibold text-green-700 dark:text-green-300">
                                         Average
                                       </div>
@@ -1158,14 +1158,14 @@ export default function ScorecardsPage() {
                                   )}
                                   {/* Add Goal column if any measurable has showGoal enabled */}
                                   {assignments[scorecard.id]?.some((a: any) => a.lineItem.showGoal) && (
-                                    <th className="text-center p-3 font-medium min-w-[90px] bg-yellow-50 dark:bg-yellow-900/20">
+                                    <th className="text-center p-3 font-medium bg-yellow-50 dark:bg-yellow-900/20" style={{ width: '100px' }}>
                                       <div className="text-xs font-semibold text-yellow-700 dark:text-yellow-300">
                                         Goal
                                       </div>
                                     </th>
                                   )}
                                   {generateDatePeriods(scorecard.period).map((period) => (
-                                    <th key={period.dateKey} className="text-center p-3 font-medium min-w-[90px]">
+                                    <th key={period.dateKey} className="text-center p-3 font-medium" style={{ width: '110px' }}>
                                       <div className="text-xs text-muted-foreground">
                                         {period.displayDate}
                                       </div>
