@@ -1,26 +1,61 @@
-import { MailService } from '@sendgrid/mail';
-
-if (!process.env.SENDGRID_API_KEY) {
-  throw new Error("SENDGRID_API_KEY environment variable must be set");
-}
-
-const mailService = new MailService();
-mailService.setApiKey(process.env.SENDGRID_API_KEY!);
+import sgMail from '@sendgrid/mail';
 
 interface EmailParams {
   to: string;
-  from: string;
+  from?: string;
   subject: string;
   text?: string;
   html?: string;
 }
 
+let connectionSettings: any;
+
+async function getCredentials() {
+  const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
+  const xReplitToken = process.env.REPL_IDENTITY 
+    ? 'repl ' + process.env.REPL_IDENTITY 
+    : process.env.WEB_REPL_RENEWAL 
+    ? 'depl ' + process.env.WEB_REPL_RENEWAL 
+    : null;
+
+  if (!xReplitToken) {
+    throw new Error('X_REPLIT_TOKEN not found for repl/depl');
+  }
+
+  connectionSettings = await fetch(
+    'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=sendgrid',
+    {
+      headers: {
+        'Accept': 'application/json',
+        'X_REPLIT_TOKEN': xReplitToken
+      }
+    }
+  ).then(res => res.json()).then(data => data.items?.[0]);
+
+  if (!connectionSettings || (!connectionSettings.settings.api_key || !connectionSettings.settings.from_email)) {
+    throw new Error('SendGrid not connected');
+  }
+  return {apiKey: connectionSettings.settings.api_key, email: connectionSettings.settings.from_email};
+}
+
+async function getUncachableSendGridClient() {
+  const {apiKey, email} = await getCredentials();
+  sgMail.setApiKey(apiKey);
+  return {
+    client: sgMail,
+    fromEmail: email
+  };
+}
+
 export async function sendEmail(params: EmailParams): Promise<boolean> {
   try {
     console.log(`📧 Attempting to send email to: ${params.to}, subject: ${params.subject}`);
-    await mailService.send({
+    
+    const { client, fromEmail } = await getUncachableSendGridClient();
+    
+    await client.send({
       to: params.to,
-      from: params.from,
+      from: params.from || fromEmail,
       subject: params.subject,
       text: params.text || '',
       html: params.html || '',
@@ -154,7 +189,6 @@ export async function sendInvitationEmail(
 
   return await sendEmail({
     to: userEmail,
-    from: process.env.SENDGRID_FROM_EMAIL || 'cory@webware.io',
     subject,
     text: textContent,
     html: htmlContent,
@@ -172,7 +206,6 @@ export async function sendTodoAssignmentEmail(
 ): Promise<boolean> {
   const dueDateText = dueDate ? ` due ${new Date(dueDate).toLocaleDateString()}` : '';
   
-  // Construct the direct link to the todo
   const primaryDomain = process.env.REPLIT_DOMAINS 
     ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
     : 'your-app.replit.app';
@@ -241,17 +274,12 @@ DayZero.TEAM`;
 
   return sendEmail({
     to: assigneeEmail,
-    from: process.env.SENDGRID_FROM_EMAIL || 'cory@webware.io',
     subject,
     text,
     html,
   });
 }
 
-/**
- * Centralized function to handle todo assignment notifications
- * Sends both in-app notification and email when a todo is assigned to someone else
- */
 export async function notifyTodoAssignment(
   assigneeId: string,
   todoId: string,
@@ -269,7 +297,6 @@ export async function notifyTodoAssignment(
   }
 
   try {
-    // Get assignee and team details
     const assignee = await storage.getUser(assigneeId);
     const team = await storage.getTeam(teamId);
     
@@ -280,26 +307,22 @@ export async function notifyTodoAssignment(
       return false;
     }
 
-    // Security: Ensure assignee belongs to the same company as the requester
     if (team.companyId !== requesterCompanyId) {
       console.error(`🚨 SECURITY: Blocked cross-tenant notification attempt - team companyId ${team.companyId} !== requester companyId ${requesterCompanyId}`);
       return false;
     }
 
-    // Security: Verify assignee belongs to the company  
     if (assignee.companyId !== requesterCompanyId) {
       console.error(`🚨 SECURITY: Blocked cross-tenant notification attempt - assignee companyId ${assignee.companyId} !== requester companyId ${requesterCompanyId}`);
       return false;
     }
 
-    // Verify recipient field - use username as email (system design uses username as email)
     const recipientEmail = assignee.username;
     if (!recipientEmail || !recipientEmail.includes('@')) {
       console.error(`⚠️ Invalid email address for assignee ${assigneeId}: ${recipientEmail}`);
       return false;
     }
 
-    // Create in-app notification
     await storage.createNotification({
       userId: assignee.id,
       type: 'todo_assigned',
@@ -311,9 +334,8 @@ export async function notifyTodoAssignment(
       relatedEntityType: 'todo'
     });
 
-    // Send email notification
     const emailSent = await sendTodoAssignmentEmail(
-      recipientEmail, // email
+      recipientEmail,
       assignee.name,
       todoTitle,
       assignerName,
@@ -338,7 +360,6 @@ export async function sendMentionEmail(
   commentContent: string,
   todoId: string
 ): Promise<boolean> {
-  // Construct the direct link to the todo
   const primaryDomain = process.env.REPLIT_DOMAINS 
     ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
     : 'your-app.replit.app';
@@ -400,7 +421,6 @@ DayZero.TEAM`;
 
   return sendEmail({
     to: mentionedUserEmail,
-    from: process.env.SENDGRID_FROM_EMAIL || 'cory@webware.io',
     subject,
     text,
     html,
@@ -415,7 +435,6 @@ export async function sendGoalMentionEmail(
   commentContent: string,
   goalId: string
 ): Promise<boolean> {
-  // Construct the direct link to the goal
   const primaryDomain = process.env.REPLIT_DOMAINS 
     ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
     : 'your-app.replit.app';
@@ -477,7 +496,6 @@ DayZero.TEAM`;
 
   return sendEmail({
     to: mentionedUserEmail,
-    from: process.env.SENDGRID_FROM_EMAIL || 'cory@webware.io',
     subject,
     text,
     html,

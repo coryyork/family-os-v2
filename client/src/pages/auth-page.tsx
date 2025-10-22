@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { Redirect } from "wouter";
+import { Redirect, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -48,6 +48,7 @@ type ResetPasswordFormData = z.infer<typeof resetPasswordSchema>;
 
 export default function AuthPage() {
   const { user, loginMutation, registerMutation } = useAuth();
+  const [location] = useLocation();
   const [activeTab, setActiveTab] = useState("login");
   const [resetStep, setResetStep] = useState<"request" | "reset">("request");
   const [resetToken, setResetToken] = useState("");
@@ -150,6 +151,22 @@ export default function AuthPage() {
   const onResetPasswordSubmit = (data: ResetPasswordFormData) => {
     resetPasswordMutation.mutate(data);
   };
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const resetTokenFromUrl = params.get('reset');
+    
+    if (resetTokenFromUrl) {
+      setActiveTab("forgot-password");
+      setResetStep("reset");
+      resetPasswordForm.setValue('token', resetTokenFromUrl);
+      
+      toast({
+        title: "Reset link detected",
+        description: "Enter your new password to complete the reset.",
+      });
+    }
+  }, [location]);
 
   // Redirect if already authenticated (after all hooks are defined)
   if (user) {
