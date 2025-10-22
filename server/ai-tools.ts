@@ -808,6 +808,14 @@ export const aiToolFunctions: ToolFunction[] = [
       required: ["todoId", "updates"]
     },
     execute: async (params, context) => {
+      // Get todo details before update for cache invalidation
+      const allTodos = await storage.getUserTodos(context.userId);
+      const todo = allTodos.find((t: any) => t.id === params.todoId);
+      
+      if (!todo) {
+        throw new Error("Todo not found or access denied");
+      }
+      
       // Process the updates to handle date conversion
       const updates = { ...params.updates };
       
@@ -820,7 +828,32 @@ export const aiToolFunctions: ToolFunction[] = [
         }
       }
       
-      return await storage.updateTodo(params.todoId, updates);
+      const updatedTodo = await storage.updateTodo(params.todoId, updates);
+      
+      // Broadcast cache invalidation for todo-related data
+      const assigneeId = updates.assigneeId || todo.assigneeId;
+      const teamId = todo.teamId;
+      const cacheKeys = [
+        `/api/users/${context.userId}/todos`,
+        `/api/users/${assigneeId}/todos`,
+        `/api/teams/${teamId}/todos`,
+        `/api/dashboard/team-todos`,
+        `/api/dashboard/stats`,
+        `/api/dashboard/stats/${teamId}`,
+        `/api/dashboard/teammates`,
+        ...(todo.goalId ? [`/api/goals/${todo.goalId}/details`] : []),
+        ...(updates.goalId ? [`/api/goals/${updates.goalId}/details`] : [])
+      ];
+      
+      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, cacheKeys, {
+        action: 'update',
+        entityType: 'todo',
+        entityId: params.todoId,
+        userId: context.userId
+      });
+      
+      console.log(`update_todo: Successfully updated todo "${todo.title}" and broadcasted cache invalidation`);
+      return updatedTodo;
     }
   },
   
@@ -899,16 +932,40 @@ export const aiToolFunctions: ToolFunction[] = [
         }
       }
 
-      return await storage.createIssue({
+      const validatedAssigneeId = await validateAssigneeId(params.assigneeId, context.userId, context.companyId, storage);
+      
+      const issue = await storage.createIssue({
         title: params.title,
         description: params.description,
         teamId: teamId,
         priority: params.priority || "3",
-        assigneeId: await validateAssigneeId(params.assigneeId, context.userId, context.companyId, storage),
+        assigneeId: validatedAssigneeId,
         reporterId: context.userId,
         issueType: params.issueType || "short_term",
         goalId: params.goalId
       });
+      
+      // Broadcast cache invalidation for issue-related data
+      const cacheKeys = [
+        `/api/issues`,
+        `/api/teams/${teamId}/issues`,
+        `/api/teams/${teamId}/received-issues`,
+        `/api/teams/${teamId}/delegated-issues`,
+        `/api/users/assigned-issues`,
+        `/api/dashboard/stats`,
+        `/api/dashboard/stats/${teamId}`,
+        ...(params.goalId ? [`/api/goals/${params.goalId}/details`] : [])
+      ];
+      
+      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, cacheKeys, {
+        action: 'create',
+        entityType: 'issue',
+        entityId: issue.id,
+        userId: context.userId
+      });
+      
+      console.log(`create_issue: Successfully created issue "${params.title}" and broadcasted cache invalidation`);
+      return issue;
     }
   },
   
@@ -933,7 +990,42 @@ export const aiToolFunctions: ToolFunction[] = [
       required: ["issueId", "updates"]
     },
     execute: async (params, context) => {
-      return await storage.updateIssue(params.issueId, params.updates);
+      // Get issue details before update for cache invalidation
+      const teams = await storage.getUserTeams(context.userId);
+      const allIssues = [];
+      for (const team of teams) {
+        const teamIssues = await storage.getIssuesByTeam(team.id);
+        allIssues.push(...teamIssues);
+      }
+      const issue = allIssues.find((i: any) => i.id === params.issueId);
+      
+      if (!issue) {
+        throw new Error("Issue not found or access denied");
+      }
+      
+      const updatedIssue = await storage.updateIssue(params.issueId, params.updates);
+      
+      // Broadcast cache invalidation for issue-related data
+      const cacheKeys = [
+        `/api/issues`,
+        `/api/teams/${issue.teamId}/issues`,
+        `/api/teams/${issue.teamId}/received-issues`,
+        `/api/teams/${issue.teamId}/delegated-issues`,
+        `/api/users/assigned-issues`,
+        `/api/dashboard/stats`,
+        `/api/dashboard/stats/${issue.teamId}`,
+        ...(issue.goalId ? [`/api/goals/${issue.goalId}/details`] : [])
+      ];
+      
+      await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, cacheKeys, {
+        action: 'update',
+        entityType: 'issue',
+        entityId: params.issueId,
+        userId: context.userId
+      });
+      
+      console.log(`update_issue: Successfully updated issue "${issue.title}" and broadcasted cache invalidation`);
+      return updatedIssue;
     }
   },
   
