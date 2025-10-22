@@ -7710,12 +7710,12 @@ Example output:
     }
   });
 
-  // Middleware to check if user is a super admin
+  // Middleware to check if user is a super admin (restricted to cory@webware.io)
   const requireSuperAdmin = (req: any, res: any, next: any) => {
     if (!req.isAuthenticated()) {
       return res.status(401).json({ message: "Authentication required" });
     }
-    if (!req.user?.isSuperAdmin) {
+    if (req.user?.username !== "cory@webware.io") {
       return res.status(403).json({ message: "Super admin access required" });
     }
     next();

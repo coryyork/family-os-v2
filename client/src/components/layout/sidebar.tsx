@@ -526,8 +526,8 @@ function SidebarContent({
           </div>
         </div>
 
-        {/* Super Admin Section */}
-        {user?.isSuperAdmin && (
+        {/* Super Admin Section - Only for cory@webware.io */}
+        {user?.username === "cory@webware.io" && (
           <div className="mt-8">
             <div className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-2">
               <Shield className="w-3 h-3 text-destructive" />

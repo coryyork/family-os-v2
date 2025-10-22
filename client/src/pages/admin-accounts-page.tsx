@@ -31,9 +31,12 @@ export default function AdminAccountsPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [accountToDelete, setAccountToDelete] = useState<AccountStats | null>(null);
 
+  // Only allow cory@webware.io to access super admin accounts page
+  const isSuperAdmin = user?.username === "cory@webware.io";
+  
   const { data: accounts = [], isLoading } = useQuery<AccountStats[]>({
     queryKey: ["/api/admin/accounts"],
-    enabled: !!user?.isSuperAdmin,
+    enabled: isSuperAdmin,
   });
 
   const deleteMutation = useMutation({
@@ -72,7 +75,7 @@ export default function AdminAccountsPage() {
   const safeTeams = teams || [];
   const safeSelectedTeamId = selectedTeamId || "";
 
-  if (!user?.isSuperAdmin) {
+  if (!isSuperAdmin) {
     return (
       <div className="flex h-screen items-center justify-center">
         <Card className="w-full max-w-md">

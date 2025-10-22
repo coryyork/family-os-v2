@@ -33,6 +33,7 @@ Preferred communication style: Simple, everyday language.
 ## Authentication & Authorization
 - **Strategy**: Session-based with encrypted password storage (bcrypt-style hashing).
 - **Authorization**: Role-based access control (company admin, team leader, team member).
+- **Super Admin Access**: Platform-level super admin features (DayZero Accounts page) are restricted exclusively to cory@webware.io for security. Both backend middleware and frontend UI enforce this email-based restriction.
 - **Session Management**: PostgreSQL-backed session store.
 
 ## UI/UX Decisions
