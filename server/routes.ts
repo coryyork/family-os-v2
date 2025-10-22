@@ -7,7 +7,7 @@ import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, User, issues, teams } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies } from "@shared/schema";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
@@ -7810,7 +7810,7 @@ Example output:
           
           // Delete goal-related data
           await tx.delete(goalTeams).where(inArray(goalTeams.teamId, teamIds));
-          await tx.delete(milestones).where(inArray(milestones.goalId,
+          await tx.delete(goalMilestones).where(inArray(goalMilestones.goalId,
             tx.select({ id: goals.id }).from(goals).where(inArray(goals.teamId as any, teamIds))
           ));
           await tx.delete(goals).where(inArray(goals.teamId as any, teamIds));
@@ -7823,27 +7823,23 @@ Example output:
           
           // Delete scorecard-related data
           await tx.delete(scorecardEntries).where(inArray(scorecardEntries.measurableId,
-            tx.select({ id: scorecardMeasurables.id }).from(scorecardMeasurables).where(inArray(scorecardMeasurables.teamId, teamIds))
+            tx.select({ id: scorecardLineItems.id }).from(scorecardLineItems).where(inArray(scorecardLineItems.teamId, teamIds))
           ));
-          await tx.delete(scorecardMeasurables).where(inArray(scorecardMeasurables.teamId, teamIds));
+          await tx.delete(scorecardLineItems).where(inArray(scorecardLineItems.teamId, teamIds));
           
           // Delete meeting-related data
           if (meetingIds.length > 0) {
             await tx.delete(meetingAttendees).where(inArray(meetingAttendees.meetingId, meetingIds));
             await tx.delete(meetingSessions).where(inArray(meetingSessions.meetingId, meetingIds));
-            await tx.delete(meetingTodos).where(inArray(meetingTodos.meetingId, meetingIds));
-            await tx.delete(meetingIssues).where(inArray(meetingIssues.meetingId, meetingIds));
-            await tx.delete(meetingHeadlines).where(inArray(meetingHeadlines.meetingId, meetingIds));
-            await tx.delete(meetingNotes).where(inArray(meetingNotes.meetingId, meetingIds));
           }
           await tx.delete(meetings).where(inArray(meetings.teamId, teamIds));
           
-          // Delete time logs
-          await tx.delete(timeLogs).where(inArray(timeLogs.teamId, teamIds));
+          // Delete time entries
+          await tx.delete(timeEntries).where(inArray(timeEntries.teamId, teamIds));
           
-          // Delete process maps and steps
+          // Delete process maps and stages
           if (processMapIds.length > 0) {
-            await tx.delete(processSteps).where(inArray(processSteps.processMapId, processMapIds));
+            await tx.delete(processStages).where(inArray(processStages.processMapId, processMapIds));
           }
           await tx.delete(processMaps).where(inArray(processMaps.teamId, teamIds));
           
@@ -7851,7 +7847,7 @@ Example output:
           await tx.delete(teamMembers).where(inArray(teamMembers.teamId, teamIds));
           
           // Delete knowledge base items
-          await tx.delete(knowledgeBaseItems).where(inArray(knowledgeBaseItems.teamId, teamIds));
+          await tx.delete(aiKnowledgeItems).where(inArray(aiKnowledgeItems.teamId, teamIds));
         }
         
         // Delete teams
