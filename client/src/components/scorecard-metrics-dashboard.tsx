@@ -418,22 +418,22 @@ export default function ScorecardMetricsDashboard() {
             <tbody>
               {periodMetrics.map((metric) => (
                 <tr key={metric.id} className="group hover:bg-muted/50">
-                  <td className="p-2 border-b">
+                  <td className="p-2 border-b min-w-[180px]">
                     <div className="flex items-center gap-2">
                       {getUnitIcon(metric.unitType || 'number')}
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1">
-                          <div className="font-medium text-sm truncate" title={metric.title}>
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <div className="font-medium text-sm" title={metric.title}>
                             {metric.title}
                           </div>
                           {metric.isPulse && metric.periodInterval !== 'daily' && (
-                            <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded">
+                            <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded whitespace-nowrap">
                               CALC
                             </span>
                           )}
                         </div>
                         {metric.description && (
-                          <div className="text-xs text-muted-foreground truncate">
+                          <div className="text-xs text-muted-foreground line-clamp-2">
                             {metric.description}
                           </div>
                         )}
@@ -555,12 +555,12 @@ export default function ScorecardMetricsDashboard() {
                 <div className="flex items-center gap-2">
                   {getUnitIcon(metric.unitType || 'number')}
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1">
-                      <div className="font-medium text-sm truncate">
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <div className="font-medium text-sm">
                         {metric.title}
                       </div>
                       {metric.isPulse && metric.periodInterval !== 'daily' && (
-                        <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded">
+                        <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded whitespace-nowrap">
                           CALC
                         </span>
                       )}
