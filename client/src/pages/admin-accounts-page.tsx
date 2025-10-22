@@ -38,9 +38,7 @@ export default function AdminAccountsPage() {
 
   const deleteMutation = useMutation({
     mutationFn: async (accountId: string) => {
-      await apiRequest(`/api/admin/accounts/${accountId}`, {
-        method: "DELETE",
-      });
+      await apiRequest("DELETE", `/api/admin/accounts/${accountId}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/accounts"] });
