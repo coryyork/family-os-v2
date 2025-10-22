@@ -1175,7 +1175,7 @@ export default function ScorecardsPage() {
                                     </th>
                                   )}
                                   {generateDatePeriods(scorecard.period).map((period) => (
-                                    <th key={period.dateKey} className="text-center p-3 font-medium" style={{ width: '110px' }}>
+                                    <th key={period.dateKey} className="text-center p-3 font-medium" style={{ width: '140px' }}>
                                       <div className="text-xs text-muted-foreground">
                                         {period.displayDate}
                                       </div>

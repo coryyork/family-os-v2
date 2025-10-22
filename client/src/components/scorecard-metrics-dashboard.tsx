@@ -409,7 +409,7 @@ export default function ScorecardMetricsDashboard() {
                 </th>
                 <th className="text-center p-2 border-b font-medium bg-yellow-50 dark:bg-yellow-900/20">Goal</th>
                 {periods.map((period) => (
-                  <th key={period.dateKey} className="text-center p-2 border-b font-medium min-w-[100px]">
+                  <th key={period.dateKey} className="text-center p-2 border-b font-medium min-w-[140px]">
                     {period.displayDate}
                   </th>
                 ))}
