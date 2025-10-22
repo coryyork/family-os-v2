@@ -356,11 +356,16 @@ export function VoiceAssistant() {
     
     // Stop microphone stream IMMEDIATELY
     if (streamRef.current) {
-      streamRef.current.getTracks().forEach(track => {
-        track.stop();
-        console.log('🎤 Microphone track stopped');
+      const tracks = streamRef.current.getTracks();
+      console.log(`🎤 Stopping ${tracks.length} microphone track(s)...`);
+      tracks.forEach((track, index) => {
+        // Force stop each track and ensure it's actually stopped
+        track.enabled = false; // Disable track first
+        track.stop(); // Then stop it
+        console.log(`🎤 Microphone track ${index + 1}/${tracks.length} stopped: ${track.label}, state: ${track.readyState}`);
       });
       streamRef.current = null;
+      console.log('🎤 All microphone tracks stopped and stream cleared');
     }
     
     // Close AudioContext (async but initiate immediately)
@@ -461,7 +466,11 @@ export function VoiceAssistant() {
               <Button
                 variant="destructive"
                 size="sm"
-                onClick={() => setVoiceEnabled(false)}
+                onClick={() => {
+                  // Immediately cleanup resources before disabling
+                  cleanupSync();
+                  setVoiceEnabled(false);
+                }}
                 data-testid="button-stop-voice"
               >
                 Stop
