@@ -85,9 +85,12 @@ export default function ScorecardMetricsDashboard() {
       // First, populate with fetched data
       Object.entries(allEntries).forEach(([metricId, entries]) => {
         entries.forEach(entry => {
-          // Extract date directly from ISO string to avoid timezone conversion
-          // entry.periodStart is like "2024-10-13T00:00:00.000Z"
-          const dateKey = entry.periodStart.split('T')[0]; // Gets "2024-10-13"
+          // Extract date from Date object or string to avoid timezone conversion
+          // entry.periodStart is a Date object from the database
+          const periodStartStr = entry.periodStart instanceof Date 
+            ? entry.periodStart.toISOString() 
+            : String(entry.periodStart);
+          const dateKey = periodStartStr.split('T')[0]; // Gets "2024-10-13"
           const entryKey = `${metricId}-${dateKey}`;
           newDailyData[entryKey] = entry.value || '';
         });
@@ -550,8 +553,8 @@ export default function ScorecardMetricsDashboard() {
                           )}
                           placeholder={isCalculated ? "Auto" : "0"}
                           data-testid={`input-${metric.id}-${period.dateKey}`}
-                          disabled={metric.isEditable === false || isCalculated}
-                          readOnly={metric.isEditable === false || isCalculated}
+                          disabled={(metric.isEditable === false || isCalculated) ? true : undefined}
+                          readOnly={(metric.isEditable === false || isCalculated) ? true : undefined}
                           title={isCalculated ? "Calculated from daily entries" : undefined}
                         />
                         {isCalculated && currentValue && (
@@ -675,8 +678,8 @@ export default function ScorecardMetricsDashboard() {
                           )}
                           placeholder={isCalculated ? "Auto" : "0"}
                           data-testid={`input-mobile-${metric.id}-${period.dateKey}`}
-                          disabled={metric.isEditable === false || isCalculated}
-                          readOnly={metric.isEditable === false || isCalculated}
+                          disabled={(metric.isEditable === false || isCalculated) ? true : undefined}
+                          readOnly={(metric.isEditable === false || isCalculated) ? true : undefined}
                           title={isCalculated ? "Calculated from daily entries" : undefined}
                         />
                         {isCalculated && currentValue && (
