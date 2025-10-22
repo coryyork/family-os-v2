@@ -7794,26 +7794,27 @@ Example output:
         
         if (teamIds.length > 0) {
           // Pre-fetch IDs we'll need for cascading deletes
+          const todoIds = (await tx.select({ id: todos.id }).from(todos).where(inArray(todos.teamId, teamIds))).map(t => t.id);
+          const goalIds = (await tx.select({ id: goals.id }).from(goals).where(inArray(goals.teamId as any, teamIds))).map(g => g.id);
+          const scorecardLineItemIds = (await tx.select({ id: scorecardLineItems.id }).from(scorecardLineItems).where(inArray(scorecardLineItems.teamId, teamIds))).map(s => s.id);
           const meetingIds = (await tx.select({ id: meetings.id }).from(meetings).where(inArray(meetings.teamId, teamIds))).map(m => m.id);
           const processMapIds = (await tx.select({ id: processMaps.id }).from(processMaps).where(inArray(processMaps.teamId, teamIds))).map(pm => pm.id);
           
           // Delete all data related to teams (in order of dependencies)
           
           // Delete todo-related data
-          await tx.delete(todoComments).where(inArray(todoComments.todoId, 
-            tx.select({ id: todos.id }).from(todos).where(inArray(todos.teamId, teamIds))
-          ));
-          await tx.delete(todoActivities).where(inArray(todoActivities.todoId,
-            tx.select({ id: todos.id }).from(todos).where(inArray(todos.teamId, teamIds))
-          ));
-          await tx.delete(todos).where(inArray(todos.teamId, teamIds));
+          if (todoIds.length > 0) {
+            await tx.delete(todoComments).where(inArray(todoComments.todoId, todoIds));
+            await tx.delete(todoActivities).where(inArray(todoActivities.todoId, todoIds));
+            await tx.delete(todos).where(inArray(todos.id, todoIds));
+          }
           
           // Delete goal-related data
           await tx.delete(goalTeams).where(inArray(goalTeams.teamId, teamIds));
-          await tx.delete(goalMilestones).where(inArray(goalMilestones.goalId,
-            tx.select({ id: goals.id }).from(goals).where(inArray(goals.teamId as any, teamIds))
-          ));
-          await tx.delete(goals).where(inArray(goals.teamId as any, teamIds));
+          if (goalIds.length > 0) {
+            await tx.delete(goalMilestones).where(inArray(goalMilestones.goalId, goalIds));
+            await tx.delete(goals).where(inArray(goals.id, goalIds));
+          }
           
           // Delete issues
           await tx.delete(issues).where(inArray(issues.teamId, teamIds));
@@ -7822,17 +7823,17 @@ Example output:
           await tx.delete(dailyPulseReports).where(inArray(dailyPulseReports.teamId, teamIds));
           
           // Delete scorecard-related data
-          await tx.delete(scorecardEntries).where(inArray(scorecardEntries.measurableId,
-            tx.select({ id: scorecardLineItems.id }).from(scorecardLineItems).where(inArray(scorecardLineItems.teamId, teamIds))
-          ));
-          await tx.delete(scorecardLineItems).where(inArray(scorecardLineItems.teamId, teamIds));
+          if (scorecardLineItemIds.length > 0) {
+            await tx.delete(scorecardEntries).where(inArray(scorecardEntries.measurableId, scorecardLineItemIds));
+            await tx.delete(scorecardLineItems).where(inArray(scorecardLineItems.id, scorecardLineItemIds));
+          }
           
           // Delete meeting-related data
           if (meetingIds.length > 0) {
             await tx.delete(meetingAttendees).where(inArray(meetingAttendees.meetingId, meetingIds));
             await tx.delete(meetingSessions).where(inArray(meetingSessions.meetingId, meetingIds));
+            await tx.delete(meetings).where(inArray(meetings.id, meetingIds));
           }
-          await tx.delete(meetings).where(inArray(meetings.teamId, teamIds));
           
           // Delete time entries
           await tx.delete(timeEntries).where(inArray(timeEntries.teamId, teamIds));
@@ -7840,8 +7841,8 @@ Example output:
           // Delete process maps and stages
           if (processMapIds.length > 0) {
             await tx.delete(processStages).where(inArray(processStages.processMapId, processMapIds));
+            await tx.delete(processMaps).where(inArray(processMaps.id, processMapIds));
           }
-          await tx.delete(processMaps).where(inArray(processMaps.teamId, teamIds));
           
           // Delete team members
           await tx.delete(teamMembers).where(inArray(teamMembers.teamId, teamIds));
