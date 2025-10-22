@@ -594,7 +594,11 @@ export default function GoalsPage() {
                         <div className="flex items-start justify-between mb-3">
                           <div className="flex-1">
                             <div className="flex items-center gap-2 mb-1">
-                              <h3 className="font-semibold text-xl text-foreground" data-testid={`text-goal-title-${goal.id}`}>
+                              <h3 
+                                className="font-semibold text-xl text-foreground cursor-pointer hover:text-cyan-500 transition-colors" 
+                                onClick={() => setLocation(`/goals/${goal.id}`)}
+                                data-testid={`text-goal-title-${goal.id}`}
+                              >
                                 {goal.title}
                               </h3>
                               {selectedTeamId === "ALL" && (goal as any).teams && (goal as any).teams.length > 0 && (
