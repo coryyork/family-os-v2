@@ -545,6 +545,16 @@ export default function ScorecardsPage() {
       return newDailyData;
     });
   }, [entries, dirtyFields]);
+
+  // Clean up all timeouts when component unmounts
+  useEffect(() => {
+    return () => {
+      // Clear all pending save timeouts
+      Object.values(saveTimeoutsRef.current).forEach(timeout => {
+        clearTimeout(timeout);
+      });
+    };
+  }, []);
   
   const { data: userLineItems = [] } = useQuery<ScorecardLineItem[]>({
     queryKey: [`/api/users/${user?.id}/scorecard-line-items`],
@@ -1109,9 +1119,16 @@ export default function ScorecardsPage() {
                                             value={currentValue}
                                             onChange={(e) => {
                                               const value = e.target.value;
+                                              // Create local copy of the key to avoid closure issues
+                                              const localEntryKey = `${assignment.lineItem.id}-${period.dateKey}`;
+                                              
+                                              // Mark field as dirty to prevent data loss during refresh
+                                              setDirtyFields(prev => ({ ...prev, [localEntryKey]: true }));
+                                              
+                                              // Update local state with explicit key
                                               setDailyData(prev => ({
                                                 ...prev,
-                                                [entryKey]: value
+                                                [localEntryKey]: value
                                               }));
                                               
                                               debouncedSaveEntry(
@@ -1409,14 +1426,16 @@ export default function ScorecardsPage() {
                                             value={currentValue}
                                             onChange={(e) => {
                                               const value = e.target.value;
+                                              // Create local copy of the key to avoid closure issues
+                                              const localEntryKey = `${assignment.lineItem.id}-${period.dateKey}`;
                                               
                                               // Mark field as dirty to prevent data loss during refresh
-                                              setDirtyFields(prev => ({ ...prev, [entryKey]: true }));
+                                              setDirtyFields(prev => ({ ...prev, [localEntryKey]: true }));
                                               
-                                              // Update local state
+                                              // Update local state with explicit key
                                               setDailyData(prev => ({
                                                 ...prev,
-                                                [entryKey]: value
+                                                [localEntryKey]: value
                                               }));
                                               
                                               // Auto-save after typing stops
