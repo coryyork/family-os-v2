@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Goal, User, Team, GoalMilestone } from "../../../shared/schema";
@@ -55,6 +56,8 @@ export default function GoalsPage() {
   const [showArchived, setShowArchived] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<string>("priority");
   const [showNewItemDialog, setShowNewItemDialog] = useState<boolean>(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState<boolean>(false);
+  const [goalToDelete, setGoalToDelete] = useState<GoalWithMilestones | null>(null);
 
 
   // Get team members for current team
@@ -202,15 +205,31 @@ export default function GoalsPage() {
         title: "Success",
         description: "Goal deleted successfully",
       });
+      setDeleteDialogOpen(false);
+      setGoalToDelete(null);
     },
-    onError: (error) => {
+    onError: (error: Error) => {
       toast({
         title: "Error",
-        description: "Failed to delete goal",
+        description: error.message || "Failed to delete goal",
         variant: "destructive",
       });
+      setDeleteDialogOpen(false);
+      setGoalToDelete(null);
     },
   });
+
+  // Handlers for delete confirmation
+  const handleDeleteClick = (goal: GoalWithMilestones) => {
+    setGoalToDelete(goal);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleConfirmDelete = () => {
+    if (goalToDelete) {
+      deleteGoalMutation.mutate(goalToDelete.id);
+    }
+  };
 
   const archiveCompletedGoalsMutation = useMutation({
     mutationFn: async () => {
@@ -645,7 +664,7 @@ export default function GoalsPage() {
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => deleteGoalMutation.mutate(goal.id)}
+                            onClick={() => handleDeleteClick(goal)}
                             className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
                             data-testid={`button-delete-goal-${goal.id}`}
                           >
@@ -970,6 +989,34 @@ export default function GoalsPage() {
           queryClient.invalidateQueries({ queryKey: ["/api/teams", selectedTeamId] });
         }}
       />
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Goal?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete "{goalToDelete?.title}"? This action cannot be undone.
+              {goalToDelete?.milestones && goalToDelete.milestones.length > 0 && (
+                <span className="block mt-2 font-medium text-amber-600 dark:text-amber-400">
+                  This goal has {goalToDelete.milestones.length} milestone{goalToDelete.milestones.length > 1 ? 's' : ''} that will also be deleted.
+                </span>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-delete-goal">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deleteGoalMutation.isPending}
+              data-testid="button-confirm-delete-goal"
+            >
+              {deleteGoalMutation.isPending ? "Deleting..." : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

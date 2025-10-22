@@ -130,7 +130,7 @@ export const todos = pgTable("todos", {
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   assigneeId: varchar("assignee_id").references(() => users.id),
   createdBy: varchar("created_by").references(() => users.id).notNull(),
-  goalId: varchar("goal_id").references(() => goals.id),
+  goalId: varchar("goal_id").references(() => goals.id, { onDelete: "set null" }),
   issueId: varchar("issue_id").references(() => issues.id), // For todos created from issues
   limitlessLifelogId: text("limitless_lifelog_id"), // For todos created from Limitless recordings
   priority: priorityEnum("priority").default("3"),
@@ -160,7 +160,7 @@ export const issues = pgTable("issues", {
   teamId: varchar("team_id").references(() => teams.id).notNull(),
   assigneeId: varchar("assignee_id").references(() => users.id),
   reporterId: varchar("reporter_id").references(() => users.id),
-  goalId: varchar("goal_id").references(() => goals.id),
+  goalId: varchar("goal_id").references(() => goals.id, { onDelete: "set null" }),
   issueType: issueTypeEnum("issue_type").default("short_term"),
   idsStage: idsStageEnum("ids_stage").default("identify"),
   initialSymptom: text("initial_symptom"),
