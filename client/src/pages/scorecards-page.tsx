@@ -1117,7 +1117,7 @@ export default function ScorecardsPage() {
 
                                   {/* Data input grid - latest 6 periods first */}
                                   <div className="grid grid-cols-2 gap-2">
-                                    {generateDatePeriods(scorecard.period, 6).map((period) => {
+                                    {generateDatePeriods(scorecard.period, 6).map((period, periodIndex) => {
                                       const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
                                       const existingEntry = entries.find((e: any) => 
                                         e.lineItemId === assignment.lineItem.id && 
@@ -1125,42 +1125,57 @@ export default function ScorecardsPage() {
                                       );
                                       const currentValue = dailyData[entryKey] || existingEntry?.value || '';
                                       
-                                      // Create a handler function with captured values to avoid closure issues
-                                      const handleChange = (lineItemId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
+                                      // Create a completely isolated handler for this specific input
+                                      const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
                                         const value = e.target.value;
-                                        const fieldKey = `${lineItemId}-${dateKey}`;
+                                        // Use explicit values captured at render time, not from closure
+                                        const myLineItemId = assignment.lineItem.id;
+                                        const myDateKey = period.dateKey;
+                                        const myFieldKey = `${myLineItemId}-${myDateKey}`;
+                                        
+                                        console.log('=== SCORECARD INPUT CHANGE DEBUG ===');
+                                        console.log('Field being updated:', myFieldKey);
+                                        console.log('New value:', value);
+                                        console.log('LineItem ID:', myLineItemId);
+                                        console.log('Date Key:', myDateKey);
+                                        console.log('Period Index:', periodIndex);
                                         
                                         // Mark field as dirty to prevent data loss during refresh
-                                        setDirtyFields(prev => ({ ...prev, [fieldKey]: true }));
+                                        setDirtyFields(prev => ({ ...prev, [myFieldKey]: true }));
                                         
-                                        // Update local state with explicit key
-                                        setDailyData(prev => ({
-                                          ...prev,
-                                          [fieldKey]: value
-                                        }));
+                                        // Update ONLY this specific field, nothing else
+                                        setDailyData(prev => {
+                                          console.log('Previous state keys:', Object.keys(prev).filter(k => k.startsWith(myLineItemId)));
+                                          const newData = { ...prev };
+                                          newData[myFieldKey] = value;
+                                          console.log('Updated state keys:', Object.keys(newData).filter(k => k.startsWith(myLineItemId)));
+                                          console.log('State values for this lineItem:', Object.entries(newData).filter(([k]) => k.startsWith(myLineItemId)));
+                                          return newData;
+                                        });
                                         
                                         debouncedSaveEntry(
                                           scorecard.id,
-                                          lineItemId,
-                                          dateKey,
+                                          myLineItemId,
+                                          myDateKey,
                                           value,
                                           scorecard.period
                                         );
                                       };
                                       
                                       return (
-                                        <div key={period.dateKey} className="space-y-1">
+                                        <div key={`${assignment.id}-${period.dateKey}-${periodIndex}-mobile`} className="space-y-1">
                                           <label className="text-xs text-muted-foreground">
                                             {period.displayDate}
                                           </label>
                                           <Input
                                             type="text"
                                             value={currentValue}
-                                            onChange={handleChange(assignment.lineItem.id, period.dateKey)}
+                                            onChange={handleChange}
                                             className={getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule)}
                                             placeholder="0"
                                             disabled={assignment.lineItem.isEditable === false}
                                             readOnly={assignment.lineItem.isEditable === false}
+                                            data-testid={`input-mobile-${assignment.lineItem.id}-${period.dateKey}`}
                                           />
                                         </div>
                                       );
@@ -1429,7 +1444,7 @@ export default function ScorecardsPage() {
                                       </td>
                                     )}
                                     
-                                    {generateDatePeriods(scorecard.period).map((period) => {
+                                    {generateDatePeriods(scorecard.period).map((period, periodIndex) => {
                                       const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
                                       const existingEntry = entries.find((e: any) => 
                                         e.lineItemId === assignment.lineItem.id && 
@@ -1437,40 +1452,55 @@ export default function ScorecardsPage() {
                                       );
                                       const currentValue = dailyData[entryKey] || existingEntry?.value || '';
                                       
-                                      // Create a handler function with captured values to avoid closure issues
-                                      const handleChange = (lineItemId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
+                                      // Create a completely isolated handler for this specific input
+                                      const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
                                         const value = e.target.value;
-                                        const fieldKey = `${lineItemId}-${dateKey}`;
+                                        // Use explicit values captured at render time, not from closure
+                                        const myLineItemId = assignment.lineItem.id;
+                                        const myDateKey = period.dateKey;
+                                        const myFieldKey = `${myLineItemId}-${myDateKey}`;
+                                        
+                                        console.log('=== DESKTOP SCORECARD INPUT CHANGE DEBUG ===');
+                                        console.log('Field being updated:', myFieldKey);
+                                        console.log('New value:', value);
+                                        console.log('LineItem ID:', myLineItemId);
+                                        console.log('Date Key:', myDateKey);
+                                        console.log('Period Index:', periodIndex);
                                         
                                         // Mark field as dirty to prevent data loss during refresh
-                                        setDirtyFields(prev => ({ ...prev, [fieldKey]: true }));
+                                        setDirtyFields(prev => ({ ...prev, [myFieldKey]: true }));
                                         
-                                        // Update local state with explicit key
-                                        setDailyData(prev => ({
-                                          ...prev,
-                                          [fieldKey]: value
-                                        }));
+                                        // Update ONLY this specific field, nothing else
+                                        setDailyData(prev => {
+                                          console.log('Previous state keys:', Object.keys(prev).filter(k => k.startsWith(myLineItemId)));
+                                          const newData = { ...prev };
+                                          newData[myFieldKey] = value;
+                                          console.log('Updated state keys:', Object.keys(newData).filter(k => k.startsWith(myLineItemId)));
+                                          console.log('State values for this lineItem:', Object.entries(newData).filter(([k]) => k.startsWith(myLineItemId)));
+                                          return newData;
+                                        });
                                         
                                         // Auto-save after typing stops
                                         debouncedSaveEntry(
                                           scorecard.id,
-                                          lineItemId,
-                                          dateKey,
+                                          myLineItemId,
+                                          myDateKey,
                                           value,
                                           scorecard.period
                                         );
                                       };
                                       
                                       return (
-                                        <td key={period.dateKey} className="p-2">
+                                        <td key={`${assignment.id}-${period.dateKey}-${periodIndex}`} className="p-2">
                                           <Input
                                             type="text"
                                             value={currentValue}
-                                            onChange={handleChange(assignment.lineItem.id, period.dateKey)}
+                                            onChange={handleChange}
                                             className={getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule).replace('h-9', 'w-full min-h-[2rem]')}
                                             placeholder="0"
                                             disabled={assignment.lineItem.isEditable === false}
                                             readOnly={assignment.lineItem.isEditable === false}
+                                            data-testid={`input-${assignment.lineItem.id}-${period.dateKey}`}
                                           />
                                         </td>
                                       );
