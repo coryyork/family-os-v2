@@ -7704,6 +7704,81 @@ Example output:
     }
   });
 
+  // Middleware to check if user is a super admin
+  const requireSuperAdmin = (req: any, res: any, next: any) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: "Authentication required" });
+    }
+    if (!req.user?.isSuperAdmin) {
+      return res.status(403).json({ message: "Super admin access required" });
+    }
+    next();
+  };
+
+  // Super Admin Routes
+  // Get all accounts/companies with statistics
+  app.get("/api/admin/accounts", requireSuperAdmin, async (req, res, next) => {
+    try {
+      const allCompanies = await storage.getAllCompanies();
+      
+      const accountsWithStats = await Promise.all(
+        allCompanies.map(async (company) => {
+          // Get all users in this company
+          const companyUsers = await storage.getUsersByCompany(company.id);
+          
+          // Get last login date from any user in the org
+          const lastLoginDates = companyUsers
+            .map(u => u.lastLogin)
+            .filter(Boolean) as Date[];
+          const lastLogin = lastLoginDates.length > 0
+            ? new Date(Math.max(...lastLoginDates.map(d => d.getTime())))
+            : null;
+          
+          // Get all teams for this company
+          const companyTeams = await db.query.teams.findMany({
+            where: (teams, { eq }) => eq(teams.companyId, company.id)
+          });
+          const teamIds = companyTeams.map(t => t.id);
+          
+          // Count active goals (not archived, not completed/failed/cancelled)
+          let activeGoals = [];
+          if (teamIds.length > 0) {
+            activeGoals = await db.query.goals.findMany({
+              where: (goals, { and, inArray, eq, notInArray }) => 
+                and(
+                  inArray(goals.teamId as any, teamIds),
+                  eq(goals.archived, false),
+                  notInArray(goals.status, ['completed', 'failed', 'cancelled'])
+                )
+            });
+          }
+          
+          // Count total todos created
+          let totalTodos = [];
+          if (teamIds.length > 0) {
+            totalTodos = await db.query.todos.findMany({
+              where: (todos, { inArray }) => inArray(todos.teamId, teamIds)
+            });
+          }
+          
+          return {
+            id: company.id,
+            name: company.name,
+            dateCreated: company.createdAt,
+            lastLogin,
+            userCount: companyUsers.length,
+            activeGoalsCount: activeGoals.length,
+            totalTodosCount: totalTodos.length,
+          };
+        })
+      );
+      
+      res.json(accountsWithStats);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Helper function to broadcast presence updates
   function broadcastPresenceUpdate(companyId: string, userId: string, isOnline: boolean) {
     const message = JSON.stringify({

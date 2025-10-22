@@ -50,6 +50,7 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   companyId: varchar("company_id").references(() => companies.id).notNull(),
   role: userRoleEnum("role").default("team_member"),
+  isSuperAdmin: boolean("is_super_admin").default(false), // Platform-level super admin
   profilePhotoPath: text("profile_photo_path"),
   phoneNumber: text("phone_number"),
   timezone: text("timezone"), // IANA timezone strings like "America/New_York"

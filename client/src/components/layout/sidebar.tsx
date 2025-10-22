@@ -28,7 +28,8 @@ import {
   ChevronRight,
   Activity,
   GitBranch,
-  Headphones
+  Headphones,
+  Shield
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -524,6 +525,32 @@ function SidebarContent({
             })}
           </div>
         </div>
+
+        {/* Super Admin Section */}
+        {user?.isSuperAdmin && (
+          <div className="mt-8">
+            <div className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3 flex items-center gap-2">
+              <Shield className="w-3 h-3 text-destructive" />
+              Super Admin
+            </div>
+            <div className="space-y-2">
+              <Link
+                href="/admin/accounts"
+                className={cn(
+                  "flex items-center space-x-3 px-3 py-2 rounded-md transition-colors",
+                  location === "/admin/accounts"
+                    ? "bg-destructive text-destructive-foreground"
+                    : "text-card-foreground hover:bg-accent hover:text-accent-foreground"
+                )}
+                data-testid="nav-admin-accounts"
+                onClick={closeMobileMenu}
+              >
+                <Shield className="w-4 h-4" />
+                <span>DayZero Accounts</span>
+              </Link>
+            </div>
+          </div>
+        )}
       </nav>
 
       {/* User Profile */}
