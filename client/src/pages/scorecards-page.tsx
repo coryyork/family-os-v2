@@ -1125,6 +1125,29 @@ export default function ScorecardsPage() {
                                       );
                                       const currentValue = dailyData[entryKey] || existingEntry?.value || '';
                                       
+                                      // Create a handler function with captured values to avoid closure issues
+                                      const handleChange = (lineItemId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
+                                        const value = e.target.value;
+                                        const fieldKey = `${lineItemId}-${dateKey}`;
+                                        
+                                        // Mark field as dirty to prevent data loss during refresh
+                                        setDirtyFields(prev => ({ ...prev, [fieldKey]: true }));
+                                        
+                                        // Update local state with explicit key
+                                        setDailyData(prev => ({
+                                          ...prev,
+                                          [fieldKey]: value
+                                        }));
+                                        
+                                        debouncedSaveEntry(
+                                          scorecard.id,
+                                          lineItemId,
+                                          dateKey,
+                                          value,
+                                          scorecard.period
+                                        );
+                                      };
+                                      
                                       return (
                                         <div key={period.dateKey} className="space-y-1">
                                           <label className="text-xs text-muted-foreground">
@@ -1133,28 +1156,7 @@ export default function ScorecardsPage() {
                                           <Input
                                             type="text"
                                             value={currentValue}
-                                            onChange={(e) => {
-                                              const value = e.target.value;
-                                              // Create local copy of the key to avoid closure issues
-                                              const localEntryKey = `${assignment.lineItem.id}-${period.dateKey}`;
-                                              
-                                              // Mark field as dirty to prevent data loss during refresh
-                                              setDirtyFields(prev => ({ ...prev, [localEntryKey]: true }));
-                                              
-                                              // Update local state with explicit key
-                                              setDailyData(prev => ({
-                                                ...prev,
-                                                [localEntryKey]: value
-                                              }));
-                                              
-                                              debouncedSaveEntry(
-                                                scorecard.id,
-                                                assignment.lineItem.id,
-                                                period.dateKey,
-                                                value,
-                                                scorecard.period
-                                              );
-                                            }}
+                                            onChange={handleChange(assignment.lineItem.id, period.dateKey)}
                                             className={getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule)}
                                             placeholder="0"
                                             disabled={assignment.lineItem.isEditable === false}
@@ -1435,34 +1437,36 @@ export default function ScorecardsPage() {
                                       );
                                       const currentValue = dailyData[entryKey] || existingEntry?.value || '';
                                       
+                                      // Create a handler function with captured values to avoid closure issues
+                                      const handleChange = (lineItemId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
+                                        const value = e.target.value;
+                                        const fieldKey = `${lineItemId}-${dateKey}`;
+                                        
+                                        // Mark field as dirty to prevent data loss during refresh
+                                        setDirtyFields(prev => ({ ...prev, [fieldKey]: true }));
+                                        
+                                        // Update local state with explicit key
+                                        setDailyData(prev => ({
+                                          ...prev,
+                                          [fieldKey]: value
+                                        }));
+                                        
+                                        // Auto-save after typing stops
+                                        debouncedSaveEntry(
+                                          scorecard.id,
+                                          lineItemId,
+                                          dateKey,
+                                          value,
+                                          scorecard.period
+                                        );
+                                      };
+                                      
                                       return (
                                         <td key={period.dateKey} className="p-2">
                                           <Input
                                             type="text"
                                             value={currentValue}
-                                            onChange={(e) => {
-                                              const value = e.target.value;
-                                              // Create local copy of the key to avoid closure issues
-                                              const localEntryKey = `${assignment.lineItem.id}-${period.dateKey}`;
-                                              
-                                              // Mark field as dirty to prevent data loss during refresh
-                                              setDirtyFields(prev => ({ ...prev, [localEntryKey]: true }));
-                                              
-                                              // Update local state with explicit key
-                                              setDailyData(prev => ({
-                                                ...prev,
-                                                [localEntryKey]: value
-                                              }));
-                                              
-                                              // Auto-save after typing stops
-                                              debouncedSaveEntry(
-                                                scorecard.id,
-                                                assignment.lineItem.id,
-                                                period.dateKey,
-                                                value,
-                                                scorecard.period
-                                              );
-                                            }}
+                                            onChange={handleChange(assignment.lineItem.id, period.dateKey)}
                                             className={getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule).replace('h-9', 'w-full min-h-[2rem]')}
                                             placeholder="0"
                                             disabled={assignment.lineItem.isEditable === false}

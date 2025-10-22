@@ -515,33 +515,35 @@ export default function ScorecardMetricsDashboard() {
                     const currentValue = dailyData[entryKey] || '';
                     const isCalculated = metric.isPulse && metric.periodInterval !== 'daily';
                     
+                    // Create a handler function with captured values to avoid closure issues
+                    const handleChange = (metricId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
+                      const value = e.target.value;
+                      const fieldKey = `${metricId}-${dateKey}`;
+                      
+                      // Mark field as dirty
+                      setDirtyFields(prev => ({ ...prev, [fieldKey]: true }));
+                      
+                      // Update local state with explicit key
+                      setDailyData(prev => ({
+                        ...prev,
+                        [fieldKey]: value
+                      }));
+                      
+                      // Auto-save after typing stops
+                      debouncedSaveEntry(
+                        metricId,
+                        dateKey,
+                        value,
+                        periodType
+                      );
+                    };
+                    
                     return (
                       <td key={period.dateKey} className="p-1 border-b relative">
                         <Input
                           type="text"
                           value={currentValue}
-                          onChange={(e) => {
-                            const value = e.target.value;
-                            // Create local copy of the key to avoid closure issues
-                            const localEntryKey = `${metric.id}-${period.dateKey}`;
-                            
-                            // Mark field as dirty
-                            setDirtyFields(prev => ({ ...prev, [localEntryKey]: true }));
-                            
-                            // Update local state with explicit key
-                            setDailyData(prev => ({
-                              ...prev,
-                              [localEntryKey]: value
-                            }));
-                            
-                            // Auto-save after typing stops
-                            debouncedSaveEntry(
-                              metric.id,
-                              period.dateKey,
-                              value,
-                              periodType
-                            );
-                          }}
+                          onChange={handleChange(metric.id, period.dateKey)}
                           className={cn(
                             getInputClass(currentValue, metric.goalValue, metric.orientationRule),
                             isCalculated && "bg-muted/50 cursor-not-allowed"
@@ -636,6 +638,28 @@ export default function ScorecardMetricsDashboard() {
                     const currentValue = dailyData[entryKey] || '';
                     const isCalculated = metric.isPulse && metric.periodInterval !== 'daily';
                     
+                    // Create a handler function with captured values to avoid closure issues
+                    const handleChange = (metricId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
+                      const value = e.target.value;
+                      const fieldKey = `${metricId}-${dateKey}`;
+                      
+                      // Mark field as dirty
+                      setDirtyFields(prev => ({ ...prev, [fieldKey]: true }));
+                      
+                      // Update local state with explicit key
+                      setDailyData(prev => ({
+                        ...prev,
+                        [fieldKey]: value
+                      }));
+                      
+                      debouncedSaveEntry(
+                        metricId,
+                        dateKey,
+                        value,
+                        periodType
+                      );
+                    };
+                    
                     return (
                       <div key={period.dateKey} className="space-y-1 relative">
                         <label className="text-xs text-muted-foreground">
@@ -644,27 +668,7 @@ export default function ScorecardMetricsDashboard() {
                         <Input
                           type="text"
                           value={currentValue}
-                          onChange={(e) => {
-                            const value = e.target.value;
-                            // Create local copy of the key to avoid closure issues
-                            const localEntryKey = `${metric.id}-${period.dateKey}`;
-                            
-                            // Mark field as dirty
-                            setDirtyFields(prev => ({ ...prev, [localEntryKey]: true }));
-                            
-                            // Update local state with explicit key
-                            setDailyData(prev => ({
-                              ...prev,
-                              [localEntryKey]: value
-                            }));
-                            
-                            debouncedSaveEntry(
-                              metric.id,
-                              period.dateKey,
-                              value,
-                              periodType
-                            );
-                          }}
+                          onChange={handleChange(metric.id, period.dateKey)}
                           className={cn(
                             getInputClass(currentValue, metric.goalValue, metric.orientationRule),
                             isCalculated && "bg-muted/50 cursor-not-allowed"
