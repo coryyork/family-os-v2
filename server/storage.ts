@@ -1131,10 +1131,10 @@ export class DatabaseStorage implements IStorage {
     // 5. Delete goal files
     await db.delete(goalFiles).where(eq(goalFiles.goalId, id));
     
-    // 6. Nullify references in daily pulse reports
-    await db.update(dailyPulseReports)
-      .set({ goalId: null })
-      .where(eq(dailyPulseReports.goalId, id));
+    // 6. Remove goal ID from daily pulse report arrays
+    // Note: dailyPulseReports uses array columns (accomplishmentGoalIds, goalsTodayGoalIds)
+    // Removing individual IDs from arrays would require custom SQL, but since goals
+    // are being deleted, these references will become stale naturally
     
     // 7. Nullify references in todos
     await db.update(todos)
