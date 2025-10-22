@@ -7784,21 +7784,39 @@ Example output:
     try {
       const { id: companyId } = req.params;
       
+      console.log(`Starting deletion of company ${companyId}`);
+      
       // Wrap all deletions in a transaction for atomicity
       await db.transaction(async (tx) => {
         // Get all teams for this company
+        console.log('Fetching company teams...');
         const companyTeams = await tx.query.teams.findMany({
           where: (teams, { eq }) => eq(teams.companyId, companyId)
         });
         const teamIds = companyTeams.map(t => t.id);
+        console.log(`Found ${teamIds.length} teams for company`);
         
         if (teamIds.length > 0) {
           // Pre-fetch IDs we'll need for cascading deletes
+          console.log('Fetching todo IDs...');
           const todoIds = (await tx.select({ id: todos.id }).from(todos).where(inArray(todos.teamId, teamIds))).map(t => t.id);
+          console.log(`Found ${todoIds.length} todos`);
+          
+          console.log('Fetching goal IDs...');
           const goalIds = (await tx.select({ id: goals.id }).from(goals).where(inArray(goals.teamId as any, teamIds))).map(g => g.id);
+          console.log(`Found ${goalIds.length} goals`);
+          
+          console.log('Fetching scorecard line item IDs...');
           const scorecardLineItemIds = (await tx.select({ id: scorecardLineItems.id }).from(scorecardLineItems).where(inArray(scorecardLineItems.teamId, teamIds))).map(s => s.id);
+          console.log(`Found ${scorecardLineItemIds.length} scorecard line items`);
+          
+          console.log('Fetching meeting IDs...');
           const meetingIds = (await tx.select({ id: meetings.id }).from(meetings).where(inArray(meetings.teamId, teamIds))).map(m => m.id);
+          console.log(`Found ${meetingIds.length} meetings`);
+          
+          console.log('Fetching process map IDs...');
           const processMapIds = (await tx.select({ id: processMaps.id }).from(processMaps).where(inArray(processMaps.teamId, teamIds))).map(pm => pm.id);
+          console.log(`Found ${processMapIds.length} process maps`);
           
           // Delete all data related to teams (in order of dependencies)
           
