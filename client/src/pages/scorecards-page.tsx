@@ -740,14 +740,20 @@ export default function ScorecardsPage() {
   
   const handleCreateNewMeasurable = () => {
     setShowMeasurableOptions(false);
-    // Set the period interval to match the selected scorecard
-    if (selectedScorecard) {
-      setNewMeasurable({ 
-        ...newMeasurable, 
-        periodInterval: selectedScorecard.period,
-        owner: user?.id || ""
-      });
-    }
+    // Reset form completely with fresh values to avoid state issues
+    setNewMeasurable({
+      name: "",
+      description: "",
+      periodInterval: selectedScorecard?.period || "weekly",
+      owner: user?.id || "",
+      showTotal: true,
+      showAverage: false,
+      showGoal: true,
+      unit: "number",
+      orientation: "Greater than or equal to goal",
+      goalValue: "0",
+      calculation: "Total (default)",
+    });
     setShowCreateMeasurable(true);
   };
   
