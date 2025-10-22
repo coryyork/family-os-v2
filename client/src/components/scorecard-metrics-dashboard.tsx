@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfDay, endOfDay, parseISO } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,8 +28,8 @@ export default function ScorecardMetricsDashboard() {
   // Track which fields are being edited (dirty) - using object for immutable updates
   const [dirtyFields, setDirtyFields] = useState<Record<string, boolean>>({});
   
-  // Debounced save timeout
-  const [saveTimeout, setSaveTimeout] = useState<NodeJS.Timeout | null>(null);
+  // Debounced save timeouts - using ref to track multiple timeouts per field
+  const saveTimeoutsRef = useRef<{[key: string]: NodeJS.Timeout}>({});
 
   // Goal editing state
   const [editingGoals, setEditingGoals] = useState<Record<string, string>>({});
@@ -103,6 +103,16 @@ export default function ScorecardMetricsDashboard() {
       return newDailyData;
     });
   }, [allEntries, dirtyFields]);
+
+  // Clean up all timeouts when component unmounts
+  useEffect(() => {
+    return () => {
+      // Clear all pending save timeouts
+      Object.values(saveTimeoutsRef.current).forEach(timeout => {
+        clearTimeout(timeout);
+      });
+    };
+  }, []);
 
   const isLoading = metricsLoading || entriesLoading;
 
@@ -254,10 +264,15 @@ export default function ScorecardMetricsDashboard() {
   });
 
   const debouncedSaveEntry = (lineItemId: string, periodDateKey: string, value: string, period: string) => {
-    if (saveTimeout) {
-      clearTimeout(saveTimeout);
+    // Create unique key for this field to track its timeout independently
+    const fieldKey = `${lineItemId}-${periodDateKey}`;
+    
+    // Clear existing timeout for this specific field if it exists
+    if (saveTimeoutsRef.current[fieldKey]) {
+      clearTimeout(saveTimeoutsRef.current[fieldKey]);
     }
     
+    // Set new timeout for this specific field
     const timeout = setTimeout(() => {
       if (value.trim()) {
         const bounds = getPeriodBounds(periodDateKey, period);
@@ -269,9 +284,13 @@ export default function ScorecardMetricsDashboard() {
           value: value.trim()
         });
       }
+      
+      // Clean up the timeout from the ref after execution
+      delete saveTimeoutsRef.current[fieldKey];
     }, 1000);
     
-    setSaveTimeout(timeout);
+    // Store the timeout in the ref for this field
+    saveTimeoutsRef.current[fieldKey] = timeout;
   };
 
   // Unit icon helper function  
@@ -503,14 +522,16 @@ export default function ScorecardMetricsDashboard() {
                           value={currentValue}
                           onChange={(e) => {
                             const value = e.target.value;
+                            // Create local copy of the key to avoid closure issues
+                            const localEntryKey = `${metric.id}-${period.dateKey}`;
                             
                             // Mark field as dirty
-                            setDirtyFields(prev => ({ ...prev, [entryKey]: true }));
+                            setDirtyFields(prev => ({ ...prev, [localEntryKey]: true }));
                             
-                            // Update local state
+                            // Update local state with explicit key
                             setDailyData(prev => ({
                               ...prev,
-                              [entryKey]: value
+                              [localEntryKey]: value
                             }));
                             
                             // Auto-save after typing stops
@@ -625,14 +646,16 @@ export default function ScorecardMetricsDashboard() {
                           value={currentValue}
                           onChange={(e) => {
                             const value = e.target.value;
+                            // Create local copy of the key to avoid closure issues
+                            const localEntryKey = `${metric.id}-${period.dateKey}`;
                             
                             // Mark field as dirty
-                            setDirtyFields(prev => ({ ...prev, [entryKey]: true }));
+                            setDirtyFields(prev => ({ ...prev, [localEntryKey]: true }));
                             
-                            // Update local state
+                            // Update local state with explicit key
                             setDailyData(prev => ({
                               ...prev,
-                              [entryKey]: value
+                              [localEntryKey]: value
                             }));
                             
                             debouncedSaveEntry(
