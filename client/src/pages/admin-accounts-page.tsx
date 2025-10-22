@@ -1,13 +1,18 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Building2, Users, Target, CheckSquare, Calendar, Clock } from "lucide-react";
+import { Building2, Users, Target, CheckSquare, Calendar, Clock, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
+import { Button } from "@/components/ui/button";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { useState } from "react";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 interface AccountStats {
   id: string;
@@ -22,11 +27,49 @@ interface AccountStats {
 export default function AdminAccountsPage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, handleTeamChange } = useTeam();
+  const { toast } = useToast();
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [accountToDelete, setAccountToDelete] = useState<AccountStats | null>(null);
 
   const { data: accounts = [], isLoading } = useQuery<AccountStats[]>({
     queryKey: ["/api/admin/accounts"],
     enabled: !!user?.isSuperAdmin,
   });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (accountId: string) => {
+      await apiRequest(`/api/admin/accounts/${accountId}`, {
+        method: "DELETE",
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/accounts"] });
+      toast({
+        title: "Account deleted",
+        description: "The account has been permanently deleted.",
+      });
+      setDeleteDialogOpen(false);
+      setAccountToDelete(null);
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete account",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleDeleteClick = (account: AccountStats) => {
+    setAccountToDelete(account);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleConfirmDelete = () => {
+    if (accountToDelete) {
+      deleteMutation.mutate(accountToDelete.id);
+    }
+  };
 
   const safeTeams = teams || [];
   const safeSelectedTeamId = selectedTeamId || "";
@@ -154,6 +197,7 @@ export default function AdminAccountsPage() {
                           <TableHead className="text-center">Total Todos</TableHead>
                           <TableHead>Date Created</TableHead>
                           <TableHead>Last Login</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -204,6 +248,17 @@ export default function AdminAccountsPage() {
                                 <span className="text-sm text-muted-foreground">Never</span>
                               )}
                             </TableCell>
+                            <TableCell className="text-right">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleDeleteClick(account)}
+                                className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                                data-testid={`button-delete-${account.id}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -215,6 +270,41 @@ export default function AdminAccountsPage() {
           </div>
         </main>
       </div>
+
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Account</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to permanently delete <strong>{accountToDelete?.name}</strong>? 
+              This will delete all associated data including:
+              <ul className="list-disc list-inside mt-2 space-y-1">
+                <li>{accountToDelete?.userCount} user(s)</li>
+                <li>{accountToDelete?.activeGoalsCount} active goal(s)</li>
+                <li>{accountToDelete?.totalTodosCount} todo(s)</li>
+                <li>All teams, issues, meetings, and other data</li>
+              </ul>
+              <p className="mt-3 font-semibold text-destructive">This action cannot be undone.</p>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel 
+              disabled={deleteMutation.isPending}
+              data-testid="button-cancel-delete"
+            >
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmDelete}
+              disabled={deleteMutation.isPending}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="button-confirm-delete"
+            >
+              {deleteMutation.isPending ? "Deleting..." : "Delete Account"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

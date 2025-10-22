@@ -7779,6 +7779,106 @@ Example output:
     }
   });
 
+  // Delete a company (super admin only)
+  app.delete("/api/admin/accounts/:id", requireSuperAdmin, async (req, res, next) => {
+    try {
+      const { id: companyId } = req.params;
+      
+      // Wrap all deletions in a transaction for atomicity
+      await db.transaction(async (tx) => {
+        // Get all teams for this company
+        const companyTeams = await tx.query.teams.findMany({
+          where: (teams, { eq }) => eq(teams.companyId, companyId)
+        });
+        const teamIds = companyTeams.map(t => t.id);
+        
+        if (teamIds.length > 0) {
+          // Pre-fetch IDs we'll need for cascading deletes
+          const meetingIds = (await tx.select({ id: meetings.id }).from(meetings).where(inArray(meetings.teamId, teamIds))).map(m => m.id);
+          const processMapIds = (await tx.select({ id: processMaps.id }).from(processMaps).where(inArray(processMaps.teamId, teamIds))).map(pm => pm.id);
+          
+          // Delete all data related to teams (in order of dependencies)
+          
+          // Delete todo-related data
+          await tx.delete(todoComments).where(inArray(todoComments.todoId, 
+            tx.select({ id: todos.id }).from(todos).where(inArray(todos.teamId, teamIds))
+          ));
+          await tx.delete(todoActivities).where(inArray(todoActivities.todoId,
+            tx.select({ id: todos.id }).from(todos).where(inArray(todos.teamId, teamIds))
+          ));
+          await tx.delete(todos).where(inArray(todos.teamId, teamIds));
+          
+          // Delete goal-related data
+          await tx.delete(goalTeams).where(inArray(goalTeams.teamId, teamIds));
+          await tx.delete(milestones).where(inArray(milestones.goalId,
+            tx.select({ id: goals.id }).from(goals).where(inArray(goals.teamId as any, teamIds))
+          ));
+          await tx.delete(goals).where(inArray(goals.teamId as any, teamIds));
+          
+          // Delete issues
+          await tx.delete(issues).where(inArray(issues.teamId, teamIds));
+          
+          // Delete daily pulse reports
+          await tx.delete(dailyPulseReports).where(inArray(dailyPulseReports.teamId, teamIds));
+          
+          // Delete scorecard-related data
+          await tx.delete(scorecardEntries).where(inArray(scorecardEntries.measurableId,
+            tx.select({ id: scorecardMeasurables.id }).from(scorecardMeasurables).where(inArray(scorecardMeasurables.teamId, teamIds))
+          ));
+          await tx.delete(scorecardMeasurables).where(inArray(scorecardMeasurables.teamId, teamIds));
+          
+          // Delete meeting-related data
+          if (meetingIds.length > 0) {
+            await tx.delete(meetingAttendees).where(inArray(meetingAttendees.meetingId, meetingIds));
+            await tx.delete(meetingSessions).where(inArray(meetingSessions.meetingId, meetingIds));
+            await tx.delete(meetingTodos).where(inArray(meetingTodos.meetingId, meetingIds));
+            await tx.delete(meetingIssues).where(inArray(meetingIssues.meetingId, meetingIds));
+            await tx.delete(meetingHeadlines).where(inArray(meetingHeadlines.meetingId, meetingIds));
+            await tx.delete(meetingNotes).where(inArray(meetingNotes.meetingId, meetingIds));
+          }
+          await tx.delete(meetings).where(inArray(meetings.teamId, teamIds));
+          
+          // Delete time logs
+          await tx.delete(timeLogs).where(inArray(timeLogs.teamId, teamIds));
+          
+          // Delete process maps and steps
+          if (processMapIds.length > 0) {
+            await tx.delete(processSteps).where(inArray(processSteps.processMapId, processMapIds));
+          }
+          await tx.delete(processMaps).where(inArray(processMaps.teamId, teamIds));
+          
+          // Delete team members
+          await tx.delete(teamMembers).where(inArray(teamMembers.teamId, teamIds));
+          
+          // Delete knowledge base items
+          await tx.delete(knowledgeBaseItems).where(inArray(knowledgeBaseItems.teamId, teamIds));
+        }
+        
+        // Delete teams
+        await tx.delete(teams).where(eq(teams.companyId, companyId));
+        
+        // Delete dashboard preferences for users in this company
+        const companyUsers = await storage.getUsersByCompany(companyId);
+        const userIds = companyUsers.map(u => u.id);
+        if (userIds.length > 0) {
+          await tx.delete(dashboardPreferences).where(inArray(dashboardPreferences.userId, userIds));
+          await tx.delete(aiSettings).where(inArray(aiSettings.userId, userIds));
+        }
+        
+        // Delete users
+        await tx.delete(users).where(eq(users.companyId, companyId));
+        
+        // Finally, delete the company
+        await tx.delete(companies).where(eq(companies.id, companyId));
+      });
+      
+      res.json({ success: true, message: "Account deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting account:", error);
+      next(error);
+    }
+  });
+
   // Helper function to broadcast presence updates
   function broadcastPresenceUpdate(companyId: string, userId: string, isOnline: boolean) {
     const message = JSON.stringify({
