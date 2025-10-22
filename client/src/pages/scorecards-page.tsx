@@ -1142,7 +1142,7 @@ export default function ScorecardsPage() {
                                   </th>
                                   {/* Add Total column if any measurable has showTotal enabled */}
                                   {assignments[scorecard.id]?.some((a: any) => a.lineItem.showTotal) && (
-                                    <th className="text-center p-2 font-medium min-w-[80px] bg-blue-50 dark:bg-blue-900/20">
+                                    <th className="text-center p-3 font-medium min-w-[90px] bg-blue-50 dark:bg-blue-900/20">
                                       <div className="text-xs font-semibold text-blue-700 dark:text-blue-300">
                                         Total
                                       </div>
@@ -1150,7 +1150,7 @@ export default function ScorecardsPage() {
                                   )}
                                   {/* Add Average column if any measurable has showAverage enabled */}
                                   {assignments[scorecard.id]?.some((a: any) => a.lineItem.showAverage) && (
-                                    <th className="text-center p-2 font-medium min-w-[80px] bg-green-50 dark:bg-green-900/20">
+                                    <th className="text-center p-3 font-medium min-w-[90px] bg-green-50 dark:bg-green-900/20">
                                       <div className="text-xs font-semibold text-green-700 dark:text-green-300">
                                         Average
                                       </div>
@@ -1158,14 +1158,14 @@ export default function ScorecardsPage() {
                                   )}
                                   {/* Add Goal column if any measurable has showGoal enabled */}
                                   {assignments[scorecard.id]?.some((a: any) => a.lineItem.showGoal) && (
-                                    <th className="text-center p-2 font-medium min-w-[80px] bg-yellow-50 dark:bg-yellow-900/20">
+                                    <th className="text-center p-3 font-medium min-w-[90px] bg-yellow-50 dark:bg-yellow-900/20">
                                       <div className="text-xs font-semibold text-yellow-700 dark:text-yellow-300">
                                         Goal
                                       </div>
                                     </th>
                                   )}
                                   {generateDatePeriods(scorecard.period).map((period) => (
-                                    <th key={period.dateKey} className="text-center p-2 font-medium min-w-[80px]">
+                                    <th key={period.dateKey} className="text-center p-3 font-medium min-w-[90px]">
                                       <div className="text-xs text-muted-foreground">
                                         {period.displayDate}
                                       </div>
@@ -1184,7 +1184,7 @@ export default function ScorecardsPage() {
                                       />
                                     </td>
                                     <td className="p-3">
-                                      <div className="flex items-center gap-2">
+                                      <div className="flex items-center gap-3">
                                         {getUnitIcon(assignment.lineItem.unitType || 'number')}
                                         {(() => {
                                           const ownerInfo = getOwnerInfo(assignment.lineItem.ownerId);
@@ -1195,7 +1195,7 @@ export default function ScorecardsPage() {
                                             
                                             return (
                                               <div className="flex items-center">
-                                                <Avatar className="h-7 w-7 flex-shrink-0 ring-2 ring-background shadow-sm">
+                                                <Avatar className="h-8 w-8 flex-shrink-0 ring-2 ring-background shadow-sm">
                                                   {profileImageSrc && (
                                                     <AvatarImage src={profileImageSrc} alt={displayName} />
                                                   )}
@@ -1208,7 +1208,7 @@ export default function ScorecardsPage() {
                                           } else {
                                             return (
                                               <div className="flex items-center">
-                                                <Avatar className="h-7 w-7 flex-shrink-0 ring-2 ring-background shadow-sm">
+                                                <Avatar className="h-8 w-8 flex-shrink-0 ring-2 ring-background shadow-sm">
                                                   <AvatarFallback className="text-xs font-semibold text-muted-foreground bg-muted">
                                                     ?
                                                   </AvatarFallback>
@@ -1217,12 +1217,12 @@ export default function ScorecardsPage() {
                                             );
                                           }
                                         })()}
-                                        <div className="flex-1">
-                                          <div className="font-medium text-sm">
+                                        <div className="flex-1 min-w-0">
+                                          <div className="font-medium text-sm leading-snug">
                                             {assignment.lineItem.title}
                                           </div>
                                           {assignment.lineItem.goalValue && (
-                                            <div className="text-xs text-muted-foreground">
+                                            <div className="text-xs text-muted-foreground mt-0.5">
                                               Goal: {assignment.lineItem.goalValue}
                                             </div>
                                           )}
@@ -1335,8 +1335,8 @@ export default function ScorecardsPage() {
                                     
                                     {/* Total Column */}
                                     {assignment.lineItem.showTotal && (
-                                      <td className="p-1 bg-blue-50 dark:bg-blue-900/20">
-                                        <div className="text-center text-sm font-semibold text-blue-700 dark:text-blue-300 h-8 flex items-center justify-center">
+                                      <td className="p-2 bg-blue-50 dark:bg-blue-900/20">
+                                        <div className="text-center text-sm font-semibold text-blue-700 dark:text-blue-300 min-h-[2rem] flex items-center justify-center">
                                           {(() => {
                                             const total = generateDatePeriods(scorecard.period).reduce((sum, period) => {
                                               const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
@@ -1355,8 +1355,8 @@ export default function ScorecardsPage() {
                                     
                                     {/* Average Column */}
                                     {assignment.lineItem.showAverage && (
-                                      <td className="p-1 bg-green-50 dark:bg-green-900/20">
-                                        <div className="text-center text-sm font-semibold text-green-700 dark:text-green-300 h-8 flex items-center justify-center">
+                                      <td className="p-2 bg-green-50 dark:bg-green-900/20">
+                                        <div className="text-center text-sm font-semibold text-green-700 dark:text-green-300 min-h-[2rem] flex items-center justify-center">
                                           {(() => {
                                             const values = generateDatePeriods(scorecard.period).map(period => {
                                               const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
@@ -1377,8 +1377,8 @@ export default function ScorecardsPage() {
                                     
                                     {/* Goal Column */}
                                     {assignment.lineItem.showGoal && (
-                                      <td className="p-1 bg-yellow-50 dark:bg-yellow-900/20">
-                                        <div className="text-center text-sm font-semibold text-yellow-700 dark:text-yellow-300 h-8 flex items-center justify-center">
+                                      <td className="p-2 bg-yellow-50 dark:bg-yellow-900/20">
+                                        <div className="text-center text-sm font-semibold text-yellow-700 dark:text-yellow-300 min-h-[2rem] flex items-center justify-center">
                                           {assignment.lineItem.goalValue || '—'}
                                         </div>
                                       </td>
@@ -1393,7 +1393,7 @@ export default function ScorecardsPage() {
                                       const currentValue = dailyData[entryKey] || existingEntry?.value || '';
                                       
                                       return (
-                                        <td key={period.dateKey} className="p-1">
+                                        <td key={period.dateKey} className="p-2">
                                           <Input
                                             type="text"
                                             value={currentValue}
@@ -1418,7 +1418,7 @@ export default function ScorecardsPage() {
                                                 scorecard.period
                                               );
                                             }}
-                                            className={getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule).replace('h-9', 'w-full h-8')}
+                                            className={getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule).replace('h-9', 'w-full min-h-[2rem]')}
                                             placeholder="0"
                                             disabled={assignment.lineItem.isEditable === false}
                                             readOnly={assignment.lineItem.isEditable === false}
