@@ -82,6 +82,12 @@ Preferred communication style: Simple, everyday language.
   - **Keyboard Support**: Enter key saves changes, Escape key cancels editing
   - **API**: PATCH /api/teams/:teamId endpoint validates user permissions (company admin or team leader) and accepts name, description, and isPrivate fields
   - **State Management**: Uses TanStack Query mutation with cache invalidation for /api/teams to ensure UI updates across components
+- **AI Assistant Real-Time Updates**: Comprehensive WebSocket-based cache invalidation ensures all AI assistant operations update the UI in real-time without page refresh:
+  - **Create Operations**: create_todo, create_issue, create_milestone all broadcast cache invalidation via WebSocket to update dashboards, team views, and user-specific lists instantly
+  - **Update Operations**: update_todo, update_issue, update_milestone all broadcast cache invalidation to relevant query keys
+  - **Milestone Owner Changes**: When AI changes a milestone's assignee, cache invalidation includes both the old owner (milestone disappears from their list) and new owner (milestone appears in their list) for seamless real-time updates
+  - **Query Key Coverage**: Invalidation covers user-specific queries (/api/users/${userId}/*), team queries (/api/teams/${teamId}/*), dashboard stats, and goal details to ensure comprehensive UI synchronization
+  - **WebSocket Broadcasting**: Uses webSocketBroadcaster.broadcastCacheInvalidation() to notify all connected users in the same company when data changes, triggering automatic query refetches in TanStack Query
 
 # External Dependencies
 
