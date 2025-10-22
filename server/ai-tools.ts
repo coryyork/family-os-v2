@@ -367,7 +367,24 @@ export const aiToolFunctions: ToolFunction[] = [
         return await storage.getGoalsByTeam(params.teamId);
       }
       if (params.assigneeId) {
-        return await storage.getGoalsByUser(params.assigneeId);
+        // If assigneeId looks like a name (not UUID), search for user by name
+        let assigneeId = params.assigneeId;
+        if (!params.assigneeId.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)) {
+          // Might be a username or name - try to find the user
+          const users = await storage.getUsersByCompany(context.companyId);
+          const userByName = users.find((u: any) => 
+            u.name?.toLowerCase() === params.assigneeId.toLowerCase() ||
+            u.username?.toLowerCase() === params.assigneeId.toLowerCase()
+          );
+          if (userByName) {
+            assigneeId = userByName.id;
+            console.log(`list_goals: Found user by name "${params.assigneeId}" -> ${assigneeId}`);
+          } else {
+            console.log(`list_goals: No user found with name "${params.assigneeId}"`);
+            return [];
+          }
+        }
+        return await storage.getGoalsByUser(assigneeId);
       }
       // Return ALL goals accessible to the user across all their teams, not just assigned goals
       return await storage.getGoalsByAllTeams(context.userId);
