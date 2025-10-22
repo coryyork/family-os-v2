@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation, Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -118,8 +118,8 @@ export default function ScorecardsPage() {
   // Track which fields are being edited (dirty) - prevents data loss during refresh
   const [dirtyFields, setDirtyFields] = useState<Record<string, boolean>>({});
   
-  // Debounced save for scorecard entries
-  const [saveTimeout, setSaveTimeout] = useState<NodeJS.Timeout | null>(null);
+  // Debounced save for scorecard entries - use ref to store multiple timeouts per field
+  const saveTimeoutsRef = useRef<Record<string, NodeJS.Timeout>>({});
   
   // State for dropdown menus
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
@@ -201,10 +201,15 @@ export default function ScorecardsPage() {
   };
   
   const debouncedSaveEntry = (scorecardId: string, lineItemId: string, periodDateKey: string, value: string, period: string) => {
-    if (saveTimeout) {
-      clearTimeout(saveTimeout);
+    // Create unique key for this specific field to avoid race conditions
+    const fieldKey = `${lineItemId}-${periodDateKey}`;
+    
+    // Clear any existing timeout for this specific field
+    if (saveTimeoutsRef.current[fieldKey]) {
+      clearTimeout(saveTimeoutsRef.current[fieldKey]);
     }
     
+    // Set new timeout for this specific field
     const timeout = setTimeout(() => {
       if (value.trim()) {
         const bounds = getPeriodBounds(periodDateKey, period);
@@ -222,9 +227,13 @@ export default function ScorecardsPage() {
           value: value.trim()
         });
       }
+      
+      // Clean up this timeout reference after execution
+      delete saveTimeoutsRef.current[fieldKey];
     }, 1000); // Save after 1 second of no typing
     
-    setSaveTimeout(timeout);
+    // Store timeout for this specific field
+    saveTimeoutsRef.current[fieldKey] = timeout;
   };
   
   // Remove assignment mutation
