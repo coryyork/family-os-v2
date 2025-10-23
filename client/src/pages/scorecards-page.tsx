@@ -47,10 +47,14 @@ export default function ScorecardsPage() {
   
   // Generate date periods based on scorecard type
   const generateDatePeriods = (period: string, count: number = 10) => {
+    // Get today's date at midnight local time to avoid timezone shifts
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
     switch (period) {
       case 'daily':
         return Array.from({ length: count }, (_, i) => {
-          const date = subDays(new Date(), i);
+          const date = subDays(today, i);
           return {
             date,
             dateKey: format(date, 'yyyy-MM-dd'),
@@ -60,8 +64,8 @@ export default function ScorecardsPage() {
       
       case 'weekly':
         return Array.from({ length: count }, (_, i) => {
-          const weekStart = startOfWeek(subWeeks(new Date(), i), { weekStartsOn: 1 }); // Monday start
-          const weekEnd = endOfWeek(subWeeks(new Date(), i), { weekStartsOn: 1 });
+          const weekStart = startOfWeek(subWeeks(today, i), { weekStartsOn: 1 }); // Monday start
+          const weekEnd = endOfWeek(subWeeks(today, i), { weekStartsOn: 1 });
           return {
             date: weekStart,
             dateKey: format(weekStart, 'yyyy-MM-dd'),
@@ -71,7 +75,7 @@ export default function ScorecardsPage() {
       
       case 'monthly':
         return Array.from({ length: count }, (_, i) => {
-          const monthStart = startOfMonth(subMonths(new Date(), i));
+          const monthStart = startOfMonth(subMonths(today, i));
           return {
             date: monthStart,
             dateKey: format(monthStart, 'yyyy-MM-dd'),
@@ -81,7 +85,7 @@ export default function ScorecardsPage() {
       
       case 'quarterly':
         return Array.from({ length: count }, (_, i) => {
-          const quarterStart = startOfMonth(subMonths(new Date(), i * 3));
+          const quarterStart = startOfQuarter(subMonths(today, i * 3));
           return {
             date: quarterStart,
             dateKey: format(quarterStart, 'yyyy-MM-dd'),
@@ -91,7 +95,7 @@ export default function ScorecardsPage() {
       
       case 'annual':
         return Array.from({ length: count }, (_, i) => {
-          const yearStart = new Date(new Date().getFullYear() - i, 0, 1);
+          const yearStart = startOfYear(subMonths(today, i * 12));
           return {
             date: yearStart,
             dateKey: format(yearStart, 'yyyy-MM-dd'),
@@ -102,7 +106,7 @@ export default function ScorecardsPage() {
       default:
         // Default to daily
         return Array.from({ length: count }, (_, i) => {
-          const date = subDays(new Date(), i);
+          const date = subDays(today, i);
           return {
             date,
             dateKey: format(date, 'yyyy-MM-dd'),
