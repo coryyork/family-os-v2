@@ -548,8 +548,8 @@ export default function ScorecardsPage() {
       
       // First, populate with fetched data
       entries.forEach((entry: any) => {
-        const periodStart = new Date(entry.periodStart);
-        const dateKey = format(periodStart, 'yyyy-MM-dd');
+        // Extract date directly from ISO string to avoid timezone conversion
+        const dateKey = entry.periodStart.split('T')[0]; // Gets 'yyyy-MM-dd' from ISO string
         const entryKey = `${entry.lineItemId}-${dateKey}`;
         newDailyData[entryKey] = entry.value || '';
       });
