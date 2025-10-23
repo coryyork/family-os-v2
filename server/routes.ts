@@ -3590,17 +3590,13 @@ export function registerRoutes(app: Express): Server {
       const validatedData = insertScorecardEntrySchema.parse(req.body);
       const entry = await storage.upsertScorecardEntry(validatedData, req.user!.id);
       
-      // DISABLED: Pulse rollups were causing duplicate entries when users manually entered values
-      // The rollup feature automatically creates entries in adjacent periods which users don't expect
-      // TODO: Re-enable with UI toggle or only for explicitly marked daily pulse metrics
+      // Check if this is a pulse metric and trigger rollups
+      const lineItem = await storage.getScorecardLineItemById(entry.lineItemId);
       
-      // // Check if this is a pulse metric and trigger rollups
-      // const lineItem = await storage.getScorecardLineItemById(entry.lineItemId);
-      // 
-      // if (lineItem && lineItem.isPulse && lineItem.pulseGroupId && lineItem.periodInterval === 'daily') {
-      //   // Trigger rollup calculations for all periods in this pulse group
-      //   await storage.updatePulseRollups(lineItem.pulseGroupId, new Date(entry.periodStart));
-      // }
+      if (lineItem && lineItem.isPulse && lineItem.pulseGroupId && lineItem.periodInterval === 'daily') {
+        // Trigger rollup calculations for all periods in this pulse group
+        await storage.updatePulseRollups(lineItem.pulseGroupId, new Date(entry.periodStart));
+      }
       
       res.status(201).json(entry);
     } catch (error) {
@@ -3614,15 +3610,13 @@ export function registerRoutes(app: Express): Server {
       const updates = req.body;
       const entry = await storage.updateScorecardEntry(id, updates, req.user!.id);
       
-      // DISABLED: Pulse rollups were causing duplicate entries when users manually updated values
+      // Check if this is a pulse metric and trigger rollups
+      const lineItem = await storage.getScorecardLineItemById(entry.lineItemId);
       
-      // // Check if this is a pulse metric and trigger rollups
-      // const lineItem = await storage.getScorecardLineItemById(entry.lineItemId);
-      // 
-      // if (lineItem && lineItem.isPulse && lineItem.pulseGroupId && lineItem.periodInterval === 'daily') {
-      //   // Trigger rollup calculations for all periods in this pulse group
-      //   await storage.updatePulseRollups(lineItem.pulseGroupId, new Date(entry.periodStart));
-      // }
+      if (lineItem && lineItem.isPulse && lineItem.pulseGroupId && lineItem.periodInterval === 'daily') {
+        // Trigger rollup calculations for all periods in this pulse group
+        await storage.updatePulseRollups(lineItem.pulseGroupId, new Date(entry.periodStart));
+      }
       
       res.json(entry);
     } catch (error) {
