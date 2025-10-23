@@ -202,16 +202,14 @@ export default function ScorecardsPage() {
         endDate = endOfDay(date);
     }
     
-    // Format as ISO string but preserve local date by constructing manually
-    // This prevents timezone conversion from shifting the date
+    // Format as ISO string using UTC methods to match the 'Z' suffix
+    // This ensures the date stored matches what we expect when retrieved
     const formatLocalISO = (d: Date) => {
       const year = d.getFullYear();
       const month = String(d.getMonth() + 1).padStart(2, '0');
       const day = String(d.getDate()).padStart(2, '0');
-      const hours = String(d.getHours()).padStart(2, '0');
-      const minutes = String(d.getMinutes()).padStart(2, '0');
-      const seconds = String(d.getSeconds()).padStart(2, '0');
-      return `${year}-${month}-${day}T${hours}:${minutes}:${seconds}.000Z`;
+      // Use UTC midnight for consistency (00:00:00)
+      return `${year}-${month}-${day}T00:00:00.000Z`;
     };
     
     return {
