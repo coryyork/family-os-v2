@@ -405,9 +405,7 @@ export default function ScorecardLineItemsPage() {
                         <Label htmlFor="pulse-ownerId">Owner</Label>
                         <Select value={pulseFormData.ownerId} onValueChange={(value) => setPulseFormData({ ...pulseFormData, ownerId: value })}>
                           <SelectTrigger data-testid="select-pulse-owner">
-                            <SelectValue placeholder="Select an owner...">
-                              {pulseFormData.ownerId ? companyUsers.find(u => u.id === pulseFormData.ownerId)?.name || "Select an owner..." : "Select an owner..."}
-                            </SelectValue>
+                            <SelectValue placeholder="Select an owner..." />
                           </SelectTrigger>
                           <SelectContent>
                             {companyUsers.map(user => (
@@ -557,9 +555,7 @@ export default function ScorecardLineItemsPage() {
                       <Label htmlFor="ownerId">Owner</Label>
                       <Select value={formData.ownerId} onValueChange={(value) => setFormData({ ...formData, ownerId: value })}>
                         <SelectTrigger data-testid="select-line-item-owner">
-                          <SelectValue placeholder="Select an owner...">
-                            {formData.ownerId ? companyUsers.find(u => u.id === formData.ownerId)?.name || "Select an owner..." : "Select an owner..."}
-                          </SelectValue>
+                          <SelectValue placeholder="Select an owner..." />
                         </SelectTrigger>
                         <SelectContent>
                           {companyUsers.map(user => (
