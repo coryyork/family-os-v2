@@ -208,7 +208,7 @@ export default function ActiveTimers() {
                 <div className="flex items-center gap-2 mb-1">
                   <div className={`w-2 h-2 rounded-full flex-shrink-0 ${timer.isPaused ? 'bg-yellow-500' : 'bg-green-500 animate-pulse'}`}></div>
                   <Link href={`/todos/${timer.todoId}`} className="min-w-0 flex-1">
-                    <h4 className="font-medium text-sm hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer transition-colors underline-offset-4 hover:underline truncate">
+                    <h4 className="font-medium text-sm hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer transition-colors underline-offset-4 hover:underline break-words">
                       {timer.todoTitle}
                     </h4>
                   </Link>
