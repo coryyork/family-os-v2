@@ -19,6 +19,10 @@ import {
   Clock,
   MessageSquare
 } from "lucide-react";
+import heroImage from "@assets/stock_images/diverse_team_collabo_65148d16.jpg";
+import meetingImage from "@assets/stock_images/business_team_meetin_f5469ec8.jpg";
+import workingImage from "@assets/stock_images/professional_woman_w_8c39607a.jpg";
+import celebratingImage from "@assets/stock_images/team_celebrating_suc_5573c2af.jpg";
 
 export default function LandingPage() {
   const organizationSchema = {
@@ -207,31 +211,98 @@ export default function LandingPage() {
       {/* Hero Section */}
       <section className="relative py-20 sm:py-32">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center">
-            <Badge className="mb-4" variant="secondary">
-              Modern Team Management Platform
-            </Badge>
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-foreground mb-6">
-              Drive Team Performance
-              <br />
-              <span className="text-primary">From Day Zero</span>
-            </h1>
-            <p className="text-xl text-muted-foreground max-w-3xl mx-auto mb-8">
-              The all-in-one platform to set goals, track progress, and achieve breakthrough results. 
-              Built for teams who want to move faster and accomplish more.
+          <div className="grid lg:grid-cols-2 gap-12 items-center">
+            <div className="text-center lg:text-left">
+              <Badge className="mb-4" variant="secondary">
+                Modern Team Management Platform
+              </Badge>
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-foreground mb-6">
+                Drive Team Performance
+                <br />
+                <span className="text-primary">From Day Zero</span>
+              </h1>
+              <p className="text-xl text-muted-foreground mb-8">
+                The all-in-one platform to set goals, track progress, and achieve breakthrough results. 
+                Built for teams who want to move faster and accomplish more.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
+                <Link href="/login">
+                  <Button size="lg" className="w-full sm:w-auto" data-testid="button-hero-get-started">
+                    Get Started Free
+                    <ArrowRight className="h-5 w-5 ml-2" />
+                  </Button>
+                </Link>
+                <Link href="/login">
+                  <Button size="lg" variant="outline" className="w-full sm:w-auto" data-testid="button-hero-login">
+                    Sign In
+                  </Button>
+                </Link>
+              </div>
+            </div>
+            <div className="hidden lg:block">
+              <img 
+                src={heroImage} 
+                alt="Diverse team collaborating in a modern office" 
+                className="rounded-2xl shadow-2xl w-full h-auto object-cover"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* How It Works Section with Images */}
+      <section className="py-20 bg-white dark:bg-gray-950">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-16">
+            <h2 className="text-3xl sm:text-4xl font-bold text-foreground mb-4">
+              Built for High-Performing Teams
+            </h2>
+            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+              Join teams around the world who are achieving breakthrough results with DayZero
             </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Link href="/login">
-                <Button size="lg" className="w-full sm:w-auto" data-testid="button-hero-get-started">
-                  Get Started Free
-                  <ArrowRight className="h-5 w-5 ml-2" />
-                </Button>
-              </Link>
-              <Link href="/login">
-                <Button size="lg" variant="outline" className="w-full sm:w-auto" data-testid="button-hero-login">
-                  Sign In
-                </Button>
-              </Link>
+          </div>
+          
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            <div className="text-center">
+              <div className="mb-6 overflow-hidden rounded-xl">
+                <img 
+                  src={meetingImage} 
+                  alt="Team planning strategy together" 
+                  className="w-full h-64 object-cover hover:scale-105 transition-transform duration-300"
+                />
+              </div>
+              <h3 className="text-xl font-semibold mb-3">Plan Together</h3>
+              <p className="text-muted-foreground">
+                Align your team with clear goals, structured meetings, and collaborative planning tools
+              </p>
+            </div>
+            
+            <div className="text-center">
+              <div className="mb-6 overflow-hidden rounded-xl">
+                <img 
+                  src={workingImage} 
+                  alt="Professional working productively" 
+                  className="w-full h-64 object-cover hover:scale-105 transition-transform duration-300"
+                />
+              </div>
+              <h3 className="text-xl font-semibold mb-3">Execute Efficiently</h3>
+              <p className="text-muted-foreground">
+                Track todos, manage time, and stay focused on what matters most with powerful productivity tools
+              </p>
+            </div>
+            
+            <div className="text-center">
+              <div className="mb-6 overflow-hidden rounded-xl">
+                <img 
+                  src={celebratingImage} 
+                  alt="Team celebrating success" 
+                  className="w-full h-64 object-cover hover:scale-105 transition-transform duration-300"
+                />
+              </div>
+              <h3 className="text-xl font-semibold mb-3">Achieve Results</h3>
+              <p className="text-muted-foreground">
+                Monitor progress with scorecards, celebrate wins, and drive continuous improvement
+              </p>
             </div>
           </div>
         </div>
