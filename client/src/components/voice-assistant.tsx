@@ -241,8 +241,12 @@ export function VoiceAssistant() {
         
         if (data.type === 'session_ready') {
           // Server confirms OpenAI session is fully configured
-          sessionReadyRef.current = true;
-          console.log('✅ Session ready - audio input enabled');
+          // Add small delay to ensure full bidirectional audio pipeline is established
+          console.log('✅ Session ready - enabling audio input in 200ms...');
+          setTimeout(() => {
+            sessionReadyRef.current = true;
+            console.log('🎤 Audio input now enabled');
+          }, 200);
         } else if (data.type === 'interrupted' || data.type === 'response_cancelled') {
           // User interrupted - stop all audio immediately
           console.log('🚫 Interruption detected - stopping audio playback');
@@ -336,7 +340,9 @@ export function VoiceAssistant() {
       // Track this audio source so we can stop it if interrupted
       activeAudioSourcesRef.current.push(source);
       
-      const playTime = Math.max(nextPlayTimeRef.current, audioContextRef.current.currentTime);
+      // Add small buffer for first chunk to prevent choppy start
+      const minStartTime = audioContextRef.current.currentTime + 0.05; // 50ms buffer
+      const playTime = Math.max(nextPlayTimeRef.current, minStartTime);
       source.start(playTime);
       nextPlayTimeRef.current = playTime + audioBuffer.duration;
       
