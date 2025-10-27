@@ -457,7 +457,7 @@ export function VoiceAssistant() {
           <div className="relative">
             <div className={cn(
               "w-16 h-16 rounded-full flex items-center justify-center transition-all",
-              isVoiceConnected ? "bg-primary" : "bg-muted",
+              isListening ? "bg-green-500" : (isVoiceConnected ? "bg-primary" : "bg-muted"),
               isSpeaking && "animate-pulse"
             )}>
               {isMuted ? (
@@ -465,47 +465,32 @@ export function VoiceAssistant() {
               ) : (
                 <Mic className={cn(
                   "w-8 h-8",
-                  isVoiceConnected ? "text-primary-foreground" : "text-muted-foreground"
+                  (isListening || isVoiceConnected) ? "text-primary-foreground" : "text-muted-foreground"
                 )} />
               )}
             </div>
-            {isListening && (
-              <div className="absolute -top-1 -right-1 w-4 h-4 bg-green-500 rounded-full animate-pulse" />
-            )}
             {isSpeaking && (
               <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-blue-500 rounded-full animate-pulse" />
             )}
           </div>
           
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium">
-                {isVoiceConnected ? "Connected" : "Connecting..."}
-              </span>
-              <div className={cn(
-                "w-2 h-2 rounded-full",
-                isVoiceConnected ? "bg-green-500" : "bg-yellow-500 animate-pulse"
-              )} />
-            </div>
-            
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={toggleMute}
-                data-testid="button-toggle-mute"
-              >
-                {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => setVoiceEnabled(false)}
-                data-testid="button-stop-voice"
-              >
-                Stop
-              </Button>
-            </div>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={toggleMute}
+              data-testid="button-toggle-mute"
+            >
+              {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => setVoiceEnabled(false)}
+              data-testid="button-stop-voice"
+            >
+              Stop
+            </Button>
           </div>
         </div>
         
