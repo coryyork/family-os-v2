@@ -33,7 +33,14 @@ export function VoiceAssistant() {
   const activeAudioSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const isConnectingRef = useRef<boolean>(false);
   const isMutedRef = useRef<boolean>(false); // Ref to track mute state for audio processor callback
+  const isSpeakingRef = useRef<boolean>(false); // Ref to track AI speaking state for audio processor callback
   const sessionReadyRef = useRef<boolean>(false); // Track when OpenAI session is fully configured
+  
+  // Helper to update both state and ref for isSpeaking
+  const updateIsSpeaking = (value: boolean) => {
+    setIsSpeaking(value);
+    isSpeakingRef.current = value;
+  };
   
   useEffect(() => {
     let isActive = true;
@@ -146,9 +153,15 @@ export function VoiceAssistant() {
               (now - lastInterruptTime) > INTERRUPT_COOLDOWN) {
             console.log(`🚫 CLIENT INTERRUPT: User speaking (RMS: ${rms.toFixed(4)}) - stopping audio locally`);
             stopAllAudio();
-            setIsSpeaking(false);
+            updateIsSpeaking(false);
             // Let server-side VAD handle response cancellation naturally after collecting enough audio
             lastInterruptTime = now;
+          }
+          
+          // CRITICAL: Don't send audio while AI is speaking (prevents echo/self-interruption)
+          // Only send audio during interruption (when user explicitly speaks over AI)
+          if (isSpeakingRef.current && rms <= RMS_THRESHOLD) {
+            return; // AI is speaking and user is not interrupting - don't send audio
           }
           
           const pcm16 = convertFloat32ToPCM16(inputData);
@@ -251,11 +264,11 @@ export function VoiceAssistant() {
           // User interrupted - stop all audio immediately
           console.log('🚫 Interruption detected - stopping audio playback');
           stopAllAudio();
-          setIsSpeaking(false);
+          updateIsSpeaking(false);
           setIsListening(true);
         } else if (data.type === 'audio') {
           await playAudioChunk(data.audio);
-          setIsSpeaking(true);
+          updateIsSpeaking(true);
         } else if (data.type === 'transcript_user') {
           addVoiceTranscript({
             type: "user",
@@ -270,7 +283,7 @@ export function VoiceAssistant() {
             timestamp: new Date().toISOString()
           });
         } else if (data.type === 'speech_stopped') {
-          setIsSpeaking(false);
+          updateIsSpeaking(false);
         }
       } catch (err) {
         console.error("Error handling WebSocket message:", err);
@@ -292,7 +305,7 @@ export function VoiceAssistant() {
       sessionReadyRef.current = false; // Reset session ready flag
       setVoiceConnected(false);
       setIsListening(false);
-      setIsSpeaking(false);
+      updateIsSpeaking(false);
       
       // If connection never succeeded, it's likely an auth issue
       if (!connectionSucceeded) {
@@ -351,7 +364,7 @@ export function VoiceAssistant() {
         activeAudioSourcesRef.current = activeAudioSourcesRef.current.filter(s => s !== source);
         
         if (nextPlayTimeRef.current <= audioContextRef.current!.currentTime) {
-          setIsSpeaking(false);
+          updateIsSpeaking(false);
         }
       };
     } catch (err) {
@@ -416,7 +429,7 @@ export function VoiceAssistant() {
     // Update UI state
     setVoiceConnected(false);
     setIsListening(false);
-    setIsSpeaking(false);
+    updateIsSpeaking(false);
     console.log('✅ Voice assistant IMMEDIATE cleanup complete');
   };
   
@@ -429,7 +442,7 @@ export function VoiceAssistant() {
     if (newMutedState) {
       console.log('🔇 Muting - stopping all audio playback and microphone');
       stopAllAudio();
-      setIsSpeaking(false);
+      updateIsSpeaking(false);
     } else {
       console.log('🔊 Unmuting - microphone active');
     }
