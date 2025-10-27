@@ -33,6 +33,7 @@ export function VoiceAssistant() {
   const activeAudioSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const isConnectingRef = useRef<boolean>(false);
   const isMutedRef = useRef<boolean>(false); // Ref to track mute state for audio processor callback
+  const sessionReadyRef = useRef<boolean>(false); // Track when OpenAI session is fully configured
   
   useEffect(() => {
     let isActive = true;
@@ -118,6 +119,11 @@ export function VoiceAssistant() {
         // Skip audio processing if muted
         if (isMutedRef.current) {
           return; // Don't send any audio when muted
+        }
+        
+        // Wait for OpenAI session to be fully ready before sending audio
+        if (!sessionReadyRef.current) {
+          return; // Session not ready yet
         }
         
         if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -226,7 +232,11 @@ export function VoiceAssistant() {
       isConnectingRef.current = false;
       setVoiceConnected(true);
       setError(null);
-      // Server handles all session configuration
+      // Wait for server to complete OpenAI session setup before allowing audio
+      setTimeout(() => {
+        sessionReadyRef.current = true;
+        console.log("✅ Session ready - audio input enabled");
+      }, 800); // Give server time to configure session (session.created + session.updated)
     };
     
     ws.onmessage = async (event) => {
@@ -275,6 +285,7 @@ export function VoiceAssistant() {
     ws.onclose = (event) => {
       console.log("Voice WebSocket disconnected", event.code, event.reason);
       isConnectingRef.current = false;
+      sessionReadyRef.current = false; // Reset session ready flag
       setVoiceConnected(false);
       setIsListening(false);
       setIsSpeaking(false);
