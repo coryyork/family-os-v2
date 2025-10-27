@@ -32,6 +32,7 @@ export function VoiceAssistant() {
   const nextPlayTimeRef = useRef<number>(0);
   const activeAudioSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const isConnectingRef = useRef<boolean>(false);
+  const isMutedRef = useRef<boolean>(false); // Ref to track mute state for audio processor callback
   
   useEffect(() => {
     let isActive = true;
@@ -114,7 +115,7 @@ export function VoiceAssistant() {
       const INTERRUPT_COOLDOWN = 500; // ms - increased to reduce false interrupts
       
       processorRef.current.onaudioprocess = (e) => {
-        if (wsRef.current?.readyState === WebSocket.OPEN && !isMuted) {
+        if (wsRef.current?.readyState === WebSocket.OPEN && !isMutedRef.current) {
           const inputData = e.inputBuffer.getChannelData(0);
           
           // Client-side voice activity detection (VAD) for instant interruption
@@ -400,12 +401,15 @@ export function VoiceAssistant() {
   const toggleMute = () => {
     const newMutedState = !isMuted;
     setIsMuted(newMutedState);
+    isMutedRef.current = newMutedState; // Update ref so audio processor has current value
     
     // If muting, stop all currently playing audio immediately
     if (newMutedState) {
-      console.log('🔇 Muting - stopping all audio playback');
+      console.log('🔇 Muting - stopping all audio playback and microphone');
       stopAllAudio();
       setIsSpeaking(false);
+    } else {
+      console.log('🔊 Unmuting - microphone active');
     }
   };
   
