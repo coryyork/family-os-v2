@@ -1,6 +1,7 @@
 import { storage } from "./storage";
 import { webSocketBroadcaster } from "./websocket-broadcaster";
 import type { User, Team, Todo, Goal, Issue, Headline, TimeEntry } from "@shared/schema";
+import { toZonedTime, fromZonedTime } from 'date-fns-tz';
 
 // Helper functions for numbered options
 function formatTeamOptions(userTeams: any[]): string {
@@ -17,6 +18,53 @@ function formatScopeOptions(): string {
 
 function promptScopeSelection(): string {
   return `Please select who can access this knowledge:\n${formatScopeOptions()}\n\nWhich scope would you like? (say the number)`;
+}
+
+// Helper function to parse date strings with timezone awareness
+// Takes a date string from OpenAI (in user's local time) and converts it to UTC Date object for database storage
+function parseDateWithTimezone(dateStr: string, userTimezone: string): Date | null {
+  if (!dateStr) return null;
+  
+  console.log(`🕐 Parsing date "${dateStr}" in timezone ${userTimezone}`);
+  
+  // Strip timezone markers (Z or ±HH:MM) since OpenAI sends time in user's timezone
+  dateStr = dateStr.replace(/Z$/, '').replace(/[+-]\d{2}:\d{2}$/, '');
+  
+  // Extract date/time components from the ISO string
+  if (dateStr.includes('T')) {
+    // Has time component - parse components from string directly
+    // Match flexible formats: YYYY-MM-DDTHH:MM, YYYY-MM-DDTHH:MM:SS, YYYY-MM-DDTHH:MM:SS.sss
+    const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
+    if (match) {
+      const [, year, month, day, hours, minutes, seconds = '0'] = match;
+      // Create a date string in user's timezone
+      const localDateStr = `${year}-${month}-${day}T${hours}:${minutes}:${seconds}`;
+      // Convert from user's timezone to UTC
+      const utcDate = fromZonedTime(localDateStr, userTimezone);
+      console.log(`✅ Converted "${localDateStr}" (${userTimezone}) -> ${utcDate.toISOString()} (UTC)`);
+      return utcDate;
+    } else {
+      // Fallback: strip fractional seconds and parse
+      const cleaned = dateStr.replace(/\.\d+$/, '');
+      const utcDate = fromZonedTime(cleaned, userTimezone);
+      console.log(`✅ Converted "${cleaned}" (${userTimezone}) -> ${utcDate.toISOString()} (UTC)`);
+      return utcDate;
+    }
+  } else {
+    // Date only - parse as midnight in user's timezone
+    const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (match) {
+      const [, year, month, day] = match;
+      const localDateStr = `${year}-${month}-${day}T00:00:00`;
+      const utcDate = fromZonedTime(localDateStr, userTimezone);
+      console.log(`✅ Converted "${localDateStr}" (${userTimezone}) -> ${utcDate.toISOString()} (UTC)`);
+      return utcDate;
+    } else {
+      const utcDate = fromZonedTime(dateStr + 'T00:00:00', userTimezone);
+      console.log(`✅ Converted "${dateStr}T00:00:00" (${userTimezone}) -> ${utcDate.toISOString()} (UTC)`);
+      return utcDate;
+    }
+  }
 }
 
 // Helper function to validate assignee ID
@@ -126,7 +174,7 @@ export interface ToolFunction {
     properties: Record<string, any>;
     required?: string[];
   };
-  execute: (params: any, context: { userId: string; companyId: string }) => Promise<any>;
+  execute: (params: any, context: { userId: string; companyId: string; userTimezone?: string }) => Promise<any>;
 }
 
 export const aiToolFunctions: ToolFunction[] = [
@@ -677,49 +725,11 @@ export const aiToolFunctions: ToolFunction[] = [
       try {
         const validatedAssigneeId = await validateAssigneeId(params.assigneeId, context.userId, context.companyId, storage);
         
-        // Parse dueDate preserving user's intended local time (avoiding UTC conversion)
+        // Parse dueDate with timezone awareness
         // The OpenAI API sends times in user's timezone but formatted as ISO strings
-        // We need to interpret these as local times, not UTC times
-        let dueDate: Date | null = null;
-        if (params.dueDate) {
-          let dateStr = params.dueDate;
-          console.log(`🕐 create_todo: Parsing dueDate from OpenAI: "${dateStr}"`);
-          
-          // Strip timezone markers (Z or ±HH:MM) to force local interpretation
-          dateStr = dateStr.replace(/Z$/, '').replace(/[+-]\d{2}:\d{2}$/, '');
-          
-          // Extract date/time components from the ISO string and interpret as local time
-          if (dateStr.includes('T')) {
-            // Has time component - parse components from string directly
-            // Match flexible formats: YYYY-MM-DDTHH:MM, YYYY-MM-DDTHH:MM:SS, YYYY-MM-DDTHH:MM:SS.sss
-            const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
-            if (match) {
-              const [, year, month, day, hours, minutes, seconds = '0'] = match;
-              // Create Date with local interpretation (month is 0-indexed)
-              dueDate = new Date(
-                parseInt(year),
-                parseInt(month) - 1,
-                parseInt(day),
-                parseInt(hours),
-                parseInt(minutes),
-                parseInt(seconds)
-              );
-            } else {
-              // Fallback: strip fractional seconds and parse
-              const cleaned = dateStr.replace(/\.\d+$/, '');
-              dueDate = new Date(cleaned);
-            }
-          } else {
-            // Date only - parse as midnight local time
-            const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
-            if (match) {
-              const [, year, month, day] = match;
-              dueDate = new Date(parseInt(year), parseInt(month) - 1, parseInt(day), 0, 0, 0);
-            } else {
-              dueDate = new Date(dateStr + 'T00:00:00');
-            }
-          }
-        }
+        // We convert from user's timezone to UTC for database storage
+        const userTimezone = context.userTimezone || 'UTC';
+        const dueDate = params.dueDate ? parseDateWithTimezone(params.dueDate, userTimezone) : null;
         
         const todo = await storage.createTodo({
           title: params.title,
@@ -878,45 +888,16 @@ export const aiToolFunctions: ToolFunction[] = [
         throw new Error("Todo not found or access denied");
       }
       
-      // Process the updates to handle date conversion
+      // Process the updates to handle date conversion with timezone awareness
       const updates = { ...params.updates };
+      const userTimezone = context.userTimezone || 'UTC';
       
-      // Convert dueDate string to Date object if provided, preserving local time
+      // Convert dueDate string to Date object if provided, with timezone support
       if (updates.dueDate) {
         if (updates.dueDate === "null" || updates.dueDate === null) {
           updates.dueDate = null;
         } else {
-          let dateStr = updates.dueDate;
-          // Strip timezone markers (Z or ±HH:MM) to force local interpretation
-          dateStr = dateStr.replace(/Z$/, '').replace(/[+-]\d{2}:\d{2}$/, '');
-          
-          // Parse preserving local time (avoid UTC conversion)
-          if (dateStr.includes('T')) {
-            // Match flexible formats: YYYY-MM-DDTHH:MM, YYYY-MM-DDTHH:MM:SS, YYYY-MM-DDTHH:MM:SS.sss
-            const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
-            if (match) {
-              const [, year, month, day, hours, minutes, seconds = '0'] = match;
-              updates.dueDate = new Date(
-                parseInt(year),
-                parseInt(month) - 1,
-                parseInt(day),
-                parseInt(hours),
-                parseInt(minutes),
-                parseInt(seconds)
-              );
-            } else {
-              const cleaned = dateStr.replace(/\.\d+$/, '');
-              updates.dueDate = new Date(cleaned);
-            }
-          } else {
-            const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
-            if (match) {
-              const [, year, month, day] = match;
-              updates.dueDate = new Date(parseInt(year), parseInt(month) - 1, parseInt(day), 0, 0, 0);
-            } else {
-              updates.dueDate = new Date(dateStr + 'T00:00:00');
-            }
-          }
+          updates.dueDate = parseDateWithTimezone(updates.dueDate, userTimezone);
         }
       }
       
@@ -1536,42 +1517,13 @@ export const aiToolFunctions: ToolFunction[] = [
       // Validate assignee if provided, default to current user
       const assigneeId = await validateAssigneeId(params.assigneeId, context.userId, context.companyId, storage);
       
-      // Validate and parse due date if provided, preserving local time
+      // Parse due date with timezone awareness
+      const userTimezone = context.userTimezone || 'UTC';
       let dueDate: Date | null = null;
       if (params.dueDate) {
         try {
-          let dateStr = params.dueDate;
-          // Strip timezone markers (Z or ±HH:MM) to force local interpretation
-          dateStr = dateStr.replace(/Z$/, '').replace(/[+-]\d{2}:\d{2}$/, '');
-          
-          // Parse preserving local time (avoid UTC conversion)
-          if (dateStr.includes('T')) {
-            // Match flexible formats: YYYY-MM-DDTHH:MM, YYYY-MM-DDTHH:MM:SS, YYYY-MM-DDTHH:MM:SS.sss
-            const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
-            if (match) {
-              const [, year, month, day, hours, minutes, seconds = '0'] = match;
-              dueDate = new Date(
-                parseInt(year),
-                parseInt(month) - 1,
-                parseInt(day),
-                parseInt(hours),
-                parseInt(minutes),
-                parseInt(seconds)
-              );
-            } else {
-              const cleaned = dateStr.replace(/\.\d+$/, '');
-              dueDate = new Date(cleaned);
-            }
-          } else {
-            const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
-            if (match) {
-              const [, year, month, day] = match;
-              dueDate = new Date(parseInt(year), parseInt(month) - 1, parseInt(day), 0, 0, 0);
-            } else {
-              dueDate = new Date(dateStr + 'T00:00:00');
-            }
-          }
-          if (isNaN(dueDate.getTime())) {
+          dueDate = parseDateWithTimezone(params.dueDate, userTimezone);
+          if (!dueDate || isNaN(dueDate.getTime())) {
             throw new Error("Invalid due date format");
           }
         } catch (error) {
@@ -1825,7 +1777,7 @@ export function getRealtimeToolDefinitions() {
 export async function executeTool(
   toolName: string,
   params: any,
-  context: { userId: string; companyId: string }
+  context: { userId: string; companyId: string; userTimezone?: string }
 ) {
   const tool = aiToolFunctions.find(t => t.name === toolName);
   if (!tool) {

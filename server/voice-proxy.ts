@@ -190,7 +190,11 @@ function convertToolsToRealtimeFormat() {
 export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, userId: string, companyId: string) {
   console.log(`🎤 Voice WebSocket connected for user ${userId}`);
   
-  const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  // Get user's timezone from database, fallback to server timezone if not set
+  const user = await storage.getUser(userId);
+  const userTimezone = user?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  console.log(`🌍 User timezone: ${userTimezone} (from ${user?.timezone ? 'database' : 'server default'})`);
+  
   const sessionId = `${userId}-${Date.now()}`;
   
   const session: VoiceSession = {
@@ -378,7 +382,7 @@ CONVERSATION GUIDELINES:
             const result = await executeTool(
               message.name,
               args,
-              { userId, companyId }
+              { userId, companyId, userTimezone }
             );
             
             openaiWs.send(JSON.stringify({
