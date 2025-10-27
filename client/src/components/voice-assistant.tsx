@@ -115,7 +115,12 @@ export function VoiceAssistant() {
       const INTERRUPT_COOLDOWN = 500; // ms - increased to reduce false interrupts
       
       processorRef.current.onaudioprocess = (e) => {
-        if (wsRef.current?.readyState === WebSocket.OPEN && !isMutedRef.current) {
+        // Skip audio processing if muted
+        if (isMutedRef.current) {
+          return; // Don't send any audio when muted
+        }
+        
+        if (wsRef.current?.readyState === WebSocket.OPEN) {
           const inputData = e.inputBuffer.getChannelData(0);
           
           // Client-side voice activity detection (VAD) for instant interruption
