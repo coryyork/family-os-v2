@@ -232,18 +232,18 @@ export function VoiceAssistant() {
       isConnectingRef.current = false;
       setVoiceConnected(true);
       setError(null);
-      // Wait for server to complete OpenAI session setup before allowing audio
-      setTimeout(() => {
-        sessionReadyRef.current = true;
-        console.log("✅ Session ready - audio input enabled");
-      }, 800); // Give server time to configure session (session.created + session.updated)
+      // Audio will be enabled when server sends session_ready event
     };
     
     ws.onmessage = async (event) => {
       try {
         const data = JSON.parse(event.data);
         
-        if (data.type === 'interrupted' || data.type === 'response_cancelled') {
+        if (data.type === 'session_ready') {
+          // Server confirms OpenAI session is fully configured
+          sessionReadyRef.current = true;
+          console.log('✅ Session ready - audio input enabled');
+        } else if (data.type === 'interrupted' || data.type === 'response_cancelled') {
           // User interrupted - stop all audio immediately
           console.log('🚫 Interruption detected - stopping audio playback');
           stopAllAudio();

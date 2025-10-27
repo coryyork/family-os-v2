@@ -337,7 +337,13 @@ CONVERSATION GUIDELINES:
           console.log(`📨 OpenAI event: ${message.type}`);
         }
         
-        if (message.type === 'input_audio_buffer.speech_started') {
+        if (message.type === 'session.updated') {
+          // Session configuration complete - notify client that audio can start
+          console.log('✅ OpenAI session configured - notifying client');
+          clientWs.send(JSON.stringify({
+            type: 'session_ready'
+          }));
+        } else if (message.type === 'input_audio_buffer.speech_started') {
           // Only cancel if there's an active response in progress
           if (session.hasActiveResponse) {
             console.log('🚫 User interrupted - cancelling AI response');
@@ -354,6 +360,11 @@ CONVERSATION GUIDELINES:
           } else {
             console.log('🎤 User started speaking (no active response to cancel)');
           }
+          
+          // Always notify client that speech started
+          clientWs.send(JSON.stringify({
+            type: 'speech_started'
+          }));
         } else if (message.type === 'response.created') {
           // Mark that AI has started generating a response
           session.hasActiveResponse = true;
@@ -435,10 +446,6 @@ CONVERSATION GUIDELINES:
               type: 'response.create'
             }));
           }
-        } else if (message.type === 'input_audio_buffer.speech_started') {
-          clientWs.send(JSON.stringify({
-            type: 'speech_started'
-          }));
         } else if (message.type === 'input_audio_buffer.speech_stopped') {
           openaiWs.send(JSON.stringify({
             type: 'input_audio_buffer.commit'
