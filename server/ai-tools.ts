@@ -635,7 +635,7 @@ export const aiToolFunctions: ToolFunction[] = [
         description: { type: "string", description: "Todo description" },
         teamId: { type: "string", description: "Team ID or team name for the todo (optional - will use user's default team if not specified). You can use team names like 'leadership', 'development', etc." },
         assigneeId: { type: "string", description: "User ID to assign the todo to" },
-        dueDate: { type: "string", description: "Due date in ISO format" },
+        dueDate: { type: "string", description: "Due date and time in ISO format (YYYY-MM-DDTHH:MM:SS). IMPORTANT: Use the user's local timezone when parsing times - if user says '9:15 AM', format as '2025-10-27T09:15:00' (not UTC). The system will interpret this as local time." },
         priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority (1=highest, 5=lowest)" },
         goalId: { type: "string", description: "Goal ID to link this todo to a specific goal - use list_goals to find goal IDs. This creates a relationship between the todo and goal for better organization." },
         recurrenceType: { type: "string", enum: ["none", "daily", "weekly", "monthly", "yearly"] }
@@ -676,13 +676,58 @@ export const aiToolFunctions: ToolFunction[] = [
 
       try {
         const validatedAssigneeId = await validateAssigneeId(params.assigneeId, context.userId, context.companyId, storage);
+        
+        // Parse dueDate preserving user's intended local time (avoiding UTC conversion)
+        // The OpenAI API sends times in user's timezone but formatted as ISO strings
+        // We need to interpret these as local times, not UTC times
+        let dueDate: Date | null = null;
+        if (params.dueDate) {
+          let dateStr = params.dueDate;
+          console.log(`🕐 create_todo: Parsing dueDate from OpenAI: "${dateStr}"`);
+          
+          // Strip timezone markers (Z or ±HH:MM) to force local interpretation
+          dateStr = dateStr.replace(/Z$/, '').replace(/[+-]\d{2}:\d{2}$/, '');
+          
+          // Extract date/time components from the ISO string and interpret as local time
+          if (dateStr.includes('T')) {
+            // Has time component - parse components from string directly
+            // Match flexible formats: YYYY-MM-DDTHH:MM, YYYY-MM-DDTHH:MM:SS, YYYY-MM-DDTHH:MM:SS.sss
+            const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
+            if (match) {
+              const [, year, month, day, hours, minutes, seconds = '0'] = match;
+              // Create Date with local interpretation (month is 0-indexed)
+              dueDate = new Date(
+                parseInt(year),
+                parseInt(month) - 1,
+                parseInt(day),
+                parseInt(hours),
+                parseInt(minutes),
+                parseInt(seconds)
+              );
+            } else {
+              // Fallback: strip fractional seconds and parse
+              const cleaned = dateStr.replace(/\.\d+$/, '');
+              dueDate = new Date(cleaned);
+            }
+          } else {
+            // Date only - parse as midnight local time
+            const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (match) {
+              const [, year, month, day] = match;
+              dueDate = new Date(parseInt(year), parseInt(month) - 1, parseInt(day), 0, 0, 0);
+            } else {
+              dueDate = new Date(dateStr + 'T00:00:00');
+            }
+          }
+        }
+        
         const todo = await storage.createTodo({
           title: params.title,
           description: params.description,
           teamId: teamId,
           assigneeId: validatedAssigneeId,
           createdBy: context.userId,
-          dueDate: params.dueDate ? new Date(params.dueDate) : null,
+          dueDate: dueDate,
           priority: params.priority || "3",
           goalId: params.goalId,
           recurrenceType: params.recurrenceType || "none"
@@ -818,7 +863,7 @@ export const aiToolFunctions: ToolFunction[] = [
             priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority level: 1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest" },
             assigneeId: { type: "string", description: "User ID to assign the todo to" },
             goalId: { type: "string", description: "Goal ID to link this todo to a goal - use list_goals to find goal IDs, or null to unlink from current goal" },
-            dueDate: { type: "string", description: "Due date in ISO format (e.g., '2025-12-31T10:00:00Z'). Set to null to remove due date." }
+            dueDate: { type: "string", description: "Due date and time in ISO format (YYYY-MM-DDTHH:MM:SS). IMPORTANT: Use the user's local timezone when parsing times. The system will interpret this as local time. Set to null to remove due date." }
           }
         }
       },
@@ -836,12 +881,42 @@ export const aiToolFunctions: ToolFunction[] = [
       // Process the updates to handle date conversion
       const updates = { ...params.updates };
       
-      // Convert dueDate string to Date object if provided
+      // Convert dueDate string to Date object if provided, preserving local time
       if (updates.dueDate) {
         if (updates.dueDate === "null" || updates.dueDate === null) {
           updates.dueDate = null;
         } else {
-          updates.dueDate = new Date(updates.dueDate);
+          let dateStr = updates.dueDate;
+          // Strip timezone markers (Z or ±HH:MM) to force local interpretation
+          dateStr = dateStr.replace(/Z$/, '').replace(/[+-]\d{2}:\d{2}$/, '');
+          
+          // Parse preserving local time (avoid UTC conversion)
+          if (dateStr.includes('T')) {
+            // Match flexible formats: YYYY-MM-DDTHH:MM, YYYY-MM-DDTHH:MM:SS, YYYY-MM-DDTHH:MM:SS.sss
+            const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
+            if (match) {
+              const [, year, month, day, hours, minutes, seconds = '0'] = match;
+              updates.dueDate = new Date(
+                parseInt(year),
+                parseInt(month) - 1,
+                parseInt(day),
+                parseInt(hours),
+                parseInt(minutes),
+                parseInt(seconds)
+              );
+            } else {
+              const cleaned = dateStr.replace(/\.\d+$/, '');
+              updates.dueDate = new Date(cleaned);
+            }
+          } else {
+            const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (match) {
+              const [, year, month, day] = match;
+              updates.dueDate = new Date(parseInt(year), parseInt(month) - 1, parseInt(day), 0, 0, 0);
+            } else {
+              updates.dueDate = new Date(dateStr + 'T00:00:00');
+            }
+          }
         }
       }
       
@@ -1430,7 +1505,7 @@ export const aiToolFunctions: ToolFunction[] = [
         goalId: { type: "string", description: "Goal ID to add milestone to - use list_goals to find the goal ID" },
         title: { type: "string", description: "Milestone title - be specific and actionable" },
         description: { type: "string", description: "Optional detailed description of the milestone" },
-        dueDate: { type: "string", description: "Due date in ISO format (e.g., '2025-12-31') - highly recommended for tracking" },
+        dueDate: { type: "string", description: "Due date and time in ISO format (YYYY-MM-DDTHH:MM:SS or YYYY-MM-DD). IMPORTANT: Use the user's local timezone when parsing times. The system will interpret this as local time. Highly recommended for tracking." },
         assigneeId: { type: "string", description: "Optional user ID to assign this milestone to - defaults to current user" }
       },
       required: ["goalId", "title"]
@@ -1461,11 +1536,41 @@ export const aiToolFunctions: ToolFunction[] = [
       // Validate assignee if provided, default to current user
       const assigneeId = await validateAssigneeId(params.assigneeId, context.userId, context.companyId, storage);
       
-      // Validate and parse due date if provided
+      // Validate and parse due date if provided, preserving local time
       let dueDate: Date | null = null;
       if (params.dueDate) {
         try {
-          dueDate = new Date(params.dueDate);
+          let dateStr = params.dueDate;
+          // Strip timezone markers (Z or ±HH:MM) to force local interpretation
+          dateStr = dateStr.replace(/Z$/, '').replace(/[+-]\d{2}:\d{2}$/, '');
+          
+          // Parse preserving local time (avoid UTC conversion)
+          if (dateStr.includes('T')) {
+            // Match flexible formats: YYYY-MM-DDTHH:MM, YYYY-MM-DDTHH:MM:SS, YYYY-MM-DDTHH:MM:SS.sss
+            const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
+            if (match) {
+              const [, year, month, day, hours, minutes, seconds = '0'] = match;
+              dueDate = new Date(
+                parseInt(year),
+                parseInt(month) - 1,
+                parseInt(day),
+                parseInt(hours),
+                parseInt(minutes),
+                parseInt(seconds)
+              );
+            } else {
+              const cleaned = dateStr.replace(/\.\d+$/, '');
+              dueDate = new Date(cleaned);
+            }
+          } else {
+            const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (match) {
+              const [, year, month, day] = match;
+              dueDate = new Date(parseInt(year), parseInt(month) - 1, parseInt(day), 0, 0, 0);
+            } else {
+              dueDate = new Date(dateStr + 'T00:00:00');
+            }
+          }
           if (isNaN(dueDate.getTime())) {
             throw new Error("Invalid due date format");
           }
