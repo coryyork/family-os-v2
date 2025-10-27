@@ -14,6 +14,7 @@ interface VoiceSession {
   userTimezone: string;
   clientWs: WebSocket;
   openaiWs: WebSocket | null;
+  hasActiveResponse: boolean; // Track if AI is currently generating a response
 }
 
 const activeSessions = new Map<string, VoiceSession>();
@@ -202,7 +203,8 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     companyId,
     userTimezone,
     clientWs,
-    openaiWs: null
+    openaiWs: null,
+    hasActiveResponse: false
   };
   
   activeSessions.set(sessionId, session);
@@ -336,20 +338,29 @@ CONVERSATION GUIDELINES:
         }
         
         if (message.type === 'input_audio_buffer.speech_started') {
-          // User started speaking while AI is responding - cancel the response
-          console.log('🚫 User interrupted - cancelling AI response');
-          
-          // Send cancel command to OpenAI
-          openaiWs.send(JSON.stringify({
-            type: 'response.cancel'
-          }));
-          
-          // Notify client to stop audio playback
-          clientWs.send(JSON.stringify({
-            type: 'interrupted'
-          }));
+          // Only cancel if there's an active response in progress
+          if (session.hasActiveResponse) {
+            console.log('🚫 User interrupted - cancelling AI response');
+            
+            // Send cancel command to OpenAI
+            openaiWs.send(JSON.stringify({
+              type: 'response.cancel'
+            }));
+            
+            // Notify client to stop audio playback
+            clientWs.send(JSON.stringify({
+              type: 'interrupted'
+            }));
+          } else {
+            console.log('🎤 User started speaking (no active response to cancel)');
+          }
+        } else if (message.type === 'response.created') {
+          // Mark that AI has started generating a response
+          session.hasActiveResponse = true;
+          console.log('🎯 Response started - marking as active');
         } else if (message.type === 'response.cancelled') {
           // Response was cancelled due to interruption
+          session.hasActiveResponse = false;
           console.log('✅ Response cancelled successfully');
           clientWs.send(JSON.stringify({
             type: 'response_cancelled'
@@ -359,6 +370,10 @@ CONVERSATION GUIDELINES:
             type: 'audio',
             audio: message.delta
           }));
+        } else if (message.type === 'response.done') {
+          // Response completed - clear active flag
+          session.hasActiveResponse = false;
+          console.log('✅ Response completed - clearing active flag');
         } else if (message.type === 'response.audio.done') {
           clientWs.send(JSON.stringify({
             type: 'speech_stopped'
