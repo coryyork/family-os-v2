@@ -1171,7 +1171,7 @@ export default function ScorecardsPage() {
                                       };
                                       
                                       return (
-                                        <div key={`${assignment.id}-${period.dateKey}-${periodIndex}-mobile`} className="space-y-1">
+                                        <div key={`${assignment.lineItem.id}-${period.dateKey}-mobile`} className="space-y-1">
                                           <label className="text-xs text-muted-foreground">
                                             {period.displayDate}
                                           </label>
@@ -1499,7 +1499,7 @@ export default function ScorecardsPage() {
                                       };
                                       
                                       return (
-                                        <td key={`${assignment.id}-${period.dateKey}-${periodIndex}`} className="p-2">
+                                        <td key={`${assignment.lineItem.id}-${period.dateKey}`} className="p-2">
                                           <Input
                                             type="text"
                                             value={currentValue}
