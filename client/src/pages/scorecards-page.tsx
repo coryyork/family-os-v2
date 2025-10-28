@@ -1038,7 +1038,7 @@ export default function ScorecardsPage() {
                             {/* Mobile view - visible only on small screens */}
                             <div className="md:hidden space-y-4">
                               {assignments[scorecard.id].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((assignment: any) => (
-                                <div key={assignment.id} className="border rounded-lg p-4 space-y-3">
+                                <div key={assignment.lineItem.id} className="border rounded-lg p-4 space-y-3">
                                   {/* Header with checkbox and title */}
                                   <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -1243,7 +1243,7 @@ export default function ScorecardsPage() {
                               </thead>
                               <tbody>
                                 {assignments[scorecard.id].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((assignment: any) => (
-                                  <tr key={assignment.id} className="border-b hover:bg-muted/50 group">
+                                  <tr key={assignment.lineItem.id} className="border-b hover:bg-muted/50 group">
                                     <td className="p-3 text-center">
                                       <Checkbox
                                         checked={selectedAssignments.includes(assignment.id)}
