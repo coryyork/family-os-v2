@@ -21,6 +21,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { useTeam } from "@/contexts/team-context";
+import { cn } from "@/lib/utils";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 
@@ -1133,6 +1134,9 @@ export default function ScorecardsPage() {
                                       );
                                       const currentValue = dailyData[entryKey] || existingEntry?.value || '';
                                       
+                                      // Check if this is a calculated pulse metric (auto-calculated from daily entries)
+                                      const isCalculated = assignment.lineItem.isPulse && assignment.lineItem.periodInterval !== 'daily';
+                                      
                                       // Factory pattern: create a handler function with captured values to avoid closure issues
                                       const handleChange = (lineItemId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
                                         const value = e.target.value;
@@ -1157,7 +1161,7 @@ export default function ScorecardsPage() {
                                       };
                                       
                                       return (
-                                        <div key={`${assignment.lineItem.id}-${period.dateKey}-mobile`} className="space-y-1">
+                                        <div key={`${assignment.lineItem.id}-${period.dateKey}-mobile`} className="space-y-1 relative">
                                           <label className="text-xs text-muted-foreground">
                                             {period.displayDate}
                                           </label>
@@ -1165,12 +1169,20 @@ export default function ScorecardsPage() {
                                             type="text"
                                             value={currentValue}
                                             onChange={handleChange(assignment.lineItem.id, period.dateKey)}
-                                            className={getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule)}
-                                            placeholder="0"
-                                            disabled={assignment.lineItem.isEditable === false}
-                                            readOnly={assignment.lineItem.isEditable === false}
+                                            className={cn(
+                                              getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule),
+                                              isCalculated && "bg-muted/50 cursor-not-allowed"
+                                            )}
+                                            placeholder={isCalculated ? "Auto" : "0"}
+                                            disabled={assignment.lineItem.isEditable === false || isCalculated}
+                                            readOnly={assignment.lineItem.isEditable === false || isCalculated}
+                                            title={isCalculated ? "Calculated from daily entries" : undefined}
                                             data-testid={`input-mobile-${assignment.lineItem.id}-${period.dateKey}`}
                                           />
+                                          {isCalculated && currentValue && (
+                                            <div className="absolute top-6 right-1 w-2 h-2 bg-blue-500 rounded-full" 
+                                                 title="Auto-calculated from daily entries" />
+                                          )}
                                         </div>
                                       );
                                     })}
@@ -1446,6 +1458,9 @@ export default function ScorecardsPage() {
                                       );
                                       const currentValue = dailyData[entryKey] || existingEntry?.value || '';
                                       
+                                      // Check if this is a calculated pulse metric (auto-calculated from daily entries)
+                                      const isCalculated = assignment.lineItem.isPulse && assignment.lineItem.periodInterval !== 'daily';
+                                      
                                       // Factory pattern: create a handler function with captured values to avoid closure issues
                                       const handleChange = (lineItemId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
                                         const value = e.target.value;
@@ -1471,17 +1486,25 @@ export default function ScorecardsPage() {
                                       };
                                       
                                       return (
-                                        <td key={`${assignment.lineItem.id}-${period.dateKey}`} className="p-2">
+                                        <td key={`${assignment.lineItem.id}-${period.dateKey}`} className="p-2 relative">
                                           <Input
                                             type="text"
                                             value={currentValue}
                                             onChange={handleChange(assignment.lineItem.id, period.dateKey)}
-                                            className={getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule).replace('h-9', 'w-full min-h-[2rem]')}
-                                            placeholder="0"
-                                            disabled={assignment.lineItem.isEditable === false}
-                                            readOnly={assignment.lineItem.isEditable === false}
+                                            className={cn(
+                                              getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule).replace('h-9', 'w-full min-h-[2rem]'),
+                                              isCalculated && "bg-muted/50 cursor-not-allowed"
+                                            )}
+                                            placeholder={isCalculated ? "Auto" : "0"}
+                                            disabled={assignment.lineItem.isEditable === false || isCalculated}
+                                            readOnly={assignment.lineItem.isEditable === false || isCalculated}
+                                            title={isCalculated ? "Calculated from daily entries" : undefined}
                                             data-testid={`input-${assignment.lineItem.id}-${period.dateKey}`}
                                           />
+                                          {isCalculated && currentValue && (
+                                            <div className="absolute -top-1 -right-1 w-2 h-2 bg-blue-500 rounded-full" 
+                                                 title="Auto-calculated from daily entries" />
+                                          )}
                                         </td>
                                       );
                                     })}
