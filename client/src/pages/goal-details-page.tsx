@@ -196,6 +196,149 @@ const IsolatedGoalTitle = memo(({
   );
 });
 
+// Isolated Milestone Title Component - Prevents focus loss during typing
+const IsolatedMilestoneTitle = memo(({
+  goalId,
+  milestoneId,
+  initialTitle,
+  isCompleted,
+  onDelete
+}: {
+  goalId: string;
+  milestoneId: string;
+  initialTitle: string;
+  isCompleted: boolean | null;
+  onDelete: () => void;
+}) => {
+  const [isEditing, setIsEditing] = useState(false);
+  const [editedTitle, setEditedTitle] = useState(initialTitle);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  // Update local state when prop changes
+  useEffect(() => {
+    setEditedTitle(initialTitle);
+  }, [initialTitle]);
+
+  const handleStartEdit = useCallback(() => {
+    setEditedTitle(initialTitle);
+    setIsEditing(true);
+  }, [initialTitle]);
+
+  const handleCancel = useCallback(() => {
+    setIsEditing(false);
+    setEditedTitle(initialTitle);
+  }, [initialTitle]);
+
+  const handleSave = useCallback(async () => {
+    if (isSubmitting) return;
+    
+    const trimmed = editedTitle.trim();
+    if (!trimmed || trimmed === initialTitle) {
+      setIsEditing(false);
+      return;
+    }
+
+    setIsSubmitting(true);
+    
+    try {
+      await apiRequest('PATCH', `/api/milestones/${milestoneId}`, { title: trimmed });
+      
+      // Invalidate both general goals query and specific goal details query
+      queryClient.invalidateQueries({ queryKey: ['/api/goals'] });
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      
+      setIsEditing(false);
+      toast({ title: "Milestone title updated successfully" });
+      
+    } catch (error: any) {
+      console.error('Milestone title update error:', error);
+      toast({ 
+        title: "Failed to update milestone title", 
+        description: error.message || "Please try again",
+        variant: "destructive" 
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [editedTitle, initialTitle, milestoneId, isSubmitting, queryClient, toast]);
+
+  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !isSubmitting) {
+      handleSave();
+    } else if (e.key === 'Escape') {
+      handleCancel();
+    }
+  }, [handleSave, handleCancel, isSubmitting]);
+
+  if (isEditing) {
+    return (
+      <div className="flex flex-col gap-2">
+        <Input
+          value={editedTitle}
+          onChange={(e) => setEditedTitle(e.target.value)}
+          onKeyDown={handleKeyDown}
+          className="text-center text-sm font-medium h-8"
+          autoFocus
+          disabled={isSubmitting}
+          data-testid={`input-milestone-title-${milestoneId}`}
+        />
+        <div className="flex gap-1 justify-center">
+          <Button
+            size="sm"
+            onClick={handleSave}
+            disabled={!editedTitle.trim() || isSubmitting}
+            className="h-6 px-2 text-xs"
+            data-testid={`button-save-milestone-title-${milestoneId}`}
+          >
+            <Save className="h-3 w-3" />
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleCancel}
+            disabled={isSubmitting}
+            className="h-6 px-2 text-xs"
+            data-testid={`button-cancel-milestone-title-${milestoneId}`}
+          >
+            <X className="h-3 w-3" />
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="group relative">
+      <h4 
+        className={`font-medium text-sm leading-tight cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 rounded px-2 py-1 transition-colors ${
+          isCompleted 
+            ? 'text-green-700 dark:text-green-300' 
+            : 'text-gray-900 dark:text-gray-100'
+        }`}
+        onClick={handleStartEdit}
+        data-testid={`text-milestone-title-${milestoneId}`}
+      >
+        {initialTitle}
+      </h4>
+      {/* Delete Button - Shows on hover */}
+      <Button
+        size="sm"
+        variant="ghost"
+        className="absolute -top-1 -right-1 h-5 w-5 p-0 opacity-0 group-hover:opacity-100 bg-red-50 hover:bg-red-100 dark:bg-red-950/50 dark:hover:bg-red-900/50 border border-red-200 dark:border-red-800 transition-all"
+        onClick={(e) => {
+          e.stopPropagation();
+          onDelete();
+        }}
+        data-testid={`button-delete-milestone-${milestoneId}`}
+      >
+        <Trash2 className="h-3 w-3 text-red-600 dark:text-red-400" />
+      </Button>
+    </div>
+  );
+});
+
 interface GoalWithDetails extends Goal {
   assignee?: User;
   teams?: Team[];
@@ -596,14 +739,7 @@ export default function GoalDetailsPage() {
   const [editingIssueDueDate, setEditingIssueDueDate] = useState<string | null>(null);
   const [selectedIssueDueDate, setSelectedIssueDueDate] = useState<Date>();
   const [editingTodoPriority, setEditingTodoPriority] = useState<string | null>(null);
-  const [editingMilestoneTitle, setEditingMilestoneTitle] = useState<string | null>(null);
-  const [editedMilestoneTitle, setEditedMilestoneTitle] = useState("");
   const [editingMilestoneAssignee, setEditingMilestoneAssignee] = useState<string | null>(null);
-  
-  // Stable handler for milestone title editing to prevent focus loss
-  const handleMilestoneTitleChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
-    setEditedMilestoneTitle(e.target.value);
-  }, []);
   
   // File upload state
   const [isUploadingFile, setIsUploadingFile] = useState(false);
@@ -1037,21 +1173,6 @@ export default function GoalDetailsPage() {
     },
   });
 
-  // Update milestone title mutation
-  const updateMilestoneTitleMutation = useMutation({
-    mutationFn: async ({ milestoneId, title }: { milestoneId: string; title: string }) => {
-      return apiRequest('PATCH', `/api/milestones/${milestoneId}`, { title });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
-      setEditingMilestoneTitle(null);
-      setEditedMilestoneTitle("");
-      toast({ title: "Milestone title updated successfully" });
-    },
-    onError: () => {
-      toast({ title: "Failed to update milestone title", variant: "destructive" });
-    },
-  });
 
   // Update milestone assignee mutation
   const updateMilestoneAssigneeMutation = useMutation({
@@ -1870,91 +1991,17 @@ export default function GoalDetailsPage() {
 
                                       {/* Milestone Info */}
                                       <div className="mt-3 text-center max-w-[160px]">
-                                        {editingMilestoneTitle === milestone.id ? (
-                                          <div className="flex flex-col gap-2">
-                                            <Input
-                                              value={editedMilestoneTitle}
-                                              onChange={handleMilestoneTitleChange}
-                                              onKeyDown={(e) => {
-                                                if (e.key === 'Enter' && editedMilestoneTitle.trim()) {
-                                                  updateMilestoneTitleMutation.mutate({
-                                                    milestoneId: milestone.id,
-                                                    title: editedMilestoneTitle.trim()
-                                                  });
-                                                } else if (e.key === 'Escape') {
-                                                  setEditingMilestoneTitle(null);
-                                                  setEditedMilestoneTitle("");
-                                                }
-                                              }}
-                                              className="text-center text-sm font-medium h-8"
-                                              autoFocus
-                                              data-testid={`input-milestone-title-${milestone.id}`}
-                                            />
-                                            <div className="flex gap-1 justify-center">
-                                              <Button
-                                                size="sm"
-                                                onClick={() => {
-                                                  if (editedMilestoneTitle.trim()) {
-                                                    updateMilestoneTitleMutation.mutate({
-                                                      milestoneId: milestone.id,
-                                                      title: editedMilestoneTitle.trim()
-                                                    });
-                                                  }
-                                                }}
-                                                disabled={!editedMilestoneTitle.trim() || updateMilestoneTitleMutation.isPending}
-                                                className="h-6 px-2 text-xs"
-                                                data-testid={`button-save-milestone-title-${milestone.id}`}
-                                              >
-                                                <Save className="h-3 w-3" />
-                                              </Button>
-                                              <Button
-                                                size="sm"
-                                                variant="outline"
-                                                onClick={() => {
-                                                  setEditingMilestoneTitle(null);
-                                                  setEditedMilestoneTitle("");
-                                                }}
-                                                className="h-6 px-2 text-xs"
-                                                data-testid={`button-cancel-milestone-title-${milestone.id}`}
-                                              >
-                                                <X className="h-3 w-3" />
-                                              </Button>
-                                            </div>
-                                          </div>
-                                        ) : (
-                                          <div className="group relative">
-                                            <h4 
-                                              className={`font-medium text-sm leading-tight cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800 rounded px-2 py-1 transition-colors ${
-                                                milestone.completed 
-                                                  ? 'text-green-700 dark:text-green-300' 
-                                                  : 'text-gray-900 dark:text-gray-100'
-                                              }`}
-                                              onClick={() => {
-                                                setEditingMilestoneTitle(milestone.id);
-                                                setEditedMilestoneTitle(milestone.title);
-                                              }}
-                                              data-testid={`text-milestone-title-${milestone.id}`}
-                                            >
-                                              {milestone.title}
-                                            </h4>
-                                            {/* Delete Button - Shows on hover */}
-                                            <Button
-                                              size="sm"
-                                              variant="ghost"
-                                              className="absolute -top-1 -right-1 h-5 w-5 p-0 opacity-0 group-hover:opacity-100 bg-red-50 hover:bg-red-100 dark:bg-red-950/50 dark:hover:bg-red-900/50 border border-red-200 dark:border-red-800 transition-all"
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                if (window.confirm(`Are you sure you want to delete the milestone "${milestone.title}"? This action cannot be undone.`)) {
-                                                  deleteMilestoneMutation.mutate(milestone.id);
-                                                }
-                                              }}
-                                              disabled={deleteMilestoneMutation.isPending}
-                                              data-testid={`button-delete-milestone-${milestone.id}`}
-                                            >
-                                              <Trash2 className="h-3 w-3 text-red-600 dark:text-red-400" />
-                                            </Button>
-                                          </div>
-                                        )}
+                                        <IsolatedMilestoneTitle
+                                          goalId={goalId!}
+                                          milestoneId={milestone.id}
+                                          initialTitle={milestone.title}
+                                          isCompleted={milestone.completed}
+                                          onDelete={() => {
+                                            if (window.confirm(`Are you sure you want to delete the milestone "${milestone.title}"? This action cannot be undone.`)) {
+                                              deleteMilestoneMutation.mutate(milestone.id);
+                                            }
+                                          }}
+                                        />
                                         {milestone.description && (
                                           <p className="text-xs text-gray-600 dark:text-gray-400 mt-1 leading-tight">
                                             {milestone.description}
