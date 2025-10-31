@@ -743,6 +743,33 @@ export const aiToolFunctions: ToolFunction[] = [
           recurrenceType: params.recurrenceType || "none"
         });
         
+        // Create todo activity for creation (matching UI behavior)
+        try {
+          await storage.createTodoActivity({
+            todoId: todo.id,
+            userId: context.userId,
+            action: 'created',
+            changes: JSON.stringify({ created: true, via: 'voice_assistant' })
+          });
+        } catch (activityError) {
+          console.error('Failed to create todo activity:', activityError);
+        }
+        
+        // Create team activity entry for todo creation (matching UI behavior)
+        try {
+          await storage.createTeamActivity({
+            teamId: teamId,
+            userId: context.userId,
+            action: 'created_todo',
+            entityType: 'todo',
+            entityId: todo.id,
+            entityTitle: todo.title,
+            details: todo.description || undefined,
+          });
+        } catch (activityError) {
+          console.error('Failed to create activity entry:', activityError);
+        }
+        
         // Send notification and email if todo is assigned to someone else
         if (validatedAssigneeId && validatedAssigneeId !== context.userId) {
           console.log(`🤖 AI created todo assigned to different user (${validatedAssigneeId}), sending notification...`);
