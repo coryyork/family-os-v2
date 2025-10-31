@@ -1,4 +1,4 @@
-import { useState, memo, useCallback, useEffect } from "react";
+import { useState, memo, useCallback, useEffect, type ChangeEvent } from "react";
 import { useParams, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -599,6 +599,11 @@ export default function GoalDetailsPage() {
   const [editingMilestoneTitle, setEditingMilestoneTitle] = useState<string | null>(null);
   const [editedMilestoneTitle, setEditedMilestoneTitle] = useState("");
   const [editingMilestoneAssignee, setEditingMilestoneAssignee] = useState<string | null>(null);
+  
+  // Stable handler for milestone title editing to prevent focus loss
+  const handleMilestoneTitleChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    setEditedMilestoneTitle(e.target.value);
+  }, []);
   
   // File upload state
   const [isUploadingFile, setIsUploadingFile] = useState(false);
@@ -1869,7 +1874,7 @@ export default function GoalDetailsPage() {
                                           <div className="flex flex-col gap-2">
                                             <Input
                                               value={editedMilestoneTitle}
-                                              onChange={(e) => setEditedMilestoneTitle(e.target.value)}
+                                              onChange={handleMilestoneTitleChange}
                                               onKeyDown={(e) => {
                                                 if (e.key === 'Enter' && editedMilestoneTitle.trim()) {
                                                   updateMilestoneTitleMutation.mutate({
