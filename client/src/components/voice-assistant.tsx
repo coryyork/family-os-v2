@@ -24,6 +24,9 @@ export function VoiceAssistant() {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
+  // Detect mobile devices once at component level
+  const isMobileDevice = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+  
   const wsRef = useRef<WebSocket | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
@@ -77,11 +80,20 @@ export function VoiceAssistant() {
   const initializeVoiceChat = async () => {
     try {
       setError(null);
+      
+      // iOS requires AudioContext to be created from user gesture
+      if (isMobileDevice) {
+        console.log('📱 Mobile detected - using mobile-optimized voice settings');
+      }
+      
       await setupMicrophone();
       connectWebSocket();
     } catch (err: any) {
       console.error("Voice initialization error:", err);
-      setError(err.message || "Failed to initialize voice assistant");
+      const errorMessage = isMobileDevice && err.message.includes('permissions')
+        ? err.message
+        : err.message || "Failed to initialize voice assistant";
+      setError(errorMessage);
       setVoiceEnabled(false);
     }
   };
@@ -98,13 +110,23 @@ export function VoiceAssistant() {
       }
       
       console.log("📱 Requesting microphone access...");
+      
+      // Mobile-specific microphone constraints
+      const audioConstraints = isMobileDevice ? {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        // iOS prefers 48000, we'll let it choose
+        sampleRate: { ideal: 24000 }
+      } : {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        sampleRate: { ideal: 24000, min: 16000, max: 48000 }
+      };
+      
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          sampleRate: { ideal: 24000, min: 16000, max: 48000 }
-        }
+        audio: audioConstraints
       });
       
       console.log("✅ Microphone access granted, audio tracks:", stream.getAudioTracks().length);
@@ -114,13 +136,23 @@ export function VoiceAssistant() {
       audioContextRef.current = new AudioContextClass({ sampleRate: 24000 });
       console.log("🎵 Audio context created with sample rate:", audioContextRef.current.sampleRate);
       
+      // iOS requires user gesture to resume AudioContext
+      if (audioContextRef.current.state === 'suspended') {
+        console.log('🎵 Resuming suspended AudioContext (iOS requirement)...');
+        await audioContextRef.current.resume();
+      }
+      
       sourceRef.current = audioContextRef.current.createMediaStreamSource(stream);
       // Reduced buffer size from 4096 to 1024 for ~40ms latency instead of ~170ms
       processorRef.current = audioContextRef.current.createScriptProcessor(1024, 1, 1);
       
       let audioChunksSent = 0;
       let lastInterruptTime = 0;
-      const INTERRUPT_COOLDOWN = 500; // ms - increased to reduce false interrupts
+      let audioBufferQueue: Float32Array[] = []; // Buffer queue for batching audio before commit
+      const MIN_BUFFER_DURATION_MS = 120; // Ensure at least 120ms of audio before commit
+      
+      // Use component-level mobile detection for adjusted thresholds
+      const INTERRUPT_COOLDOWN = isMobileDevice ? 1000 : 500; // Longer cooldown on mobile
       
       processorRef.current.onaudioprocess = (e) => {
         // Skip audio processing if muted
@@ -144,14 +176,16 @@ export function VoiceAssistant() {
           }
           const rms = Math.sqrt(sumSquares / inputData.length);
           
+          // Mobile-friendly RMS threshold - higher on mobile to reduce false interrupts
+          const RMS_THRESHOLD = isMobileDevice ? 0.15 : 0.08;
+          
           // If user is speaking (RMS above threshold) AND AI is currently speaking
           // Immediately stop local playback (don't wait for server)
           const now = Date.now();
-          const RMS_THRESHOLD = 0.06; // Increased to reduce sensitivity to background noise
           if (rms > RMS_THRESHOLD && 
               (isSpeaking || activeAudioSourcesRef.current.length > 0) &&
               (now - lastInterruptTime) > INTERRUPT_COOLDOWN) {
-            console.log(`🚫 CLIENT INTERRUPT: User speaking (RMS: ${rms.toFixed(4)}) - stopping audio locally`);
+            console.log(`🚫 CLIENT INTERRUPT: User speaking (RMS: ${rms.toFixed(4)}, threshold: ${RMS_THRESHOLD}) - stopping audio locally`);
             stopAllAudio();
             updateIsSpeaking(false);
             // Let server-side VAD handle response cancellation naturally after collecting enough audio
@@ -164,25 +198,46 @@ export function VoiceAssistant() {
             return; // AI is speaking and user is not interrupting - don't send audio
           }
           
-          const pcm16 = convertFloat32ToPCM16(inputData);
-          const uint8Array = new Uint8Array(pcm16.buffer);
+          // Add to buffer queue for batching (helps prevent empty buffer commits on mobile)
+          audioBufferQueue.push(new Float32Array(inputData));
           
-          let binaryString = '';
-          for (let i = 0; i < uint8Array.length; i++) {
-            binaryString += String.fromCharCode(uint8Array[i]);
+          // Calculate total buffer duration
+          const bufferDuration = (audioBufferQueue.length * inputData.length) / (audioContextRef.current?.sampleRate || 24000) * 1000;
+          
+          // Only send if we have enough buffered audio (prevents empty buffer errors on mobile)
+          if (bufferDuration >= MIN_BUFFER_DURATION_MS || !isMobileDevice) {
+            // Flatten the buffer queue
+            const totalLength = audioBufferQueue.reduce((sum, buf) => sum + buf.length, 0);
+            const flatBuffer = new Float32Array(totalLength);
+            let offset = 0;
+            for (const buf of audioBufferQueue) {
+              flatBuffer.set(buf, offset);
+              offset += buf.length;
+            }
+            
+            const pcm16 = convertFloat32ToPCM16(flatBuffer);
+            const uint8Array = new Uint8Array(pcm16.buffer);
+            
+            let binaryString = '';
+            for (let i = 0; i < uint8Array.length; i++) {
+              binaryString += String.fromCharCode(uint8Array[i]);
+            }
+            
+            wsRef.current.send(JSON.stringify({
+              type: "input_audio_buffer.append",
+              audio: btoa(binaryString)
+            }));
+            
+            audioChunksSent++;
+            if (audioChunksSent % 25 === 0) {
+              console.log(`🎤 Sent ${audioChunksSent} audio chunks (buffer: ${bufferDuration.toFixed(0)}ms, ${uint8Array.length} bytes)`);
+            }
+            
+            // Clear the buffer queue after sending
+            audioBufferQueue = [];
+            
+            setIsListening(true);
           }
-          
-          wsRef.current.send(JSON.stringify({
-            type: "input_audio_buffer.append",
-            audio: btoa(binaryString)
-          }));
-          
-          audioChunksSent++;
-          if (audioChunksSent % 50 === 0) {
-            console.log(`🎤 Sent ${audioChunksSent} audio chunks (${uint8Array.length} bytes each)`);
-          }
-          
-          setIsListening(true);
         }
       };
       
@@ -195,7 +250,10 @@ export function VoiceAssistant() {
       gainNode.connect(audioContextRef.current.destination);
       
     } catch (err: any) {
-      throw new Error(`Microphone access denied: ${err.message}`);
+      const errorMessage = isMobileDevice 
+        ? `Microphone setup failed. On mobile, ensure you've granted microphone permissions in your browser settings.`
+        : `Microphone access denied: ${err.message}`;
+      throw new Error(errorMessage);
     }
   };
   
@@ -311,9 +369,15 @@ export function VoiceAssistant() {
       if (!connectionSucceeded) {
         // Check if it's an authentication error (401)
         if (event.code === 1006 || event.code === 1002) {
-          setError("Session expired. Please refresh the page and try again.");
+          const errorMsg = isMobileDevice 
+            ? "Session expired. Please refresh the app and try again."
+            : "Session expired. Please refresh the page and try again.";
+          setError(errorMsg);
         } else {
-          setError("Could not connect. Please refresh the page and try again.");
+          const errorMsg = isMobileDevice
+            ? "Could not connect. Check your internet connection and try again."
+            : "Could not connect. Please refresh the page and try again.";
+          setError(errorMsg);
         }
       }
     };
