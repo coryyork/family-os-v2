@@ -1138,7 +1138,13 @@ export default function ScorecardsPage() {
                                       const isCalculated = assignment.lineItem.isPulse && assignment.lineItem.periodInterval !== 'daily';
                                       
                                       // Factory pattern: create a handler function with captured values to avoid closure issues
-                                      const handleChange = (lineItemId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
+                                      const handleChange = (lineItemId: string, dateKey: string, isCalc: boolean) => (e: React.ChangeEvent<HTMLInputElement>) => {
+                                        // Short-circuit for calculated metrics - prevent any updates
+                                        if (isCalc) {
+                                          e.preventDefault();
+                                          return;
+                                        }
+                                        
                                         const value = e.target.value;
                                         const fieldKey = `${lineItemId}-${dateKey}`;
                                         
@@ -1168,7 +1174,7 @@ export default function ScorecardsPage() {
                                           <Input
                                             type="text"
                                             value={currentValue}
-                                            onChange={handleChange(assignment.lineItem.id, period.dateKey)}
+                                            onChange={handleChange(assignment.lineItem.id, period.dateKey, isCalculated)}
                                             className={cn(
                                               getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule),
                                               isCalculated && "bg-muted/50 cursor-not-allowed"
@@ -1462,7 +1468,13 @@ export default function ScorecardsPage() {
                                       const isCalculated = assignment.lineItem.isPulse && assignment.lineItem.periodInterval !== 'daily';
                                       
                                       // Factory pattern: create a handler function with captured values to avoid closure issues
-                                      const handleChange = (lineItemId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
+                                      const handleChange = (lineItemId: string, dateKey: string, isCalc: boolean) => (e: React.ChangeEvent<HTMLInputElement>) => {
+                                        // Short-circuit for calculated metrics - prevent any updates
+                                        if (isCalc) {
+                                          e.preventDefault();
+                                          return;
+                                        }
+                                        
                                         const value = e.target.value;
                                         const fieldKey = `${lineItemId}-${dateKey}`;
                                         
@@ -1490,7 +1502,7 @@ export default function ScorecardsPage() {
                                           <Input
                                             type="text"
                                             value={currentValue}
-                                            onChange={handleChange(assignment.lineItem.id, period.dateKey)}
+                                            onChange={handleChange(assignment.lineItem.id, period.dateKey, isCalculated)}
                                             className={cn(
                                               getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule).replace('h-9', 'w-full min-h-[2rem]'),
                                               isCalculated && "bg-muted/50 cursor-not-allowed"
