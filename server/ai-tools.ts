@@ -684,7 +684,7 @@ export const aiToolFunctions: ToolFunction[] = [
         teamId: { type: "string", description: "Team ID or team name for the todo (optional - will use user's default team if not specified). You can use team names like 'leadership', 'development', etc." },
         assigneeId: { type: "string", description: "User ID to assign the todo to" },
         dueDate: { type: "string", description: "Due date and time in ISO format (YYYY-MM-DDTHH:MM:SS). IMPORTANT: Use the user's local timezone when parsing times - if user says '9:15 AM', format as '2025-10-27T09:15:00' (not UTC). The system will interpret this as local time." },
-        priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority (1=highest, 5=lowest)" },
+        priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority: 5=Critical/Highest, 4=High, 3=Medium, 2=Low, 1=Lowest" },
         goalId: { type: "string", description: "Goal ID to link this todo to a specific goal - use list_goals to find goal IDs. This creates a relationship between the todo and goal for better organization." },
         recurrenceType: { type: "string", enum: ["none", "daily", "weekly", "monthly", "yearly"] }
       },
@@ -886,7 +886,7 @@ export const aiToolFunctions: ToolFunction[] = [
   
   {
     name: "update_todo",
-    description: "UPDATE TODO - CRITICAL: Use the actual UUID from list_todos result as todoId, NEVER use todo titles. Use this tool to change todo status (not_started, in_progress, completed, on_hold, blocked), priority (1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest), due date, or other properties. ALWAYS use this tool when user wants to mark todo as done, complete, change priority, update status, or modify due dates.",
+    description: "UPDATE TODO - CRITICAL: Use the actual UUID from list_todos result as todoId, NEVER use todo titles. Use this tool to change todo status (not_started, in_progress, completed, on_hold, blocked), priority (5=Critical/Highest, 4=High, 3=Medium, 2=Low, 1=Lowest), due date, or other properties. ALWAYS use this tool when user wants to mark todo as done, complete, change priority, update status, or modify due dates.",
     parameters: {
       type: "object",
       properties: {
@@ -897,7 +897,7 @@ export const aiToolFunctions: ToolFunction[] = [
             title: { type: "string", description: "New title for the todo" },
             description: { type: "string", description: "New description for the todo" },
             status: { type: "string", enum: ["not_started", "in_progress", "completed", "on_hold", "blocked"], description: "Todo status: not_started, in_progress, completed, on_hold, blocked" },
-            priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority level: 1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest" },
+            priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority level: 5=Critical/Highest, 4=High, 3=Medium, 2=Low, 1=Lowest" },
             assigneeId: { type: "string", description: "User ID to assign the todo to" },
             goalId: { type: "string", description: "Goal ID to link this todo to a goal - use list_goals to find goal IDs, or null to unlink from current goal" },
             dueDate: { type: "string", description: "Due date and time in ISO format (YYYY-MM-DDTHH:MM:SS). IMPORTANT: Use the user's local timezone when parsing times. The system will interpret this as local time. Set to null to remove due date." }
@@ -991,7 +991,7 @@ export const aiToolFunctions: ToolFunction[] = [
         title: { type: "string", description: "Issue title - be specific about the problem" },
         description: { type: "string", description: "Detailed description of the issue, steps to reproduce, or impact" },
         teamId: { type: "string", description: "Team ID for the issue - use list_teams to find team IDs or use team names like 'leadership', 'development', etc." },
-        priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority level: 1=Critical, 2=High, 3=Medium, 4=Low, 5=Lowest" },
+        priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority level: 5=Critical/Highest, 4=High, 3=Medium, 2=Low, 1=Lowest" },
         assigneeId: { type: "string", description: "User ID to assign the issue to" },
         issueType: { type: "string", enum: ["short_term", "long_term"], description: "Issue type: short_term for immediate fixes, long_term for complex issues requiring extended work. Default is short_term." },
         goalId: { type: "string", description: "Goal ID to link this issue to a specific goal - use list_goals to find goal IDs. This creates a relationship between the issue and goal for better organization." }
