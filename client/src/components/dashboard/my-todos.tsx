@@ -11,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal, RefreshCw, Archive, Timer, Mic } from "lucide-react";
+import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal, RefreshCw, Archive, Timer, Mic, Search } from "lucide-react";
 import { Todo } from "@shared/schema";
 import { Link } from "wouter";
 import { format, addDays, addWeeks, setHours, setMinutes, nextMonday } from "date-fns";
@@ -86,6 +86,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const [recurringDialogOpen, setRecurringDialogOpen] = useState(false);
   const [selectedTodoForRecurring, setSelectedTodoForRecurring] = useState<Todo | null>(null);
   const [tempSelectedDate, setTempSelectedDate] = useState<Date | undefined>(undefined);
+  const [searchQuery, setSearchQuery] = useState("");
   
   // Viewport detection for proper mobile/desktop separation
   const [isDesktop, setIsDesktop] = useState(() => {
@@ -362,7 +363,15 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   // Sort todos by due date (overdue first, then due today, then upcoming, then no due date)
   // Completed todos stay in their position with strikethrough styling
   // Clone the array to avoid mutating the React Query cache
-  const sortedTodos = [...(userTodos ?? [])].sort((a, b) => {
+  const sortedTodos = [...(userTodos ?? [])]
+    .filter(todo => {
+      // Filter by search query
+      if (!searchQuery.trim()) return true;
+      const query = searchQuery.toLowerCase();
+      return todo.title.toLowerCase().includes(query) || 
+             (todo.description && todo.description.toLowerCase().includes(query));
+    })
+    .sort((a, b) => {
       const now = new Date();
       const aDate = a.dueDate ? new Date(a.dueDate) : null;
       const bDate = b.dueDate ? new Date(b.dueDate) : null;
@@ -410,46 +419,59 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   return (
     <Card className="h-[500px] md:h-auto md:min-h-[400px] md:max-h-[600px] flex flex-col overflow-hidden">
       <CardHeader className="border-b border-border pb-3 sm:pb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex flex-col gap-2 min-w-0">
-            <CardTitle className="text-lg font-semibold text-card-foreground">My Todos</CardTitle>
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-              <Badge variant="outline" className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap" data-testid="badge-due-today-stat">
-                {dueTodayCount} Due Today
-              </Badge>
-              <Badge variant="outline" className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800" data-testid="badge-overdue-stat">
-                {overdueTodosCount} Overdue
-              </Badge>
-              <Badge variant="outline" className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap" data-testid="badge-total-stat">
-                {totalNotArchivedCount} Total
-              </Badge>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex flex-col gap-2 min-w-0">
+              <CardTitle className="text-lg font-semibold text-card-foreground">My Todos</CardTitle>
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <Badge variant="outline" className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap" data-testid="badge-due-today-stat">
+                  {dueTodayCount} Due Today
+                </Badge>
+                <Badge variant="outline" className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800" data-testid="badge-overdue-stat">
+                  {overdueTodosCount} Overdue
+                </Badge>
+                <Badge variant="outline" className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap" data-testid="badge-total-stat">
+                  {totalNotArchivedCount} Total
+                </Badge>
+              </div>
             </div>
-          </div>
-          <div className="flex items-center gap-2 flex-shrink-0">
-            {completedTodosCount > 0 && (
+            <div className="flex items-center gap-2 flex-shrink-0">
+              {completedTodosCount > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => archiveCompletedMutation.mutate()}
+                  disabled={archiveCompletedMutation.isPending}
+                  data-testid="button-archive-completed"
+                  className="text-muted-foreground hover:text-foreground text-xs sm:text-sm h-8"
+                >
+                  <Archive className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-1" />
+                  <span className="hidden sm:inline">{archiveCompletedMutation.isPending ? "Archiving..." : `Archive ${completedTodosCount}`}</span>
+                  <span className="sm:hidden">{completedTodosCount}</span>
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => archiveCompletedMutation.mutate()}
-                disabled={archiveCompletedMutation.isPending}
-                data-testid="button-archive-completed"
-                className="text-muted-foreground hover:text-foreground text-xs sm:text-sm h-8"
+                onClick={() => setShowCreateForm(!showCreateForm)}
+                data-testid="button-toggle-create-todo"
+                className="text-xs sm:text-sm h-8"
               >
-                <Archive className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-1" />
-                <span className="hidden sm:inline">{archiveCompletedMutation.isPending ? "Archiving..." : `Archive ${completedTodosCount}`}</span>
-                <span className="sm:hidden">{completedTodosCount}</span>
+                <Plus className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-1" />
+                <span className="hidden sm:inline">Add Todo</span>
               </Button>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowCreateForm(!showCreateForm)}
-              data-testid="button-toggle-create-todo"
-              className="text-xs sm:text-sm h-8"
-            >
-              <Plus className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-1" />
-              <span className="hidden sm:inline">Add Todo</span>
-            </Button>
+            </div>
+          </div>
+          {/* Search Input */}
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search todos..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 h-9 text-sm"
+              data-testid="input-search-todos"
+            />
           </div>
         </div>
       </CardHeader>
