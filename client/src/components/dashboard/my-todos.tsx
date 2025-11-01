@@ -417,7 +417,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const completedTodosCount = sortedTodos.filter(todo => todo.status === "completed").length;
 
   return (
-    <Card className="h-[500px] md:h-auto md:min-h-[400px] md:max-h-[600px] flex flex-col overflow-hidden">
+    <Card className="h-[1400px] md:h-auto md:min-h-[400px] md:max-h-[600px] flex flex-col overflow-hidden">
       <CardHeader className="border-b border-border pb-3 sm:pb-4">
         <div className="flex flex-col gap-3">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
