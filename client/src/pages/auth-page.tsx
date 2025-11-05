@@ -107,9 +107,10 @@ export default function AuthPage() {
     onSuccess: () => {
       toast({
         title: "Reset email sent",
-        description: "Check your email for password reset instructions.",
+        description: "Check your email for password reset instructions. Click the link in the email to continue.",
+        duration: 8000,
       });
-      setResetStep("reset");
+      forgotPasswordForm.reset();
     },
     onError: (error: Error) => {
       toast({
@@ -403,7 +404,7 @@ export default function AuthPage() {
                   <CardDescription className="text-sm">
                     {resetStep === "request" 
                       ? "Enter your email address and we'll send you a reset link"
-                      : "Enter the reset token from your email and your new password"
+                      : "Choose a new password for your account"
                     }
                   </CardDescription>
                 </CardHeader>
@@ -446,24 +447,6 @@ export default function AuthPage() {
                   ) : (
                     <Form {...resetPasswordForm}>
                       <form onSubmit={resetPasswordForm.handleSubmit(onResetPasswordSubmit)} className="space-y-5">
-                        <FormField
-                          control={resetPasswordForm.control}
-                          name="token"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Reset Token</FormLabel>
-                              <FormControl>
-                                <Input 
-                                  placeholder="Enter reset token from email" 
-                                  data-testid="input-token-reset"
-                                  className="h-11 text-base"
-                                  {...field} 
-                                />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
                         <FormField
                           control={resetPasswordForm.control}
                           name="password"
