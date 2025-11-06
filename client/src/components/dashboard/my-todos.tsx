@@ -340,6 +340,18 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     setEditingDueDate(todo.id);
   };
 
+  const handleArchive = (todo: Todo) => {
+    updateTodoMutation.mutate({
+      todoId: todo.id,
+      updates: { archived: true },
+    });
+    toast({
+      title: "Todo Archived",
+      description: `"${todo.title}" has been archived.`,
+      duration: 3000,
+    });
+  };
+
   if (isLoading) {
     return (
       <Card className="h-[500px] flex flex-col">
@@ -680,25 +692,11 @@ export default function MyTodos({ teamId }: MyTodosProps) {
 
                     {/* Row 2: Due Date (full width) */}
                     {editingDueDate === todo.id ? (
-                      <Popover open={true} onOpenChange={(open) => !open && setEditingDueDate(null)}>
-                        <PopoverTrigger asChild>
-                          <button className={cn(
-                            "w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors",
-                            isOverdue 
-                              ? "text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800" 
-                              : isDueToday 
-                              ? "text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800"
-                              : todo.dueDate
-                              ? "text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800"
-                              : "text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
-                          )}>
-                            <CalendarIcon className="h-4 w-4 flex-shrink-0" />
-                            <span className="flex-1 text-left">
-                              {todo.dueDate ? formatDueDate(typeof todo.dueDate === 'string' ? todo.dueDate : todo.dueDate.toISOString()) : "Set due date"}
-                            </span>
-                          </button>
-                        </PopoverTrigger>
-                                  <PopoverContent className="w-80 p-0 shadow-lg border border-border" align="start">
+                      <Dialog open={true} onOpenChange={(open) => !open && setEditingDueDate(null)}>
+                        <DialogContent className="w-[90vw] max-w-md p-0 gap-0">
+                          <DialogHeader className="sr-only">
+                            <DialogTitle>Edit Due Date</DialogTitle>
+                          </DialogHeader>
                                   <div className="bg-card rounded-lg overflow-hidden">
                                     {/* Calendar */}
                                     <div className="p-3">
@@ -824,8 +822,8 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                       </div>
                                     </div>
                                   </div>
-                                </PopoverContent>
-                      </Popover>
+                        </DialogContent>
+                      </Dialog>
                     ) : (
                       <button
                         onClick={() => handleStartEditDueDate(todo)}
