@@ -416,6 +416,10 @@ export default function MyTodos({ teamId }: MyTodosProps) {
 
   const completedTodosCount = sortedTodos.filter(todo => todo.status === "completed").length;
 
+  const noDueDateCount = sortedTodos.filter(todo => 
+    !todo.dueDate && todo.status !== "completed"
+  ).length;
+
   return (
     <Card className="h-[1400px] md:h-auto md:min-h-[400px] md:max-h-[600px] flex flex-col overflow-hidden">
       <CardHeader className="border-b border-border pb-3 sm:pb-4">
@@ -429,6 +433,9 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                 </Badge>
                 <Badge variant="outline" className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800" data-testid="badge-overdue-stat">
                   {overdueTodosCount} Overdue
+                </Badge>
+                <Badge variant="outline" className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap bg-gray-50 dark:bg-gray-950/20 text-gray-600 dark:text-gray-400 border-gray-200 dark:border-gray-800" data-testid="badge-no-due-date-stat">
+                  {noDueDateCount} No Due Date
                 </Badge>
                 <Badge variant="outline" className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap" data-testid="badge-total-stat">
                   {totalNotArchivedCount} Total
