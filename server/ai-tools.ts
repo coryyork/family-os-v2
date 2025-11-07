@@ -69,22 +69,47 @@ function parseDateWithTimezone(dateStr: string, userTimezone: string): Date | nu
 
 // Helper function to validate assignee ID
 async function validateAssigneeId(assigneeId: string | undefined, defaultUserId: string, companyId: string, storage: any): Promise<string> {
-  // If no assigneeId provided or if it's a placeholder, use the default user
-  if (!assigneeId || assigneeId === "your_user_id" || assigneeId === "cory_york" || !assigneeId.includes("-")) {
+  // If no assigneeId provided or if it's a known placeholder, use the default user
+  if (!assigneeId || assigneeId === "your_user_id" || assigneeId === "cory_york") {
     return defaultUserId;
   }
   
-  // Check if the provided assigneeId exists in the database and belongs to the same company
-  try {
-    const user = await storage.getUser(assigneeId);
-    if (user && user.companyId === companyId) {
-      return assigneeId;
-    }
-  } catch (error) {
-    // User doesn't exist or access denied, fall back to default
-  }
+  // Check if assigneeId looks like a UUID
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   
-  return defaultUserId;
+  if (uuidPattern.test(assigneeId)) {
+    // It's a UUID - validate it exists in the database and belongs to the same company
+    try {
+      const user = await storage.getUser(assigneeId);
+      if (user && user.companyId === companyId) {
+        return assigneeId;
+      }
+    } catch (error) {
+      // User doesn't exist or access denied, fall back to default
+    }
+    return defaultUserId;
+  } else {
+    // It's not a UUID - treat it as a name and search for the user by name or username
+    try {
+      const users = await storage.getUsersByCompany(companyId);
+      const userByName = users.find((u: any) => 
+        u.name?.toLowerCase() === assigneeId.toLowerCase() ||
+        u.username?.toLowerCase() === assigneeId.toLowerCase()
+      );
+      
+      if (userByName) {
+        console.log(`validateAssigneeId: Found user by name "${assigneeId}" -> ${userByName.id} (${userByName.name})`);
+        return userByName.id;
+      } else {
+        console.log(`validateAssigneeId: No user found with name "${assigneeId}", using default user ${defaultUserId}`);
+      }
+    } catch (error) {
+      console.error(`validateAssigneeId: Error searching for user by name:`, error);
+    }
+    
+    // No match found, fall back to default user
+    return defaultUserId;
+  }
 }
 
 // Helper function to resolve team ID by name with precise matching
