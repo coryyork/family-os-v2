@@ -87,6 +87,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const [selectedTodoForRecurring, setSelectedTodoForRecurring] = useState<Todo | null>(null);
   const [tempSelectedDate, setTempSelectedDate] = useState<Date | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState("");
+  const [activeFilter, setActiveFilter] = useState<'all' | 'dueToday' | 'overdue' | 'noDueDate'>('all');
   
   // Viewport detection for proper mobile/desktop separation
   const [isDesktop, setIsDesktop] = useState(() => {
@@ -372,10 +373,8 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     );
   }
 
-  // Sort todos by due date (overdue first, then due today, then upcoming, then no due date)
-  // Completed todos stay in their position with strikethrough styling
-  // Clone the array to avoid mutating the React Query cache
-  const sortedTodos = [...(userTodos ?? [])]
+  // First, filter by search query and sort (for badge counts - full dataset)
+  const allSortedTodos = [...(userTodos ?? [])]
     .filter(todo => {
       // Filter by search query
       if (!searchQuery.trim()) return true;
@@ -409,28 +408,47 @@ export default function MyTodos({ teamId }: MyTodosProps) {
       return aDate.getTime() - bDate.getTime();
     }) || [];
 
-  const dueTodayCount = sortedTodos.filter(todo => 
+  // Calculate badge counts from full dataset
+  const dueTodayCount = allSortedTodos.filter(todo => 
     todo.status !== "completed" &&
     todo.dueDate && 
     new Date(todo.dueDate).toDateString() === new Date().toDateString()
   ).length;
 
-  const overdueTodosCount = sortedTodos.filter(todo => {
+  const overdueTodosCount = allSortedTodos.filter(todo => {
     if (!todo.dueDate || todo.status === "completed") return false;
     const dueDate = new Date(todo.dueDate);
-    const today = new Date();
-    dueDate.setHours(0, 0, 0, 0);
-    today.setHours(0, 0, 0, 0);
-    return dueDate < today;
+    const now = new Date();
+    return dueDate < now;
   }).length;
 
-  const totalNotArchivedCount = sortedTodos.filter(todo => !todo.archived).length;
+  const totalNotArchivedCount = allSortedTodos.filter(todo => !todo.archived).length;
 
-  const completedTodosCount = sortedTodos.filter(todo => todo.status === "completed").length;
+  const completedTodosCount = allSortedTodos.filter(todo => todo.status === "completed").length;
 
-  const noDueDateCount = sortedTodos.filter(todo => 
+  const noDueDateCount = allSortedTodos.filter(todo => 
     !todo.dueDate && todo.status !== "completed"
   ).length;
+
+  // Then apply active filter for display
+  const sortedTodos = allSortedTodos.filter(todo => {
+    const now = new Date();
+    const dueDate = todo.dueDate ? new Date(todo.dueDate) : null;
+    const isDueToday = dueDate && dueDate.toDateString() === now.toDateString() && todo.status !== "completed";
+    const isOverdue = dueDate && dueDate < now && todo.status !== "completed";
+    
+    switch (activeFilter) {
+      case 'dueToday':
+        return isDueToday;
+      case 'overdue':
+        return isOverdue;
+      case 'noDueDate':
+        return !todo.dueDate && todo.status !== "completed";
+      case 'all':
+      default:
+        return true;
+    }
+  });
 
   return (
     <Card className="h-[1400px] md:h-auto md:min-h-[400px] md:max-h-[600px] flex flex-col overflow-hidden">
@@ -440,16 +458,56 @@ export default function MyTodos({ teamId }: MyTodosProps) {
             <div className="flex flex-col gap-2 min-w-0">
               <CardTitle className="text-lg font-semibold text-card-foreground">My Todos</CardTitle>
               <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                <Badge variant="outline" className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap" data-testid="badge-due-today-stat">
+                <Badge 
+                  variant="outline" 
+                  className={cn(
+                    "text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap cursor-pointer transition-all",
+                    activeFilter === 'dueToday' 
+                      ? "bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 border-amber-400 dark:border-amber-600 ring-2 ring-amber-400 dark:ring-amber-600" 
+                      : "hover:bg-muted"
+                  )}
+                  onClick={() => setActiveFilter(activeFilter === 'dueToday' ? 'all' : 'dueToday')}
+                  data-testid="badge-due-today-stat"
+                >
                   {dueTodayCount} Due Today
                 </Badge>
-                <Badge variant="outline" className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800" data-testid="badge-overdue-stat">
+                <Badge 
+                  variant="outline" 
+                  className={cn(
+                    "text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap cursor-pointer transition-all",
+                    activeFilter === 'overdue'
+                      ? "bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 border-red-400 dark:border-red-600 ring-2 ring-red-400 dark:ring-red-600"
+                      : "bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-900/30"
+                  )}
+                  onClick={() => setActiveFilter(activeFilter === 'overdue' ? 'all' : 'overdue')}
+                  data-testid="badge-overdue-stat"
+                >
                   {overdueTodosCount} Overdue
                 </Badge>
-                <Badge variant="outline" className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap bg-gray-50 dark:bg-gray-950/20 text-gray-600 dark:text-gray-400 border-gray-200 dark:border-gray-800" data-testid="badge-no-due-date-stat">
+                <Badge 
+                  variant="outline" 
+                  className={cn(
+                    "text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap cursor-pointer transition-all",
+                    activeFilter === 'noDueDate'
+                      ? "bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-400 dark:border-gray-600 ring-2 ring-gray-400 dark:ring-gray-600"
+                      : "bg-gray-50 dark:bg-gray-950/20 text-gray-600 dark:text-gray-400 border-gray-200 dark:border-gray-800 hover:bg-gray-100 dark:hover:bg-gray-800/50"
+                  )}
+                  onClick={() => setActiveFilter(activeFilter === 'noDueDate' ? 'all' : 'noDueDate')}
+                  data-testid="badge-no-due-date-stat"
+                >
                   {noDueDateCount} No Due Date
                 </Badge>
-                <Badge variant="outline" className="text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap" data-testid="badge-total-stat">
+                <Badge 
+                  variant="outline" 
+                  className={cn(
+                    "text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 whitespace-nowrap cursor-pointer transition-all",
+                    activeFilter === 'all'
+                      ? "bg-primary/10 dark:bg-primary/20 text-primary border-primary ring-2 ring-primary/50"
+                      : "hover:bg-muted"
+                  )}
+                  onClick={() => setActiveFilter('all')}
+                  data-testid="badge-total-stat"
+                >
                   {totalNotArchivedCount} Total
                 </Badge>
               </div>
