@@ -2979,10 +2979,10 @@ export default function CalendarPage() {
                     </div>
                     
                     {/* Calendar days */}
-                    <div className="grid grid-cols-7 gap-px">
+                    <div className="grid grid-cols-7 gap-0.5">
                       {/* Empty cells for days before the first day of month */}
                       {Array.from({ length: firstDayOfWeek }).map((_, i) => (
-                        <div key={`empty-${i}`} className="aspect-square p-1"></div>
+                        <div key={`empty-${i}`} className="aspect-square"></div>
                       ))}
                       
                       {/* Actual days of the month */}
@@ -3014,10 +3014,10 @@ export default function CalendarPage() {
                           : null;
                         
                         return (
-                          <div key={i + 1} className="aspect-square p-1">
+                          <div key={i + 1} className="aspect-square">
                             <div className={cn(
-                              "w-full h-full flex items-center justify-center text-xs font-medium rounded cursor-pointer hover:scale-110 transition-transform",
-                              isToday && "ring-2 ring-amber-500 ring-offset-1",
+                              "w-full h-full flex items-center justify-center text-[10px] lg:text-xs font-medium rounded cursor-pointer hover:scale-105 transition-transform",
+                              isToday && "ring-1 lg:ring-2 ring-amber-500",
                               primaryEventType && EVENT_COLORS[primaryEventType as keyof typeof EVENT_COLORS] && "text-white",
                               !primaryEventType && "hover:bg-muted/50"
                             )}
