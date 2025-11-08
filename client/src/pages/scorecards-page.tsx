@@ -147,6 +147,7 @@ export default function ScorecardsPage() {
   const [showCreateCard, setShowCreateCard] = useState(false);
   const [quickScorecardName, setQuickScorecardName] = useState("");
   const [quickScorecardPeriod, setQuickScorecardPeriod] = useState("weekly");
+  const [periodFilter, setPeriodFilter] = useState<string>("all");
   
   // Modal and form states
   const [selectedScorecard, setSelectedScorecard] = useState<Scorecard | null>(null);
@@ -626,12 +627,15 @@ export default function ScorecardsPage() {
     enabled: !!selectedTeamId,
   });
 
-  // Sort scorecards based on user's preferred order
-  const sortedScorecard = scorecards?.slice().sort((a, b) => {
-    const aIndex = scorecardOrder.indexOf(a.period);
-    const bIndex = scorecardOrder.indexOf(b.period);
-    return aIndex - bIndex;
-  });
+  // Sort and filter scorecards based on user's preferred order and period filter
+  const sortedScorecard = scorecards
+    ?.slice()
+    .filter(scorecard => periodFilter === "all" || scorecard.period === periodFilter)
+    .sort((a, b) => {
+      const aIndex = scorecardOrder.indexOf(a.period);
+      const bIndex = scorecardOrder.indexOf(b.period);
+      return aIndex - bIndex;
+    });
   
   // Get assignments for all scorecards
   const { data: assignments = {}, refetch: refetchAssignments } = useQuery<{ [scorecardId: string]: any[] }>({
@@ -1121,28 +1125,88 @@ export default function ScorecardsPage() {
                 </Card>
               )}
 
-              {/* Sort Buttons */}
-              {scorecards && scorecards.length > 1 && (
-                <div className="flex items-center gap-2 justify-end">
-                  <span className="text-sm text-muted-foreground">Sort:</span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleSortDailyToAnnual}
-                    data-testid="button-sort-daily-annual"
-                  >
-                    <ArrowDownAZ className="h-4 w-4 mr-1" />
-                    Daily → Annual
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleSortAnnualToDaily}
-                    data-testid="button-sort-annual-daily"
-                  >
-                    <ArrowUpAZ className="h-4 w-4 mr-1" />
-                    Annual → Daily
-                  </Button>
+              {/* Filter and Sort Controls */}
+              {scorecards && scorecards.length > 0 && (
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  {/* Period Filter */}
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-muted-foreground">Filter:</span>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant={periodFilter === "all" ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => setPeriodFilter("all")}
+                        data-testid="button-filter-all"
+                      >
+                        All
+                      </Button>
+                      <Button
+                        variant={periodFilter === "daily" ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => setPeriodFilter("daily")}
+                        data-testid="button-filter-daily"
+                      >
+                        Daily
+                      </Button>
+                      <Button
+                        variant={periodFilter === "weekly" ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => setPeriodFilter("weekly")}
+                        data-testid="button-filter-weekly"
+                      >
+                        Weekly
+                      </Button>
+                      <Button
+                        variant={periodFilter === "monthly" ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => setPeriodFilter("monthly")}
+                        data-testid="button-filter-monthly"
+                      >
+                        Monthly
+                      </Button>
+                      <Button
+                        variant={periodFilter === "quarterly" ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => setPeriodFilter("quarterly")}
+                        data-testid="button-filter-quarterly"
+                      >
+                        Quarterly
+                      </Button>
+                      <Button
+                        variant={periodFilter === "annual" ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => setPeriodFilter("annual")}
+                        data-testid="button-filter-annual"
+                      >
+                        Annual
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Sort Buttons */}
+                  {scorecards.length > 1 && (
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm text-muted-foreground">Sort:</span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleSortDailyToAnnual}
+                        data-testid="button-sort-daily-annual"
+                      >
+                        <ArrowDownAZ className="h-4 w-4 mr-1" />
+                        Daily → Annual
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleSortAnnualToDaily}
+                        data-testid="button-sort-annual-daily"
+                      >
+                        <ArrowUpAZ className="h-4 w-4 mr-1" />
+                        Annual → Daily
+                      </Button>
+                    </div>
+                  )}
                 </div>
               )}
 
