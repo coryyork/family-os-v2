@@ -521,8 +521,8 @@ function getPeriodBounds(date: Date, periodInterval: 'daily' | 'weekly' | 'month
       };
     case 'weekly':
       return {
-        periodStart: startOfWeek(date),
-        periodEnd: endOfWeek(date)
+        periodStart: startOfWeek(date, { weekStartsOn: 1 }),
+        periodEnd: endOfWeek(date, { weekStartsOn: 1 })
       };
     case 'monthly':
       return {
