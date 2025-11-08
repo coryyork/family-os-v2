@@ -4138,7 +4138,15 @@ export class DatabaseStorage implements IStorage {
     const periodStart = new Date(entry.periodStart);
     const periodEnd = new Date(entry.periodEnd);
     
-    const existingEntry = existingEntries.find(e => {
+    // Filter to only daily entries (where periodStart and periodEnd are on the same day)
+    // This prevents matching rollup entries which span multiple days
+    const dailyEntries = existingEntries.filter(e => {
+      const entryStart = new Date(e.periodStart);
+      const entryEnd = new Date(e.periodEnd);
+      return entryStart.toDateString() === entryEnd.toDateString();
+    });
+    
+    const existingEntry = dailyEntries.find(e => {
       const entryStart = new Date(e.periodStart);
       const entryEnd = new Date(e.periodEnd);
       // Check if dates match (within same day)
