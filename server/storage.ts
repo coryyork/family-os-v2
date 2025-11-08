@@ -3604,6 +3604,50 @@ export class DatabaseStorage implements IStorage {
     await db.delete(scorecards).where(eq(scorecards.id, id));
   }
 
+  async findOrCreateScorecard(
+    teamId: string, 
+    period: 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'annual', 
+    ownerId: string
+  ): Promise<Scorecard> {
+    const [existingScorecard] = await db
+      .select()
+      .from(scorecards)
+      .where(
+        and(
+          eq(scorecards.teamId, teamId),
+          eq(scorecards.period, period)
+        )
+      )
+      .limit(1);
+    
+    if (existingScorecard) {
+      return existingScorecard;
+    }
+    
+    const [team] = await db
+      .select()
+      .from(teams)
+      .where(eq(teams.id, teamId))
+      .limit(1);
+    
+    const periodLabel = period.charAt(0).toUpperCase() + period.slice(1);
+    const scorecardName = `${team?.name || 'Team'} - ${periodLabel} Scorecard`;
+    
+    const [newScorecard] = await db
+      .insert(scorecards)
+      .values({
+        name: scorecardName,
+        description: `Auto-generated ${periodLabel.toLowerCase()} scorecard for ${team?.name || 'team'}`,
+        period,
+        teamId,
+        ownerId,
+        isActive: true
+      })
+      .returning();
+    
+    return newScorecard;
+  }
+
   // Scorecard Assignment methods
   async getScorecardAssignments(scorecardId: string): Promise<(ScorecardLineItemAssignment & { lineItem: ScorecardLineItem })[]> {
     const assignments = await db
@@ -3811,6 +3855,18 @@ export class DatabaseStorage implements IStorage {
       .insert(scorecardLineItems)
       .values(lineItemsToCreate)
       .returning();
+
+    if (baseData.teamId) {
+      for (const lineItem of createdLineItems) {
+        const scorecard = await this.findOrCreateScorecard(
+          baseData.teamId,
+          lineItem.periodInterval as 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'annual',
+          ownerId
+        );
+        
+        await this.createScorecardAssignments(scorecard.id, [lineItem.id]);
+      }
+    }
 
     return createdLineItems;
   }
