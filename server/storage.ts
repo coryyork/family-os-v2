@@ -4146,6 +4146,8 @@ export class DatabaseStorage implements IStorage {
              entryEnd.toDateString() === periodEnd.toDateString();
     });
     
+    let result: ScorecardEntry;
+    
     if (existingEntry) {
       // Update existing entry
       const [updated] = await db
@@ -4153,7 +4155,7 @@ export class DatabaseStorage implements IStorage {
         .set({ value: entry.value, updatedAt: new Date() })
         .where(eq(scorecardEntries.id, existingEntry.id))
         .returning();
-      return updated;
+      result = updated;
     } else {
       // Create new entry
       const [newEntry] = await db
@@ -4163,7 +4165,146 @@ export class DatabaseStorage implements IStorage {
           createdBy: userId
         })
         .returning();
-      return newEntry;
+      result = newEntry;
+    }
+    
+    // If this is a daily Pulse metric, calculate rollups
+    if (lineItem.isPulse && lineItem.periodInterval === 'daily') {
+      await this.calculatePulseMetricRollups(entry.lineItemId, periodStart, userId);
+    }
+    
+    return result;
+  }
+
+  // Calculate and update rollup entries for Pulse metrics
+  async calculatePulseMetricRollups(lineItemId: string, dailyEntryDate: Date, userId: string): Promise<void> {
+    // Check if this is a daily Pulse metric
+    const lineItem = await db
+      .select()
+      .from(scorecardLineItems)
+      .where(eq(scorecardLineItems.id, lineItemId))
+      .limit(1);
+    
+    if (lineItem.length === 0 || !lineItem[0].isPulse || lineItem[0].periodInterval !== 'daily') {
+      return; // Not a daily Pulse metric, skip rollup
+    }
+    
+    const pulseMetric = lineItem[0];
+    
+    // Get the scorecard ID from a recent entry (to maintain consistency)
+    const recentEntry = await db
+      .select()
+      .from(scorecardEntries)
+      .where(eq(scorecardEntries.lineItemId, lineItemId))
+      .limit(1);
+    
+    const scorecardId = recentEntry.length > 0 ? recentEntry[0].scorecardId : null;
+    
+    // Define rollup periods
+    const rollupPeriods: Array<{
+      type: 'weekly' | 'monthly' | 'quarterly' | 'annual';
+      startDate: Date;
+      endDate: Date;
+    }> = [
+      {
+        type: 'weekly',
+        startDate: startOfWeek(dailyEntryDate, { weekStartsOn: 1 }), // Monday
+        endDate: endOfWeek(dailyEntryDate, { weekStartsOn: 1 })
+      },
+      {
+        type: 'monthly',
+        startDate: startOfMonth(dailyEntryDate),
+        endDate: endOfMonth(dailyEntryDate)
+      },
+      {
+        type: 'quarterly',
+        startDate: startOfQuarter(dailyEntryDate),
+        endDate: endOfQuarter(dailyEntryDate)
+      },
+      {
+        type: 'annual',
+        startDate: startOfYear(dailyEntryDate),
+        endDate: endOfYear(dailyEntryDate)
+      }
+    ];
+    
+    // Process each rollup period
+    for (const period of rollupPeriods) {
+      // Get all daily entries in this period (exclude rollup entries by filtering to entries where periodStart and periodEnd are the same day)
+      const allEntries = await db
+        .select()
+        .from(scorecardEntries)
+        .where(
+          and(
+            eq(scorecardEntries.lineItemId, lineItemId),
+            gte(scorecardEntries.periodStart, period.startDate),
+            lte(scorecardEntries.periodEnd, period.endDate),
+            scorecardId ? eq(scorecardEntries.scorecardId, scorecardId) : isNull(scorecardEntries.scorecardId)
+          )
+        );
+      
+      // Filter to only true daily entries (where periodStart and periodEnd are on the same day)
+      const dailyEntries = allEntries.filter(entry => {
+        const start = new Date(entry.periodStart);
+        const end = new Date(entry.periodEnd);
+        // Check if both dates are on the same day (daily entries only)
+        return start.toDateString() === end.toDateString();
+      });
+      
+      // Calculate sum of daily values
+      const totalValue = dailyEntries.reduce((sum, entry) => {
+        const value = parseFloat(entry.value || '0');
+        return sum + (isNaN(value) ? 0 : value);
+      }, 0);
+      
+      // Create or update the rollup entry
+      const rollupEntry: InsertScorecardEntry = {
+        lineItemId: lineItemId,
+        scorecardId: scorecardId,
+        periodStart: period.startDate,
+        periodEnd: period.endDate,
+        value: totalValue.toString()
+      };
+      
+      // Check if rollup entry already exists
+      const whereConditions = scorecardId
+        ? and(
+            eq(scorecardEntries.lineItemId, lineItemId),
+            eq(scorecardEntries.scorecardId, scorecardId)
+          )
+        : and(
+            eq(scorecardEntries.lineItemId, lineItemId),
+            isNull(scorecardEntries.scorecardId)
+          );
+      
+      const existingRollupEntries = await db
+        .select()
+        .from(scorecardEntries)
+        .where(whereConditions);
+      
+      // Find matching rollup entry by date
+      const existingRollup = existingRollupEntries.find(e => {
+        const entryStart = new Date(e.periodStart);
+        const entryEnd = new Date(e.periodEnd);
+        return entryStart.toDateString() === period.startDate.toDateString() &&
+               entryEnd.toDateString() === period.endDate.toDateString();
+      });
+      
+      if (existingRollup) {
+        // Update existing rollup
+        await db
+          .update(scorecardEntries)
+          .set({ value: rollupEntry.value, updatedAt: new Date() })
+          .where(eq(scorecardEntries.id, existingRollup.id));
+      } else {
+        // Create new rollup entry
+        await db
+          .insert(scorecardEntries)
+          .values({
+            ...rollupEntry,
+            createdBy: userId
+          });
+      }
     }
   }
 
