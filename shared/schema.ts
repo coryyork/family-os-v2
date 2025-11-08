@@ -201,6 +201,7 @@ export const dashboardPreferences = pgTable("dashboard_preferences", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").references(() => users.id).notNull(),
   selectedTeamMemberIds: text("selected_team_member_ids").array().default([]),
+  scorecardOrder: text("scorecard_order").array().default(sql`ARRAY['daily', 'weekly', 'monthly', 'quarterly', 'annual']::text[]`),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });

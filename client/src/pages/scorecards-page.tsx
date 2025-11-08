@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, MoreHorizontal, User } from "lucide-react";
+import { ClipboardList, Plus, Eye, Trash2, Settings, BarChart3, X, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, MoreHorizontal, User, GripVertical, ArrowDownAZ, ArrowUpAZ } from "lucide-react";
 import { Scorecard, ScorecardLineItem, ScorecardEntry } from "@shared/schema";
 import { format, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfDay, endOfDay, startOfQuarter, endOfQuarter, startOfYear, endOfYear } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
@@ -24,6 +24,121 @@ import { useTeam } from "@/contexts/team-context";
 import { cn } from "@/lib/utils";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+  useSortable,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+
+// Sortable scorecard component wrapper
+function SortableScorecard({ 
+  scorecard, 
+  assignments,
+  getPeriodColor,
+  handleEditClick,
+  deleteScorecardMutation,
+}: { 
+  scorecard: Scorecard; 
+  assignments: any;
+  getPeriodColor: (period: string) => string;
+  handleEditClick: (scorecard: Scorecard) => void;
+  deleteScorecardMutation: any;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: scorecard.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <div ref={setNodeRef} style={style} className="flex gap-2 items-start">
+      <button
+        {...attributes}
+        {...listeners}
+        className="cursor-grab active:cursor-grabbing p-2 hover:bg-muted rounded touch-none mt-4 flex-shrink-0"
+        data-testid={`drag-handle-${scorecard.id}`}
+      >
+        <GripVertical className="h-5 w-5 text-muted-foreground" />
+      </button>
+      <div className="flex-1 min-w-0">
+        <Card className="hover:shadow-md transition-shadow">
+          <CardHeader className="pb-2">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-2 sm:space-y-0">
+              <div className="min-w-0 flex-1">
+                <CardTitle className="text-lg font-semibold truncate">{scorecard.name}</CardTitle>
+                <div className="flex items-center flex-wrap gap-2 mt-2">
+                  <Badge className={getPeriodColor(scorecard.period)} variant="secondary">
+                    {scorecard.period}
+                  </Badge>
+                  <Badge 
+                    className={scorecard.isActive ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300" : "bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300"}
+                    variant="secondary"
+                  >
+                    {scorecard.isActive ? "Active" : "Inactive"}
+                  </Badge>
+                  <span className="text-sm text-muted-foreground">
+                    {assignments[scorecard.id]?.length || 0} measurable{(assignments[scorecard.id]?.length || 0) !== 1 ? 's' : ''}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 sm:ml-4 flex-shrink-0">
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => handleEditClick(scorecard)}
+                  data-testid={`button-edit-scorecard-${scorecard.id}`}
+                  className="flex-1 sm:flex-none"
+                >
+                  <Settings className="h-4 w-4 sm:mr-1" />
+                  <span className="hidden sm:inline">Edit</span>
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => deleteScorecardMutation.mutate(scorecard.id)}
+                  disabled={deleteScorecardMutation.isPending}
+                  data-testid={`button-delete-scorecard-${scorecard.id}`}
+                  className="flex-1 sm:flex-none"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {scorecard.description && (
+              <p className="text-sm text-muted-foreground mb-3">{scorecard.description}</p>
+            )}
+            <div className="text-xs text-muted-foreground italic">
+              Drag the handle on the left to reorder
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
 
 export default function ScorecardsPage() {
   const [location, setLocation] = useLocation();
@@ -490,9 +605,32 @@ export default function ScorecardsPage() {
     return colors[period as keyof typeof colors] || colors.weekly;
   };
 
+  // Fetch dashboard preferences for scorecard order
+  const { data: preferences } = useQuery<{ scorecardOrder?: string[] }>({
+    queryKey: ['/api/dashboard/preferences'],
+    enabled: !!user,
+  });
+
+  // State for scorecard order (defaults to daily → annual)
+  const [scorecardOrder, setScorecardOrder] = useState<string[]>(['daily', 'weekly', 'monthly', 'quarterly', 'annual']);
+
+  // Update scorecard order when preferences load
+  useEffect(() => {
+    if (preferences?.scorecardOrder && preferences.scorecardOrder.length > 0) {
+      setScorecardOrder(preferences.scorecardOrder);
+    }
+  }, [preferences]);
+
   const { data: scorecards, isLoading } = useQuery<Scorecard[]>({
     queryKey: [`/api/teams/${selectedTeamId}/scorecards`],
     enabled: !!selectedTeamId,
+  });
+
+  // Sort scorecards based on user's preferred order
+  const sortedScorecard = scorecards?.slice().sort((a, b) => {
+    const aIndex = scorecardOrder.indexOf(a.period);
+    const bIndex = scorecardOrder.indexOf(b.period);
+    return aIndex - bIndex;
   });
   
   // Get assignments for all scorecards
@@ -623,6 +761,53 @@ export default function ScorecardsPage() {
       });
     },
   });
+
+  // Mutation to save scorecard order preference
+  const updateScorecardOrderMutation = useMutation({
+    mutationFn: (newOrder: string[]) => 
+      apiRequest("PUT", "/api/dashboard/preferences", { scorecardOrder: newOrder }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/dashboard/preferences'] });
+    },
+  });
+
+  // Drag and drop sensors
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  // Handle drag end
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+
+    if (over && active.id !== over.id && sortedScorecard) {
+      const oldIndex = sortedScorecard.findIndex((s) => s.id === active.id);
+      const newIndex = sortedScorecard.findIndex((s) => s.id === over.id);
+
+      const newSortedScorecard = arrayMove(sortedScorecard, oldIndex, newIndex);
+      
+      // Build the new order based on the periods in the new sorted list
+      const newOrder = newSortedScorecard.map(s => s.period);
+      setScorecardOrder(newOrder);
+      updateScorecardOrderMutation.mutate(newOrder);
+    }
+  };
+
+  // Sort handlers for quick sorting
+  const handleSortDailyToAnnual = () => {
+    const newOrder = ['daily', 'weekly', 'monthly', 'quarterly', 'annual'];
+    setScorecardOrder(newOrder);
+    updateScorecardOrderMutation.mutate(newOrder);
+  };
+
+  const handleSortAnnualToDaily = () => {
+    const newOrder = ['annual', 'quarterly', 'monthly', 'weekly', 'daily'];
+    setScorecardOrder(newOrder);
+    updateScorecardOrderMutation.mutate(newOrder);
+  };
   
   const createLineItemMutation = useMutation({
     mutationFn: async (data: any) => {
@@ -936,6 +1121,31 @@ export default function ScorecardsPage() {
                 </Card>
               )}
 
+              {/* Sort Buttons */}
+              {scorecards && scorecards.length > 1 && (
+                <div className="flex items-center gap-2 justify-end">
+                  <span className="text-sm text-muted-foreground">Sort:</span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleSortDailyToAnnual}
+                    data-testid="button-sort-daily-annual"
+                  >
+                    <ArrowDownAZ className="h-4 w-4 mr-1" />
+                    Daily → Annual
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleSortAnnualToDaily}
+                    data-testid="button-sort-annual-daily"
+                  >
+                    <ArrowUpAZ className="h-4 w-4 mr-1" />
+                    Annual → Daily
+                  </Button>
+                </div>
+              )}
+
               {/* Scorecards List */}
               <div className="space-y-4">
                 {isLoading ? (
@@ -943,6 +1153,30 @@ export default function ScorecardsPage() {
                     <BarChart3 className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4 animate-pulse" />
                     <p className="text-muted-foreground">Loading scorecards...</p>
                   </div>
+                ) : sortedScorecard && sortedScorecard.length > 0 ? (
+                  <DndContext
+                    sensors={sensors}
+                    collisionDetection={closestCenter}
+                    onDragEnd={handleDragEnd}
+                  >
+                    <SortableContext
+                      items={sortedScorecard.map((s) => s.id)}
+                      strategy={verticalListSortingStrategy}
+                    >
+                      {sortedScorecard.map((scorecard) => {
+                        return (
+                          <SortableScorecard 
+                            key={scorecard.id} 
+                            scorecard={scorecard}
+                            assignments={assignments}
+                            getPeriodColor={getPeriodColor}
+                            handleEditClick={handleEditClick}
+                            deleteScorecardMutation={deleteScorecardMutation}
+                          />
+                        );
+                      })}
+                    </SortableContext>
+                  </DndContext>
                 ) : scorecards && scorecards.length > 0 ? (
                   scorecards.map((scorecard) => (
                     <Card key={scorecard.id} className="hover:shadow-md transition-shadow">
