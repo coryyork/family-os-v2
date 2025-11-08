@@ -4198,6 +4198,11 @@ export class DatabaseStorage implements IStorage {
     }
     
     const pulseMetric = lineItem[0];
+    const pulseGroupId = pulseMetric.pulseGroupId;
+    
+    if (!pulseGroupId) {
+      return; // No pulse group, skip rollup
+    }
     
     // Get the scorecard ID from a recent entry (to maintain consistency)
     const recentEntry = await db
@@ -4208,29 +4213,46 @@ export class DatabaseStorage implements IStorage {
     
     const scorecardId = recentEntry.length > 0 ? recentEntry[0].scorecardId : null;
     
-    // Define rollup periods
+    // Get all line items in this pulse group
+    const pulseLineItems = await db
+      .select()
+      .from(scorecardLineItems)
+      .where(eq(scorecardLineItems.pulseGroupId, pulseGroupId));
+    
+    // Find the line items for each period
+    const weeklyLineItem = pulseLineItems.find(li => li.periodInterval === 'weekly');
+    const monthlyLineItem = pulseLineItems.find(li => li.periodInterval === 'monthly');
+    const quarterlyLineItem = pulseLineItems.find(li => li.periodInterval === 'quarterly');
+    const annualLineItem = pulseLineItems.find(li => li.periodInterval === 'annual');
+    
+    // Define rollup periods with their corresponding line items
     const rollupPeriods: Array<{
       type: 'weekly' | 'monthly' | 'quarterly' | 'annual';
+      lineItem: typeof weeklyLineItem;
       startDate: Date;
       endDate: Date;
     }> = [
       {
         type: 'weekly',
+        lineItem: weeklyLineItem,
         startDate: startOfWeek(dailyEntryDate, { weekStartsOn: 1 }), // Monday
         endDate: endOfWeek(dailyEntryDate, { weekStartsOn: 1 })
       },
       {
         type: 'monthly',
+        lineItem: monthlyLineItem,
         startDate: startOfMonth(dailyEntryDate),
         endDate: endOfMonth(dailyEntryDate)
       },
       {
         type: 'quarterly',
+        lineItem: quarterlyLineItem,
         startDate: startOfQuarter(dailyEntryDate),
         endDate: endOfQuarter(dailyEntryDate)
       },
       {
         type: 'annual',
+        lineItem: annualLineItem,
         startDate: startOfYear(dailyEntryDate),
         endDate: endOfYear(dailyEntryDate)
       }
@@ -4238,7 +4260,11 @@ export class DatabaseStorage implements IStorage {
     
     // Process each rollup period
     for (const period of rollupPeriods) {
-      // Get all daily entries in this period (exclude rollup entries by filtering to entries where periodStart and periodEnd are the same day)
+      if (!period.lineItem) {
+        continue; // Skip if no line item for this period
+      }
+      
+      // Get all daily entries in this period
       const allEntries = await db
         .select()
         .from(scorecardEntries)
@@ -4265,23 +4291,23 @@ export class DatabaseStorage implements IStorage {
         return sum + (isNaN(value) ? 0 : value);
       }, 0);
       
-      // Create or update the rollup entry
+      // Create or update the rollup entry for the appropriate line item
       const rollupEntry: InsertScorecardEntry = {
-        lineItemId: lineItemId,
+        lineItemId: period.lineItem.id,
         scorecardId: scorecardId,
         periodStart: period.startDate,
         periodEnd: period.endDate,
         value: totalValue.toString()
       };
       
-      // Check if rollup entry already exists
+      // Check if rollup entry already exists for this specific line item
       const whereConditions = scorecardId
         ? and(
-            eq(scorecardEntries.lineItemId, lineItemId),
+            eq(scorecardEntries.lineItemId, period.lineItem.id),
             eq(scorecardEntries.scorecardId, scorecardId)
           )
         : and(
-            eq(scorecardEntries.lineItemId, lineItemId),
+            eq(scorecardEntries.lineItemId, period.lineItem.id),
             isNull(scorecardEntries.scorecardId)
           );
       
