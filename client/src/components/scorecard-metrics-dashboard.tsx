@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { format, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfDay, endOfDay, parseISO } from "date-fns";
+import { format, subDays, subWeeks, subMonths, subQuarters, subYears, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, startOfYear, endOfYear, startOfDay, endOfDay, parseISO } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { BarChart3, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle } from "lucide-react";
@@ -153,6 +153,28 @@ export default function ScorecardMetricsDashboard() {
           };
         });
       
+      case 'quarterly':
+        return Array.from({ length: count }, (_, i) => {
+          const quarterStart = startOfQuarter(subQuarters(new Date(), i));
+          const year = quarterStart.getFullYear();
+          const quarter = Math.floor(quarterStart.getMonth() / 3) + 1;
+          return {
+            date: quarterStart,
+            dateKey: format(quarterStart, 'yyyy-MM-dd'),
+            displayDate: `Q${quarter} ${year}`
+          };
+        });
+      
+      case 'annual':
+        return Array.from({ length: count }, (_, i) => {
+          const yearStart = startOfYear(subYears(new Date(), i));
+          return {
+            date: yearStart,
+            dateKey: format(yearStart, 'yyyy-MM-dd'),
+            displayDate: format(yearStart, 'yyyy')
+          };
+        });
+      
       default:
         return Array.from({ length: count }, (_, i) => {
           const date = subDays(new Date(), i);
@@ -186,6 +208,14 @@ export default function ScorecardMetricsDashboard() {
       case 'monthly':
         startDate = startOfMonth(date);
         endDate = endOfMonth(date);
+        break;
+      case 'quarterly':
+        startDate = startOfQuarter(date);
+        endDate = endOfQuarter(date);
+        break;
+      case 'annual':
+        startDate = startOfYear(date);
+        endDate = endOfYear(date);
         break;
       default:
         startDate = startOfDay(date);
