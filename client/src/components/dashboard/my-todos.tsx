@@ -584,8 +584,8 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                 </div>
                 
                 <div className="flex items-center space-x-2">
-                  <Popover open={showDatePicker} onOpenChange={setShowDatePicker}>
-                    <PopoverTrigger asChild>
+                  <Dialog open={showDatePicker} onOpenChange={setShowDatePicker}>
+                    <DialogTrigger asChild>
                       <Button
                         variant="outline"
                         size="sm"
@@ -598,16 +598,23 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                         <CalendarIcon className="mr-2 h-4 w-4" />
                         {selectedDate ? `${format(selectedDate, "PPP")} at ${selectedTime.hours}:${selectedTime.minutes}` : "Pick due date & time"}
                       </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-80 p-0 shadow-lg border border-border" align="start">
-                      <div className="p-3">
+                    </DialogTrigger>
+                    <DialogContent className="sm:max-w-[425px]">
+                      <DialogHeader>
+                        <DialogTitle>Set Due Date & Time</DialogTitle>
+                        <DialogDescription>
+                          Choose a date and time for this todo
+                        </DialogDescription>
+                      </DialogHeader>
+                      <div className="space-y-4">
                         <Calendar
                           mode="single"
                           selected={selectedDate}
                           onSelect={(date) => date && setSelectedDate(date)}
                           initialFocus
+                          className="rounded-md border"
                         />
-                        <div className="border-t pt-3 mt-3">
+                        <div className="border-t pt-4">
                           <div className="flex items-center space-x-2">
                             <Clock className="h-4 w-4 text-muted-foreground" />
                             <span className="text-sm font-medium">Time:</span>
@@ -638,9 +645,12 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                             </Select>
                           </div>
                         </div>
+                        <div className="flex justify-end">
+                          <Button onClick={() => setShowDatePicker(false)}>Done</Button>
+                        </div>
                       </div>
-                    </PopoverContent>
-                  </Popover>
+                    </DialogContent>
+                  </Dialog>
                   <Button
                     size="sm"
                     onClick={handleCreateTodo}
