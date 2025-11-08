@@ -226,10 +226,20 @@ export default function ScorecardMetricsDashboard() {
         return newDirty;
       });
       
-      // Invalidate queries to refetch the latest data
-      if (metricIds.length > 0) {
-        queryClient.invalidateQueries({ queryKey: ['/api/scorecard-entries', metricIds] });
+      // Find the line item that was just saved
+      const savedLineItem = metrics.find(m => m.id === variables.lineItemId);
+      
+      // If it's a Pulse metric, invalidate the entire entries query to refresh all rollup values
+      // This ensures weekly/monthly/quarterly/annual values update immediately
+      if (savedLineItem?.isPulse && savedLineItem?.pulseGroupId) {
+        queryClient.invalidateQueries({ queryKey: ['/api/scorecard-entries'] });
+      } else {
+        // For non-Pulse metrics, just invalidate the specific entries query
+        if (metricIds.length > 0) {
+          queryClient.invalidateQueries({ queryKey: ['/api/scorecard-entries', metricIds] });
+        }
       }
+      
       if (user?.id) {
         queryClient.invalidateQueries({ queryKey: [`/api/users/${user.id}/scorecard-line-items`] });
       }
