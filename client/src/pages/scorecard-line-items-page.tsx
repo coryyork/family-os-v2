@@ -484,10 +484,10 @@ export default function ScorecardLineItemsPage() {
                       </Button>
                       <Button
                         onClick={handleCreatePulse}
-                        disabled={!pulseFormData.title.trim()}
+                        disabled={!pulseFormData.title.trim() || createPulseMetricMutation.isPending}
                         data-testid="button-save-pulse"
                       >
-                        Create Pulse Metric
+                        {createPulseMetricMutation.isPending ? "Creating..." : "Create Pulse Metric"}
                       </Button>
                     </div>
                   </DialogContent>
