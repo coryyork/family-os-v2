@@ -462,34 +462,33 @@ export default function ScorecardLineItemsPage() {
                           Goals calculated based on working days: Weekly (×5), Monthly (×20), Quarterly (×60), Annual (×250)
                         </p>
                       </div>
-
-                      <div className="flex justify-end space-x-2 pt-4">
-                        <Button
-                          variant="outline"
-                          onClick={() => {
-                            setPulseFormData({
-                              title: "",
-                              description: "",
-                              teamId: "",
-                              ownerId: "",
-                              unitType: "number",
-                              orientationRule: "greater_than_or_equal",
-                              goalValue: "",
-                            });
-                            setShowPulseDialog(false);
-                          }}
-                          data-testid="button-cancel-pulse"
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          onClick={handleCreatePulse}
-                          disabled={!pulseFormData.title.trim()}
-                          data-testid="button-save-pulse"
-                        >
-                          Create Pulse Metric
-                        </Button>
-                      </div>
+                    </div>
+                    <div className="flex justify-end space-x-2 pt-4 border-t mt-4">
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setPulseFormData({
+                            title: "",
+                            description: "",
+                            teamId: "",
+                            ownerId: "",
+                            unitType: "number",
+                            orientationRule: "greater_than_or_equal",
+                            goalValue: "",
+                          });
+                          setShowPulseDialog(false);
+                        }}
+                        data-testid="button-cancel-pulse"
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        onClick={handleCreatePulse}
+                        disabled={!pulseFormData.title.trim()}
+                        data-testid="button-save-pulse"
+                      >
+                        Create Pulse Metric
+                      </Button>
                     </div>
                   </DialogContent>
                 </Dialog>
