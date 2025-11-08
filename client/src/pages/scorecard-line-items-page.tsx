@@ -352,14 +352,14 @@ export default function ScorecardLineItemsPage() {
                     </Button>
                   </DialogTrigger>
                   {/* Pulse Metric Dialog Content */}
-                  <DialogContent className="max-w-2xl">
+                  <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col">
                     <DialogHeader>
                       <DialogTitle>Create Pulse Metric</DialogTitle>
                       <DialogDescription>
                         Create a pulse metric that automatically tracks daily, weekly, monthly, quarterly, and annual values. You'll only need to update the daily value, and the other periods will roll up automatically.
                       </DialogDescription>
                     </DialogHeader>
-                    <div className="space-y-6">
+                    <div className="space-y-6 overflow-y-auto flex-1 pr-2">
                       <div className="space-y-2">
                         <Label htmlFor="pulse-title">Title</Label>
                         <Input
