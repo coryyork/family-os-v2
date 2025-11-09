@@ -42,19 +42,13 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
-// Sortable scorecard component wrapper
-function SortableScorecard({ 
+// Sortable wrapper component for individual scorecard
+function SortableScorecardWrapper({ 
   scorecard, 
-  assignments,
-  getPeriodColor,
-  handleEditClick,
-  deleteScorecardMutation,
+  children 
 }: { 
   scorecard: Scorecard; 
-  assignments: any;
-  getPeriodColor: (period: string) => string;
-  handleEditClick: (scorecard: Scorecard) => void;
-  deleteScorecardMutation: any;
+  children: React.ReactNode;
 }) {
   const {
     attributes,
@@ -82,59 +76,7 @@ function SortableScorecard({
         <GripVertical className="h-5 w-5 text-muted-foreground" />
       </button>
       <div className="flex-1 min-w-0">
-        <Card className="hover:shadow-md transition-shadow">
-          <CardHeader className="pb-2">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-2 sm:space-y-0">
-              <div className="min-w-0 flex-1">
-                <CardTitle className="text-lg font-semibold truncate">{scorecard.name}</CardTitle>
-                <div className="flex items-center flex-wrap gap-2 mt-2">
-                  <Badge className={getPeriodColor(scorecard.period)} variant="secondary">
-                    {scorecard.period}
-                  </Badge>
-                  <Badge 
-                    className={scorecard.isActive ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300" : "bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300"}
-                    variant="secondary"
-                  >
-                    {scorecard.isActive ? "Active" : "Inactive"}
-                  </Badge>
-                  <span className="text-sm text-muted-foreground">
-                    {assignments[scorecard.id]?.length || 0} measurable{(assignments[scorecard.id]?.length || 0) !== 1 ? 's' : ''}
-                  </span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 sm:ml-4 flex-shrink-0">
-                <Button 
-                  variant="outline" 
-                  size="sm" 
-                  onClick={() => handleEditClick(scorecard)}
-                  data-testid={`button-edit-scorecard-${scorecard.id}`}
-                  className="flex-1 sm:flex-none"
-                >
-                  <Settings className="h-4 w-4 sm:mr-1" />
-                  <span className="hidden sm:inline">Edit</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => deleteScorecardMutation.mutate(scorecard.id)}
-                  disabled={deleteScorecardMutation.isPending}
-                  data-testid={`button-delete-scorecard-${scorecard.id}`}
-                  className="flex-1 sm:flex-none"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {scorecard.description && (
-              <p className="text-sm text-muted-foreground mb-3">{scorecard.description}</p>
-            )}
-            <div className="text-xs text-muted-foreground italic">
-              Drag the handle on the left to reorder
-            </div>
-          </CardContent>
-        </Card>
+        {children}
       </div>
     </div>
   );
@@ -1227,66 +1169,52 @@ export default function ScorecardsPage() {
                       items={sortedScorecard.map((s) => s.id)}
                       strategy={verticalListSortingStrategy}
                     >
-                      {sortedScorecard.map((scorecard) => {
-                        return (
-                          <SortableScorecard 
-                            key={scorecard.id} 
-                            scorecard={scorecard}
-                            assignments={assignments}
-                            getPeriodColor={getPeriodColor}
-                            handleEditClick={handleEditClick}
-                            deleteScorecardMutation={deleteScorecardMutation}
-                          />
-                        );
-                      })}
-                    </SortableContext>
-                  </DndContext>
-                ) : scorecards && scorecards.length > 0 ? (
-                  scorecards.map((scorecard) => (
-                    <Card key={scorecard.id} className="hover:shadow-md transition-shadow">
-                      <CardHeader className="pb-2">
-                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-2 sm:space-y-0">
-                          <div className="min-w-0 flex-1">
-                            <CardTitle className="text-lg font-semibold truncate">{scorecard.name}</CardTitle>
-                            <div className="flex items-center flex-wrap gap-2 mt-2">
-                              <Badge className={getPeriodColor(scorecard.period)} variant="secondary">
-                                {scorecard.period}
-                              </Badge>
-                              <Badge 
-                                className={scorecard.isActive ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300" : "bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300"}
-                                variant="secondary"
-                              >
-                                {scorecard.isActive ? "Active" : "Inactive"}
-                              </Badge>
-                              <span className="text-sm text-muted-foreground">
-                                {assignments[scorecard.id]?.length || 0} measurable{(assignments[scorecard.id]?.length || 0) !== 1 ? 's' : ''}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2 sm:ml-4 flex-shrink-0">
-                            <Button 
-                              variant="outline" 
-                              size="sm" 
-                              onClick={() => handleEditClick(scorecard)}
-                              data-testid={`button-edit-scorecard-${scorecard.id}`}
-                              className="flex-1 sm:flex-none"
-                            >
-                              <Settings className="h-4 w-4 sm:mr-1" />
-                              <span className="hidden sm:inline">Edit</span>
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => deleteScorecardMutation.mutate(scorecard.id)}
-                              disabled={deleteScorecardMutation.isPending}
-                              data-testid={`button-delete-scorecard-${scorecard.id}`}
-                              className="flex-1 sm:flex-none"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </div>
-                      </CardHeader>
+                      {sortedScorecard.map((scorecard) => (
+                        <SortableScorecardWrapper key={scorecard.id} scorecard={scorecard}>
+                          <Card className="hover:shadow-md transition-shadow">
+                            <CardHeader className="pb-2">
+                              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-2 sm:space-y-0">
+                                <div className="min-w-0 flex-1">
+                                  <CardTitle className="text-lg font-semibold truncate">{scorecard.name}</CardTitle>
+                                  <div className="flex items-center flex-wrap gap-2 mt-2">
+                                    <Badge className={getPeriodColor(scorecard.period)} variant="secondary">
+                                      {scorecard.period}
+                                    </Badge>
+                                    <Badge 
+                                      className={scorecard.isActive ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300" : "bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300"}
+                                      variant="secondary"
+                                    >
+                                      {scorecard.isActive ? "Active" : "Inactive"}
+                                    </Badge>
+                                    <span className="text-sm text-muted-foreground">
+                                      {assignments[scorecard.id]?.length || 0} measurable{(assignments[scorecard.id]?.length || 0) !== 1 ? 's' : ''}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2 sm:ml-4 flex-shrink-0">
+                                  <Button 
+                                    variant="outline" 
+                                    size="sm" 
+                                    onClick={() => handleEditClick(scorecard)}
+                                    data-testid={`button-edit-scorecard-${scorecard.id}`}
+                                    className="flex-1 sm:flex-none"
+                                  >
+                                    <Settings className="h-4 w-4 sm:mr-1" />
+                                    <span className="hidden sm:inline">Edit</span>
+                                  </Button>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => deleteScorecardMutation.mutate(scorecard.id)}
+                                    disabled={deleteScorecardMutation.isPending}
+                                    data-testid={`button-delete-scorecard-${scorecard.id}`}
+                                    className="flex-1 sm:flex-none"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                </div>
+                              </div>
+                            </CardHeader>
                       <CardContent>
                         {scorecard.description && (
                           <p className="text-sm text-muted-foreground mb-3">{scorecard.description}</p>
@@ -1436,13 +1364,7 @@ export default function ScorecardsPage() {
                                       const isCalculated = assignment.lineItem.isPulse && assignment.lineItem.periodInterval !== 'daily';
                                       
                                       // Factory pattern: create a handler function with captured values to avoid closure issues
-                                      const handleChange = (lineItemId: string, dateKey: string, isCalc: boolean) => (e: React.ChangeEvent<HTMLInputElement>) => {
-                                        // Short-circuit for calculated metrics - prevent any updates
-                                        if (isCalc) {
-                                          e.preventDefault();
-                                          return;
-                                        }
-                                        
+                                      const handleChange = (lineItemId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
                                         const value = e.target.value;
                                         const fieldKey = `${lineItemId}-${dateKey}`;
                                         
@@ -1472,7 +1394,7 @@ export default function ScorecardsPage() {
                                           <Input
                                             type="text"
                                             value={currentValue}
-                                            onChange={handleChange(assignment.lineItem.id, period.dateKey, isCalculated)}
+                                            onChange={handleChange(assignment.lineItem.id, period.dateKey)}
                                             className={cn(
                                               getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule),
                                               isCalculated && "bg-muted/50 cursor-not-allowed"
@@ -1766,13 +1688,7 @@ export default function ScorecardsPage() {
                                       const isCalculated = assignment.lineItem.isPulse && assignment.lineItem.periodInterval !== 'daily';
                                       
                                       // Factory pattern: create a handler function with captured values to avoid closure issues
-                                      const handleChange = (lineItemId: string, dateKey: string, isCalc: boolean) => (e: React.ChangeEvent<HTMLInputElement>) => {
-                                        // Short-circuit for calculated metrics - prevent any updates
-                                        if (isCalc) {
-                                          e.preventDefault();
-                                          return;
-                                        }
-                                        
+                                      const handleChange = (lineItemId: string, dateKey: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
                                         const value = e.target.value;
                                         const fieldKey = `${lineItemId}-${dateKey}`;
                                         
@@ -1800,7 +1716,7 @@ export default function ScorecardsPage() {
                                           <Input
                                             type="text"
                                             value={currentValue}
-                                            onChange={handleChange(assignment.lineItem.id, period.dateKey, isCalculated)}
+                                            onChange={handleChange(assignment.lineItem.id, period.dateKey)}
                                             className={cn(
                                               getInputClass(currentValue, assignment.lineItem.goalValue, assignment.lineItem.orientationRule).replace('h-9', 'w-full min-h-[2rem]'),
                                               isCalculated && "bg-muted/50 cursor-not-allowed"
@@ -1834,8 +1750,19 @@ export default function ScorecardsPage() {
                           </div>
                         )}
                       </CardContent>
-                    </Card>
-                  ))
+                          </Card>
+                        </SortableScorecardWrapper>
+                      ))}
+                    </SortableContext>
+                  </DndContext>
+                ) : scorecards && scorecards.length > 0 ? (
+                  <div className="text-center py-12">
+                    <BarChart3 className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
+                    <h3 className="text-lg font-medium text-muted-foreground">No scorecards match the filter</h3>
+                    <p className="text-sm text-muted-foreground">
+                      Try selecting a different period filter or create a new scorecard.
+                    </p>
+                  </div>
                 ) : (
                   <div className="text-center py-12">
                     <BarChart3 className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
