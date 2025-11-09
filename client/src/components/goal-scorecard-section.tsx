@@ -242,7 +242,7 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
   });
 
   const { data: entries = {} } = useQuery<{ [scorecardId: string]: ScorecardEntry[] }>({
-    queryKey: [`/api/goal-scorecard-entries`, goalId],
+    queryKey: ['/api/scorecards', 'entries', goalId],
     queryFn: async () => {
       if (!scorecards?.length) return {};
       const entryPromises = scorecards.map(async (scorecard) => {
@@ -403,7 +403,7 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
       });
       
       if (selectedScorecard) {
-        queryClient.invalidateQueries({ queryKey: [`/api/goal-scorecard-entries`, goalId] });
+        queryClient.invalidateQueries({ queryKey: ['/api/scorecards', 'entries', goalId] });
       }
     },
     onError: () => {
@@ -421,7 +421,7 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/goal-scorecard-assignments`, goalId] });
-      queryClient.invalidateQueries({ queryKey: [`/api/goal-scorecard-entries`, goalId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/scorecards', 'entries', goalId] });
       toast({
         title: "Success",
         description: "Measurable removed from scorecard",

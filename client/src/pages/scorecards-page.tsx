@@ -215,13 +215,8 @@ export default function ScorecardsPage() {
         return newData;
       });
       
-      // Only invalidate the specific scorecard's entries to prevent unnecessary refreshes
-      if (selectedScorecard) {
-        queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${selectedScorecard.id}/entries`] });
-      }
-      
-      // Invalidate all scorecard entries to refresh the data
-      queryClient.invalidateQueries({ queryKey: [`/api/scorecard-entries`] });
+      // Invalidate scorecard entries to refresh the data
+      queryClient.invalidateQueries({ queryKey: ['/api/scorecards', 'entries'] });
     },
     onError: (error) => {
       console.error("Failed to save entry:", error);
@@ -627,7 +622,7 @@ export default function ScorecardsPage() {
 
   // Get entries for all scorecards
   const { data: entries = [] } = useQuery<ScorecardEntry[]>({
-    queryKey: [`/api/scorecard-entries`, scorecards?.map(s => s.id)],
+    queryKey: ['/api/scorecards', 'entries', scorecards?.map(s => s.id)],
     queryFn: async () => {
       if (!scorecards?.length) return [];
       
