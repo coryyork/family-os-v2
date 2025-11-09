@@ -504,7 +504,7 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
   const getEntryValue = (scorecardId: string, lineItemId: string, dateKey: string) => {
     const scorecardEntries = entries[scorecardId] || [];
     const entry = scorecardEntries.find((e: ScorecardEntry) => {
-      const entryDate = format(new Date(e.periodStart), 'yyyy-MM-dd');
+      const entryDate = e.periodStart.slice(0, 10);
       return e.lineItemId === lineItemId && entryDate === dateKey;
     });
     const entryKey = `${lineItemId}-${dateKey}`;
