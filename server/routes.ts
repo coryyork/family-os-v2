@@ -3367,6 +3367,16 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  app.get("/api/goals/:goalId/scorecards", requireAuth, async (req, res, next) => {
+    try {
+      const { goalId } = req.params;
+      const scorecards = await storage.getScorecardsByGoal(goalId);
+      res.json(scorecards);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post("/api/scorecards", requireAuth, async (req, res, next) => {
     try {
       const validatedData = insertScorecardSchema.parse(req.body);
