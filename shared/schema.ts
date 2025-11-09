@@ -400,7 +400,7 @@ export const scorecards = pgTable("scorecards", {
   name: text("name").notNull(),
   description: text("description"),
   period: scorecardPeriodEnum("period").notNull(),
-  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  teamId: varchar("team_id").references(() => teams.id),
   ownerId: varchar("owner_id").references(() => users.id).notNull(),
   goalId: varchar("goal_id").references(() => goals.id),
   isActive: boolean("is_active").default(true),
