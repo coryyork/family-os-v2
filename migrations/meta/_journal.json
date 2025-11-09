@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1762660844760,
+      "tag": "0000_sturdy_johnny_storm",
+      "breakpoints": true
+    }
+  ]
+}
