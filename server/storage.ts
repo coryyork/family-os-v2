@@ -344,6 +344,7 @@ export interface IStorage {
   deleteScorecardEntry(id: string): Promise<void>;
   getUnassignedScorecardEntries(teamId: string): Promise<(ScorecardEntry & { lineItem: ScorecardLineItem })[]>;
   reassignScorecardEntries(entryIds: string[], newScorecardId: string): Promise<void>;
+  eraseAllScorecardsAndMeasurables(companyId: string): Promise<{ entriesDeleted: number; assignmentsDeleted: number; scorecardsDeleted: number; lineItemsDeleted: number }>;
 
   // Headline methods
   getHeadlines(teamIds: string[], includeArchived?: boolean): Promise<(Omit<Headline, 'createdBy'> & { createdBy: Pick<User, 'id' | 'name'> })[]>;
@@ -3792,6 +3793,107 @@ export class DatabaseStorage implements IStorage {
     
     // Finally delete the line item itself
     await db.delete(scorecardLineItems).where(eq(scorecardLineItems.id, id));
+  }
+
+  async eraseAllScorecardsAndMeasurables(
+    companyId: string
+  ): Promise<{ entriesDeleted: number; assignmentsDeleted: number; scorecardsDeleted: number; lineItemsDeleted: number }> {
+    return await db.transaction(async (tx) => {
+      // Get all teams for the company to scope deletion properly
+      const companyTeams = await tx
+        .select({ id: teams.id })
+        .from(teams)
+        .where(eq(teams.companyId, companyId));
+      
+      const teamIds = companyTeams.map(t => t.id);
+      
+      // If no teams found, return zero counts
+      if (teamIds.length === 0) {
+        return { entriesDeleted: 0, assignmentsDeleted: 0, scorecardsDeleted: 0, lineItemsDeleted: 0 };
+      }
+      
+      // Get all scorecards for these teams
+      const companyScorecardsResult = await tx
+        .select({ id: scorecards.id })
+        .from(scorecards)
+        .where(inArray(scorecards.teamId, teamIds));
+      
+      const scorecardIds = companyScorecardsResult.map(s => s.id);
+      
+      // Step 1: Delete all scorecard entries
+      let entriesDeleted = 0;
+      if (scorecardIds.length > 0) {
+        const deletedEntries = await tx
+          .delete(scorecardEntries)
+          .where(inArray(scorecardEntries.scorecardId, scorecardIds))
+          .returning();
+        entriesDeleted = deletedEntries.length;
+      }
+      
+      // Step 2: Delete all scorecard assignments
+      let assignmentsDeleted = 0;
+      if (scorecardIds.length > 0) {
+        const deletedAssignments = await tx
+          .delete(scorecardLineItemAssignments)
+          .where(inArray(scorecardLineItemAssignments.scorecardId, scorecardIds))
+          .returning();
+        assignmentsDeleted = deletedAssignments.length;
+      }
+      
+      // Step 3: Delete all scorecards
+      let scorecardsDeleted = 0;
+      if (scorecardIds.length > 0) {
+        const deletedScorecards = await tx
+          .delete(scorecards)
+          .where(inArray(scorecards.id, scorecardIds))
+          .returning();
+        scorecardsDeleted = deletedScorecards.length;
+      }
+      
+      // Step 4: Get all line items for the company's teams
+      const companyLineItemsResult = await tx
+        .select({ id: scorecardLineItems.id })
+        .from(scorecardLineItems)
+        .where(
+          or(
+            inArray(scorecardLineItems.teamId, teamIds),
+            isNull(scorecardLineItems.teamId) // Include team-less items if they were created by company users
+          )
+        );
+      
+      const lineItemIds = companyLineItemsResult.map(li => li.id);
+      
+      // Delete remaining entries for these line items (orphaned entries)
+      if (lineItemIds.length > 0) {
+        await tx
+          .delete(scorecardEntries)
+          .where(inArray(scorecardEntries.lineItemId, lineItemIds));
+      }
+      
+      // Delete remaining assignments for these line items (orphaned assignments)
+      if (lineItemIds.length > 0) {
+        await tx
+          .delete(scorecardLineItemAssignments)
+          .where(inArray(scorecardLineItemAssignments.lineItemId, lineItemIds));
+      }
+      
+      // Step 5: Delete all line items (measurables)
+      let lineItemsDeleted = 0;
+      if (lineItemIds.length > 0) {
+        const deletedLineItems = await tx
+          .delete(scorecardLineItems)
+          .where(inArray(scorecardLineItems.id, lineItemIds))
+          .returning();
+        lineItemsDeleted = deletedLineItems.length;
+      }
+      
+      return {
+        entriesDeleted,
+        assignmentsDeleted,
+        scorecardsDeleted,
+        lineItemsDeleted
+      };
+    });
   }
 
   // Pulse Metric methods

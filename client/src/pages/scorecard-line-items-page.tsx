@@ -9,7 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Settings, Plus, Edit, Trash2, ArrowLeft, Target } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { Settings, Plus, Edit, Trash2, ArrowLeft, Target, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import { Link } from "wouter";
@@ -255,6 +256,40 @@ export default function ScorecardLineItemsPage() {
       toast({
         title: "Error",
         description: "Failed to create pulse metric",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Erase all scorecards and measurables mutation (admin only)
+  const eraseAllMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest("POST", "/api/admin/erase-all-scorecards-and-measurables", {});
+    },
+    onSuccess: (data: any) => {
+      // Invalidate all scorecard-related queries
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      queryClient.invalidateQueries({ queryKey: ['/api/scorecards'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/scorecard-entries'] });
+      
+      // Invalidate team-level scorecard queries for all teams
+      teams?.forEach(team => {
+        queryClient.invalidateQueries({ queryKey: [`/api/teams/${team.id}/scorecards`] });
+        queryClient.invalidateQueries({ queryKey: [`/api/teams/${team.id}`] });
+      });
+      
+      // Invalidate dashboard stats that might include scorecard data
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/dashboard-stats`] });
+      
+      toast({
+        title: "Success",
+        description: `Erased ${data.lineItemsDeleted} measurables, ${data.scorecardsDeleted} scorecards, ${data.assignmentsDeleted} assignments, and ${data.entriesDeleted} entries`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to erase data",
         variant: "destructive",
       });
     },
@@ -705,6 +740,49 @@ export default function ScorecardLineItemsPage() {
                   </div>
                 </DialogContent>
               </Dialog>
+              
+              {/* Company Admin only Erase All button */}
+              {user?.role === 'company_admin' && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button 
+                      variant="destructive" 
+                      data-testid="button-erase-all-scorecards"
+                    >
+                      <AlertTriangle className="h-4 w-4 mr-2" />
+                      Erase All
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        This will permanently delete <strong>all scorecards and measurables</strong> for your company, including:
+                        <ul className="list-disc list-inside mt-2 space-y-1">
+                          <li>All scorecard line items (measurables)</li>
+                          <li>All scorecards</li>
+                          <li>All scorecard assignments</li>
+                          <li>All scorecard entries (data)</li>
+                        </ul>
+                        <p className="mt-3 text-destructive font-semibold">
+                          This action cannot be undone.
+                        </p>
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel data-testid="button-cancel-erase">Cancel</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={() => eraseAllMutation.mutate()}
+                        disabled={eraseAllMutation.isPending}
+                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                        data-testid="button-confirm-erase"
+                      >
+                        {eraseAllMutation.isPending ? "Erasing..." : "Erase All Data"}
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
             </div>
             </div>
 

@@ -3507,6 +3507,33 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Company admin only route to erase ALL scorecards and measurables for their company
+  app.post("/api/admin/erase-all-scorecards-and-measurables", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user!;
+      
+      // Only company admins can use this endpoint
+      if (user.role !== 'company_admin') {
+        return res.status(403).json({ error: "Unauthorized. Only company admins can perform this action." });
+      }
+      
+      // Verify user has a company
+      if (!user.companyId) {
+        return res.status(400).json({ error: "Invalid user. No company associated." });
+      }
+      
+      const result = await storage.eraseAllScorecardsAndMeasurables(user.companyId);
+      
+      res.status(200).json({
+        success: true,
+        message: "All scorecards and measurables have been erased for your company",
+        ...result
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Pulse Metric Routes
   app.post("/api/pulse-metrics", requireAuth, async (req, res, next) => {
     try {
