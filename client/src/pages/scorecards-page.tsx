@@ -198,8 +198,7 @@ export default function ScorecardsPage() {
     },
     onSuccess: (response, variables) => {
       // Clear dirty state for the saved field
-      const periodStart = new Date(variables.periodStart);
-      const dateKey = format(periodStart, 'yyyy-MM-dd');
+      const dateKey = variables.periodStart.slice(0, 10);
       const entryKey = `${variables.lineItemId}-${dateKey}`;
       
       setDirtyFields(prev => {
@@ -1407,7 +1406,7 @@ export default function ScorecardsPage() {
                                               const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
                                               const existingEntry = entries.find((e: any) => 
                                                 e.lineItemId === assignment.lineItem.id && 
-                                                format(new Date(e.periodStart), 'yyyy-MM-dd') === period.dateKey
+                                                e.periodStart.slice(0, 10) === period.dateKey
                                               );
                                               const value = parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
                                               return sum + value;
@@ -1425,7 +1424,7 @@ export default function ScorecardsPage() {
                                       const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
                                       const existingEntry = entries.find((e: any) => 
                                         e.lineItemId === assignment.lineItem.id && 
-                                        format(new Date(e.periodStart), 'yyyy-MM-dd') === period.dateKey
+                                        e.periodStart.slice(0, 10) === period.dateKey
                                       );
                                       const currentValue = dailyData[entryKey] || existingEntry?.value || '';
                                       
@@ -1597,7 +1596,7 @@ export default function ScorecardsPage() {
                                                 const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
                                                 const existingEntry = entries.find((e: any) => 
                                                   e.lineItemId === assignment.lineItem.id && 
-                                                  format(new Date(e.periodStart), 'yyyy-MM-dd') === period.dateKey
+                                                  e.periodStart.slice(0, 10) === period.dateKey
                                                 );
                                                 const value = parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
                                                 return sum + value;
@@ -1703,7 +1702,7 @@ export default function ScorecardsPage() {
                                               const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
                                               const existingEntry = entries.find((e: any) => 
                                                 e.lineItemId === assignment.lineItem.id && 
-                                                format(new Date(e.periodStart), 'yyyy-MM-dd') === period.dateKey
+                                                e.periodStart.slice(0, 10) === period.dateKey
                                               );
                                               const value = parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
                                               return sum + value;
@@ -1723,7 +1722,7 @@ export default function ScorecardsPage() {
                                               const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
                                               const existingEntry = entries.find((e: any) => 
                                                 e.lineItemId === assignment.lineItem.id && 
-                                                format(new Date(e.periodStart), 'yyyy-MM-dd') === period.dateKey
+                                                e.periodStart.slice(0, 10) === period.dateKey
                                               );
                                               return parseFloat(existingEntry?.value || dailyData[entryKey] || '0') || 0;
                                             }).filter(val => val > 0);
@@ -1749,7 +1748,7 @@ export default function ScorecardsPage() {
                                       const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
                                       const existingEntry = entries.find((e: any) => 
                                         e.lineItemId === assignment.lineItem.id && 
-                                        format(new Date(e.periodStart), 'yyyy-MM-dd') === period.dateKey
+                                        e.periodStart.slice(0, 10) === period.dateKey
                                       );
                                       const currentValue = dailyData[entryKey] || existingEntry?.value || '';
                                       

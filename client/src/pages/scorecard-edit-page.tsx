@@ -152,7 +152,7 @@ export default function ScorecardEditPage() {
       // Find existing entry or create new one
       const existingEntry = entries.find(e => 
         e.lineItemId === data.lineItemId && 
-        format(new Date(e.periodStart), 'yyyy-MM-dd') === data.dateKey
+        e.periodStart.slice(0, 10) === data.dateKey
       );
       
       const periodStart = startOfDay(new Date(data.dateKey));
@@ -403,7 +403,7 @@ export default function ScorecardEditPage() {
                               const entryKey = `${assignment.lineItem.id}-${day.dateKey}`;
                               const existingEntry = entries.find(e => 
                                 e.lineItemId === assignment.lineItem.id && 
-                                format(new Date(e.periodStart), 'yyyy-MM-dd') === day.dateKey
+                                e.periodStart.slice(0, 10) === day.dateKey
                               );
                               const currentValue = existingEntry?.value || dailyData[entryKey] || '';
                               
