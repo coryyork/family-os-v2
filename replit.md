@@ -90,6 +90,13 @@ Preferred communication style: Simple, everyday language.
   - **Milestone Owner Changes**: When AI changes a milestone's assignee, cache invalidation includes both the old owner (milestone disappears from their list) and new owner (milestone appears in their list) for seamless real-time updates
   - **Query Key Coverage**: Invalidation covers user-specific queries (/api/users/${userId}/*), team queries (/api/teams/${teamId}/*), dashboard stats, and goal details to ensure comprehensive UI synchronization
   - **WebSocket Broadcasting**: Uses webSocketBroadcaster.broadcastCacheInvalidation() to notify all connected users in the same company when data changes, triggering automatic query refetches in TanStack Query
+- **Goal Scorecards**: Goals can now have dedicated scorecards for tracking metrics specific to that goal:
+  - **Schema Design**: Scorecards table includes nullable goalId field for goal-specific scorecards while maintaining backward compatibility with team-level scorecards
+  - **Component Architecture**: GoalScorecardSection component mirrors scorecards-page.tsx functionality but scoped to individual goals
+  - **Full Feature Set**: Includes scorecard creation, measurable management (create new or add existing), data entry with auto-save, period filtering (daily/weekly/monthly/quarterly/annual), and visual feedback (green/red based on goal achievement)
+  - **Orientation Rules**: Uses backend enum values (greater_than_or_equal, less_than_or_equal, equal_to) throughout UI with human-readable labels in select dropdowns
+  - **API Endpoints**: GET /api/goals/:goalId/scorecards for fetching goal-specific scorecards, leverages existing POST /api/scorecards with goalId parameter for creation
+  - **Integration**: Scorecard section appears on goal details page below files section, accessible to all team members with appropriate permissions
 
 # External Dependencies
 
