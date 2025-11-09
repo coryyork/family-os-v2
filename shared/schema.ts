@@ -54,6 +54,8 @@ export const users = pgTable("users", {
   profilePhotoPath: text("profile_photo_path"),
   phoneNumber: text("phone_number"),
   timezone: text("timezone"), // IANA timezone strings like "America/New_York"
+  smsNotificationsEnabled: boolean("sms_notifications_enabled").default(true), // User can toggle SMS notifications on/off
+  emailNotificationsEnabled: boolean("email_notifications_enabled").default(true), // User can toggle email notifications on/off
   inboundEmailTokenHash: text("inbound_email_token_hash"), // HMAC-SHA256 hash of inbound email token (uniqueness enforced by partial index)
   inboundEmailEnabled: boolean("inbound_email_enabled").default(true), // allow users to disable feature
   inboundEmailRotatedAt: timestamp("inbound_email_rotated_at"), // track when token was last rotated
