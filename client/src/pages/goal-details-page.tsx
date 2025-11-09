@@ -2828,7 +2828,7 @@ export default function GoalDetailsPage() {
                 {/* Goal Scorecards */}
                 {goal && (
                   <div className="my-6">
-                    <GoalScorecardSection goalId={goalId!} teamId={goal.teamId || ""} />
+                    <GoalScorecardSection goalId={goalId!} teamId={goal.teamId || null} />
                   </div>
                 )}
 

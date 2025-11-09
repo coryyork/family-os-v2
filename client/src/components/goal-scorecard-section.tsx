@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 
 interface GoalScorecardSectionProps {
   goalId: string;
-  teamId: string;
+  teamId: string | null;
 }
 
 export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSectionProps) {
