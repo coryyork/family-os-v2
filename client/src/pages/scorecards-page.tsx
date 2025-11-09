@@ -287,22 +287,24 @@ export default function ScorecardsPage() {
     
     // Set new timeout for this specific field
     const timeout = setTimeout(() => {
-      if (value.trim()) {
-        const bounds = getPeriodBounds(periodDateKey, period);
-        console.log(`Saving entry for period ${periodDateKey}, lineItem ${lineItemId}:`, {
-          periodStart: bounds.start,
-          periodEnd: bounds.end,
-          value: value.trim()
-        });
-        
-        saveEntryMutation.mutate({
-          scorecardId,
-          lineItemId, 
-          periodStart: bounds.start,
-          periodEnd: bounds.end,
-          value: value.trim()
-        });
-      }
+      // Save the value (including empty strings when user clears a field)
+      // Empty values represent intentional clearing by the user
+      const bounds = getPeriodBounds(periodDateKey, period);
+      const trimmedValue = value.trim();
+      
+      console.log(`Saving entry for period ${periodDateKey}, lineItem ${lineItemId}:`, {
+        periodStart: bounds.start,
+        periodEnd: bounds.end,
+        value: trimmedValue
+      });
+      
+      saveEntryMutation.mutate({
+        scorecardId,
+        lineItemId, 
+        periodStart: bounds.start,
+        periodEnd: bounds.end,
+        value: trimmedValue
+      });
       
       // Clean up this timeout reference after execution
       delete saveTimeoutsRef.current[fieldKey];
@@ -1426,7 +1428,7 @@ export default function ScorecardsPage() {
                                         e.lineItemId === assignment.lineItem.id && 
                                         e.periodStart.slice(0, 10) === period.dateKey
                                       );
-                                      const currentValue = dailyData[entryKey] || existingEntry?.value || '';
+                                      const currentValue = entryKey in dailyData ? dailyData[entryKey] : (existingEntry?.value || '');
                                       
                                       // Check if this is a calculated pulse metric (auto-calculated from daily entries)
                                       const isCalculated = assignment.lineItem.isPulse && assignment.lineItem.periodInterval !== 'daily';
@@ -1750,7 +1752,7 @@ export default function ScorecardsPage() {
                                         e.lineItemId === assignment.lineItem.id && 
                                         e.periodStart.slice(0, 10) === period.dateKey
                                       );
-                                      const currentValue = dailyData[entryKey] || existingEntry?.value || '';
+                                      const currentValue = entryKey in dailyData ? dailyData[entryKey] : (existingEntry?.value || '');
                                       
                                       // Check if this is a calculated pulse metric (auto-calculated from daily entries)
                                       const isCalculated = assignment.lineItem.isPulse && assignment.lineItem.periodInterval !== 'daily';

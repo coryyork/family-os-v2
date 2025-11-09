@@ -436,16 +436,19 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
     }
     
     const timeout = setTimeout(() => {
-      if (value.trim()) {
-        const bounds = getPeriodBounds(periodDateKey, period);
-        saveEntryMutation.mutate({
-          scorecardId,
-          lineItemId,
-          periodStart: bounds.start,
-          periodEnd: bounds.end,
-          value: value.trim()
-        });
-      }
+      // Save the value (including empty strings when user clears a field)
+      // Empty values represent intentional clearing by the user
+      const bounds = getPeriodBounds(periodDateKey, period);
+      const trimmedValue = value.trim();
+      
+      saveEntryMutation.mutate({
+        scorecardId,
+        lineItemId,
+        periodStart: bounds.start,
+        periodEnd: bounds.end,
+        value: trimmedValue
+      });
+      
       delete saveTimeoutsRef.current[fieldKey];
     }, 1000);
     

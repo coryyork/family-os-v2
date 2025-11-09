@@ -405,7 +405,7 @@ export default function ScorecardEditPage() {
                                 e.lineItemId === assignment.lineItem.id && 
                                 e.periodStart.slice(0, 10) === day.dateKey
                               );
-                              const currentValue = existingEntry?.value || dailyData[entryKey] || '';
+                              const currentValue = entryKey in dailyData ? dailyData[entryKey] : (existingEntry?.value || '');
                               
                               return (
                                 <td key={day.dateKey} className="p-1">
