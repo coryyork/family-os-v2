@@ -525,10 +525,11 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
   }
 
   return (
-    <Card className="border-4 border-red-500 bg-yellow-100 dark:bg-yellow-900 p-8">
+    <Card>
       <CardHeader>
-        <CardTitle className="text-3xl font-bold text-red-600 dark:text-red-400">
-          🎯 GOAL SCORECARDS SECTION - TEST
+        <CardTitle className="flex items-center gap-2">
+          <Target className="h-5 w-5 text-blue-400" />
+          Goal Scorecards
         </CardTitle>
       </CardHeader>
       <CardContent>
