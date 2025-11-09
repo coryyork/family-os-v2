@@ -334,18 +334,36 @@ export async function notifyTodoAssignment(
       relatedEntityType: 'todo'
     });
 
-    const emailSent = await sendTodoAssignmentEmail(
-      recipientEmail,
-      assignee.name,
-      todoTitle,
-      assignerName,
-      team.name,
-      todoId,
-      dueDate
-    );
+    // Send email if enabled
+    if (assignee.emailNotificationsEnabled) {
+      const emailSent = await sendTodoAssignmentEmail(
+        recipientEmail,
+        assignee.name,
+        todoTitle,
+        assignerName,
+        team.name,
+        todoId,
+        dueDate
+      );
+      console.log(`📧 ${isReassignment ? 'Reassignment' : 'Assignment'} email notification result: ${emailSent ? 'SUCCESS' : 'FAILED'}`);
+    }
     
-    console.log(`📧 ${isReassignment ? 'Reassignment' : 'Assignment'} email notification result: ${emailSent ? 'SUCCESS' : 'FAILED'}`);
-    return emailSent;
+    // Send SMS if enabled
+    if (assignee.smsNotificationsEnabled && assignee.phoneNumber) {
+      const { sendTodoAssignmentSMS } = await import('./sms');
+      const smsSent = await sendTodoAssignmentSMS(
+        assignee.phoneNumber,
+        assignee.name,
+        assignerName,
+        todoTitle,
+        todoId,
+        dueDate,
+        isReassignment
+      );
+      console.log(`📱 ${isReassignment ? 'Reassignment' : 'Assignment'} SMS notification result: ${smsSent ? 'SUCCESS' : 'FAILED'}`);
+    }
+    
+    return true;
   } catch (error) {
     console.error(`❌ Failed to send todo ${isReassignment ? 'reassignment' : 'assignment'} notification:`, error);
     return false;

@@ -1246,7 +1246,39 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Update user's email settings
+  // Update user's notification preferences
+  app.patch("/api/user/notification-preferences", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Create Zod schema for notification preferences updates
+      const notificationPreferencesSchema = z.object({
+        emailNotificationsEnabled: z.boolean().optional(),
+        smsNotificationsEnabled: z.boolean().optional(),
+        phoneNumber: z.string().regex(/^\+[1-9]\d{1,14}$/, { message: "Phone number must be in E.164 format (e.g., +15551234567)" }).optional().nullable(),
+      });
+      
+      const validatedData = notificationPreferencesSchema.parse(req.body);
+      
+      if (Object.keys(validatedData).length === 0) {
+        return res.status(400).json({ error: "No valid updates provided" });
+      }
+      
+      const updates: Partial<User> = validatedData;
+      const updatedUser = await storage.updateUser(userId, updates);
+      
+      // Return updated preferences
+      res.json({
+        emailNotificationsEnabled: updatedUser.emailNotificationsEnabled,
+        smsNotificationsEnabled: updatedUser.smsNotificationsEnabled,
+        phoneNumber: updatedUser.phoneNumber,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update user's email settings (legacy endpoint, kept for backward compatibility)
   app.patch("/api/user/email-settings", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
@@ -1753,19 +1785,35 @@ export function registerRoutes(app: Express): Server {
               read: false,
             });
 
-            // Send email notification
+            // Send email and SMS notifications
             const mentionedUser = await storage.getUser(mentionedUserId);
             if (mentionedUser && commenter && goal) {
-              const { sendGoalMentionEmail } = await import('./email');
-              const emailSent = await sendGoalMentionEmail(
-                mentionedUser.username, // Using username as email (system design)
-                mentionedUser.name,
-                commenter.name,
-                goal.title,
-                content.trim(),
-                goalId
-              );
-              console.log(`📧 Goal mention email notification result for ${mentionedUser.name}: ${emailSent ? 'SUCCESS' : 'FAILED'}`);
+              // Send email if enabled
+              if (mentionedUser.emailNotificationsEnabled) {
+                const { sendGoalMentionEmail } = await import('./email');
+                const emailSent = await sendGoalMentionEmail(
+                  mentionedUser.username, // Using username as email (system design)
+                  mentionedUser.name,
+                  commenter.name,
+                  goal.title,
+                  content.trim(),
+                  goalId
+                );
+                console.log(`📧 Goal mention email notification result for ${mentionedUser.name}: ${emailSent ? 'SUCCESS' : 'FAILED'}`);
+              }
+              
+              // Send SMS if enabled
+              if (mentionedUser.smsNotificationsEnabled && mentionedUser.phoneNumber) {
+                const { sendGoalMentionSMS } = await import('./sms');
+                const smsSent = await sendGoalMentionSMS(
+                  mentionedUser.phoneNumber,
+                  mentionedUser.name,
+                  commenter.name,
+                  goal.title,
+                  goalId
+                );
+                console.log(`📱 Goal mention SMS notification result for ${mentionedUser.name}: ${smsSent ? 'SUCCESS' : 'FAILED'}`);
+              }
             }
           }
         }
@@ -2165,19 +2213,35 @@ export function registerRoutes(app: Express): Server {
                 relatedEntityType: 'todo'
               });
 
-              // Send email notification
+              // Send email and SMS notifications
               const mentionedUser = await storage.getUser(mentionedUserId);
               if (mentionedUser && todo) {
-                const { sendMentionEmail } = await import('./email');
-                const emailSent = await sendMentionEmail(
-                  mentionedUser.username, // email
-                  mentionedUser.name,
-                  commenter.name,
-                  todo.title,
-                  content,
-                  todoId
-                );
-                console.log(`📧 Mention email notification result: ${emailSent ? 'SUCCESS' : 'FAILED'} to ${mentionedUser.username}`);
+                // Send email if enabled
+                if (mentionedUser.emailNotificationsEnabled) {
+                  const { sendMentionEmail } = await import('./email');
+                  const emailSent = await sendMentionEmail(
+                    mentionedUser.username, // email
+                    mentionedUser.name,
+                    commenter.name,
+                    todo.title,
+                    content,
+                    todoId
+                  );
+                  console.log(`📧 Mention email notification result: ${emailSent ? 'SUCCESS' : 'FAILED'} to ${mentionedUser.username}`);
+                }
+                
+                // Send SMS if enabled
+                if (mentionedUser.smsNotificationsEnabled && mentionedUser.phoneNumber) {
+                  const { sendTodoMentionSMS } = await import('./sms');
+                  const smsSent = await sendTodoMentionSMS(
+                    mentionedUser.phoneNumber,
+                    mentionedUser.name,
+                    commenter.name,
+                    todo.title,
+                    todoId
+                  );
+                  console.log(`📱 Todo mention SMS notification result: ${smsSent ? 'SUCCESS' : 'FAILED'} to ${mentionedUser.username}`);
+                }
               }
             } catch (notifError) {
               console.error('Failed to create mention notification:', notifError);
@@ -2949,6 +3013,36 @@ export function registerRoutes(app: Express): Server {
                 relatedEntityId: issueId,
                 relatedEntityType: 'issue'
               });
+
+              // Send email and SMS notifications
+              const mentionedUser = await storage.getUser(mentionedUserId);
+              if (mentionedUser && issue) {
+                // Send email if enabled
+                if (mentionedUser.emailNotificationsEnabled) {
+                  const { sendIssueMentionEmail } = await import('./email');
+                  const emailSent = await sendIssueMentionEmail(
+                    mentionedUser.username,
+                    mentionedUser.name,
+                    commenter.name,
+                    issue.title,
+                    issueId
+                  );
+                  console.log(`📧 Issue mention email notification result: ${emailSent ? 'SUCCESS' : 'FAILED'} to ${mentionedUser.username}`);
+                }
+                
+                // Send SMS if enabled
+                if (mentionedUser.smsNotificationsEnabled && mentionedUser.phoneNumber) {
+                  const { sendIssueMentionSMS } = await import('./sms');
+                  const smsSent = await sendIssueMentionSMS(
+                    mentionedUser.phoneNumber,
+                    mentionedUser.name,
+                    commenter.name,
+                    issue.title,
+                    issueId
+                  );
+                  console.log(`📱 Issue mention SMS notification result: ${smsSent ? 'SUCCESS' : 'FAILED'} to ${mentionedUser.username}`);
+                }
+              }
             } catch (notifError) {
               console.error('Failed to create mention notification:', notifError);
             }

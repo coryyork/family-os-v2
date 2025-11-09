@@ -14,6 +14,7 @@ import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { Team } from "@shared/schema";
 import EmailToTodoSettings from "@/components/email-to-todo-settings";
+import NotificationPreferences from "@/components/notification-preferences";
 
 interface User {
   id: string;
@@ -509,6 +510,9 @@ export default function SettingsPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Notification Preferences */}
+      <NotificationPreferences />
 
       {/* Email to Todo Settings */}
       <EmailToTodoSettings />
