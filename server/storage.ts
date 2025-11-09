@@ -311,6 +311,7 @@ export interface IStorage {
 
   // Scorecard methods
   getScorecardsByTeam(teamId: string): Promise<Scorecard[]>;
+  getScorecardsByGoal(goalId: string): Promise<Scorecard[]>;
   getScorecard(id: string): Promise<Scorecard | undefined>;
   createScorecard(scorecard: InsertScorecard, ownerId: string): Promise<Scorecard>;
   updateScorecard(id: string, updates: Partial<Scorecard>): Promise<Scorecard>;
@@ -3563,6 +3564,14 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(scorecards)
       .where(eq(scorecards.teamId, teamId))
+      .orderBy(desc(scorecards.createdAt));
+  }
+
+  async getScorecardsByGoal(goalId: string): Promise<Scorecard[]> {
+    return await db
+      .select()
+      .from(scorecards)
+      .where(eq(scorecards.goalId, goalId))
       .orderBy(desc(scorecards.createdAt));
   }
 
