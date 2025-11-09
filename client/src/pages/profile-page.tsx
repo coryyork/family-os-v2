@@ -19,7 +19,8 @@ import {
   Users,
   Crown,
   Circle,
-  User
+  User,
+  Phone
 } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { format, formatDistanceToNow } from "date-fns";
@@ -35,6 +36,7 @@ interface ProfileUser {
   role: string;
   createdAt: string;
   profilePhotoPath?: string;
+  phoneNumber?: string;
   lastSeen?: string;
   lastLogin?: string;
 }
@@ -278,6 +280,13 @@ export default function ProfilePage() {
                           <Calendar className="h-4 w-4" />
                           <span>Joined {format(new Date(profileUser.createdAt), 'MMMM yyyy')}</span>
                         </div>
+                        
+                        {profileUser.phoneNumber && (
+                          <div className="flex items-center gap-2 text-muted-foreground" data-testid="text-phone-number">
+                            <Phone className="h-4 w-4" />
+                            <span>{profileUser.phoneNumber}</span>
+                          </div>
+                        )}
                       </div>
                     </div>
 
