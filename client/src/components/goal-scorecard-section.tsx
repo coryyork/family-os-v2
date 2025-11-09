@@ -395,6 +395,13 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
         return newDirty;
       });
       
+      // Clear the saved entry from dailyData so it comes from database
+      setDailyData(prev => {
+        const newData = { ...prev };
+        delete newData[entryKey];
+        return newData;
+      });
+      
       if (selectedScorecard) {
         queryClient.invalidateQueries({ queryKey: [`/api/goal-scorecard-entries`, goalId] });
       }
@@ -507,7 +514,8 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
   const getEntryValue = (scorecardId: string, lineItemId: string, dateKey: string) => {
     const scorecardEntries = entries[scorecardId] || [];
     const entry = scorecardEntries.find((e: ScorecardEntry) => {
-      const entryDate = e.periodStart.slice(0, 10);
+      // periodStart comes from DB as ISO string, extract date portion
+      const entryDate = String(e.periodStart).slice(0, 10);
       return e.lineItemId === lineItemId && entryDate === dateKey;
     });
     const entryKey = `${lineItemId}-${dateKey}`;

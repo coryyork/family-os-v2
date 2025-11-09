@@ -197,7 +197,8 @@ export default function ScorecardsPage() {
       return await apiRequest("POST", `/api/scorecard-entries`, entryData);
     },
     onSuccess: (response, variables) => {
-      // Clear dirty state for the saved field
+      // Clear dirty state AND dailyData for the saved field
+      // This ensures saved values come from the database on next render
       const dateKey = variables.periodStart.slice(0, 10);
       const entryKey = `${variables.lineItemId}-${dateKey}`;
       
@@ -205,6 +206,13 @@ export default function ScorecardsPage() {
         const newDirty = { ...prev };
         delete newDirty[entryKey];
         return newDirty;
+      });
+      
+      // Clear the saved entry from dailyData so it comes from database
+      setDailyData(prev => {
+        const newData = { ...prev };
+        delete newData[entryKey];
+        return newData;
       });
       
       // Only invalidate the specific scorecard's entries to prevent unnecessary refreshes
