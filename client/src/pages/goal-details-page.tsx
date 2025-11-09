@@ -52,6 +52,7 @@ import type { Goal, GoalComment, GoalTodo, GoalIssue, GoalMilestone, GoalFile, T
 import GoalActivityFeed from "@/components/goal-activity-feed";
 import { ObjectUploader } from "@/components/ObjectUploader";
 import { IsolatedGoalDescription } from "@/components/IsolatedGoalDescription";
+import GoalScorecardSection from "@/components/goal-scorecard-section";
 import { useUIInteraction, useEditingGuard } from "@/contexts/ui-interaction-context";
 import { useTeam } from "@/contexts/team-context";
 
@@ -2823,6 +2824,11 @@ export default function GoalDetailsPage() {
                 </Card>
                   </div>
                 </div>
+
+                {/* Goal Scorecards */}
+                {goal?.teamId && (
+                  <GoalScorecardSection goalId={goalId!} teamId={goal.teamId} />
+                )}
 
                 {/* Goal Files */}
                 <Card>

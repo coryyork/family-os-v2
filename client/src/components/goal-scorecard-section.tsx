@@ -51,7 +51,7 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
     showAverage: false,
     showGoal: true,
     unit: "number",
-    orientation: "Greater than or equal to goal",
+    orientation: "greater_than_or_equal",
     goalValue: "0",
   });
 
@@ -344,7 +344,7 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
         showAverage: false,
         showGoal: true,
         unit: "number",
-        orientation: "Greater than or equal to goal",
+        orientation: "greater_than_or_equal",
         goalValue: "0",
       });
     },
@@ -479,12 +479,6 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
   };
 
   const handleCreateMeasurable = () => {
-    const orientationMap: { [key: string]: string } = {
-      "Greater than or equal to goal": "greater_than_or_equal",
-      "Less than or equal to goal": "less_than_or_equal",
-      "Equal to goal": "equal_to",
-    };
-
     createLineItemMutation.mutate({
       title: newMeasurable.name,
       description: newMeasurable.description,
@@ -494,7 +488,7 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
       showAverage: newMeasurable.showAverage,
       showGoal: newMeasurable.showGoal,
       unitType: newMeasurable.unit,
-      orientationRule: orientationMap[newMeasurable.orientation] || "greater_than_or_equal",
+      orientationRule: newMeasurable.orientation,
       goalValue: newMeasurable.goalValue,
       isActive: true,
     });
@@ -849,9 +843,9 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Greater than or equal to goal">Greater than or equal to goal</SelectItem>
-                  <SelectItem value="Less than or equal to goal">Less than or equal to goal</SelectItem>
-                  <SelectItem value="Equal to goal">Equal to goal</SelectItem>
+                  <SelectItem value="greater_than_or_equal">Greater than or equal to goal</SelectItem>
+                  <SelectItem value="less_than_or_equal">Less than or equal to goal</SelectItem>
+                  <SelectItem value="equal_to">Equal to goal</SelectItem>
                 </SelectContent>
               </Select>
             </div>
