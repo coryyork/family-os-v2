@@ -554,8 +554,8 @@ export default function ScorecardsPage() {
     enabled: !!user,
   });
 
-  // State for scorecard order (defaults to daily → annual)
-  const [scorecardOrder, setScorecardOrder] = useState<string[]>(['daily', 'weekly', 'monthly', 'quarterly', 'annual']);
+  // State for scorecard order (stores scorecard IDs for precise ordering)
+  const [scorecardOrder, setScorecardOrder] = useState<string[]>([]);
 
   // Update scorecard order when preferences load
   useEffect(() => {
@@ -574,9 +574,24 @@ export default function ScorecardsPage() {
     ?.slice()
     .filter(scorecard => periodFilter === "all" || scorecard.period === periodFilter)
     .sort((a, b) => {
-      const aIndex = scorecardOrder.indexOf(a.period);
-      const bIndex = scorecardOrder.indexOf(b.period);
-      return aIndex - bIndex;
+      // Sort by ID position in scorecardOrder, falling back to period-based default order
+      const aIndex = scorecardOrder.indexOf(a.id);
+      const bIndex = scorecardOrder.indexOf(b.id);
+      
+      // If both IDs are in the order, sort by their positions
+      if (aIndex !== -1 && bIndex !== -1) {
+        return aIndex - bIndex;
+      }
+      
+      // If only one ID is in the order, prioritize it
+      if (aIndex !== -1) return -1;
+      if (bIndex !== -1) return 1;
+      
+      // If neither ID is in the order, fall back to default period order
+      const periodOrder = ['daily', 'weekly', 'monthly', 'quarterly', 'annual'];
+      const aPeriodIndex = periodOrder.indexOf(a.period);
+      const bPeriodIndex = periodOrder.indexOf(b.period);
+      return aPeriodIndex - bPeriodIndex;
     });
   
   // Get assignments for all scorecards
@@ -729,28 +744,82 @@ export default function ScorecardsPage() {
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
 
-    if (over && active.id !== over.id && sortedScorecard) {
+    if (over && active.id !== over.id && sortedScorecard && scorecards) {
+      // Find indices in the FILTERED sortedScorecard (what user sees)
       const oldIndex = sortedScorecard.findIndex((s) => s.id === active.id);
       const newIndex = sortedScorecard.findIndex((s) => s.id === over.id);
 
-      const newSortedScorecard = arrayMove(sortedScorecard, oldIndex, newIndex);
+      // Reorder the filtered list
+      const reorderedFiltered = arrayMove(sortedScorecard, oldIndex, newIndex);
       
-      // Build the new order based on the periods in the new sorted list
-      const newOrder = newSortedScorecard.map(s => s.period);
-      setScorecardOrder(newOrder);
-      updateScorecardOrderMutation.mutate(newOrder);
+      // Build the new full order by preserving positions of non-filtered scorecards
+      // Start with the existing full order (or create one if empty)
+      let currentFullOrder = scorecardOrder.length > 0 
+        ? scorecardOrder 
+        : scorecards.map(s => s.id);
+      
+      // Ensure currentFullOrder includes ALL current scorecards (merge with new ones)
+      const allScorecardIds = scorecards.map(s => s.id);
+      const currentIds = new Set(currentFullOrder);
+      const newIds = allScorecardIds.filter(id => !currentIds.has(id));
+      
+      // Merge: keep existing order, append new scorecards at the end
+      if (newIds.length > 0) {
+        currentFullOrder = [...currentFullOrder, ...newIds];
+      }
+      
+      // Get IDs of filtered scorecards (in their new reordered sequence)
+      const filteredIds = reorderedFiltered.map(s => s.id);
+      const filteredIdSet = new Set(filteredIds);
+      
+      // Map through current order, replacing filtered IDs with reordered ones in sequence
+      let filteredIndex = 0;
+      const fullOrder = currentFullOrder.map(id => {
+        if (filteredIdSet.has(id)) {
+          // Replace this filtered ID with the next one from the reordered list
+          return filteredIds[filteredIndex++];
+        }
+        return id; // Keep non-filtered IDs unchanged
+      });
+      
+      setScorecardOrder(fullOrder);
+      updateScorecardOrderMutation.mutate(fullOrder);
     }
   };
 
   // Sort handlers for quick sorting
   const handleSortDailyToAnnual = () => {
-    const newOrder = ['daily', 'weekly', 'monthly', 'quarterly', 'annual'];
+    if (!scorecards) return;
+    
+    // Sort scorecards by period (daily → annual) and extract IDs
+    const periodOrder = ['daily', 'weekly', 'monthly', 'quarterly', 'annual'];
+    const newOrder = scorecards
+      .slice()
+      .sort((a, b) => {
+        const aIndex = periodOrder.indexOf(a.period);
+        const bIndex = periodOrder.indexOf(b.period);
+        return aIndex - bIndex;
+      })
+      .map(s => s.id);
+    
     setScorecardOrder(newOrder);
     updateScorecardOrderMutation.mutate(newOrder);
   };
 
   const handleSortAnnualToDaily = () => {
-    const newOrder = ['annual', 'quarterly', 'monthly', 'weekly', 'daily'];
+    if (!scorecards) return;
+    
+    // Sort scorecards by period (annual → daily) and extract IDs
+    const periodOrder = ['annual', 'quarterly', 'monthly', 'weekly', 'daily'];
+    const newOrder = scorecards
+      .slice()
+      .sort((a, b) => {
+        const aIndex = periodOrder.indexOf(a.period);
+        const bIndex = periodOrder.indexOf(b.period);
+        return aIndex - bIndex;
+      })
+      .map(s => s.id);
+    
     setScorecardOrder(newOrder);
     updateScorecardOrderMutation.mutate(newOrder);
   };
