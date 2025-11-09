@@ -525,6 +525,13 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
   }
 
   return (
+    <Card className="border-4 border-red-500 bg-yellow-100 dark:bg-yellow-900 p-8">
+      <CardHeader>
+        <CardTitle className="text-3xl font-bold text-red-600 dark:text-red-400">
+          🎯 GOAL SCORECARDS SECTION - TEST
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
     <div className="space-y-4" data-testid="goal-scorecard-section">
       <div className="flex justify-between items-center">
         <h3 className="text-lg font-semibold">Scorecards</h3>
@@ -960,5 +967,7 @@ export default function GoalScorecardSection({ goalId, teamId }: GoalScorecardSe
         </SheetContent>
       </Sheet>
     </div>
+      </CardContent>
+    </Card>
   );
 }
