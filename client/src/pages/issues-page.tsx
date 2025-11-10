@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye, ArrowRight, Undo2, Users, Archive } from "lucide-react";
+import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye, ArrowRight, Undo2, Users } from "lucide-react";
 import { useLocation } from "wouter";
 
 const createIssueSchema = z.object({
@@ -45,7 +45,7 @@ export default function IssuesPage() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
-  const [issueTypeFilter, setIssueTypeFilter] = useState<string>("short_term");
+  const [issueTypeFilter, setIssueTypeFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("level-high-to-low");
   const [showArchived, setShowArchived] = useState<boolean>(false);
   const [showCreateDialog, setShowCreateDialog] = useState<boolean>(false);
@@ -362,18 +362,17 @@ export default function IssuesPage() {
     const matchesStatus = statusFilter === "all" || issue.status === statusFilter;
     const matchesLevel = priorityFilter === "all" || issue.priority === priorityFilter;
     
+    // Filter based on archive view mode
+    const matchesArchiveView = showArchived 
+      ? ((issue as any).archived === true) // Show only archived issues
+      : ((issue as any).archived !== true); // Show only non-archived issues
+    
     // Filter based on issue type (handle backward compatibility for undefined issueType)
     // Treat undefined/null issueType as "short_term" for legacy issues
     const issueType = issue.issueType || "short_term";
     const matchesIssueType = issueTypeFilter === "all" || issueType === issueTypeFilter;
     
-    // Filter based on archive view mode
-    // Archived view shows resolved/cancelled, Active view shows open/in_progress
-    const matchesArchiveView = showArchived 
-      ? (issue.status === 'resolved' || issue.status === 'cancelled')
-      : (issue.status === 'open' || issue.status === 'in_progress');
-    
-    return matchesSearch && matchesStatus && matchesLevel && matchesIssueType && matchesArchiveView;
+    return matchesSearch && matchesStatus && matchesLevel && matchesArchiveView && matchesIssueType;
   }).sort((a, b) => {
     switch (sortBy) {
       case "level-high-to-low":
@@ -496,9 +495,10 @@ export default function IssuesPage() {
                 </p>
                 <div className="flex items-center space-x-4">
                   <div className="flex items-center space-x-2 text-muted-foreground">
-                    {showArchived ? <Archive className="h-5 w-5" /> : <Bug className="h-5 w-5" />}
+                    <Bug className="h-5 w-5" />
                     <span className="text-sm font-medium">
-                      {showArchived ? 'Resolved & Cancelled: ' : 'Active: '}
+                      {showArchived ? 'Archived: ' : ''}
+                      {issueTypeFilter !== 'all' ? `${issueTypeFilter === 'short_term' ? 'Short Term' : 'Long Term'}: ` : ''}
                       {filteredIssues.length} issue{filteredIssues.length !== 1 ? 's' : ''}
                     </span>
                   </div>
@@ -518,9 +518,8 @@ export default function IssuesPage() {
                     )}
                     
                     <div className="flex items-center space-x-2">
-                      <label htmlFor="issue-archive-toggle" className="text-sm text-muted-foreground cursor-pointer flex items-center gap-1">
-                        <Archive className="h-4 w-4" />
-                        Show Resolved & Cancelled
+                      <label htmlFor="issue-archive-toggle" className="text-sm text-muted-foreground cursor-pointer">
+                        Show Archived
                       </label>
                       <input
                         id="issue-archive-toggle"
@@ -888,34 +887,19 @@ export default function IssuesPage() {
             ) : (
               <Card>
                 <CardContent className="text-center py-12">
-                  {showArchived ? (
-                    <>
-                      <Archive className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
-                      <h3 className="text-lg font-semibold text-foreground mb-2">No archived issues</h3>
-                      <p className="text-muted-foreground mb-4">
-                        {searchQuery || statusFilter !== "all" || priorityFilter !== "all" 
-                          ? "No resolved or cancelled issues match your current filters."
-                          : "No issues have been resolved or cancelled yet."
-                        }
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <Bug className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
-                      <h3 className="text-lg font-semibold text-foreground mb-2">No active issues</h3>
-                      <p className="text-muted-foreground mb-4">
-                        {searchQuery || statusFilter !== "all" || priorityFilter !== "all" 
-                          ? "No active issues match your current filters. Try adjusting your search criteria."
-                          : "Great! This team has no open issues. Create one if you encounter any problems."
-                        }
-                      </p>
-                      {(!searchQuery && statusFilter === "all" && priorityFilter === "all") && (
-                        <Button onClick={() => {}} data-testid="button-create-first-issue">
-                          <Plus className="h-4 w-4 mr-2" />
-                          Create First Issue
-                        </Button>
-                      )}
-                    </>
+                  <Bug className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
+                  <h3 className="text-lg font-semibold text-foreground mb-2">No issues found</h3>
+                  <p className="text-muted-foreground mb-4">
+                    {searchQuery || statusFilter !== "all" || priorityFilter !== "all" 
+                      ? "No issues match your current filters. Try adjusting your search criteria."
+                      : "Great! This team has no open issues. Create one if you encounter any problems."
+                    }
+                  </p>
+                  {(!searchQuery && statusFilter === "all" && priorityFilter === "all") && (
+                    <Button onClick={() => {}} data-testid="button-create-first-issue">
+                      <Plus className="h-4 w-4 mr-2" />
+                      Create First Issue
+                    </Button>
                   )}
                 </CardContent>
               </Card>
