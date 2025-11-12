@@ -127,12 +127,20 @@ function parseRelativeDateFromQuery(query: string, userTimezone: string): { star
   }
   // Check for "last week"
   else if (/\blast week\b/i.test(lowerQuery)) {
-    const startOfLastWeek = new Date(now);
-    const day = startOfLastWeek.getDay();
-    const diff = startOfLastWeek.getDate() - day - 6; // Monday of last week
-    startOfLastWeek.setDate(diff);
+    // First, find the start of this week (Monday)
+    const startOfThisWeek = new Date(now);
+    const day = startOfThisWeek.getDay();
+    const daysFromMonday = day === 0 ? 6 : day - 1; // Sunday is 0, Monday is 1
+    startOfThisWeek.setDate(startOfThisWeek.getDate() - daysFromMonday);
+    
+    // Then go back 7 days to get last week's Monday
+    const startOfLastWeek = new Date(startOfThisWeek);
+    startOfLastWeek.setDate(startOfLastWeek.getDate() - 7);
+    
+    // Last week ends on Sunday (6 days after Monday)
     const endOfLastWeek = new Date(startOfLastWeek);
-    endOfLastWeek.setDate(endOfLastWeek.getDate() + 6); // Sunday
+    endOfLastWeek.setDate(endOfLastWeek.getDate() + 6);
+    
     startDate = formatDate(startOfDay(startOfLastWeek));
     endDate = formatDate(endOfDay(endOfLastWeek));
     cleanedQuery = cleanedQuery.replace(/\blast week\b/gi, '').trim();
