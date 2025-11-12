@@ -7153,11 +7153,12 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
       const { teamId } = req.params;
       
       // Fetch comprehensive team data for meeting context
-      const [goals, todos, scorecards, headlines, teamStats] = await Promise.all([
+      const [goals, todos, scorecards, headlines, issues, teamStats] = await Promise.all([
         storage.getGoalsByTeam(teamId),
         storage.getTodosByTeam(teamId),
         storage.getScorecardsByTeam(teamId),
         storage.getHeadlines([teamId]),
+        storage.getIssuesByTeam(teamId),
         storage.getDashboardStats(teamId)
       ]);
       
@@ -7167,6 +7168,7 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
         todos,
         scorecards,
         headlines,
+        issues,
         stats: teamStats
       });
     } catch (error) {
