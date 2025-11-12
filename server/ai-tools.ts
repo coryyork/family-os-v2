@@ -226,32 +226,159 @@ function resolveTeamByName(teamName: string, userTeams: any[]): any | null {
   return null;
 }
 
+// Helper to build speaker identifier-to-label mapping from contents
+// This ensures we remember speaker names even when later segments only have speakerIdentifier
+function buildSpeakerMap(contents: any[]): Map<string, { label: string; originalName: string | null; isUser: boolean }> {
+  const speakerMap = new Map<string, { label: string; originalName: string | null; isUser: boolean }>();
+  let unknownSpeakerCount = 0;
+  
+  function processContent(items: any[]) {
+    for (const item of items) {
+      let identifier: string | null = null;
+      
+      // Determine the key for this speaker
+      if (item.speakerIdentifier) {
+        identifier = item.speakerIdentifier;
+      } else if (item.speakerName && item.speakerName.trim() !== '') {
+        // No identifier but has name - use speakerName as fallback key
+        identifier = `name:${item.speakerName}`;
+      }
+      
+      // Process speaker if we have an identifier
+      if (identifier) {
+        // If we've already seen this identifier with a name, keep that name
+        if (!speakerMap.has(identifier) || !speakerMap.get(identifier)!.originalName) {
+          // Determine label for this identifier
+          if (item.speakerName && item.speakerName.trim() !== '') {
+            // We have an actual name - store it
+            speakerMap.set(identifier, {
+              label: item.speakerName,
+              originalName: item.speakerName,
+              isUser: item.speakerIdentifier === 'user'
+            });
+          } else if (identifier === 'user' || item.speakerIdentifier === 'user') {
+            // It's the user but no name
+            speakerMap.set(identifier, {
+              label: 'You',
+              originalName: null,
+              isUser: true
+            });
+          } else if (!speakerMap.has(identifier)) {
+            // Unknown speaker - assign a number
+            unknownSpeakerCount++;
+            speakerMap.set(identifier, {
+              label: `Speaker ${unknownSpeakerCount}`,
+              originalName: null,
+              isUser: false
+            });
+          }
+        }
+      }
+      
+      // Process children
+      if (item.children && item.children.length > 0) {
+        processContent(item.children);
+      }
+    }
+  }
+  
+  processContent(contents);
+  return speakerMap;
+}
+
 // Helper function to extract full transcript from Limitless contents array
 export function extractTranscript(contents: any[]): string {
   if (!contents || contents.length === 0) {
     return '';
   }
 
+  // Build speaker map first so we have consistent labels throughout
+  const speakerMap = buildSpeakerMap(contents);
   let transcript = '';
   
-  for (const item of contents) {
-    // Add speaker if available
-    if (item.speakerName) {
-      transcript += `\n[${item.speakerName}]: `;
-    }
-    
-    // Add content
-    if (item.content) {
-      transcript += item.content;
-    }
-    
-    // Process children recursively if they exist
-    if (item.children && item.children.length > 0) {
-      transcript += extractTranscript(item.children);
+  function processContent(items: any[], inheritedSpeaker: string | null = null) {
+    for (const item of items) {
+      let speakerLabel = inheritedSpeaker; // Start with inherited speaker from parent
+      
+      // Get speaker label from our map based on identifier or name
+      let identifier: string | null = null;
+      if (item.speakerIdentifier) {
+        identifier = item.speakerIdentifier;
+      } else if (item.speakerName && item.speakerName.trim() !== '') {
+        identifier = `name:${item.speakerName}`;
+      }
+      
+      if (identifier && speakerMap.has(identifier)) {
+        speakerLabel = speakerMap.get(identifier)!.label;
+      }
+      
+      // Add speaker label if we have content
+      if (item.content && item.content.trim() !== '') {
+        if (speakerLabel) {
+          transcript += `\n[${speakerLabel}]: `;
+        } else {
+          // No speaker info, but we have content - just add it without label
+          transcript += '\n';
+        }
+        transcript += item.content;
+      }
+      
+      // Process children recursively, passing down the current speaker label
+      if (item.children && item.children.length > 0) {
+        processContent(item.children, speakerLabel);
+      }
     }
   }
   
+  processContent(contents);
+  
   return transcript.trim();
+}
+
+// Helper function to extract speaker list from Limitless contents
+// Returns normalized speaker objects with full metadata
+export function extractSpeakers(contents: any[]): {
+  id: string;
+  label: string;
+  originalName: string | null;
+  isUser: boolean;
+  source: 'speakerName' | 'speakerIdentifier' | 'inferred';
+}[] {
+  if (!contents || contents.length === 0) {
+    return [];
+  }
+
+  // Reuse the shared speaker map builder
+  const speakerMap = buildSpeakerMap(contents);
+  
+  // Convert map to array and determine source
+  return Array.from(speakerMap.entries()).map(([id, data]) => {
+    let source: 'speakerName' | 'speakerIdentifier' | 'inferred';
+    if (data.originalName) {
+      source = 'speakerName';
+    } else if (id === 'user') {
+      source = 'speakerIdentifier';
+    } else {
+      source = 'inferred';
+    }
+    
+    return {
+      id,
+      label: data.label,
+      originalName: data.originalName,
+      isUser: data.isUser,
+      source
+    };
+  });
+}
+
+// Helper function to create speaker summary string
+export function createSpeakerSummary(speakers: ReturnType<typeof extractSpeakers>): string {
+  if (speakers.length === 0) {
+    return 'No speakers identified';
+  }
+  
+  return speakers.map(s => s.label).join(', ');
 }
 
 // Helper function to chunk long transcripts to stay within token limits
@@ -358,7 +485,7 @@ export const aiToolFunctions: ToolFunction[] = [
   // Limitless AI Integration
   {
     name: "search_limitless_lifelogs",
-    description: "SEARCH USER'S LIMITLESS RECORDINGS - Use when user asks about past conversations, meetings, or things they discussed. IMPORTANT: When user mentions time/date (yesterday, today, last week), ALWAYS provide startDate and endDate parameters for accurate results. Each result includes EXACT timestamps (startTimeFormatted, endTimeFormatted) showing when during the day the conversation happened - ALWAYS mention these times when discussing recordings. Examples: 'what did I talk about yesterday' (provide yesterday's date), 'search my recordings for project updates' (no date needed), 'what did I discuss in my last meeting' (provide today's date). This searches the user's Limitless AI pendant recordings with optional date filtering.",
+    description: "SEARCH USER'S LIMITLESS RECORDINGS - Use when user asks about past conversations, meetings, or things they discussed. IMPORTANT: When user mentions time/date (yesterday, today, last week), ALWAYS provide startDate and endDate parameters for accurate results. Each result includes: (1) EXACT timestamps (startTimeFormatted, endTimeFormatted) showing when during the day the conversation happened - ALWAYS mention these times; (2) speakers array with participant names and speakerSummary for easy reference - ALWAYS mention who was present using actual names when available. Examples: 'what did I talk about yesterday' (provide yesterday's date), 'search my recordings for project updates' (no date needed), 'what did I discuss in my last meeting' (provide today's date). This searches the user's Limitless AI pendant recordings with optional date filtering.",
     parameters: {
       type: "object",
       properties: {
@@ -467,6 +594,17 @@ export const aiToolFunctions: ToolFunction[] = [
                 // Chunk the transcript to stay within token limits
                 const chunkedTranscript = chunkTranscript(fullTranscript, 2000);
                 
+                // Extract speaker information
+                const speakers = extractSpeakers(detailedLog?.contents || []);
+                const speakerSummary = createSpeakerSummary(speakers);
+                
+                // Debug logging for missing speaker names
+                if (speakers.some(s => s.source !== 'speakerName')) {
+                  console.log(`⚠️ Limitless lifelog ${lifelog.id} has speakers without names:`, 
+                    speakers.filter(s => s.source !== 'speakerName').map(s => ({ label: s.label, source: s.source }))
+                  );
+                }
+                
                 // Format timestamps in user's timezone for clarity
                 const startTimeFormatted = formatLimitlessTimestamp(lifelog.startTime, userTimezone);
                 const endTimeFormatted = formatLimitlessTimestamp(lifelog.endTime, userTimezone);
@@ -477,6 +615,8 @@ export const aiToolFunctions: ToolFunction[] = [
                   summary: lifelog.markdown,
                   transcript: chunkedTranscript,
                   fullTranscriptLength: fullTranscript.length,
+                  speakers: speakers,
+                  speakerSummary: speakerSummary,
                   startTime: lifelog.startTime, // Keep original ISO for precision
                   endTime: lifelog.endTime,
                   startTimeFormatted: startTimeFormatted?.timeDescription,
@@ -531,7 +671,7 @@ export const aiToolFunctions: ToolFunction[] = [
 
   {
     name: "get_limitless_transcript",
-    description: "GET FULL TRANSCRIPT OF A SPECIFIC RECORDING - Use this when you need to get the complete, detailed transcript of a specific Limitless recording by its ID. The result includes EXACT timestamps (startTimeFormatted, endTimeFormatted) showing when during the day the conversation happened. Useful when user asks for details about a specific conversation or meeting.",
+    description: "GET FULL TRANSCRIPT OF A SPECIFIC RECORDING - Use this when you need to get the complete, detailed transcript of a specific Limitless recording by its ID. The result includes: (1) EXACT timestamps (startTimeFormatted, endTimeFormatted) showing when during the day the conversation happened; (2) speakers array with participant names and speakerSummary - ALWAYS mention who was present using actual names when available. Useful when user asks for details about a specific conversation or meeting.",
     parameters: {
       type: "object",
       properties: {
@@ -595,6 +735,17 @@ export const aiToolFunctions: ToolFunction[] = [
         // Extract full transcript from contents array
         const fullTranscript = extractTranscript(lifelog.contents || []);
         
+        // Extract speaker information
+        const speakers = extractSpeakers(lifelog.contents || []);
+        const speakerSummary = createSpeakerSummary(speakers);
+        
+        // Debug logging for missing speaker names
+        if (speakers.some(s => s.source !== 'speakerName')) {
+          console.log(`⚠️ Limitless lifelog ${params.lifelogId} has speakers without names:`, 
+            speakers.filter(s => s.source !== 'speakerName').map(s => ({ label: s.label, source: s.source }))
+          );
+        }
+        
         // Get user's timezone and format timestamps
         const userTimezone = context.userTimezone || user.timezone || 'UTC';
         const startTimeFormatted = formatLimitlessTimestamp(lifelog.startTime, userTimezone);
@@ -607,6 +758,8 @@ export const aiToolFunctions: ToolFunction[] = [
             title: lifelog.title,
             summary: lifelog.markdown,
             fullTranscript: fullTranscript,
+            speakers: speakers,
+            speakerSummary: speakerSummary,
             startTime: lifelog.startTime,
             endTime: lifelog.endTime,
             startTimeFormatted: startTimeFormatted?.timeDescription,
