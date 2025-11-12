@@ -1,6 +1,6 @@
 import { 
   companies, teams, teamMembers, goals, goalTeams, todos, issues, users, dashboardPreferences, notifications,
-  goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, teamActivities, userWorldClocks,
+  goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, todoFiles, teamActivities, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees,
@@ -34,6 +34,7 @@ import {
   type Headline, type InsertHeadline,
   type GoalFile, type InsertGoalFile,
   type IssueFile, type InsertIssueFile,
+  type TodoFile, type InsertTodoFile,
   type OrgChartSeat, type InsertOrgChartSeat,
   type OrgChartRole, type InsertOrgChartRole,
   type AIKnowledgeItem, type InsertAIKnowledgeItem,
@@ -220,6 +221,12 @@ export interface IStorage {
   getIssueFiles(issueId: string): Promise<(IssueFile & { uploadedBy: User })[]>;
   getIssueFile(fileId: string): Promise<(IssueFile & { uploadedBy: User }) | undefined>;
   deleteIssueFile(fileId: string): Promise<void>;
+  
+  // Todo files methods
+  createTodoFile(file: InsertTodoFile): Promise<TodoFile>;
+  getTodoFiles(todoId: string): Promise<(TodoFile & { uploadedBy: User })[]>;
+  getTodoFile(fileId: string): Promise<(TodoFile & { uploadedBy: User }) | undefined>;
+  deleteTodoFile(fileId: string): Promise<void>;
   
   // Issue delegation methods
   delegateIssue(issueId: string, toTeamId: string, fromTeamId: string): Promise<Issue>;
@@ -1878,6 +1885,56 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(issueFiles)
       .where(eq(issueFiles.id, fileId));
+  }
+
+  // Todo Files methods
+  async createTodoFile(file: InsertTodoFile): Promise<TodoFile> {
+    const [newFile] = await db
+      .insert(todoFiles)
+      .values(file)
+      .returning();
+    return newFile;
+  }
+
+  async getTodoFiles(todoId: string): Promise<(TodoFile & { uploadedBy: User })[]> {
+    const filesData = await db
+      .select({
+        file: todoFiles,
+        uploadedByUser: users
+      })
+      .from(todoFiles)
+      .leftJoin(users, eq(todoFiles.uploadedBy, users.id))
+      .where(eq(todoFiles.todoId, todoId))
+      .orderBy(desc(todoFiles.createdAt));
+
+    return filesData.map(row => ({
+      ...row.file,
+      uploadedBy: row.uploadedByUser! as any
+    }) as any);
+  }
+
+  async getTodoFile(fileId: string): Promise<(TodoFile & { uploadedBy: User }) | undefined> {
+    const [file] = await db
+      .select({
+        file: todoFiles,
+        uploadedByUser: users
+      })
+      .from(todoFiles)
+      .leftJoin(users, eq(todoFiles.uploadedBy, users.id))
+      .where(eq(todoFiles.id, fileId));
+    
+    if (!file) return undefined;
+    
+    return {
+      ...file.file,
+      uploadedBy: file.uploadedByUser! as any
+    } as any;
+  }
+
+  async deleteTodoFile(fileId: string): Promise<void> {
+    await db
+      .delete(todoFiles)
+      .where(eq(todoFiles.id, fileId));
   }
 
   // Daily Pulse methods
