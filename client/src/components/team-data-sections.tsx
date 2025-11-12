@@ -1,10 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { 
   Target, 
   CheckCircle, 
@@ -20,6 +24,8 @@ import {
 } from "lucide-react";
 import { format, formatDistanceToNow, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from "date-fns";
 import { DollarSign, Hash, Percent } from "lucide-react";
+import { apiRequest, queryClient as globalQueryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import type { Goal, Todo, Scorecard, Headline, Meeting, Issue } from "@shared/schema";
 
 interface TeamDataSectionsProps {
@@ -575,6 +581,8 @@ function HeadlinesSection({ headlines }: { headlines: Headline[] }) {
 
 // Todos Section
 function TodosSection({ todos, stats }: { todos: Todo[]; stats: TeamMeetingData['stats'] }) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
 
   // DEFENSIVE: Add error boundaries and debugging
   console.log("TodosSection rendered with:", { todos: todos?.length, stats });
@@ -597,6 +605,15 @@ function TodosSection({ todos, stats }: { todos: Todo[]; stats: TeamMeetingData[
     );
   }
 
+  // Get team members from the first todo's teamId
+  const teamId = todos[0]?.teamId;
+  const { data: teamMembers = [] } = useQuery<any[]>({
+    queryKey: [`/api/teams/${teamId}/members`],
+    enabled: !!teamId,
+  });
+
+  // Show all todos (active and recently completed) to allow strikethrough visibility
+  const displayTodos = todos.filter(todo => todo.status !== 'archived');
   const activeTodos = todos.filter(todo => todo.status === 'not_started' || todo.status === 'in_progress');
   const overdueTodos = todos.filter(todo => 
     (todo.status === 'not_started' || todo.status === 'in_progress') && todo.dueDate && new Date(todo.dueDate) < new Date()
@@ -611,6 +628,63 @@ function TodosSection({ todos, stats }: { todos: Todo[]; stats: TeamMeetingData[
       case "5": return "text-green-600 dark:text-green-400";
       default: return "text-muted-foreground";
     }
+  };
+
+  // Update todo mutation with optimistic updates
+  const updateTodoMutation = useMutation({
+    mutationFn: async ({ id, updates }: { id: string; updates: any }) => {
+      return await apiRequest("PATCH", `/api/todos/${id}`, updates);
+    },
+    onMutate: async ({ id, updates }) => {
+      // Cancel outgoing refetches
+      await queryClient.cancelQueries({ queryKey: [`/api/teams/${teamId}/meeting-data`] });
+      
+      // Snapshot previous value
+      const previousData = queryClient.getQueryData([`/api/teams/${teamId}/meeting-data`]);
+      
+      // Optimistically update
+      queryClient.setQueryData([`/api/teams/${teamId}/meeting-data`], (old: any) => {
+        if (!old) return old;
+        return {
+          ...old,
+          todos: old.todos.map((t: Todo) => 
+            t.id === id ? { ...t, ...updates } : t
+          )
+        };
+      });
+      
+      return { previousData };
+    },
+    onError: (error: any, variables, context) => {
+      // Rollback on error
+      if (context?.previousData) {
+        queryClient.setQueryData([`/api/teams/${teamId}/meeting-data`], context.previousData);
+      }
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update todo",
+        variant: "destructive",
+      });
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/teams/${teamId}/meeting-data`] });
+    },
+  });
+
+  const handleToggleComplete = (todo: Todo) => {
+    // Preserve the original status when unchecking (toggle back to in_progress, not not_started)
+    const newStatus = todo.status === 'completed' 
+      ? (todo.status === 'completed' ? 'in_progress' : todo.status)
+      : 'completed';
+    updateTodoMutation.mutate({ id: todo.id, updates: { status: newStatus } });
+  };
+
+  const handleAssigneeChange = (todoId: string, assigneeId: string) => {
+    updateTodoMutation.mutate({ id: todoId, updates: { assigneeId: assigneeId || null } });
+  };
+
+  const handleDueDateChange = (todoId: string, date: Date | undefined) => {
+    updateTodoMutation.mutate({ id: todoId, updates: { dueDate: date || null } });
   };
 
   return (
@@ -675,59 +749,103 @@ function TodosSection({ todos, stats }: { todos: Todo[]; stats: TeamMeetingData[
         <CardContent>
           <ScrollArea className="h-[400px]">
             <div className="space-y-4">
-              {activeTodos.length === 0 ? (
+              {displayTodos.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
-                  No active todos for this team
+                  No todos for this team
                 </div>
               ) : (
-                activeTodos.map((todo) => (
-                  <div key={todo.id} className="border rounded-lg p-4" data-testid={`todo-${todo.id}`}>
-                    <div className="flex items-start justify-between mb-3">
-                      <div className="flex-1">
-                        <h4 className="font-medium text-foreground mb-1">{todo.title}</h4>
-                        {todo.description && (
-                          <p className="text-sm text-muted-foreground line-clamp-2">
-                            {todo.description}
-                          </p>
-                        )}
+                displayTodos.map((todo) => {
+                  const assignedMember = teamMembers.find(m => m.userId === todo.assigneeId);
+                  const isCompleted = todo.status === 'completed';
+                  
+                  return (
+                    <div key={todo.id} className="border rounded-lg p-4 hover:bg-muted/30 transition-colors" data-testid={`todo-${todo.id}`}>
+                      <div className="flex items-start gap-3 mb-3">
+                        {/* Checkbox */}
+                        <Checkbox
+                          checked={isCompleted}
+                          onCheckedChange={() => handleToggleComplete(todo)}
+                          className="mt-1"
+                          data-testid={`checkbox-todo-${todo.id}`}
+                        />
+                        
+                        <div className="flex-1 min-w-0">
+                          <h4 className={`font-medium mb-1 ${isCompleted ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
+                            {todo.title}
+                          </h4>
+                          {todo.description && (
+                            <p className="text-sm text-muted-foreground line-clamp-2">
+                              {todo.description}
+                            </p>
+                          )}
+                        </div>
+                        
+                        <div className="flex items-center gap-2 shrink-0">
+                          {todo.priority && (
+                            <Badge 
+                              variant="outline" 
+                              className={`text-xs ${getPriorityColor(todo.priority)}`}
+                            >
+                              P{todo.priority}
+                            </Badge>
+                          )}
+                          {todo.dueDate && new Date(todo.dueDate) < new Date() && !isCompleted && (
+                            <Badge variant="destructive" className="text-xs">
+                              Overdue
+                            </Badge>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        {todo.priority && (
-                          <Badge 
-                            variant="outline" 
-                            className={`text-xs ${getPriorityColor(todo.priority)}`}
-                          >
-                            P{todo.priority}
-                          </Badge>
-                        )}
-                        {todo.dueDate && new Date(todo.dueDate) < new Date() && (
-                          <Badge variant="destructive" className="text-xs">
-                            Overdue
-                          </Badge>
-                        )}
+                      
+                      <div className="flex items-center gap-4 ml-7">
+                        {/* Assignee Select */}
+                        <Select
+                          value={todo.assigneeId || "unassigned"}
+                          onValueChange={(value) => handleAssigneeChange(todo.id, value === "unassigned" ? "" : value)}
+                        >
+                          <SelectTrigger className="w-[180px] h-8 text-xs" data-testid={`select-assignee-${todo.id}`}>
+                            <div className="flex items-center gap-2">
+                              <User className="h-3 w-3" />
+                              <SelectValue placeholder="Assign to..." />
+                            </div>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="unassigned">Unassigned</SelectItem>
+                            {teamMembers.map((member) => (
+                              <SelectItem key={member.userId} value={member.userId}>
+                                {member.userName}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        
+                        {/* Due Date Picker */}
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="outline"
+                              className="h-8 text-xs justify-start"
+                              data-testid={`button-due-date-${todo.id}`}
+                            >
+                              <Calendar className="h-3 w-3 mr-2" />
+                              {todo.dueDate ? format(new Date(todo.dueDate), 'MMM d, yyyy') : 'Set due date'}
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0" align="start">
+                            <CalendarComponent
+                              mode="single"
+                              selected={todo.dueDate ? new Date(todo.dueDate) : undefined}
+                              onSelect={(date) => {
+                                handleDueDateChange(todo.id, date);
+                              }}
+                              initialFocus
+                            />
+                          </PopoverContent>
+                        </Popover>
                       </div>
                     </div>
-                    
-                    <div className="flex items-center justify-between text-sm">
-                      <div className="flex items-center gap-4">
-                        {todo.assigneeId && (
-                          <div className="flex items-center gap-2">
-                            <User className="h-4 w-4 text-muted-foreground" />
-                            <span className="text-muted-foreground">Assigned</span>
-                          </div>
-                        )}
-                        {todo.dueDate && (
-                          <div className="flex items-center gap-2">
-                            <Calendar className="h-4 w-4 text-muted-foreground" />
-                            <span className="text-muted-foreground">
-                              Due {format(new Date(todo.dueDate), 'MMM d')}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </ScrollArea>
