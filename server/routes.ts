@@ -4213,6 +4213,150 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Todo Files endpoints
+  // Get upload URL for todo file
+  app.post("/api/todos/:todoId/files/upload-url", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Verify todo exists and user has access
+      const todo = await storage.getTodo(todoId);
+      if (!todo) {
+        return res.status(404).json({ error: "Todo not found" });
+      }
+
+      // SECURITY: Check user access to team before allowing file upload
+      if (!await checkUserAccessToTeam(userId, todo.teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied. You can only upload files to todos within your teams." });
+      }
+
+      const objectStorageService = new ObjectStorageService();
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      res.json({ uploadURL });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Save todo file metadata after upload
+  app.post("/api/todos/:todoId/files", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Verify todo exists and user has access
+      const todo = await storage.getTodo(todoId);
+      if (!todo) {
+        return res.status(404).json({ error: "Todo not found" });
+      }
+
+      // SECURITY: Check user access to team before saving file metadata
+      if (!await checkUserAccessToTeam(userId, todo.teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied. You can only save files to todos within your teams." });
+      }
+
+      const { fileUrl, fileName, fileSize, mimeType } = req.body;
+      if (!fileUrl || !fileName || !fileSize || !mimeType) {
+        return res.status(400).json({ error: "Missing required file information" });
+      }
+
+      const objectStorageService = new ObjectStorageService();
+      
+      // Set ACL policy for the file - private and owned by the user
+      const objectPath = await objectStorageService.trySetObjectEntityAclPolicy(fileUrl, {
+        owner: userId,
+        visibility: "private",
+        aclRules: [], // Only owner can access
+      });
+
+      // Save file metadata to database
+      const fileData = {
+        todoId,
+        fileName: fileName,
+        originalFileName: fileName,
+        fileSize: parseInt(fileSize),
+        mimeType,
+        objectPath,
+        uploadedBy: userId,
+      };
+
+      const savedFile = await storage.createTodoFile(fileData);
+      res.status(201).json(savedFile);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get todo files
+  app.get("/api/todos/:todoId/files", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Verify todo exists and user has access
+      const todo = await storage.getTodo(todoId);
+      if (!todo) {
+        return res.status(404).json({ error: "Todo not found" });
+      }
+
+      // SECURITY: Check user access to team before listing files
+      if (!await checkUserAccessToTeam(userId, todo.teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied. You can only view files for todos within your teams." });
+      }
+
+      const files = await storage.getTodoFiles(todoId);
+      res.json(files);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete todo file
+  app.delete("/api/todos/:todoId/files/:fileId", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId, fileId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Verify todo exists and user has access
+      const todo = await storage.getTodo(todoId);
+      if (!todo) {
+        return res.status(404).json({ error: "Todo not found" });
+      }
+
+      // SECURITY: Check user access to team before deleting files
+      if (!await checkUserAccessToTeam(userId, todo.teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied. You can only delete files from todos within your teams." });
+      }
+
+      // Get file to verify ownership
+      const file = await storage.getTodoFile(fileId);
+      if (!file) {
+        return res.status(404).json({ error: "File not found" });
+      }
+
+      // Only the file uploader can delete it
+      if (file.uploadedBy !== userId) {
+        return res.status(403).json({ error: "Only the file uploader can delete this file" });
+      }
+
+      const objectStorageService = new ObjectStorageService();
+      
+      // Delete from object storage first
+      await objectStorageService.deleteObjectEntity(file.objectPath);
+      
+      // Then delete from database
+      await storage.deleteTodoFile(fileId);
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // ========================================
   // Organizational Chart API Routes
   // ========================================
