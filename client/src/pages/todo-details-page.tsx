@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
-import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2, Save, X } from "lucide-react";
+import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2, Save, X, Upload, File, Download, X as XIcon, Loader2 } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { apiRequest } from "@/lib/queryClient";
@@ -167,6 +167,251 @@ const IsolatedTodoTitle = memo(({
         >
           <Edit className="h-4 w-4" />
         </Button>
+      )}
+    </div>
+  );
+});
+
+// Todo File Attachments Component
+const TodoFileAttachments = memo(({ todoId, userId }: { todoId: string; userId: string }) => {
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  
+  // Fetch files for this todo
+  const { data: files = [], isLoading } = useQuery<any[]>({
+    queryKey: ['/api/todos', todoId, 'files'],
+    queryFn: () => fetch(`/api/todos/${todoId}/files`).then(res => res.json()),
+  });
+
+  // File upload handler
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    // Validate file size (25MB limit)
+    const maxSize = 25 * 1024 * 1024; // 25MB in bytes
+    if (file.size > maxSize) {
+      toast({
+        title: "File too large",
+        description: "Maximum file size is 25MB",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsUploading(true);
+    setUploadProgress(0);
+
+    try {
+      // Step 1: Get upload URL
+      const uploadUrlResponse = await apiRequest('POST', `/api/todos/${todoId}/files/upload-url`, {});
+      const { uploadURL } = uploadUrlResponse;
+
+      // Step 2: Upload file to object storage
+      const uploadResponse = await fetch(uploadURL, {
+        method: 'PUT',
+        body: file,
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+        },
+      });
+
+      if (!uploadResponse.ok) {
+        throw new Error('Failed to upload file to storage');
+      }
+
+      const fileUrl = uploadURL.split('?')[0]; // Remove query params to get actual URL
+      
+      // Step 3: Save file metadata
+      await apiRequest('POST', `/api/todos/${todoId}/files`, {
+        fileUrl,
+        fileName: file.name,
+        fileSize: file.size,
+        mimeType: file.type || 'application/octet-stream',
+      });
+
+      // Invalidate cache and show success
+      queryClient.invalidateQueries({ queryKey: ['/api/todos', todoId, 'files'] });
+      toast({
+        title: "File uploaded successfully",
+        description: `${file.name} has been attached to this todo`,
+      });
+
+      // Reset file input
+      event.target.value = '';
+    } catch (error: any) {
+      console.error('File upload error:', error);
+      toast({
+        title: "Failed to upload file",
+        description: error.message || "Please try again",
+        variant: "destructive",
+      });
+    } finally {
+      setIsUploading(false);
+      setUploadProgress(0);
+    }
+  };
+
+  // Delete file mutation
+  const deleteFileMutation = useMutation({
+    mutationFn: async (fileId: string) => {
+      await apiRequest('DELETE', `/api/todos/${todoId}/files/${fileId}`, {});
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/todos', todoId, 'files'] });
+      toast({
+        title: "File deleted successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to delete file",
+        description: error.message || "Please try again",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Format file size
+  const formatFileSize = (bytes: number) => {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
+  // Get file icon based on mime type
+  const getFileIcon = (mimeType: string) => {
+    if (mimeType.startsWith('image/')) return '🖼️';
+    if (mimeType.startsWith('video/')) return '🎥';
+    if (mimeType.startsWith('audio/')) return '🎵';
+    if (mimeType.includes('pdf')) return '📄';
+    if (mimeType.includes('word') || mimeType.includes('document')) return '📝';
+    if (mimeType.includes('sheet') || mimeType.includes('excel')) return '📊';
+    if (mimeType.includes('presentation') || mimeType.includes('powerpoint')) return '📽️';
+    if (mimeType.includes('zip') || mimeType.includes('archive')) return '🗜️';
+    return '📎';
+  };
+
+  return (
+    <div className="space-y-4 mt-8">
+      <div className="flex items-center justify-between">
+        <h3 className="text-lg font-semibold">Attachments</h3>
+        <div className="relative">
+          <input
+            type="file"
+            id="file-upload"
+            className="hidden"
+            onChange={handleFileUpload}
+            disabled={isUploading}
+            data-testid="input-file-upload"
+          />
+          <label htmlFor="file-upload">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isUploading}
+              onClick={() => document.getElementById('file-upload')?.click()}
+              data-testid="button-upload-file"
+              asChild
+            >
+              <span className="cursor-pointer">
+                {isUploading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Uploading...
+                  </>
+                ) : (
+                  <>
+                    <Upload className="mr-2 h-4 w-4" />
+                    Upload File
+                  </>
+                )}
+              </span>
+            </Button>
+          </label>
+        </div>
+      </div>
+
+      {/* File List */}
+      {isLoading ? (
+        <div className="flex items-center justify-center py-8">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : files.length > 0 ? (
+        <div className="space-y-2">
+          {files.map((file) => (
+            <div
+              key={file.id}
+              className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/30 transition-colors"
+              data-testid={`file-item-${file.id}`}
+            >
+              <div className="flex items-center gap-3 flex-1">
+                <span className="text-2xl">{getFileIcon(file.mimeType)}</span>
+                <div className="flex-1 min-w-0">
+                  <p className="font-medium truncate" data-testid={`file-name-${file.id}`}>
+                    {file.originalFileName}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {formatFileSize(file.fileSize)} • Uploaded by {file.uploader?.name || 'Unknown'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={async () => {
+                    try {
+                      // Generate signed download URL
+                      const response = await fetch(`/api/todos/${todoId}/files/${file.id}/download`);
+                      
+                      if (!response.ok) {
+                        const errorData = await response.json();
+                        throw new Error(errorData.error || errorData.message || 'Failed to generate download URL');
+                      }
+                      
+                      const data = await response.json();
+                      
+                      if (!data.downloadUrl) {
+                        throw new Error('No download URL received');
+                      }
+                      
+                      window.open(data.downloadUrl, '_blank');
+                    } catch (error: any) {
+                      toast({
+                        title: "Failed to download file",
+                        description: error.message || "Please try again",
+                        variant: "destructive",
+                      });
+                    }
+                  }}
+                  data-testid={`button-download-${file.id}`}
+                >
+                  <Download className="h-4 w-4" />
+                </Button>
+                {file.uploadedBy === userId && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => deleteFileMutation.mutate(file.id)}
+                    disabled={deleteFileMutation.isPending}
+                    data-testid={`button-delete-${file.id}`}
+                  >
+                    <XIcon className="h-4 w-4 text-destructive" />
+                  </Button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="border-2 border-dashed rounded-lg p-8 text-center">
+          <File className="h-12 w-12 text-muted-foreground mx-auto mb-3" />
+          <p className="text-muted-foreground">No files attached yet</p>
+          <p className="text-sm text-muted-foreground mt-1">Upload files to share with your team</p>
+        </div>
       )}
     </div>
   );
@@ -1159,6 +1404,9 @@ export default function TodoDetailsPage() {
                       </div>
                     )}
                   </div>
+
+                  {/* File Attachments */}
+                  <TodoFileAttachments todoId={todoId} userId={user!.id} />
 
                   {/* Delete Button */}
                   <div className="pt-8">

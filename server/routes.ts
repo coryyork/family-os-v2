@@ -4315,6 +4315,44 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get download URL for todo file
+  app.get("/api/todos/:todoId/files/:fileId/download", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId, fileId } = req.params;
+      const userId = req.user!.id;
+      const userCompanyId = req.user!.companyId;
+      
+      // Verify todo exists and user has access
+      const todo = await storage.getTodo(todoId);
+      if (!todo) {
+        return res.status(404).json({ error: "Todo not found" });
+      }
+
+      // SECURITY: Check user access to team before generating download URL
+      if (!await checkUserAccessToTeam(userId, todo.teamId, userCompanyId)) {
+        return res.status(403).json({ message: "Access denied. You can only download files from todos within your teams." });
+      }
+
+      // Get file metadata
+      const file = await storage.getTodoFile(fileId);
+      if (!file) {
+        return res.status(404).json({ error: "File not found" });
+      }
+
+      // SECURITY: Verify the file belongs to the requested todo
+      if (file.todoId !== todoId) {
+        return res.status(404).json({ error: "File not found" });
+      }
+
+      const objectStorageService = new ObjectStorageService();
+      const downloadUrl = await objectStorageService.getSignedDownloadURL(file.objectPath);
+      
+      res.json({ downloadUrl });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Delete todo file
   app.delete("/api/todos/:todoId/files/:fileId", requireAuth, async (req, res, next) => {
     try {
