@@ -55,6 +55,7 @@ Preferred communication style: Simple, everyday language.
 - **Team Name Editing**: Inline editing capability for team names with authorization controls and real-time UI updates.
 - **AI Assistant Real-Time Updates**: WebSocket-based cache invalidation for real-time UI updates across all AI assistant operations (create, update, owner changes).
 - **Goal Scorecards**: Dedicated scorecards for tracking metrics specific to individual goals, including creation, measurable management, data entry, period filtering, and visual feedback.
+- **Todo File Attachments**: Complete file upload/download system for todos with object storage integration, including two-step upload process, file size validation (25MB limit), team access control, signed download URLs, and uploader-only delete permissions.
 
 # External Dependencies
 
