@@ -67,6 +67,94 @@ function parseDateWithTimezone(dateStr: string, userTimezone: string): Date | nu
   }
 }
 
+// Helper function to parse relative date expressions for Limitless queries
+// Returns { startDate, endDate } in YYYY-MM-DD format, or null if no date detected
+function parseRelativeDateFromQuery(query: string, userTimezone: string): { startDate: string | null, endDate: string | null, cleanedQuery: string } {
+  if (!query) return { startDate: null, endDate: null, cleanedQuery: query };
+  
+  const now = toZonedTime(new Date(), userTimezone);
+  const lowerQuery = query.toLowerCase();
+  
+  // Helper to format date as YYYY-MM-DD
+  const formatDate = (date: Date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+  
+  // Helper to get start of day
+  const startOfDay = (date: Date) => {
+    const d = new Date(date);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  };
+  
+  // Helper to get end of day
+  const endOfDay = (date: Date) => {
+    const d = new Date(date);
+    d.setHours(23, 59, 59, 999);
+    return d;
+  };
+  
+  let startDate: string | null = null;
+  let endDate: string | null = null;
+  let cleanedQuery = query;
+  
+  // Check for "today"
+  if (/\btoday\b/i.test(lowerQuery)) {
+    startDate = formatDate(startOfDay(now));
+    endDate = formatDate(endOfDay(now));
+    cleanedQuery = cleanedQuery.replace(/\btoday\b/gi, '').trim();
+  }
+  // Check for "yesterday"
+  else if (/\byesterday\b/i.test(lowerQuery)) {
+    const yesterday = new Date(now);
+    yesterday.setDate(yesterday.getDate() - 1);
+    startDate = formatDate(startOfDay(yesterday));
+    endDate = formatDate(endOfDay(yesterday));
+    cleanedQuery = cleanedQuery.replace(/\byesterday\b/gi, '').trim();
+  }
+  // Check for "this week"
+  else if (/\bthis week\b/i.test(lowerQuery)) {
+    const startOfWeek = new Date(now);
+    const day = startOfWeek.getDay();
+    const diff = startOfWeek.getDate() - day + (day === 0 ? -6 : 1); // Monday
+    startOfWeek.setDate(diff);
+    startDate = formatDate(startOfDay(startOfWeek));
+    endDate = formatDate(endOfDay(now));
+    cleanedQuery = cleanedQuery.replace(/\bthis week\b/gi, '').trim();
+  }
+  // Check for "last week"
+  else if (/\blast week\b/i.test(lowerQuery)) {
+    const startOfLastWeek = new Date(now);
+    const day = startOfLastWeek.getDay();
+    const diff = startOfLastWeek.getDate() - day - 6; // Monday of last week
+    startOfLastWeek.setDate(diff);
+    const endOfLastWeek = new Date(startOfLastWeek);
+    endOfLastWeek.setDate(endOfLastWeek.getDate() + 6); // Sunday
+    startDate = formatDate(startOfDay(startOfLastWeek));
+    endDate = formatDate(endOfDay(endOfLastWeek));
+    cleanedQuery = cleanedQuery.replace(/\blast week\b/gi, '').trim();
+  }
+  // Check for "past N days"
+  else {
+    const pastDaysMatch = lowerQuery.match(/\b(?:past|last)\s+(\d+)\s+days?\b/i);
+    if (pastDaysMatch) {
+      const daysAgo = parseInt(pastDaysMatch[1], 10);
+      const pastDate = new Date(now);
+      pastDate.setDate(pastDate.getDate() - daysAgo);
+      startDate = formatDate(startOfDay(pastDate));
+      endDate = formatDate(endOfDay(now));
+      cleanedQuery = cleanedQuery.replace(/\b(?:past|last)\s+\d+\s+days?\b/gi, '').trim();
+    }
+  }
+  
+  console.log(`📅 Parsed relative date from "${query}":`, { startDate, endDate, cleanedQuery });
+  
+  return { startDate, endDate, cleanedQuery };
+}
+
 // Helper function to validate assignee ID
 async function validateAssigneeId(assigneeId: string | undefined, defaultUserId: string, companyId: string, storage: any): Promise<string> {
   // If no assigneeId provided or if it's a known placeholder, use the default user
@@ -206,11 +294,14 @@ export const aiToolFunctions: ToolFunction[] = [
   // Limitless AI Integration
   {
     name: "search_limitless_lifelogs",
-    description: "SEARCH USER'S LIMITLESS RECORDINGS - Use when user asks about past conversations, meetings, or things they discussed. Examples: 'what did I talk about yesterday', 'search my recordings for project updates', 'what did I discuss in my last meeting'. This searches the user's Limitless AI pendant recordings.",
+    description: "SEARCH USER'S LIMITLESS RECORDINGS - Use when user asks about past conversations, meetings, or things they discussed. IMPORTANT: When user mentions time/date (yesterday, today, last week), ALWAYS provide startDate and endDate parameters for accurate results. Examples: 'what did I talk about yesterday' (provide yesterday's date), 'search my recordings for project updates' (no date needed), 'what did I discuss in my last meeting' (provide today's date). This searches the user's Limitless AI pendant recordings with optional date filtering.",
     parameters: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Natural language search query describing what to look for in the user's recordings" }
+        query: { type: "string", description: "Natural language search query describing what to look for in the user's recordings (without date/time references - use startDate/endDate instead)" },
+        startDate: { type: "string", description: "Optional: Start date for filtering recordings in YYYY-MM-DD format. Use when user mentions specific dates or relative dates like 'yesterday', 'last week', etc." },
+        endDate: { type: "string", description: "Optional: End date for filtering recordings in YYYY-MM-DD format. Use when user mentions specific dates or relative dates like 'yesterday', 'today', etc." },
+        timezone: { type: "string", description: "Optional: IANA timezone string (e.g., 'America/Los_Angeles'). Defaults to user's configured timezone." }
       },
       required: ["query"]
     },
@@ -226,9 +317,36 @@ export const aiToolFunctions: ToolFunction[] = [
           };
         }
 
-        // Search lifelogs using natural language query
+        // Get user's timezone (from context, params, or user profile, default to UTC)
+        const userTimezone = params.timezone || context.userTimezone || user.timezone || 'UTC';
+        
+        // Determine date filtering: use explicit params if provided, otherwise parse from query
+        let startDate = params.startDate;
+        let endDate = params.endDate;
+        let searchQuery = params.query;
+        
+        // If no explicit dates provided, try to parse from query text
+        if (!startDate && !endDate) {
+          const parsed = parseRelativeDateFromQuery(params.query, userTimezone);
+          startDate = parsed.startDate;
+          endDate = parsed.endDate;
+          searchQuery = parsed.cleanedQuery || params.query; // Use cleaned query if dates were extracted
+        }
+        
+        console.log(`🔍 Limitless search params:`, { searchQuery, startDate, endDate, userTimezone });
+
+        // Search lifelogs using natural language query with date filtering
         const searchParams = new URLSearchParams();
-        searchParams.append('search', params.query);
+        if (searchQuery) {
+          searchParams.append('search', searchQuery);
+        }
+        if (startDate) {
+          searchParams.append('startDate', startDate);
+        }
+        if (endDate) {
+          searchParams.append('endDate', endDate);
+        }
+        searchParams.append('timezone', userTimezone);
         searchParams.append('sort', 'desc');
         searchParams.append('limit', '5'); // Limit to 5 results to avoid token limits
 
