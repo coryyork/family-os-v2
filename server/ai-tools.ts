@@ -287,6 +287,62 @@ export function chunkTranscript(transcript: string, maxTokens: number = 3000): s
   return transcript.substring(0, breakPoint) + '\n\n[TRANSCRIPT TRUNCATED - Use get_limitless_transcript for full content]';
 }
 
+// Helper function to format Limitless timestamps in user's timezone
+function formatLimitlessTimestamp(isoString: string | undefined, userTimezone: string): { 
+  localTime: string; 
+  timeDescription: string;
+  date: string;
+  dayOfWeek: string;
+} | null {
+  if (!isoString) return null;
+  
+  try {
+    const date = new Date(isoString);
+    if (isNaN(date.getTime())) return null;
+    
+    // Convert to user's timezone
+    const zonedDate = toZonedTime(date, userTimezone);
+    
+    // Format as readable time (e.g., "2:30 PM")
+    const timeFormatter = new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+      timeZone: userTimezone
+    });
+    
+    // Format full date (e.g., "November 12, 2025")
+    const dateFormatter = new Intl.DateTimeFormat('en-US', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      timeZone: userTimezone
+    });
+    
+    // Get day of week (e.g., "Tuesday")
+    const dayFormatter = new Intl.DateTimeFormat('en-US', {
+      weekday: 'long',
+      timeZone: userTimezone
+    });
+    
+    // Get timezone abbreviation
+    const timezoneName = new Intl.DateTimeFormat('en-US', {
+      timeZoneName: 'short',
+      timeZone: userTimezone
+    }).formatToParts(date).find(part => part.type === 'timeZoneName')?.value || '';
+    
+    return {
+      localTime: isoString, // Keep original ISO for precision
+      timeDescription: `${timeFormatter.format(zonedDate)} ${timezoneName}`,
+      date: dateFormatter.format(zonedDate),
+      dayOfWeek: dayFormatter.format(zonedDate)
+    };
+  } catch (error) {
+    console.error('Error formatting timestamp:', error);
+    return null;
+  }
+}
+
 export interface ToolFunction {
   name: string;
   description: string;
@@ -302,7 +358,7 @@ export const aiToolFunctions: ToolFunction[] = [
   // Limitless AI Integration
   {
     name: "search_limitless_lifelogs",
-    description: "SEARCH USER'S LIMITLESS RECORDINGS - Use when user asks about past conversations, meetings, or things they discussed. IMPORTANT: When user mentions time/date (yesterday, today, last week), ALWAYS provide startDate and endDate parameters for accurate results. Examples: 'what did I talk about yesterday' (provide yesterday's date), 'search my recordings for project updates' (no date needed), 'what did I discuss in my last meeting' (provide today's date). This searches the user's Limitless AI pendant recordings with optional date filtering.",
+    description: "SEARCH USER'S LIMITLESS RECORDINGS - Use when user asks about past conversations, meetings, or things they discussed. IMPORTANT: When user mentions time/date (yesterday, today, last week), ALWAYS provide startDate and endDate parameters for accurate results. Each result includes EXACT timestamps (startTimeFormatted, endTimeFormatted) showing when during the day the conversation happened - ALWAYS mention these times when discussing recordings. Examples: 'what did I talk about yesterday' (provide yesterday's date), 'search my recordings for project updates' (no date needed), 'what did I discuss in my last meeting' (provide today's date). This searches the user's Limitless AI pendant recordings with optional date filtering.",
     parameters: {
       type: "object",
       properties: {
@@ -411,14 +467,22 @@ export const aiToolFunctions: ToolFunction[] = [
                 // Chunk the transcript to stay within token limits
                 const chunkedTranscript = chunkTranscript(fullTranscript, 2000);
                 
+                // Format timestamps in user's timezone for clarity
+                const startTimeFormatted = formatLimitlessTimestamp(lifelog.startTime, userTimezone);
+                const endTimeFormatted = formatLimitlessTimestamp(lifelog.endTime, userTimezone);
+                
                 return {
                   id: lifelog.id,
                   title: lifelog.title,
                   summary: lifelog.markdown,
                   transcript: chunkedTranscript,
                   fullTranscriptLength: fullTranscript.length,
-                  startTime: lifelog.startTime,
+                  startTime: lifelog.startTime, // Keep original ISO for precision
                   endTime: lifelog.endTime,
+                  startTimeFormatted: startTimeFormatted?.timeDescription,
+                  endTimeFormatted: endTimeFormatted?.timeDescription,
+                  date: startTimeFormatted?.date,
+                  dayOfWeek: startTimeFormatted?.dayOfWeek,
                   isStarred: lifelog.isStarred
                 };
               }
@@ -427,6 +491,9 @@ export const aiToolFunctions: ToolFunction[] = [
             }
             
             // Fallback to summary only if detail fetch fails
+            const startTimeFormatted = formatLimitlessTimestamp(lifelog.startTime, userTimezone);
+            const endTimeFormatted = formatLimitlessTimestamp(lifelog.endTime, userTimezone);
+            
             return {
               id: lifelog.id,
               title: lifelog.title,
@@ -434,6 +501,10 @@ export const aiToolFunctions: ToolFunction[] = [
               transcript: null,
               startTime: lifelog.startTime,
               endTime: lifelog.endTime,
+              startTimeFormatted: startTimeFormatted?.timeDescription,
+              endTimeFormatted: endTimeFormatted?.timeDescription,
+              date: startTimeFormatted?.date,
+              dayOfWeek: startTimeFormatted?.dayOfWeek,
               isStarred: lifelog.isStarred
             };
           })
@@ -460,7 +531,7 @@ export const aiToolFunctions: ToolFunction[] = [
 
   {
     name: "get_limitless_transcript",
-    description: "GET FULL TRANSCRIPT OF A SPECIFIC RECORDING - Use this when you need to get the complete, detailed transcript of a specific Limitless recording by its ID. Useful when user asks for details about a specific conversation or meeting.",
+    description: "GET FULL TRANSCRIPT OF A SPECIFIC RECORDING - Use this when you need to get the complete, detailed transcript of a specific Limitless recording by its ID. The result includes EXACT timestamps (startTimeFormatted, endTimeFormatted) showing when during the day the conversation happened. Useful when user asks for details about a specific conversation or meeting.",
     parameters: {
       type: "object",
       properties: {
@@ -524,6 +595,11 @@ export const aiToolFunctions: ToolFunction[] = [
         // Extract full transcript from contents array
         const fullTranscript = extractTranscript(lifelog.contents || []);
         
+        // Get user's timezone and format timestamps
+        const userTimezone = context.userTimezone || user.timezone || 'UTC';
+        const startTimeFormatted = formatLimitlessTimestamp(lifelog.startTime, userTimezone);
+        const endTimeFormatted = formatLimitlessTimestamp(lifelog.endTime, userTimezone);
+        
         return {
           success: true,
           lifelog: {
@@ -533,6 +609,10 @@ export const aiToolFunctions: ToolFunction[] = [
             fullTranscript: fullTranscript,
             startTime: lifelog.startTime,
             endTime: lifelog.endTime,
+            startTimeFormatted: startTimeFormatted?.timeDescription,
+            endTimeFormatted: endTimeFormatted?.timeDescription,
+            date: startTimeFormatted?.date,
+            dayOfWeek: startTimeFormatted?.dayOfWeek,
             isStarred: lifelog.isStarred,
             updatedAt: lifelog.updatedAt
           },
