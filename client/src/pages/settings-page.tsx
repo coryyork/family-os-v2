@@ -9,12 +9,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Camera, User, Loader2, Bot, Calendar, Info, Copy, Check, Mic } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Camera, User, Loader2, Bot, Calendar, Info, Copy, Check, Mic, MessageSquare } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { Team } from "@shared/schema";
 import EmailToTodoSettings from "@/components/email-to-todo-settings";
 import NotificationPreferences from "@/components/notification-preferences";
+import { apiRequest } from "@/lib/queryClient";
 
 interface User {
   id: string;
@@ -42,6 +44,8 @@ export default function SettingsPage() {
   const [copiedRedirectUri, setCopiedRedirectUri] = useState(false);
   const [limitlessApiKey, setLimitlessApiKey] = useState("");
   const [isLimitlessConnected, setIsLimitlessConnected] = useState(false);
+  const [googleChatTeamId, setGoogleChatTeamId] = useState<string>("");
+  const [googleChatWebhookUrl, setGoogleChatWebhookUrl] = useState<string>("");
 
   // Fetch teams for sidebar
   const { data: teams, isLoading: teamsLoading } = useQuery<Team[]>({
@@ -248,6 +252,58 @@ export default function SettingsPage() {
     },
   });
 
+  // Google Chat webhook save mutation
+  const saveGoogleChatWebhook = useMutation({
+    mutationFn: async ({ teamId, webhookUrl }: { teamId: string; webhookUrl: string | null }) => {
+      return await apiRequest(`/api/teams/${teamId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ googleChatWebhookUrl: webhookUrl }),
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
+      toast({
+        title: "Google Chat Webhook Updated",
+        description: "Team notification settings have been saved.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Failed to Save",
+        description: error instanceof Error ? error.message : "Failed to update webhook URL",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Google Chat webhook test mutation
+  const testGoogleChatWebhook = useMutation({
+    mutationFn: async (teamId: string) => {
+      const response = await fetch(`/api/teams/${teamId}/test-google-chat-webhook`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || "Failed to send test message");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Test Message Sent",
+        description: "Check your Google Chat space for the test notification.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Test Failed",
+        description: error instanceof Error ? error.message : "Failed to send test message",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Fetch Limitless connection status
   const { data: limitlessStatus } = useQuery<{ connected: boolean; hasApiKey: boolean }>({
     queryKey: ["/api/limitless/settings"],
@@ -259,6 +315,21 @@ export default function SettingsPage() {
       setIsLimitlessConnected(limitlessStatus.connected);
     }
   }, [limitlessStatus]);
+
+  // Update Google Chat webhook URL when team changes
+  useEffect(() => {
+    if (googleChatTeamId && teams) {
+      const selectedTeam = teams.find(t => t.id === googleChatTeamId);
+      if (selectedTeam) {
+        setGoogleChatWebhookUrl(selectedTeam.googleChatWebhookUrl || "");
+      }
+    }
+  }, [googleChatTeamId, teams]);
+
+  // Filter teams where user is leader or admin
+  const managableTeams = teams?.filter(team => 
+    user?.role === 'company_admin' || team.leaderId === user?.id
+  ) || [];
 
   // Simple file upload for profile photo
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -713,6 +784,112 @@ export default function SettingsPage() {
             <p className="text-xs text-muted-foreground">
               Your Limitless pendant recordings will be accessible in the Limitless page. Get your API key from the Limitless Developer settings.
             </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Team Integrations - Google Chat */}
+      <Card className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <MessageSquare className="h-5 w-5" />
+            Team Integrations
+          </CardTitle>
+          <CardDescription>
+            Configure integrations for your teams (team leaders and company admins only)
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            {managableTeams.length > 0 ? (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="google-chat-team-select">Select Team</Label>
+                  <Select 
+                    value={googleChatTeamId} 
+                    onValueChange={setGoogleChatTeamId}
+                  >
+                    <SelectTrigger id="google-chat-team-select" data-testid="select-google-chat-team">
+                      <SelectValue placeholder="Choose a team to configure..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {managableTeams.map((team) => (
+                        <SelectItem key={team.id} value={team.id}>
+                          {team.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {googleChatTeamId && (
+                  <div className="space-y-4 pt-2 border-t border-slate-700">
+                    <div className="space-y-2">
+                      <Label htmlFor="google-chat-webhook-url" className="flex items-center gap-2">
+                        Google Chat Webhook URL
+                        <span className="text-xs text-muted-foreground font-normal">(optional)</span>
+                      </Label>
+                      <Input
+                        id="google-chat-webhook-url"
+                        type="url"
+                        placeholder="https://chat.googleapis.com/v1/spaces/..."
+                        value={googleChatWebhookUrl}
+                        onChange={(e) => setGoogleChatWebhookUrl(e.target.value)}
+                        className="bg-slate-800/50 border-slate-600 font-mono text-sm"
+                        data-testid="input-google-chat-webhook-url"
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Team notifications (todos, mentions, issues) will be sent to this Google Chat space. 
+                        <a 
+                          href="https://developers.google.com/workspace/chat/quickstart/webhooks" 
+                          target="_blank" 
+                          rel="noopener noreferrer"
+                          className="text-blue-400 hover:text-blue-300 ml-1"
+                        >
+                          Learn how to get a webhook URL →
+                        </a>
+                      </p>
+                    </div>
+
+                    <div className="flex gap-2">
+                      <Button 
+                        onClick={() => saveGoogleChatWebhook.mutate({ 
+                          teamId: googleChatTeamId, 
+                          webhookUrl: googleChatWebhookUrl.trim() || null 
+                        })}
+                        disabled={saveGoogleChatWebhook.isPending}
+                        className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
+                        data-testid="button-save-google-chat-webhook"
+                      >
+                        {saveGoogleChatWebhook.isPending ? (
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        ) : null}
+                        Save Webhook
+                      </Button>
+
+                      {googleChatWebhookUrl.trim() && (
+                        <Button 
+                          onClick={() => testGoogleChatWebhook.mutate(googleChatTeamId)}
+                          disabled={testGoogleChatWebhook.isPending}
+                          variant="outline"
+                          className="border-green-600 text-green-400 hover:bg-green-900/20"
+                          data-testid="button-test-google-chat-webhook"
+                        >
+                          {testGoogleChatWebhook.isPending ? (
+                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          ) : null}
+                          Test Webhook
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="text-sm text-muted-foreground">
+                You need to be a team leader or company admin to configure team integrations.
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

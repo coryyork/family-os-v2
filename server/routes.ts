@@ -610,17 +610,55 @@ export function registerRoutes(app: Express): Server {
         return res.status(403).json({ error: "Only company admins and team leaders can update teams" });
       }
       
-      // Validate updates - only allow name, description, and isPrivate
+      // Validate updates - only allow name, description, isPrivate, and googleChatWebhookUrl
       const updateSchema = z.object({
         name: z.string().min(1).optional(),
         description: z.string().optional(),
         isPrivate: z.boolean().optional(),
+        googleChatWebhookUrl: z.string().url().optional().nullable(),
       });
       
       const validatedUpdates = updateSchema.parse(req.body);
       
       const updatedTeam = await storage.updateTeam(teamId, validatedUpdates);
       res.json(updatedTeam);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Test Google Chat webhook
+  app.post("/api/teams/:teamId/test-google-chat-webhook", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.params;
+      
+      // Verify team exists and belongs to user's company
+      const team = await storage.getTeam(teamId);
+      if (!team) {
+        return res.status(404).json({ error: "Team not found" });
+      }
+      
+      if (team.companyId !== req.user!.companyId) {
+        return res.status(403).json({ error: "Not authorized" });
+      }
+      
+      // Check if user is company admin or team leader
+      if (req.user!.role !== 'company_admin' && team.leaderId !== req.user!.id) {
+        return res.status(403).json({ error: "Only company admins and team leaders can test webhooks" });
+      }
+      
+      if (!team.googleChatWebhookUrl) {
+        return res.status(400).json({ error: "No webhook URL configured for this team" });
+      }
+      
+      const { testGoogleChatWebhook } = await import('./google-chat.js');
+      const success = await testGoogleChatWebhook(team.googleChatWebhookUrl);
+      
+      if (success) {
+        res.json({ success: true, message: "Test message sent successfully" });
+      } else {
+        res.status(500).json({ error: "Failed to send test message" });
+      }
     } catch (error) {
       next(error);
     }

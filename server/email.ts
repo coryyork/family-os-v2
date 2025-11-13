@@ -350,7 +350,7 @@ export async function notifyTodoAssignment(
     
     // Send SMS if enabled
     if (assignee.smsNotificationsEnabled && assignee.phoneNumber) {
-      const { sendTodoAssignmentSMS } = await import('./sms');
+      const { sendTodoAssignmentSMS } = await import('./sms.js');
       const smsSent = await sendTodoAssignmentSMS(
         assignee.phoneNumber,
         assignee.name,
@@ -361,6 +361,21 @@ export async function notifyTodoAssignment(
         isReassignment
       );
       console.log(`📱 ${isReassignment ? 'Reassignment' : 'Assignment'} SMS notification result: ${smsSent ? 'SUCCESS' : 'FAILED'}`);
+    }
+    
+    // Send Google Chat notification if webhook URL is configured for the team
+    if (team.googleChatWebhookUrl) {
+      const { sendTodoAssignmentGoogleChat } = await import('./google-chat.js');
+      const googleChatSent = await sendTodoAssignmentGoogleChat(
+        team.googleChatWebhookUrl,
+        assignee.name,
+        assignerName,
+        todoTitle,
+        todoId,
+        dueDate,
+        isReassignment
+      );
+      console.log(`💬 ${isReassignment ? 'Reassignment' : 'Assignment'} Google Chat notification result: ${googleChatSent ? 'SUCCESS' : 'FAILED'}`);
     }
     
     return true;
