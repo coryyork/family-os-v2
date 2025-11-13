@@ -77,6 +77,7 @@ export const teams = pgTable("teams", {
   leaderId: varchar("leader_id").references(() => users.id),
   qrCode: text("qr_code"),
   isPrivate: boolean("is_private").default(false),
+  googleChatWebhookUrl: text("google_chat_webhook_url"), // Optional Google Chat webhook URL for team notifications
   createdAt: timestamp("created_at").defaultNow(),
 });
 
