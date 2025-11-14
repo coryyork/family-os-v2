@@ -26,12 +26,21 @@ interface CreateRoomParams {
  * Get the Daily.co API key at runtime (not at module load time)
  */
 function getDailyApiKey(): string | undefined {
-  const apiKey = process.env.DAILY_API_KEY;
+  // Try to find the API key with case-insensitive search
+  // Looking for DAILY_API_KEY or DAILY_API_Key or any variant
+  const apiKey = process.env.DAILY_API_KEY || 
+                 process.env.DAILY_API_Key ||
+                 process.env.daily_api_key;
+  
   if (!apiKey) {
+    console.warn('⚠️ Daily.co API key not found (tried DAILY_API_KEY, DAILY_API_Key, daily_api_key)');
     return undefined;
   }
+  
   // Clean the API key of any whitespace or newlines
-  return apiKey.replace(/[\r\n\t\s]/g, '').trim();
+  const cleaned = apiKey.replace(/[\r\n\t\s]/g, '').trim();
+  console.log('✅ Daily.co API key found, length:', cleaned.length, 'first 8:', cleaned.substring(0, 8));
+  return cleaned;
 }
 
 /**
