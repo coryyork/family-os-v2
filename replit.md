@@ -57,6 +57,7 @@ Preferred communication style: Simple, everyday language.
 - **Goal Scorecards**: Dedicated scorecards for tracking metrics specific to individual goals, including creation, measurable management, data entry, period filtering, and visual feedback.
 - **Todo File Attachments**: Complete file upload/download system for todos with object storage integration, including two-step upload process, file size validation (25MB limit), team access control, signed download URLs, and uploader-only delete permissions.
 - **Limitless AI Integration**: Complete integration with Limitless wearable life log recordings featuring accurate date filtering (startDate, endDate, timezone), timezone-aware timestamp formatting, comprehensive speaker identification (buildSpeakerMap function tracks speakers by identifier with name persistence, child node inheritance, and name-only fallback support), structured speaker metadata (speakers array and speakerSummary), and relative date parsing ("yesterday", "last week", etc.).
+- **Daily.co Video Rooms**: Embedded video conferencing with Daily.co API integration featuring room creation/deletion, team-scoped access control, embedded iframe-based video calls, and persistent room management with database storage.
 
 # External Dependencies
 

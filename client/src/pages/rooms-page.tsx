@@ -88,7 +88,14 @@ export default function RoomsPage() {
     },
     onError: (error: any) => {
       const message = error?.message || "Failed to create room";
-      if (message.includes("503") || message.includes("temporarily unavailable")) {
+      
+      if (message.includes("Invalid Daily.co API key")) {
+        toast({
+          title: "Invalid API Key",
+          description: "The Daily.co API key is invalid. Please contact your administrator to update the DAILY_API_KEY.",
+          variant: "destructive",
+        });
+      } else if (message.includes("503") || message.includes("temporarily unavailable")) {
         toast({
           title: "Service unavailable",
           description: "Video service is temporarily unavailable. Please contact your administrator.",

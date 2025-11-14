@@ -37,9 +37,9 @@ function isDailyConfigured(): boolean {
 /**
  * Create a new Daily.co room
  */
-export async function createDailyRoom(params: CreateRoomParams = {}): Promise<DailyRoom | null> {
+export async function createDailyRoom(params: CreateRoomParams = {}): Promise<DailyRoom> {
   if (!isDailyConfigured()) {
-    return null;
+    throw new Error('Daily.co API key is not configured - please set DAILY_API_KEY environment variable');
   }
 
   try {
@@ -63,6 +63,11 @@ export async function createDailyRoom(params: CreateRoomParams = {}): Promise<Da
     if (!response.ok) {
       const errorData = await response.json();
       console.error('❌ Failed to create Daily.co room:', errorData);
+      
+      if (response.status === 401) {
+        throw new Error('Invalid Daily.co API key - please verify your DAILY_API_KEY is correct');
+      }
+      
       throw new Error(`Daily.co API error: ${response.status}`);
     }
 
@@ -71,7 +76,8 @@ export async function createDailyRoom(params: CreateRoomParams = {}): Promise<Da
     return room;
   } catch (error) {
     console.error('❌ Error creating Daily.co room:', error);
-    return null;
+    // Re-throw the error so the route handler can provide specific error messaging
+    throw error;
   }
 }
 

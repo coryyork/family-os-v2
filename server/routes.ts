@@ -1045,18 +1045,26 @@ export function registerRoutes(app: Express): Server {
       const randomStr = Math.random().toString(36).substring(7);
       const dailyRoomName = `room-${timestamp}-${randomStr}`;
       
-      // Create Daily.co room
-      const dailyRoom = await createDailyRoom({
-        name: dailyRoomName,
-        privacy: 'public',
-        properties: {
-          enable_chat: true,
-          enable_screenshare: true,
-          enable_recording: false,
+      let dailyRoom;
+      try {
+        // Create Daily.co room
+        dailyRoom = await createDailyRoom({
+          name: dailyRoomName,
+          privacy: 'public',
+          properties: {
+            enable_chat: true,
+            enable_screenshare: true,
+            enable_recording: false,
+          }
+        });
+      } catch (dailyError: any) {
+        // Handle specific Daily.co errors
+        const errorMessage = dailyError?.message || "Unknown error";
+        
+        if (errorMessage.includes("Invalid Daily.co API key")) {
+          return res.status(401).json({ message: errorMessage });
         }
-      });
-      
-      if (!dailyRoom) {
+        
         return res.status(503).json({ message: "Video service temporarily unavailable" });
       }
       
