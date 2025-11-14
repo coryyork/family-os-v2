@@ -35,6 +35,59 @@ function isDailyConfigured(): boolean {
 }
 
 /**
+ * Test the Daily.co API key by listing rooms
+ * This is a diagnostic function to verify API authentication
+ */
+export async function testDailyApiKey(): Promise<{ success: boolean; message: string; keyInfo?: string }> {
+  if (!DAILY_API_KEY) {
+    return {
+      success: false,
+      message: 'DAILY_API_KEY environment variable is not set'
+    };
+  }
+
+  try {
+    console.log('🔍 Testing Daily.co API key...');
+    console.log('🔑 API Key length:', DAILY_API_KEY.length);
+    console.log('🔑 First 8 chars:', DAILY_API_KEY.substring(0, 8));
+    console.log('🔑 Last 4 chars:', DAILY_API_KEY.substring(DAILY_API_KEY.length - 4));
+    
+    const response = await fetch(`${DAILY_API_BASE_URL}/rooms`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${DAILY_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+    });
+
+    console.log('📡 Daily.co API response status:', response.status);
+
+    if (response.ok) {
+      const data = await response.json();
+      return {
+        success: true,
+        message: `API key is valid! Found ${data.data?.length || 0} rooms.`,
+        keyInfo: `Length: ${DAILY_API_KEY.length}, First 8: ${DAILY_API_KEY.substring(0, 8)}...`
+      };
+    } else {
+      const errorData = await response.json();
+      console.error('❌ Daily.co API error:', errorData);
+      return {
+        success: false,
+        message: `API returned ${response.status}: ${JSON.stringify(errorData)}`,
+        keyInfo: `Length: ${DAILY_API_KEY.length}, First 8: ${DAILY_API_KEY.substring(0, 8)}...`
+      };
+    }
+  } catch (error: any) {
+    console.error('❌ Error testing Daily.co API:', error);
+    return {
+      success: false,
+      message: `Network error: ${error.message}`
+    };
+  }
+}
+
+/**
  * Create a new Daily.co room
  */
 export async function createDailyRoom(params: CreateRoomParams = {}): Promise<DailyRoom> {
@@ -43,6 +96,10 @@ export async function createDailyRoom(params: CreateRoomParams = {}): Promise<Da
   }
 
   try {
+    // Log API key info for debugging (first 8 chars only)
+    console.log('🔑 Daily.co API Key (first 8 chars):', DAILY_API_KEY?.substring(0, 8) || 'undefined');
+    console.log('🔑 API Key length:', DAILY_API_KEY?.length || 0);
+    
     const response = await fetch(`${DAILY_API_BASE_URL}/rooms`, {
       method: 'POST',
       headers: {
