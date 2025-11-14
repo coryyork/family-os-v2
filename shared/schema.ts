@@ -551,6 +551,18 @@ export const meetingAttendees = pgTable("meeting_attendees", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Rooms table - Daily.co video conference rooms
+export const rooms = pgTable("rooms", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  dailyRoomName: text("daily_room_name").notNull().unique(), // Daily.co room name
+  dailyRoomUrl: text("daily_room_url").notNull(), // Full Daily.co room URL
+  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  createdBy: varchar("created_by").references(() => users.id).notNull(),
+  isActive: boolean("is_active").default(true), // Whether room is currently active
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Relations
 export const companiesRelations = relations(companies, ({ many }) => ({
   users: many(users),
@@ -1742,3 +1754,16 @@ export type ProcessStage = typeof processStages.$inferSelect;
 export type InsertProcessStage = z.infer<typeof insertProcessStageSchema>;
 export type ProcessMapTeam = typeof processMapTeams.$inferSelect;
 export type InsertProcessMapTeam = typeof processMapTeams.$inferInsert;
+
+// Rooms schemas and types
+export const insertRoomSchema = createInsertSchema(rooms).omit({
+  id: true,
+  dailyRoomName: true, // Generated server-side
+  dailyRoomUrl: true, // Generated server-side
+  createdBy: true, // Set server-side
+  isActive: true,
+  createdAt: true,
+});
+
+export type Room = typeof rooms.$inferSelect;
+export type InsertRoom = z.infer<typeof insertRoomSchema>;
