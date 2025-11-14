@@ -56,7 +56,7 @@ import AdminAccountsPage from "@/pages/admin-accounts-page";
 function Router() {
   const { user } = useAuth();
   const { isVoiceEnabled } = useAI();
-  const { isCallActive, activeTeamId, endCall } = useVideo();
+  const { isCallActive, endCall } = useVideo();
   
   return (
     <>
@@ -104,9 +104,8 @@ function Router() {
       {/* Voice Assistant - only when enabled and authenticated */}
       {user && isVoiceEnabled && <VoiceAssistant />}
       {/* Floating Video Chat - show when call is active */}
-      {user && isCallActive && activeTeamId && (
+      {user && isCallActive && (
         <FloatingVideoChat
-          teamId={activeTeamId}
           userName={user.name || user.email}
           onClose={endCall}
         />

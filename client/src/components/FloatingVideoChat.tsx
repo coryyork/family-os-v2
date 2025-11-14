@@ -5,12 +5,11 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 interface FloatingVideoChatProps {
-  teamId: string;
   userName: string;
   onClose: () => void;
 }
 
-export function FloatingVideoChat({ teamId, userName, onClose }: FloatingVideoChatProps) {
+export function FloatingVideoChat({ userName, onClose }: FloatingVideoChatProps) {
   const callObjectRef = useRef<any>(null);
   const [isJoined, setIsJoined] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
@@ -55,7 +54,6 @@ export function FloatingVideoChat({ teamId, userName, onClose }: FloatingVideoCh
       const roomResponse = await fetch('/api/video/room', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ teamId }),
         credentials: 'include',
       });
       
@@ -68,7 +66,6 @@ export function FloatingVideoChat({ teamId, userName, onClose }: FloatingVideoCh
       const tokenResponse = await fetch('/api/video/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ teamId }),
         credentials: 'include',
       });
       
@@ -204,7 +201,7 @@ export function FloatingVideoChat({ teamId, userName, onClose }: FloatingVideoCh
       <div className="flex items-center justify-between p-3 bg-muted border-b">
         <div className="flex items-center gap-2">
           <Video className="h-4 w-4 text-primary" />
-          <span className="font-medium text-sm">Team Video Call</span>
+          <span className="font-medium text-sm">Video Bridge</span>
           {participantCount > 0 && (
             <span className="text-xs text-muted-foreground">
               ({participantCount} {participantCount === 1 ? 'person' : 'people'})

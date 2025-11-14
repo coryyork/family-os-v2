@@ -46,15 +46,6 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
   };
 
   const handleStartCall = () => {
-    if (!selectedTeamId) {
-      toast({
-        title: "No team selected",
-        description: "Please select a team first to start a video call.",
-        variant: "destructive",
-      });
-      return;
-    }
-    
     if (isCallActive) {
       toast({
         title: "Call already active",
@@ -63,10 +54,10 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
       return;
     }
     
-    startCall(selectedTeamId);
+    startCall();
     toast({
       title: "Starting call...",
-      description: "Connecting to team video room.",
+      description: "Connecting to company video bridge.",
     });
   };
 
@@ -107,28 +98,26 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
           </Button>
           
-          {/* Video Call Button - only show when team is selected */}
-          {selectedTeamId && (
-            <Button
-              onClick={handleStartCall}
-              variant={isCallActive ? "default" : "outline"}
-              size="sm"
-              className={`relative ${
-                isCallActive 
-                  ? 'bg-primary text-primary-foreground hover:opacity-90' 
-                  : 'border-primary/20 hover:border-primary/40'
-              }`}
-              data-testid="button-start-call"
-            >
-              <Video className="w-4 h-4" />
-              {isCallActive && (
-                <span 
-                  className="absolute -top-1 -right-1 w-2 h-2 bg-green-500 rounded-full animate-pulse" 
-                  data-testid="status-call-active"
-                />
-              )}
-            </Button>
-          )}
+          {/* Video Call Button - company-wide video bridge */}
+          <Button
+            onClick={handleStartCall}
+            variant={isCallActive ? "default" : "outline"}
+            size="sm"
+            className={`relative ${
+              isCallActive 
+                ? 'bg-primary text-primary-foreground hover:opacity-90' 
+                : 'border-primary/20 hover:border-primary/40'
+            }`}
+            data-testid="button-start-call"
+          >
+            <Video className="w-4 h-4" />
+            {isCallActive && (
+              <span 
+                className="absolute -top-1 -right-1 w-2 h-2 bg-green-500 rounded-full animate-pulse" 
+                data-testid="status-call-active"
+              />
+            )}
+          </Button>
           
           <ThemeToggle />
           
