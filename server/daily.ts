@@ -1,4 +1,4 @@
-const DAILY_API_KEY = process.env.DAILY_API_KEY;
+const DAILY_API_KEY = process.env.DAILY_API_KEY?.trim();
 const DAILY_API_BASE_URL = 'https://api.daily.co/v1';
 
 interface DailyRoom {
