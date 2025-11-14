@@ -1,4 +1,3 @@
-const DAILY_API_KEY = process.env.DAILY_API_KEY?.replace(/[\r\n\t\s]/g, '').trim();
 const DAILY_API_BASE_URL = 'https://api.daily.co/v1';
 
 interface DailyRoom {
@@ -24,10 +23,23 @@ interface CreateRoomParams {
 }
 
 /**
+ * Get the Daily.co API key at runtime (not at module load time)
+ */
+function getDailyApiKey(): string | undefined {
+  const apiKey = process.env.DAILY_API_KEY;
+  if (!apiKey) {
+    return undefined;
+  }
+  // Clean the API key of any whitespace or newlines
+  return apiKey.replace(/[\r\n\t\s]/g, '').trim();
+}
+
+/**
  * Check if Daily.co API key is configured
  */
 function isDailyConfigured(): boolean {
-  if (!DAILY_API_KEY) {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
     console.warn('⚠️ Daily.co API key not configured. Video rooms will not be available.');
     return false;
   }
@@ -39,7 +51,8 @@ function isDailyConfigured(): boolean {
  * This is a diagnostic function to verify API authentication
  */
 export async function testDailyApiKey(): Promise<{ success: boolean; message: string; keyInfo?: string }> {
-  if (!DAILY_API_KEY) {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
     return {
       success: false,
       message: 'DAILY_API_KEY environment variable is not set'
@@ -48,14 +61,14 @@ export async function testDailyApiKey(): Promise<{ success: boolean; message: st
 
   try {
     console.log('🔍 Testing Daily.co API key...');
-    console.log('🔑 API Key length:', DAILY_API_KEY.length);
-    console.log('🔑 First 8 chars:', DAILY_API_KEY.substring(0, 8));
-    console.log('🔑 Last 4 chars:', DAILY_API_KEY.substring(DAILY_API_KEY.length - 4));
+    console.log('🔑 API Key length:', apiKey.length);
+    console.log('🔑 First 8 chars:', apiKey.substring(0, 8));
+    console.log('🔑 Last 4 chars:', apiKey.substring(apiKey.length - 4));
     
     const response = await fetch(`${DAILY_API_BASE_URL}/rooms`, {
       method: 'GET',
       headers: {
-        'Authorization': `Bearer ${DAILY_API_KEY}`,
+        'Authorization': `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
     });
@@ -67,7 +80,7 @@ export async function testDailyApiKey(): Promise<{ success: boolean; message: st
       return {
         success: true,
         message: `API key is valid! Found ${data.data?.length || 0} rooms.`,
-        keyInfo: `Length: ${DAILY_API_KEY.length}, First 8: ${DAILY_API_KEY.substring(0, 8)}...`
+        keyInfo: `Length: ${apiKey.length}, First 8: ${apiKey.substring(0, 8)}...`
       };
     } else {
       const errorData = await response.json();
@@ -75,7 +88,7 @@ export async function testDailyApiKey(): Promise<{ success: boolean; message: st
       return {
         success: false,
         message: `API returned ${response.status}: ${JSON.stringify(errorData)}`,
-        keyInfo: `Length: ${DAILY_API_KEY.length}, First 8: ${DAILY_API_KEY.substring(0, 8)}...`
+        keyInfo: `Length: ${apiKey.length}, First 8: ${apiKey.substring(0, 8)}...`
       };
     }
   } catch (error: any) {
@@ -91,19 +104,20 @@ export async function testDailyApiKey(): Promise<{ success: boolean; message: st
  * Create a new Daily.co room
  */
 export async function createDailyRoom(params: CreateRoomParams = {}): Promise<DailyRoom> {
-  if (!isDailyConfigured()) {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
     throw new Error('Daily.co API key is not configured - please set DAILY_API_KEY environment variable');
   }
 
   try {
     // Log API key info for debugging (first 8 chars only)
-    console.log('🔑 Daily.co API Key (first 8 chars):', DAILY_API_KEY?.substring(0, 8) || 'undefined');
-    console.log('🔑 API Key length:', DAILY_API_KEY?.length || 0);
+    console.log('🔑 Daily.co API Key (first 8 chars):', apiKey.substring(0, 8));
+    console.log('🔑 API Key length:', apiKey.length);
     
     const response = await fetch(`${DAILY_API_BASE_URL}/rooms`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${DAILY_API_KEY}`,
+        'Authorization': `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -142,7 +156,8 @@ export async function createDailyRoom(params: CreateRoomParams = {}): Promise<Da
  * Delete a Daily.co room
  */
 export async function deleteDailyRoom(roomName: string): Promise<boolean> {
-  if (!isDailyConfigured()) {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
     return false;
   }
 
@@ -150,7 +165,7 @@ export async function deleteDailyRoom(roomName: string): Promise<boolean> {
     const response = await fetch(`${DAILY_API_BASE_URL}/rooms/${roomName}`, {
       method: 'DELETE',
       headers: {
-        'Authorization': `Bearer ${DAILY_API_KEY}`,
+        'Authorization': `Bearer ${apiKey}`,
       },
     });
 
@@ -172,7 +187,8 @@ export async function deleteDailyRoom(roomName: string): Promise<boolean> {
  * Get room details from Daily.co
  */
 export async function getDailyRoom(roomName: string): Promise<DailyRoom | null> {
-  if (!isDailyConfigured()) {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
     return null;
   }
 
@@ -180,7 +196,7 @@ export async function getDailyRoom(roomName: string): Promise<DailyRoom | null> 
     const response = await fetch(`${DAILY_API_BASE_URL}/rooms/${roomName}`, {
       method: 'GET',
       headers: {
-        'Authorization': `Bearer ${DAILY_API_KEY}`,
+        'Authorization': `Bearer ${apiKey}`,
       },
     });
 
@@ -206,7 +222,8 @@ export async function getDailyRoom(roomName: string): Promise<DailyRoom | null> 
  * List all Daily.co rooms
  */
 export async function listDailyRooms(): Promise<DailyRoom[]> {
-  if (!isDailyConfigured()) {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
     return [];
   }
 
@@ -214,7 +231,7 @@ export async function listDailyRooms(): Promise<DailyRoom[]> {
     const response = await fetch(`${DAILY_API_BASE_URL}/rooms`, {
       method: 'GET',
       headers: {
-        'Authorization': `Bearer ${DAILY_API_KEY}`,
+        'Authorization': `Bearer ${apiKey}`,
       },
     });
 
