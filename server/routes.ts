@@ -7,7 +7,8 @@ import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms } from "@shared/schema";
+import { createDailyRoom, deleteDailyRoom, getDailyRoom } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
@@ -991,6 +992,137 @@ export function registerRoutes(app: Express): Server {
       }
       
       res.json({ message: "QR codes will be regenerated on next access" });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Rooms - Daily.co video conference rooms
+  app.get("/api/rooms", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Get all rooms for teams the user belongs to
+      const userTeams = await storage.getUserTeams(userId);
+      const teamIds = userTeams.map(team => team.id);
+      
+      if (teamIds.length === 0) {
+        return res.json([]);
+      }
+      
+      const allRooms = await db
+        .select()
+        .from(rooms)
+        .where(
+          and(
+            inArray(rooms.teamId, teamIds),
+            eq(rooms.isActive, true)
+          )
+        )
+        .orderBy(desc(rooms.createdAt));
+      
+      res.json(allRooms);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/rooms", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const validatedData = insertRoomSchema.parse(req.body);
+      
+      // Verify user has access to the team
+      const userTeams = await storage.getUserTeams(userId);
+      const hasAccess = userTeams.some(team => team.id === validatedData.teamId);
+      
+      if (!hasAccess) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
+      // Generate unique room name for Daily.co
+      const timestamp = Date.now();
+      const randomStr = Math.random().toString(36).substring(7);
+      const dailyRoomName = `room-${timestamp}-${randomStr}`;
+      
+      // Create Daily.co room
+      const dailyRoom = await createDailyRoom({
+        name: dailyRoomName,
+        privacy: 'public',
+        properties: {
+          enable_chat: true,
+          enable_screenshare: true,
+          enable_recording: false,
+        }
+      });
+      
+      if (!dailyRoom) {
+        return res.status(503).json({ message: "Video service temporarily unavailable" });
+      }
+      
+      try {
+        // Create room in database
+        const [newRoom] = await db
+          .insert(rooms)
+          .values({
+            name: validatedData.name,
+            dailyRoomName: dailyRoom.name,
+            dailyRoomUrl: dailyRoom.url,
+            teamId: validatedData.teamId,
+            createdBy: userId,
+            isActive: true,
+          })
+          .returning();
+        
+        res.status(201).json(newRoom);
+      } catch (dbError) {
+        // Rollback: Delete the Daily.co room if database insert fails
+        console.error('Failed to save room to database, rolling back Daily.co room:', dbError);
+        await deleteDailyRoom(dailyRoom.name);
+        throw dbError;
+      }
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid room data", errors: error.errors });
+      }
+      next(error);
+    }
+  });
+
+  app.delete("/api/rooms/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+      
+      // Get the room
+      const [room] = await db
+        .select()
+        .from(rooms)
+        .where(eq(rooms.id, id))
+        .limit(1);
+      
+      if (!room) {
+        return res.status(404).json({ message: "Room not found" });
+      }
+      
+      // Verify user has access to the team
+      const userTeams = await storage.getUserTeams(userId);
+      const hasAccess = userTeams.some(team => team.id === room.teamId);
+      
+      if (!hasAccess && room.createdBy !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      // Delete from Daily.co (best effort - continue even if it fails)
+      await deleteDailyRoom(room.dailyRoomName);
+      
+      // Mark as inactive in database
+      await db
+        .update(rooms)
+        .set({ isActive: false })
+        .where(eq(rooms.id, id));
+      
+      res.json({ message: "Room deleted successfully" });
     } catch (error) {
       next(error);
     }
