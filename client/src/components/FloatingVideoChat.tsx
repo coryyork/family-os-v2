@@ -11,7 +11,7 @@ interface FloatingVideoChatProps {
 }
 
 export function FloatingVideoChat({ teamId, userName, onClose }: FloatingVideoChatProps) {
-  const [callObject, setCallObject] = useState<any>(null);
+  const callObjectRef = useRef<any>(null);
   const [isJoined, setIsJoined] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [isCameraOn, setIsCameraOn] = useState(true);
@@ -23,12 +23,29 @@ export function FloatingVideoChat({ teamId, userName, onClose }: FloatingVideoCh
   const containerRef = useRef<HTMLDivElement>(null);
   const iframeContainerRef = useRef<HTMLDivElement>(null);
 
+  const cleanupCall = async () => {
+    if (callObjectRef.current) {
+      try {
+        // Leave the meeting first
+        await callObjectRef.current.leave();
+        // Then destroy the call object
+        callObjectRef.current.destroy();
+        callObjectRef.current = null;
+      } catch (error) {
+        console.error('Error cleaning up call:', error);
+        // Ensure we still destroy even if leave fails
+        if (callObjectRef.current) {
+          callObjectRef.current.destroy();
+          callObjectRef.current = null;
+        }
+      }
+    }
+  };
+
   useEffect(() => {
     joinCall();
     return () => {
-      if (callObject) {
-        callObject.destroy();
-      }
+      cleanupCall();
     };
   }, []);
 
@@ -66,7 +83,7 @@ export function FloatingVideoChat({ teamId, userName, onClose }: FloatingVideoCh
         url: roomUrl,
       });
       
-      setCallObject(daily);
+      callObjectRef.current = daily;
       
       // Set up event listeners
       daily.on('joined-meeting', () => {
@@ -84,7 +101,7 @@ export function FloatingVideoChat({ teamId, userName, onClose }: FloatingVideoCh
       
       daily.on('left-meeting', () => {
         setIsJoined(false);
-        onClose();
+        // Don't call onClose here as it will be called after cleanup
       });
       
       daily.on('camera-error', (error) => {
@@ -114,23 +131,22 @@ export function FloatingVideoChat({ teamId, userName, onClose }: FloatingVideoCh
   };
 
   const toggleCamera = () => {
-    if (callObject) {
-      callObject.setLocalVideo(!isCameraOn);
+    if (callObjectRef.current) {
+      callObjectRef.current.setLocalVideo(!isCameraOn);
       setIsCameraOn(!isCameraOn);
     }
   };
 
   const toggleMic = () => {
-    if (callObject) {
-      callObject.setLocalAudio(!isMicOn);
+    if (callObjectRef.current) {
+      callObjectRef.current.setLocalAudio(!isMicOn);
       setIsMicOn(!isMicOn);
     }
   };
 
-  const leaveCall = () => {
-    if (callObject) {
-      callObject.leave();
-    }
+  const leaveCall = async () => {
+    await cleanupCall();
+    onClose();
   };
 
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -208,7 +224,7 @@ export function FloatingVideoChat({ teamId, userName, onClose }: FloatingVideoCh
           <Button
             variant="ghost"
             size="sm"
-            onClick={onClose}
+            onClick={leaveCall}
             className="h-7 w-7 p-0"
             data-testid="button-close-video"
           >
