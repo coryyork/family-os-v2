@@ -116,8 +116,13 @@ export function FloatingVideoChat({ userName, onClose }: FloatingVideoChatProps)
         iframeContainerRef.current.appendChild(daily.iframe() as HTMLElement);
       }
       
-    } catch (error) {
-      console.error('Failed to join call:', error);
+    } catch (error: any) {
+      console.error('Failed to join call:', {
+        error,
+        message: error?.message,
+        response: error?.response,
+        stack: error?.stack
+      });
       onClose();
     }
   };
