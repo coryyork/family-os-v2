@@ -43,6 +43,7 @@ import AccountabilityChartPage from "@/pages/accountability-chart-page";
 import CalendarPage from "@/pages/calendar-page";
 import MeetingsPage from "@/pages/meetings-page";
 import MeetingRoomPage from "@/pages/meeting-room-page";
+import RoomsPage from "@/pages/rooms-page";
 import AISettingsPage from "@/pages/ai-settings-page";
 import KnowledgeBasePage from "@/pages/knowledge-base-page";
 import InstallPage from "@/pages/install-page";
@@ -82,6 +83,7 @@ function Router() {
         <ProtectedRoute path="/calendar" component={CalendarPage} />
         <ProtectedRoute path="/meetings" component={MeetingsPage} />
         <ProtectedRoute path="/meetings/:meetingId" component={MeetingRoomPage} />
+        <ProtectedRoute path="/rooms" component={RoomsPage} />
         <ProtectedRoute path="/knowledge-base" component={KnowledgeBasePage} />
         <ProtectedRoute path="/timesheets" component={TimesheetsPage} />
         <ProtectedRoute path="/daily-pulse" component={DailyPulsePage} />
