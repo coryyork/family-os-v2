@@ -68,6 +68,7 @@ const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 
   { name: "Headlines", icon: Newspaper, href: "/headlines", count: null },
   { name: "Calendar", icon: Calendar, href: "/calendar", count: null },
   { name: "Meetings", icon: Video, href: "/meetings", count: null },
+  { name: "Rooms", icon: Video, href: "/rooms", count: null },
   { name: "Process Mapper", icon: GitBranch, href: "/process-maps", count: null },
 ];
 
