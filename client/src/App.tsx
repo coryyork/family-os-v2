@@ -9,11 +9,9 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { TeamProvider } from "@/contexts/team-context";
 import { AIProvider } from "@/contexts/ai-context";
 import { UIInteractionProvider } from "@/contexts/ui-interaction-context";
-import { VideoProvider, useVideo } from "@/contexts/VideoContext";
 import { AIChatWidget } from "@/components/ai-chat-widget";
 import { VoiceAssistant } from "@/components/voice-assistant";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
-import { FloatingVideoChat } from "@/components/FloatingVideoChat";
 import { useAI } from "@/contexts/ai-context";
 import { useEffect } from "react";
 import { HelmetProvider } from 'react-helmet-async';
@@ -56,7 +54,6 @@ import AdminAccountsPage from "@/pages/admin-accounts-page";
 function Router() {
   const { user } = useAuth();
   const { isVoiceEnabled } = useAI();
-  const { isCallActive, endCall } = useVideo();
   
   return (
     <>
@@ -103,13 +100,6 @@ function Router() {
       {user && <AIChatWidget />}
       {/* Voice Assistant - only when enabled and authenticated */}
       {user && isVoiceEnabled && <VoiceAssistant />}
-      {/* Floating Video Chat - show when call is active */}
-      {user && isCallActive && (
-        <FloatingVideoChat
-          userName={user.name || user.email}
-          onClose={endCall}
-        />
-      )}
       {/* PWA Install Prompt - show globally when needed */}
       <PWAInstallPrompt />
     </>
@@ -141,10 +131,8 @@ function App() {
               <TeamProvider>
                 <AIProvider>
                   <UIInteractionProvider>
-                    <VideoProvider>
-                      <Toaster />
-                      <Router />
-                    </VideoProvider>
+                    <Toaster />
+                    <Router />
                   </UIInteractionProvider>
                 </AIProvider>
               </TeamProvider>

@@ -610,55 +610,17 @@ export function registerRoutes(app: Express): Server {
         return res.status(403).json({ error: "Only company admins and team leaders can update teams" });
       }
       
-      // Validate updates - only allow name, description, isPrivate, and googleChatWebhookUrl
+      // Validate updates - only allow name, description, and isPrivate
       const updateSchema = z.object({
         name: z.string().min(1).optional(),
         description: z.string().optional(),
         isPrivate: z.boolean().optional(),
-        googleChatWebhookUrl: z.string().url().optional().nullable(),
       });
       
       const validatedUpdates = updateSchema.parse(req.body);
       
       const updatedTeam = await storage.updateTeam(teamId, validatedUpdates);
       res.json(updatedTeam);
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  // Test Google Chat webhook
-  app.post("/api/teams/:teamId/test-google-chat-webhook", requireAuth, async (req, res, next) => {
-    try {
-      const { teamId } = req.params;
-      
-      // Verify team exists and belongs to user's company
-      const team = await storage.getTeam(teamId);
-      if (!team) {
-        return res.status(404).json({ error: "Team not found" });
-      }
-      
-      if (team.companyId !== req.user!.companyId) {
-        return res.status(403).json({ error: "Not authorized" });
-      }
-      
-      // Check if user is company admin or team leader
-      if (req.user!.role !== 'company_admin' && team.leaderId !== req.user!.id) {
-        return res.status(403).json({ error: "Only company admins and team leaders can test webhooks" });
-      }
-      
-      if (!team.googleChatWebhookUrl) {
-        return res.status(400).json({ error: "No webhook URL configured for this team" });
-      }
-      
-      const { testGoogleChatWebhook } = await import('./google-chat.js');
-      const success = await testGoogleChatWebhook(team.googleChatWebhookUrl);
-      
-      if (success) {
-        res.json({ success: true, message: "Test message sent successfully" });
-      } else {
-        res.status(500).json({ error: "Failed to send test message" });
-      }
     } catch (error) {
       next(error);
     }
@@ -6583,52 +6545,6 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
       const userId = req.user!.id;
       await storage.deleteGoogleCalendarConnection(userId);
       res.json({ success: true, message: "Google Calendar disconnected successfully" });
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  // ===== DAILY.CO VIDEO CHAT API ENDPOINTS =====
-  
-  app.post("/api/video/room", requireAuth, async (req, res, next) => {
-    try {
-      const user = req.user!;
-      const companyId = user.companyId;
-      
-      // Import the daily-video module
-      const { getOrCreateDailyRoom } = await import("./daily-video");
-      
-      // Create a unique room name based on company ID - one room per company
-      const roomName = `company-${companyId}`;
-      const room = await getOrCreateDailyRoom(roomName);
-      
-      res.json({ 
-        roomName: room.name, 
-        roomUrl: room.url 
-      });
-    } catch (error) {
-      next(error);
-    }
-  });
-  
-  app.post("/api/video/token", requireAuth, async (req, res, next) => {
-    try {
-      const user = req.user!;
-      const companyId = user.companyId;
-      
-      // Import the daily-video module
-      const { createMeetingToken } = await import("./daily-video");
-      
-      // Create a unique room name based on company ID
-      const roomName = `company-${companyId}`;
-      const userName = user.name || user.email;
-      
-      // Company admins are owners in the video call
-      const isOwner = user.role === 'admin';
-      
-      const token = await createMeetingToken(roomName, userName, isOwner);
-      
-      res.json({ token, roomName });
     } catch (error) {
       next(error);
     }

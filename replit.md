@@ -57,8 +57,6 @@ Preferred communication style: Simple, everyday language.
 - **Goal Scorecards**: Dedicated scorecards for tracking metrics specific to individual goals, including creation, measurable management, data entry, period filtering, and visual feedback.
 - **Todo File Attachments**: Complete file upload/download system for todos with object storage integration, including two-step upload process, file size validation (25MB limit), team access control, signed download URLs, and uploader-only delete permissions.
 - **Limitless AI Integration**: Complete integration with Limitless wearable life log recordings featuring accurate date filtering (startDate, endDate, timezone), timezone-aware timestamp formatting, comprehensive speaker identification (buildSpeakerMap function tracks speakers by identifier with name persistence, child node inheritance, and name-only fallback support), structured speaker metadata (speakers array and speakerSummary), and relative date parsing ("yesterday", "last week", etc.).
-- **Google Chat Webhook Notifications**: Team-based webhook integration for sending rich card notifications to Google Chat spaces when todos are assigned, including configuration UI in team settings with test functionality.
-- **Daily.co Floating Video Chat**: Company-wide video bridge for real-time collaboration with floating, draggable video interface powered by Daily.co, featuring a single persistent company room that anyone can join, token-based authentication, camera/mic controls, minimize/expand functionality, proper session cleanup on close, and integrated video button in the header.
 
 # External Dependencies
 
@@ -97,6 +95,3 @@ Preferred communication style: Simple, everyday language.
 ## Email Integration
 - **@sendgrid/mail**: SendGrid email service.
 - **multer**: Multipart form data handling for inbound emails.
-
-## Video Integration
-- **@daily-co/daily-js**: Daily.co video calling SDK for real-time team collaboration.

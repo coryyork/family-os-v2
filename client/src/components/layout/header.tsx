@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Plus, Download, Mic, MicOff, RefreshCw, Video } from "lucide-react";
+import { Plus, Download, Mic, MicOff, RefreshCw } from "lucide-react";
 import { NotificationsCenter } from "@/components/notifications/notifications-center";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -7,7 +7,6 @@ import { usePWAInstall } from "@/hooks/use-pwa-install";
 import { Link } from "wouter";
 import { SuperSearch } from "@/components/search/super-search";
 import { useAI } from "@/contexts/ai-context";
-import { useVideo } from "@/contexts/VideoContext";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
@@ -24,7 +23,6 @@ interface HeaderProps {
 export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamChange, user }: HeaderProps) {
   const pwa = usePWAInstall();
   const { isVoiceEnabled, isVoiceConnected, setVoiceEnabled } = useAI();
-  const { isCallActive, startCall } = useVideo();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -43,22 +41,6 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
         description: "All data has been updated.",
       });
     }, 500);
-  };
-
-  const handleStartCall = () => {
-    if (isCallActive) {
-      toast({
-        title: "Call already active",
-        description: "You're already in a video call.",
-      });
-      return;
-    }
-    
-    startCall();
-    toast({
-      title: "Starting call...",
-      description: "Connecting to company video bridge.",
-    });
   };
 
   return (
@@ -96,27 +78,6 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
             data-testid="button-refresh"
           >
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-          </Button>
-          
-          {/* Video Call Button - company-wide video bridge */}
-          <Button
-            onClick={handleStartCall}
-            variant={isCallActive ? "default" : "outline"}
-            size="sm"
-            className={`relative ${
-              isCallActive 
-                ? 'bg-primary text-primary-foreground hover:opacity-90' 
-                : 'border-primary/20 hover:border-primary/40'
-            }`}
-            data-testid="button-start-call"
-          >
-            <Video className="w-4 h-4" />
-            {isCallActive && (
-              <span 
-                className="absolute -top-1 -right-1 w-2 h-2 bg-green-500 rounded-full animate-pulse" 
-                data-testid="status-call-active"
-              />
-            )}
           </Button>
           
           <ThemeToggle />
