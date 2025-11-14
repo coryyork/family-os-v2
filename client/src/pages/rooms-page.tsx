@@ -88,8 +88,20 @@ export default function RoomsPage() {
     },
     onError: (error: any) => {
       const message = error?.message || "Failed to create room";
+      const status = error?.status || error?.response?.status;
       
-      if (message.includes("Invalid Daily.co API key")) {
+      // Check for authentication issues first
+      if (status === 401 || message.includes("Authentication required")) {
+        toast({
+          title: "Session expired",
+          description: "Your session has expired. Please refresh the page and log in again.",
+          variant: "destructive",
+        });
+        // Optionally reload the page to trigger re-authentication
+        setTimeout(() => {
+          window.location.reload();
+        }, 2000);
+      } else if (message.includes("Invalid Daily.co API key")) {
         toast({
           title: "Invalid API Key",
           description: "The Daily.co API key is invalid. Please contact your administrator to update the DAILY_API_KEY.",
@@ -126,11 +138,26 @@ export default function RoomsPage() {
       });
     },
     onError: (error: any) => {
-      toast({
-        title: "Error",
-        description: error?.message || "Failed to delete room",
-        variant: "destructive",
-      });
+      const message = error?.message || "Failed to delete room";
+      const status = error?.status || error?.response?.status;
+      
+      // Check for authentication issues
+      if (status === 401 || message.includes("Authentication required")) {
+        toast({
+          title: "Session expired",
+          description: "Your session has expired. Please refresh the page and log in again.",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.reload();
+        }, 2000);
+      } else {
+        toast({
+          title: "Error",
+          description: message,
+          variant: "destructive",
+        });
+      }
     },
   });
 
