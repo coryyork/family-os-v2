@@ -6588,6 +6588,72 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
     }
   });
 
+  // ===== DAILY.CO VIDEO CHAT API ENDPOINTS =====
+  
+  app.post("/api/video/room", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.body;
+      const userId = req.user!.id;
+      
+      if (!teamId) {
+        return res.status(400).json({ message: "Team ID is required" });
+      }
+      
+      // SECURITY: Check user access to team
+      if (!await checkUserAccessToTeam(userId, teamId, req.user!.companyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
+      // Import the daily-video module
+      const { getOrCreateDailyRoom } = await import("./daily-video");
+      
+      // Create a unique room name based on team ID
+      const roomName = `team-${teamId}`;
+      const room = await getOrCreateDailyRoom(roomName);
+      
+      res.json({ 
+        roomName: room.name, 
+        roomUrl: room.url 
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+  
+  app.post("/api/video/token", requireAuth, async (req, res, next) => {
+    try {
+      const { teamId } = req.body;
+      const userId = req.user!.id;
+      const user = req.user!;
+      
+      if (!teamId) {
+        return res.status(400).json({ message: "Team ID is required" });
+      }
+      
+      // SECURITY: Check user access to team
+      if (!await checkUserAccessToTeam(userId, teamId, user.companyId)) {
+        return res.status(403).json({ message: "Access denied to this team" });
+      }
+      
+      // Import the daily-video module
+      const { createMeetingToken } = await import("./daily-video");
+      
+      // Create a unique room name based on team ID
+      const roomName = `team-${teamId}`;
+      const userName = user.name || user.email;
+      
+      // Team leaders and company admins are owners in the video call
+      const team = await storage.getTeamById(teamId);
+      const isOwner = team?.leaderId === userId || user.role === 'admin';
+      
+      const token = await createMeetingToken(roomName, userName, isOwner);
+      
+      res.json({ token, roomName });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // ===== MEETING SYSTEM API ENDPOINTS =====
 
   // 1. MEETING TYPES ENDPOINTS
