@@ -455,7 +455,7 @@ export default function ScorecardMetricsDashboard() {
   };
 
   const renderMetricTable = (periodType: string, periodMetrics: ExtendedScorecardLineItem[]) => {
-    const periods = generateDatePeriods(periodType, 6);
+    const periods = generateDatePeriods(periodType, periodCount);
     
     return (
       <div key={periodType} className="mb-8">
@@ -617,7 +617,7 @@ export default function ScorecardMetricsDashboard() {
         {/* Mobile View */}
         <div className="md:hidden space-y-4">
           {periodMetrics.map((metric) => {
-            const mobilePeriods = generateDatePeriods(periodType, 4);
+            const mobilePeriods = generateDatePeriods(periodType, Math.min(4, periodCount));
             
             return (
               <div key={metric.id} className="border rounded-lg p-4 space-y-3">
