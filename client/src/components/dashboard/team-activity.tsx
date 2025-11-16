@@ -15,6 +15,10 @@ type ActivityWithUser = TeamActivityType & {
     id: string;
     name: string;
   };
+  team?: {
+    id: string;
+    name: string;
+  };
 };
 
 function getActivityIcon(action: string) {
@@ -170,6 +174,14 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
                     )}
                     
                     <div className="flex items-center space-x-2 mt-1">
+                      {isAllTeams && activity.team && (
+                        <>
+                          <Badge variant="outline" className="text-xs px-2 py-0">
+                            {activity.team.name}
+                          </Badge>
+                          <span className="text-muted-foreground">•</span>
+                        </>
+                      )}
                       <Calendar className="h-3 w-3 text-muted-foreground" />
                       <span className="text-xs text-muted-foreground">
                         {activity.createdAt ? formatTimeAgo(typeof activity.createdAt === 'string' ? activity.createdAt : activity.createdAt.toISOString()) : 'Unknown time'}
