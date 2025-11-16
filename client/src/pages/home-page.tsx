@@ -30,14 +30,14 @@ export default function HomePage() {
     queryKey: ["/api/user"],
   });
 
+  // My Day Zero always shows ALL teams data, independent of team selector
   const { data: dashboardStats, isLoading: statsLoading } = useQuery<{
     activeGoals: number;
     openTodos: number;
     openIssues: number;
     criticalIssues: number;
   }>({
-    queryKey: ["/api/dashboard/stats", selectedTeamId],
-    enabled: !!selectedTeamId,
+    queryKey: ["/api/dashboard/stats", "ALL"],
   });
 
   // Show phone number prompt if user doesn't have one
@@ -50,14 +50,6 @@ export default function HomePage() {
       return () => clearTimeout(timer);
     }
   }, [currentUser]);
-
-  // Auto-select first team if none is selected
-  useEffect(() => {
-    if (!selectedTeamId && teams && teams.length > 0) {
-      console.log("Auto-selecting first team:", teams[0].name);
-      handleTeamChange(teams[0].id);
-    }
-  }, [selectedTeamId, teams, handleTeamChange]);
 
   // Refresh active timers when visiting My Day Zero page
   useEffect(() => {
@@ -119,14 +111,14 @@ export default function HomePage() {
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
             {/* Left column - wider */}
             <div className="md:col-span-1 xl:col-span-2 space-y-6">
-              <TeamActivity teamId={selectedTeamId} />
-              <TeamMemberTodos teamId={selectedTeamId} />
+              <TeamActivity teamId="ALL" />
+              <TeamMemberTodos teamId="ALL" />
             </div>
             
             {/* Right column - narrower */}
             <div className="md:col-span-1 xl:col-span-1 flex flex-col gap-6">
               <div className="order-1">
-                <MyTodos teamId={selectedTeamId} />
+                <MyTodos teamId="ALL" />
               </div>
               <div className="order-2">
                 <UserCalendarWidget />
@@ -138,8 +130,8 @@ export default function HomePage() {
           <ScorecardMetricsDashboard />
           
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <RecentGoals teamId={selectedTeamId} />
-            <MyAssignedIssues teamId={selectedTeamId} />
+            <RecentGoals teamId="ALL" />
+            <MyAssignedIssues teamId="ALL" />
           </div>
         </main>
       </div>
@@ -160,13 +152,13 @@ export default function HomePage() {
             queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/todos`] });
             queryClient.invalidateQueries({ queryKey: ['/api/dashboard/team-todos'] });
           } else if (type === 'issue') {
-            queryClient.invalidateQueries({ queryKey: ['/api/teams', selectedTeamId, 'issues'] });
+            queryClient.invalidateQueries({ queryKey: ['/api/teams', 'ALL', 'issues'] });
           } else if (type === 'headline') {
             queryClient.invalidateQueries({ queryKey: ['/api/headlines'] });
           }
           
-          // Refresh dashboard stats
-          queryClient.invalidateQueries({ queryKey: ['/api/dashboard/stats', selectedTeamId] });
+          // Refresh dashboard stats for My Day Zero (always uses ALL)
+          queryClient.invalidateQueries({ queryKey: ['/api/dashboard/stats', 'ALL'] });
         }}
         selectedTeamId={selectedTeamId}
       />
