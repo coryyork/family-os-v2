@@ -90,6 +90,7 @@ export default function ScorecardsPage() {
   const [quickScorecardName, setQuickScorecardName] = useState("");
   const [quickScorecardPeriod, setQuickScorecardPeriod] = useState("weekly");
   const [periodFilter, setPeriodFilter] = useState<string>("all");
+  const [periodCount, setPeriodCount] = useState<number>(10);
   
   // Modal and form states
   const [selectedScorecard, setSelectedScorecard] = useState<Scorecard | null>(null);
@@ -1143,58 +1144,77 @@ export default function ScorecardsPage() {
               {/* Filter and Sort Controls */}
               {scorecards && scorecards.length > 0 && (
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                  {/* Period Filter */}
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm text-muted-foreground">Filter:</span>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        variant={periodFilter === "all" ? "default" : "outline"}
-                        size="sm"
-                        onClick={() => setPeriodFilter("all")}
-                        data-testid="button-filter-all"
-                      >
-                        All
-                      </Button>
-                      <Button
-                        variant={periodFilter === "daily" ? "default" : "outline"}
-                        size="sm"
-                        onClick={() => setPeriodFilter("daily")}
-                        data-testid="button-filter-daily"
-                      >
-                        Daily
-                      </Button>
-                      <Button
-                        variant={periodFilter === "weekly" ? "default" : "outline"}
-                        size="sm"
-                        onClick={() => setPeriodFilter("weekly")}
-                        data-testid="button-filter-weekly"
-                      >
-                        Weekly
-                      </Button>
-                      <Button
-                        variant={periodFilter === "monthly" ? "default" : "outline"}
-                        size="sm"
-                        onClick={() => setPeriodFilter("monthly")}
-                        data-testid="button-filter-monthly"
-                      >
-                        Monthly
-                      </Button>
-                      <Button
-                        variant={periodFilter === "quarterly" ? "default" : "outline"}
-                        size="sm"
-                        onClick={() => setPeriodFilter("quarterly")}
-                        data-testid="button-filter-quarterly"
-                      >
-                        Quarterly
-                      </Button>
-                      <Button
-                        variant={periodFilter === "annual" ? "default" : "outline"}
-                        size="sm"
-                        onClick={() => setPeriodFilter("annual")}
-                        data-testid="button-filter-annual"
-                      >
-                        Annual
-                      </Button>
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 flex-wrap">
+                    {/* Period Filter */}
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm text-muted-foreground">Filter:</span>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          variant={periodFilter === "all" ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setPeriodFilter("all")}
+                          data-testid="button-filter-all"
+                        >
+                          All
+                        </Button>
+                        <Button
+                          variant={periodFilter === "daily" ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setPeriodFilter("daily")}
+                          data-testid="button-filter-daily"
+                        >
+                          Daily
+                        </Button>
+                        <Button
+                          variant={periodFilter === "weekly" ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setPeriodFilter("weekly")}
+                          data-testid="button-filter-weekly"
+                        >
+                          Weekly
+                        </Button>
+                        <Button
+                          variant={periodFilter === "monthly" ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setPeriodFilter("monthly")}
+                          data-testid="button-filter-monthly"
+                        >
+                          Monthly
+                        </Button>
+                        <Button
+                          variant={periodFilter === "quarterly" ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setPeriodFilter("quarterly")}
+                          data-testid="button-filter-quarterly"
+                        >
+                          Quarterly
+                        </Button>
+                        <Button
+                          variant={periodFilter === "annual" ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setPeriodFilter("annual")}
+                          data-testid="button-filter-annual"
+                        >
+                          Annual
+                        </Button>
+                      </div>
+                    </div>
+
+                    {/* Period Count Selector */}
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm text-muted-foreground">Show:</span>
+                      <Select value={periodCount.toString()} onValueChange={(value) => setPeriodCount(parseInt(value))}>
+                        <SelectTrigger className="w-[140px] h-9" data-testid="select-period-count">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="10">10 periods</SelectItem>
+                          <SelectItem value="20">20 periods</SelectItem>
+                          <SelectItem value="30">30 periods</SelectItem>
+                          <SelectItem value="52">52 periods</SelectItem>
+                          <SelectItem value="90">90 periods</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
                   </div>
 
@@ -1407,7 +1427,7 @@ export default function ScorecardsPage() {
                                         <span className="text-muted-foreground">Total:</span>
                                         <span className="font-medium text-blue-600 dark:text-blue-400">
                                           {(() => {
-                                            const total = generateDatePeriods(scorecard.period).reduce((sum, period) => {
+                                            const total = generateDatePeriods(scorecard.period, periodCount).reduce((sum, period) => {
                                               const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
                                               const existingEntry = entries.find((e: any) => 
                                                 e.lineItemId === assignment.lineItem.id && 
@@ -1425,7 +1445,7 @@ export default function ScorecardsPage() {
 
                                   {/* Data input grid - latest 6 periods first */}
                                   <div className="grid grid-cols-2 gap-2">
-                                    {generateDatePeriods(scorecard.period, 6).map((period, periodIndex) => {
+                                    {generateDatePeriods(scorecard.period, Math.min(6, periodCount)).map((period, periodIndex) => {
                                       const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
                                       const existingEntry = entries.find((e: any) => 
                                         e.lineItemId === assignment.lineItem.id && 
@@ -1529,7 +1549,7 @@ export default function ScorecardsPage() {
                                       </div>
                                     </th>
                                   )}
-                                  {generateDatePeriods(scorecard.period).map((period) => (
+                                  {generateDatePeriods(scorecard.period, periodCount).map((period) => (
                                     <th key={period.dateKey} className="text-center p-3 font-medium" style={{ width: '140px' }}>
                                       <div className="text-xs text-muted-foreground">
                                         {period.displayDate}
@@ -1597,7 +1617,7 @@ export default function ScorecardsPage() {
                                           <div className="flex items-center">
                                             {(() => {
                                               // Calculate current progress from total of all entries
-                                              const currentTotal = generateDatePeriods(scorecard.period).reduce((sum, period) => {
+                                              const currentTotal = generateDatePeriods(scorecard.period, periodCount).reduce((sum, period) => {
                                                 const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
                                                 const existingEntry = entries.find((e: any) => 
                                                   e.lineItemId === assignment.lineItem.id && 
@@ -1703,7 +1723,7 @@ export default function ScorecardsPage() {
                                       <td className="p-2 bg-blue-50 dark:bg-blue-900/20">
                                         <div className="text-center text-sm font-semibold text-blue-700 dark:text-blue-300 min-h-[2rem] flex items-center justify-center">
                                           {(() => {
-                                            const total = generateDatePeriods(scorecard.period).reduce((sum, period) => {
+                                            const total = generateDatePeriods(scorecard.period, periodCount).reduce((sum, period) => {
                                               const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
                                               const existingEntry = entries.find((e: any) => 
                                                 e.lineItemId === assignment.lineItem.id && 
@@ -1723,7 +1743,7 @@ export default function ScorecardsPage() {
                                       <td className="p-2 bg-green-50 dark:bg-green-900/20">
                                         <div className="text-center text-sm font-semibold text-green-700 dark:text-green-300 min-h-[2rem] flex items-center justify-center">
                                           {(() => {
-                                            const values = generateDatePeriods(scorecard.period).map(period => {
+                                            const values = generateDatePeriods(scorecard.period, periodCount).map(period => {
                                               const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
                                               const existingEntry = entries.find((e: any) => 
                                                 e.lineItemId === assignment.lineItem.id && 
@@ -1749,7 +1769,7 @@ export default function ScorecardsPage() {
                                       </td>
                                     )}
                                     
-                                    {generateDatePeriods(scorecard.period).map((period, periodIndex) => {
+                                    {generateDatePeriods(scorecard.period, periodCount).map((period, periodIndex) => {
                                       const entryKey = `${assignment.lineItem.id}-${period.dateKey}`;
                                       const existingEntry = entries.find((e: any) => 
                                         e.lineItemId === assignment.lineItem.id && 
