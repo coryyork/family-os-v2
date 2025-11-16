@@ -3,6 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { format, subDays, subWeeks, subMonths, subQuarters, subYears, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, startOfYear, endOfYear, startOfDay, endOfDay, parseISO } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BarChart3, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -33,6 +34,9 @@ export default function ScorecardMetricsDashboard() {
 
   // Goal editing state
   const [editingGoals, setEditingGoals] = useState<Record<string, string>>({});
+
+  // Period count for historical data
+  const [periodCount, setPeriodCount] = useState<number>(10);
 
   // Fetch user's scorecard line items
   const { data: metrics = [], isLoading: metricsLoading } = useQuery<ExtendedScorecardLineItem[]>({
@@ -741,10 +745,27 @@ export default function ScorecardMetricsDashboard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <BarChart3 className="h-5 w-5" />
-          My Scorecard Metrics
-        </CardTitle>
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <CardTitle className="flex items-center gap-2">
+            <BarChart3 className="h-5 w-5" />
+            My Scorecard Metrics
+          </CardTitle>
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-muted-foreground">Show:</span>
+            <Select value={periodCount.toString()} onValueChange={(value) => setPeriodCount(parseInt(value))}>
+              <SelectTrigger className="w-[140px] h-9" data-testid="select-period-count-dashboard">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="10">10 periods</SelectItem>
+                <SelectItem value="20">20 periods</SelectItem>
+                <SelectItem value="30">30 periods</SelectItem>
+                <SelectItem value="52">52 periods</SelectItem>
+                <SelectItem value="90">90 periods</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
       </CardHeader>
       <CardContent className="overflow-x-auto">
         {sortedPeriods.length > 0 ? (
