@@ -372,6 +372,36 @@ export const teamActivities = pgTable("team_activities", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Activity Likes table (for My Day Zero feed social engagement)
+export const activityLikes = pgTable("activity_likes", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  activityId: varchar("activity_id").references(() => teamActivities.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  // Unique constraint to prevent duplicate likes
+  uniqueActivityLike: unique().on(table.activityId, table.userId),
+  // Index for efficient counting and querying
+  activityIdIdx: sql`CREATE INDEX IF NOT EXISTS "activity_likes_activity_id_idx" ON "activity_likes" ("activity_id")`,
+  userIdIdx: sql`CREATE INDEX IF NOT EXISTS "activity_likes_user_id_idx" ON "activity_likes" ("user_id")`,
+}));
+
+// Activity Comments table (for My Day Zero feed social engagement with nested replies)
+export const activityComments = pgTable("activity_comments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  activityId: varchar("activity_id").references(() => teamActivities.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  content: text("content").notNull(),
+  parentCommentId: varchar("parent_comment_id"), // For nested replies - references another comment
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => ({
+  // Index for efficient querying
+  activityIdIdx: sql`CREATE INDEX IF NOT EXISTS "activity_comments_activity_id_idx" ON "activity_comments" ("activity_id")`,
+  parentCommentIdIdx: sql`CREATE INDEX IF NOT EXISTS "activity_comments_parent_comment_id_idx" ON "activity_comments" ("parent_comment_id")`,
+  userIdIdx: sql`CREATE INDEX IF NOT EXISTS "activity_comments_user_id_idx" ON "activity_comments" ("user_id")`,
+}));
+
 // Time Entries table
 export const timeEntries = pgTable("time_entries", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -1092,7 +1122,7 @@ export type TodoFile = typeof todoFiles.$inferSelect;
 export type InsertTodoFile = z.infer<typeof insertTodoFileSchema>;
 
 // Team Activities relations
-export const teamActivitiesRelations = relations(teamActivities, ({ one }) => ({
+export const teamActivitiesRelations = relations(teamActivities, ({ one, many }) => ({
   team: one(teams, {
     fields: [teamActivities.teamId],
     references: [teams.id],
@@ -1100,6 +1130,40 @@ export const teamActivitiesRelations = relations(teamActivities, ({ one }) => ({
   user: one(users, {
     fields: [teamActivities.userId],
     references: [users.id],
+  }),
+  likes: many(activityLikes),
+  comments: many(activityComments),
+}));
+
+// Activity Likes relations
+export const activityLikesRelations = relations(activityLikes, ({ one }) => ({
+  activity: one(teamActivities, {
+    fields: [activityLikes.activityId],
+    references: [teamActivities.id],
+  }),
+  user: one(users, {
+    fields: [activityLikes.userId],
+    references: [users.id],
+  }),
+}));
+
+// Activity Comments relations
+export const activityCommentsRelations = relations(activityComments, ({ one, many }) => ({
+  activity: one(teamActivities, {
+    fields: [activityComments.activityId],
+    references: [teamActivities.id],
+  }),
+  user: one(users, {
+    fields: [activityComments.userId],
+    references: [users.id],
+  }),
+  parentComment: one(activityComments, {
+    fields: [activityComments.parentCommentId],
+    references: [activityComments.id],
+    relationName: "parentReply",
+  }),
+  replies: many(activityComments, {
+    relationName: "parentReply",
   }),
 }));
 
@@ -1140,6 +1204,25 @@ export const insertTeamActivitySchema = createInsertSchema(teamActivities).omit(
 
 export type TeamActivity = typeof teamActivities.$inferSelect;
 export type InsertTeamActivity = z.infer<typeof insertTeamActivitySchema>;
+
+// Activity Likes schema and types
+export const insertActivityLikeSchema = createInsertSchema(activityLikes).omit({ 
+  id: true, 
+  createdAt: true 
+});
+
+export type ActivityLike = typeof activityLikes.$inferSelect;
+export type InsertActivityLike = z.infer<typeof insertActivityLikeSchema>;
+
+// Activity Comments schema and types
+export const insertActivityCommentSchema = createInsertSchema(activityComments).omit({ 
+  id: true, 
+  createdAt: true,
+  updatedAt: true 
+});
+
+export type ActivityComment = typeof activityComments.$inferSelect;
+export type InsertActivityComment = z.infer<typeof insertActivityCommentSchema>;
 
 // Organizational Chart Seats schema and types
 export const insertOrgChartSeatSchema = createInsertSchema(orgChartSeats).omit({ 
