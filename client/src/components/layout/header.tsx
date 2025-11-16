@@ -138,9 +138,14 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
           <div className="bg-background rounded-lg border border-border shadow-sm p-3">
             <Select value={selectedTeamId} onValueChange={onTeamChange}>
               <SelectTrigger className="w-full border-2 border-primary/20 hover:border-primary/40 focus:border-primary bg-background font-medium" data-testid="select-team-mobile">
-                <SelectValue placeholder="Select a team" />
+                <SelectValue placeholder="Select a team">
+                  {selectedTeamId === "ALL" ? "🏢 All Teams" : teams.find(t => t.id === selectedTeamId)?.name || "Select a team"}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="ALL" data-testid="team-option-mobile-all">
+                  <span className="font-medium">🏢 All Teams</span>
+                </SelectItem>
                 {teams.map((team) => (
                   <SelectItem key={team.id} value={team.id} data-testid={`team-option-mobile-${team.id}`}>
                     {team.name}

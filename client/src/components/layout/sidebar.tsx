@@ -380,11 +380,9 @@ function SidebarContent({
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {user?.role === 'company_admin' && (
-                <SelectItem value="ALL" data-testid="team-option-all">
-                  <span className="font-medium">🏢 All Teams</span>
-                </SelectItem>
-              )}
+              <SelectItem value="ALL" data-testid="team-option-all">
+                <span className="font-medium">🏢 All Teams</span>
+              </SelectItem>
               {teams.map((team) => (
                 <SelectItem key={team.id} value={team.id} data-testid={`team-option-${team.id}`}>
                   {team.name}

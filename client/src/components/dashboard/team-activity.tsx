@@ -102,8 +102,14 @@ function formatTimeAgo(dateString: string): string {
 }
 
 export default function TeamActivity({ teamId }: TeamActivityProps) {
+  // Use different API endpoint when "ALL" is selected
+  const isAllTeams = teamId === "ALL";
+  const queryKey = isAllTeams 
+    ? ['/api/user/activities'] 
+    : ['/api/teams', teamId, 'activities'];
+  
   const { data: activities, isLoading, error } = useQuery<ActivityWithUser[]>({
-    queryKey: ['/api/teams', teamId, 'activities'],
+    queryKey,
     enabled: !!teamId,
   });
 
