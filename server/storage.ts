@@ -1,6 +1,6 @@
 import { 
   companies, teams, teamMembers, goals, goalTeams, todos, issues, users, dashboardPreferences, notifications,
-  goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, todoFiles, teamActivities, userWorldClocks,
+  goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees,
@@ -21,6 +21,8 @@ import {
   type DashboardPreferences, type InsertDashboardPreferences,
   type Notification, type InsertNotification,
   type TeamActivity, type InsertTeamActivity,
+  type ActivityLike, type InsertActivityLike,
+  type ActivityComment, type InsertActivityComment,
   type UserWorldClock, type InsertUserWorldClock,
   type TodoActivity, type InsertTodoActivity,
   type TodoComment, type InsertTodoComment,
@@ -294,6 +296,19 @@ export interface IStorage {
   getTeamActivities(teamId: string, limit?: number): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'> })[]>;
   createTeamActivity(activity: InsertTeamActivity): Promise<TeamActivity>;
   getUserTeamActivities(userId: string, limit?: number): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'>; team?: Pick<Team, 'id' | 'name'> })[]>;
+  getActivityById(activityId: string): Promise<TeamActivity | undefined>;
+
+  // Activity Likes methods
+  likeActivity(like: InsertActivityLike): Promise<ActivityLike>;
+  unlikeActivity(activityId: string, userId: string): Promise<void>;
+  getActivityLikes(activityId: string): Promise<(ActivityLike & { user: Pick<User, 'id' | 'name'> })[]>;
+  isActivityLikedByUser(activityId: string, userId: string): Promise<boolean>;
+
+  // Activity Comments methods
+  createActivityComment(comment: InsertActivityComment): Promise<ActivityComment & { user: Pick<User, 'id' | 'name'> }>;
+  getActivityComments(activityId: string): Promise<(ActivityComment & { user: Pick<User, 'id' | 'name'>; replies?: (ActivityComment & { user: Pick<User, 'id' | 'name'> })[] })[]>;
+  getCommentById(commentId: string): Promise<ActivityComment | undefined>;
+  deleteActivityComment(commentId: string): Promise<void>;
 
   // World Clocks methods
   getUserWorldClocks(userId: string): Promise<UserWorldClock[]>;
@@ -3019,6 +3034,144 @@ export class DatabaseStorage implements IStorage {
       user: result.user,
       team: result.team,
     }));
+  }
+
+  async getActivityById(activityId: string): Promise<TeamActivity | undefined> {
+    const [result] = await db
+      .select()
+      .from(teamActivities)
+      .where(eq(teamActivities.id, activityId));
+    return result;
+  }
+
+  // Activity Likes methods
+  async likeActivity(like: InsertActivityLike): Promise<ActivityLike> {
+    const [result] = await db
+      .insert(activityLikes)
+      .values(like)
+      .returning();
+    return result;
+  }
+
+  async unlikeActivity(activityId: string, userId: string): Promise<void> {
+    await db
+      .delete(activityLikes)
+      .where(and(
+        eq(activityLikes.activityId, activityId),
+        eq(activityLikes.userId, userId)
+      ));
+  }
+
+  async getActivityLikes(activityId: string): Promise<(ActivityLike & { user: Pick<User, 'id' | 'name'> })[]> {
+    const results = await db
+      .select({
+        like: activityLikes,
+        user: {
+          id: users.id,
+          name: users.name,
+        },
+      })
+      .from(activityLikes)
+      .innerJoin(users, eq(activityLikes.userId, users.id))
+      .where(eq(activityLikes.activityId, activityId))
+      .orderBy(desc(activityLikes.createdAt));
+
+    return results.map(result => ({
+      ...result.like,
+      user: result.user,
+    }));
+  }
+
+  async isActivityLikedByUser(activityId: string, userId: string): Promise<boolean> {
+    const [result] = await db
+      .select()
+      .from(activityLikes)
+      .where(and(
+        eq(activityLikes.activityId, activityId),
+        eq(activityLikes.userId, userId)
+      ));
+    return !!result;
+  }
+
+  // Activity Comments methods
+  async createActivityComment(comment: InsertActivityComment): Promise<ActivityComment & { user: Pick<User, 'id' | 'name'> }> {
+    const [result] = await db
+      .insert(activityComments)
+      .values(comment)
+      .returning();
+
+    // Get user info
+    const [user] = await db
+      .select({
+        id: users.id,
+        name: users.name,
+      })
+      .from(users)
+      .where(eq(users.id, result.userId));
+
+    return {
+      ...result,
+      user,
+    };
+  }
+
+  async getActivityComments(activityId: string): Promise<(ActivityComment & { user: Pick<User, 'id' | 'name'>; replies?: (ActivityComment & { user: Pick<User, 'id' | 'name'> })[] })[]> {
+    const results = await db
+      .select({
+        comment: activityComments,
+        user: {
+          id: users.id,
+          name: users.name,
+        },
+      })
+      .from(activityComments)
+      .innerJoin(users, eq(activityComments.userId, users.id))
+      .where(eq(activityComments.activityId, activityId))
+      .orderBy(activityComments.createdAt);
+
+    const comments = results.map(result => ({
+      ...result.comment,
+      user: result.user,
+    }));
+
+    // Organize comments into tree structure (top-level comments with nested replies)
+    const commentsMap = new Map<string, ActivityComment & { user: Pick<User, 'id' | 'name'>; replies?: (ActivityComment & { user: Pick<User, 'id' | 'name'> })[] }>();
+    const topLevelComments: (ActivityComment & { user: Pick<User, 'id' | 'name'>; replies?: (ActivityComment & { user: Pick<User, 'id' | 'name'> })[] })[] = [];
+
+    // First pass: create map
+    comments.forEach(comment => {
+      commentsMap.set(comment.id, { ...comment, replies: [] });
+    });
+
+    // Second pass: organize into tree
+    comments.forEach(comment => {
+      const commentWithReplies = commentsMap.get(comment.id)!;
+      if (comment.parentCommentId) {
+        const parent = commentsMap.get(comment.parentCommentId);
+        if (parent) {
+          parent.replies = parent.replies || [];
+          parent.replies.push(commentWithReplies);
+        }
+      } else {
+        topLevelComments.push(commentWithReplies);
+      }
+    });
+
+    return topLevelComments;
+  }
+
+  async getCommentById(commentId: string): Promise<ActivityComment | undefined> {
+    const [result] = await db
+      .select()
+      .from(activityComments)
+      .where(eq(activityComments.id, commentId));
+    return result;
+  }
+
+  async deleteActivityComment(commentId: string): Promise<void> {
+    await db
+      .delete(activityComments)
+      .where(eq(activityComments.id, commentId));
   }
 
   // World Clocks methods

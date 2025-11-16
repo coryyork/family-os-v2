@@ -884,6 +884,135 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Like an activity
+  app.post("/api/activities/:activityId/like", requireAuth, async (req, res, next) => {
+    try {
+      const { activityId } = req.params;
+      const userId = req.user!.id;
+      
+      const like = await storage.likeActivity({ activityId, userId });
+      
+      // Get the activity to find the owner for notification
+      const activity = await storage.getActivityById(activityId);
+      if (activity && activity.userId !== userId) {
+        await storage.createNotification({
+          userId: activity.userId,
+          type: "activity_liked",
+          message: `${req.user!.name} liked your activity`,
+          metadata: { activityId, likedBy: userId }
+        });
+      }
+      
+      res.json(like);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Unlike an activity
+  app.delete("/api/activities/:activityId/like", requireAuth, async (req, res, next) => {
+    try {
+      const { activityId } = req.params;
+      const userId = req.user!.id;
+      
+      await storage.unlikeActivity(activityId, userId);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get likes for an activity
+  app.get("/api/activities/:activityId/likes", requireAuth, async (req, res, next) => {
+    try {
+      const { activityId } = req.params;
+      const likes = await storage.getActivityLikes(activityId);
+      res.json(likes);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get comments for an activity
+  app.get("/api/activities/:activityId/comments", requireAuth, async (req, res, next) => {
+    try {
+      const { activityId } = req.params;
+      const comments = await storage.getActivityComments(activityId);
+      res.json(comments);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Create a comment on an activity
+  app.post("/api/activities/:activityId/comments", requireAuth, async (req, res, next) => {
+    try {
+      const { activityId } = req.params;
+      const userId = req.user!.id;
+      const { content, parentCommentId } = req.body;
+      
+      const comment = await storage.createActivityComment({
+        activityId,
+        userId,
+        content,
+        parentCommentId: parentCommentId || null
+      });
+      
+      // Get the activity to find the owner for notification
+      const activity = await storage.getActivityById(activityId);
+      
+      // Send notification based on whether it's a reply or new comment
+      if (parentCommentId) {
+        // It's a reply - notify the parent comment author
+        const parentComment = await storage.getCommentById(parentCommentId);
+        if (parentComment && parentComment.userId !== userId) {
+          await storage.createNotification({
+            userId: parentComment.userId,
+            type: "comment_replied",
+            message: `${req.user!.name} replied to your comment`,
+            metadata: { activityId, commentId: comment.id, parentCommentId }
+          });
+        }
+      } else if (activity && activity.userId !== userId) {
+        // It's a new comment - notify the activity owner
+        await storage.createNotification({
+          userId: activity.userId,
+          type: "activity_commented",
+          message: `${req.user!.name} commented on your activity`,
+          metadata: { activityId, commentId: comment.id }
+        });
+      }
+      
+      res.json(comment);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Delete a comment
+  app.delete("/api/comments/:commentId", requireAuth, async (req, res, next) => {
+    try {
+      const { commentId } = req.params;
+      const userId = req.user!.id;
+      
+      // Get the comment to check ownership
+      const comment = await storage.getCommentById(commentId);
+      if (!comment) {
+        return res.status(404).json({ message: "Comment not found" });
+      }
+      
+      // Only the comment author can delete it
+      if (comment.userId !== userId) {
+        return res.status(403).json({ message: "You can only delete your own comments" });
+      }
+      
+      await storage.deleteActivityComment(commentId);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Get team info for invite page (no auth required for public invites)
   app.get("/api/teams/:teamId", async (req, res, next) => {
     try {
