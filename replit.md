@@ -40,6 +40,7 @@ Preferred communication style: Simple, everyday language.
 - Fully responsive meeting experience with always-visible agenda sidebar and dynamic content display.
 - Touch-friendly buttons for accessibility.
 - Responsive layout for widgets, optimizing for horizontal space.
+- **My Day Zero Page**: Team-selector independent - always displays aggregated data from all teams regardless of team selector state. Team selector only affects other pages (Goals, Scorecards, etc.).
 
 ## Technical Implementations
 - **Pulse Metric Feature**: Automatic generation and rollup of daily, weekly, monthly, quarterly, and annual metric versions with goal-based color coding.
