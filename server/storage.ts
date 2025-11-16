@@ -293,9 +293,9 @@ export interface IStorage {
   }>;
 
   // Team Activity methods
-  getTeamActivities(teamId: string, limit?: number): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'> })[]>;
+  getTeamActivities(teamId: string, limit?: number): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'>; likesCount?: number; commentsCount?: number })[]>;
   createTeamActivity(activity: InsertTeamActivity): Promise<TeamActivity>;
-  getUserTeamActivities(userId: string, limit?: number): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'>; team?: Pick<Team, 'id' | 'name'> })[]>;
+  getUserTeamActivities(userId: string, limit?: number): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'>; team?: Pick<Team, 'id' | 'name'>; likesCount?: number; commentsCount?: number })[]>;
   getActivityById(activityId: string): Promise<TeamActivity | undefined>;
 
   // Activity Likes methods
@@ -2970,7 +2970,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Team Activity methods
-  async getTeamActivities(teamId: string, limit: number = 20): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'> })[]> {
+  async getTeamActivities(teamId: string, limit: number = 20): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'>; likesCount?: number; commentsCount?: number })[]> {
     const results = await db
       .select({
         activity: teamActivities,
@@ -2985,10 +2985,29 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(teamActivities.createdAt))
       .limit(limit);
 
-    return results.map(result => ({
-      ...result.activity,
-      user: result.user,
-    }));
+    // Get counts for each activity
+    const activitiesWithCounts = await Promise.all(
+      results.map(async (result) => {
+        const [likesCount] = await db
+          .select({ count: count() })
+          .from(activityLikes)
+          .where(eq(activityLikes.activityId, result.activity.id));
+        
+        const [commentsCount] = await db
+          .select({ count: count() })
+          .from(activityComments)
+          .where(eq(activityComments.activityId, result.activity.id));
+
+        return {
+          ...result.activity,
+          user: result.user,
+          likesCount: likesCount.count,
+          commentsCount: commentsCount.count,
+        };
+      })
+    );
+
+    return activitiesWithCounts;
   }
 
   async createTeamActivity(activity: InsertTeamActivity): Promise<TeamActivity> {
@@ -2999,7 +3018,7 @@ export class DatabaseStorage implements IStorage {
     return result;
   }
 
-  async getUserTeamActivities(userId: string, limit: number = 20): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'>; team?: Pick<Team, 'id' | 'name'> })[]> {
+  async getUserTeamActivities(userId: string, limit: number = 20): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'>; team?: Pick<Team, 'id' | 'name'>; likesCount?: number; commentsCount?: number })[]> {
     // Get user's teams first
     const userTeams = await db
       .select({ teamId: teamMembers.teamId })
@@ -3029,11 +3048,30 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(teamActivities.createdAt))
       .limit(limit);
 
-    return results.map(result => ({
-      ...result.activity,
-      user: result.user,
-      team: result.team,
-    }));
+    // Get counts for each activity
+    const activitiesWithCounts = await Promise.all(
+      results.map(async (result) => {
+        const [likesCount] = await db
+          .select({ count: count() })
+          .from(activityLikes)
+          .where(eq(activityLikes.activityId, result.activity.id));
+        
+        const [commentsCount] = await db
+          .select({ count: count() })
+          .from(activityComments)
+          .where(eq(activityComments.activityId, result.activity.id));
+
+        return {
+          ...result.activity,
+          user: result.user,
+          team: result.team,
+          likesCount: likesCount.count,
+          commentsCount: commentsCount.count,
+        };
+      })
+    );
+
+    return activitiesWithCounts;
   }
 
   async getActivityById(activityId: string): Promise<TeamActivity | undefined> {

@@ -1,10 +1,15 @@
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Activity, CheckCircle, Target, AlertCircle, Users, Clock, Calendar } from "lucide-react";
+import { Activity, CheckCircle, Target, AlertCircle, Users, Clock, Calendar, Heart, MessageCircle } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { useQuery } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { TeamActivity as TeamActivityType } from "@shared/schema";
+import { useAuth } from "@/hooks/use-auth";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { Textarea } from "@/components/ui/textarea";
+import { Separator } from "@/components/ui/separator";
 
 interface TeamActivityProps {
   teamId: string;
@@ -19,6 +24,8 @@ type ActivityWithUser = TeamActivityType & {
     id: string;
     name: string;
   };
+  likesCount?: number;
+  commentsCount?: number;
 };
 
 function getActivityIcon(action: string) {
@@ -105,7 +112,38 @@ function formatTimeAgo(dateString: string): string {
   });
 }
 
+type Comment = {
+  id: string;
+  activityId: string;
+  userId: string;
+  content: string;
+  parentCommentId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  user: {
+    id: string;
+    name: string;
+  };
+  replies?: Comment[];
+};
+
+type Like = {
+  id: string;
+  activityId: string;
+  userId: string;
+  createdAt: string;
+  user: {
+    id: string;
+    name: string;
+  };
+};
+
 export default function TeamActivity({ teamId }: TeamActivityProps) {
+  const { user } = useAuth();
+  const [expandedActivity, setExpandedActivity] = useState<string | null>(null);
+  const [commentText, setCommentText] = useState<{ [key: string]: string }>({});
+  const [replyToComment, setReplyToComment] = useState<{ activityId: string; commentId: string } | null>(null);
+  
   // Use different API endpoint when "ALL" is selected
   const isAllTeams = teamId === "ALL";
   const queryKey = isAllTeams 
@@ -117,6 +155,79 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
     enabled: !!teamId,
   });
 
+  // Fetch likes for expanded activity
+  const { data: likes } = useQuery<Like[]>({
+    queryKey: ['/api/activities', expandedActivity, 'likes'],
+    enabled: !!expandedActivity,
+  });
+
+  // Fetch comments for expanded activity
+  const { data: comments } = useQuery<Comment[]>({
+    queryKey: ['/api/activities', expandedActivity, 'comments'],
+    enabled: !!expandedActivity,
+  });
+
+  // Check if current user has liked the expanded activity
+  const hasLiked = likes?.some(like => like.userId === user?.id) || false;
+
+  // Like mutation
+  const likeMutation = useMutation({
+    mutationFn: (activityId: string) => 
+      apiRequest(`/api/activities/${activityId}/like`, {
+        method: 'POST',
+      }),
+    onSuccess: (_, activityId) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/activities', activityId, 'likes'] });
+      queryClient.invalidateQueries({ queryKey });
+    },
+  });
+
+  // Unlike mutation
+  const unlikeMutation = useMutation({
+    mutationFn: (activityId: string) => 
+      apiRequest(`/api/activities/${activityId}/like`, {
+        method: 'DELETE',
+      }),
+    onSuccess: (_, activityId) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/activities', activityId, 'likes'] });
+      queryClient.invalidateQueries({ queryKey });
+    },
+  });
+
+  // Comment mutation
+  const commentMutation = useMutation({
+    mutationFn: ({ activityId, content, parentCommentId }: { activityId: string; content: string; parentCommentId?: string }) => 
+      apiRequest(`/api/activities/${activityId}/comments`, {
+        method: 'POST',
+        body: JSON.stringify({ content, parentCommentId }),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    onSuccess: (_, { activityId }) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/activities', activityId, 'comments'] });
+      queryClient.invalidateQueries({ queryKey });
+      setCommentText({ ...commentText, [activityId]: '' });
+      setReplyToComment(null);
+    },
+  });
+
+  const handleLikeToggle = (activityId: string) => {
+    if (hasLiked) {
+      unlikeMutation.mutate(activityId);
+    } else {
+      likeMutation.mutate(activityId);
+    }
+  };
+
+  const handleCommentSubmit = (activityId: string) => {
+    const content = commentText[activityId]?.trim();
+    if (!content) return;
+
+    commentMutation.mutate({
+      activityId,
+      content,
+      parentCommentId: replyToComment?.commentId,
+    });
+  };
 
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
@@ -148,46 +259,164 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
           <div className="space-y-4 flex-1 min-h-0 overflow-y-auto pr-2">
             {activities.map((activity) => {
               const IconComponent = getActivityIcon(activity.action);
+              const isExpanded = expandedActivity === activity.id;
+              
               return (
-                <div key={activity.id} className="flex items-start space-x-3 p-3 rounded-lg hover:bg-muted/50 transition-colors">
-                  <Avatar className="h-8 w-8 flex-shrink-0">
-                    <AvatarFallback className="text-xs font-medium">
-                      {getUserInitials(activity.user.name)}
-                    </AvatarFallback>
-                  </Avatar>
-                  
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center space-x-2">
-                      <IconComponent className={`h-4 w-4 ${getActivityColor(activity.action)}`} />
-                      <span className="font-medium text-sm text-foreground">
-                        {activity.user.name}
-                      </span>
-                      <span className="text-sm text-muted-foreground">
-                        {getActivityMessage(activity)}
-                      </span>
-                    </div>
+                <div key={activity.id} className="rounded-lg border border-border bg-card">
+                  <div className="flex items-start space-x-3 p-3">
+                    <Avatar className="h-8 w-8 flex-shrink-0">
+                      <AvatarFallback className="text-xs font-medium">
+                        {getUserInitials(activity.user.name)}
+                      </AvatarFallback>
+                    </Avatar>
                     
-                    {activity.details && (
-                      <p className="text-xs text-muted-foreground mt-1 truncate">
-                        {activity.details}
-                      </p>
-                    )}
-                    
-                    <div className="flex items-center space-x-2 mt-1">
-                      {isAllTeams && activity.team && (
-                        <>
-                          <Badge variant="outline" className="text-xs px-2 py-0">
-                            {activity.team.name}
-                          </Badge>
-                          <span className="text-muted-foreground">•</span>
-                        </>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center space-x-2">
+                        <IconComponent className={`h-4 w-4 ${getActivityColor(activity.action)}`} />
+                        <span className="font-medium text-sm text-foreground">
+                          {activity.user.name}
+                        </span>
+                        <span className="text-sm text-muted-foreground">
+                          {getActivityMessage(activity)}
+                        </span>
+                      </div>
+                      
+                      {activity.details && (
+                        <p className="text-xs text-muted-foreground mt-1 truncate">
+                          {activity.details}
+                        </p>
                       )}
-                      <Calendar className="h-3 w-3 text-muted-foreground" />
-                      <span className="text-xs text-muted-foreground">
-                        {activity.createdAt ? formatTimeAgo(typeof activity.createdAt === 'string' ? activity.createdAt : activity.createdAt.toISOString()) : 'Unknown time'}
-                      </span>
+                      
+                      <div className="flex items-center space-x-2 mt-1">
+                        {isAllTeams && activity.team && (
+                          <>
+                            <Badge variant="outline" className="text-xs px-2 py-0">
+                              {activity.team.name}
+                            </Badge>
+                            <span className="text-muted-foreground">•</span>
+                          </>
+                        )}
+                        <Calendar className="h-3 w-3 text-muted-foreground" />
+                        <span className="text-xs text-muted-foreground">
+                          {activity.createdAt ? formatTimeAgo(typeof activity.createdAt === 'string' ? activity.createdAt : activity.createdAt.toISOString()) : 'Unknown time'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 mt-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 gap-1 text-xs"
+                          onClick={() => {
+                            setExpandedActivity(isExpanded ? null : activity.id);
+                            if (!isExpanded) {
+                              handleLikeToggle(activity.id);
+                            }
+                          }}
+                          data-testid={`button-like-${activity.id}`}
+                        >
+                          <Heart className={`h-3 w-3 ${isExpanded && hasLiked ? 'fill-red-500 text-red-500' : ''}`} />
+                          <span>{activity.likesCount || 0}</span>
+                        </Button>
+
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 gap-1 text-xs"
+                          onClick={() => setExpandedActivity(isExpanded ? null : activity.id)}
+                          data-testid={`button-comment-${activity.id}`}
+                        >
+                          <MessageCircle className="h-3 w-3" />
+                          <span>{activity.commentsCount || 0}</span>
+                        </Button>
+                      </div>
                     </div>
                   </div>
+
+                  {isExpanded && (
+                    <div className="border-t border-border">
+                      <div className="p-3 space-y-3">
+                        {comments && comments.length > 0 ? (
+                          <div className="space-y-2">
+                            {comments.map((comment) => (
+                              <div key={comment.id} className="space-y-2">
+                                <div className="flex items-start gap-2">
+                                  <Avatar className="h-6 w-6 flex-shrink-0">
+                                    <AvatarFallback className="text-xs">
+                                      {getUserInitials(comment.user.name)}
+                                    </AvatarFallback>
+                                  </Avatar>
+                                  <div className="flex-1">
+                                    <div className="bg-muted rounded-lg p-2">
+                                      <p className="font-medium text-xs">{comment.user.name}</p>
+                                      <p className="text-sm">{comment.content}</p>
+                                    </div>
+                                    <div className="flex items-center gap-2 mt-1">
+                                      <span className="text-xs text-muted-foreground">
+                                        {formatTimeAgo(comment.createdAt)}
+                                      </span>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-5 text-xs"
+                                        onClick={() => setReplyToComment({ activityId: activity.id, commentId: comment.id })}
+                                        data-testid={`button-reply-${comment.id}`}
+                                      >
+                                        Reply
+                                      </Button>
+                                    </div>
+                                    
+                                    {comment.replies && comment.replies.length > 0 && (
+                                      <div className="ml-4 mt-2 space-y-2">
+                                        {comment.replies.map((reply) => (
+                                          <div key={reply.id} className="flex items-start gap-2">
+                                            <Avatar className="h-5 w-5 flex-shrink-0">
+                                              <AvatarFallback className="text-xs">
+                                                {getUserInitials(reply.user.name)}
+                                              </AvatarFallback>
+                                            </Avatar>
+                                            <div className="flex-1">
+                                              <div className="bg-muted rounded-lg p-2">
+                                                <p className="font-medium text-xs">{reply.user.name}</p>
+                                                <p className="text-sm">{reply.content}</p>
+                                              </div>
+                                              <span className="text-xs text-muted-foreground">
+                                                {formatTimeAgo(reply.createdAt)}
+                                              </span>
+                                            </div>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-sm text-muted-foreground text-center py-2">No comments yet</p>
+                        )}
+                        
+                        <div className="flex gap-2">
+                          <Textarea
+                            placeholder={replyToComment ? "Write a reply..." : "Write a comment..."}
+                            value={commentText[activity.id] || ''}
+                            onChange={(e) => setCommentText({ ...commentText, [activity.id]: e.target.value })}
+                            className="min-h-[60px] text-sm"
+                            data-testid={`input-comment-${activity.id}`}
+                          />
+                          <Button
+                            size="sm"
+                            onClick={() => handleCommentSubmit(activity.id)}
+                            disabled={!commentText[activity.id]?.trim() || commentMutation.isPending}
+                            data-testid={`button-submit-comment-${activity.id}`}
+                          >
+                            {commentMutation.isPending ? 'Sending...' : 'Send'}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
