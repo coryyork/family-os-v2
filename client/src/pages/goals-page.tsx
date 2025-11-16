@@ -291,6 +291,16 @@ export default function GoalsPage() {
       return;
     }
 
+    // Don't allow goal creation when "All Teams" is selected
+    if (selectedTeamId === "ALL") {
+      toast({
+        title: "Error",
+        description: "Please select a specific team to create a goal",
+        variant: "destructive",
+      });
+      return;
+    }
+
     const assigneeId = quickGoalAssignee === "unassigned" ? null : quickGoalAssignee;
     const dueDate = quickGoalTargetDate ? quickGoalTargetDate : null;
 

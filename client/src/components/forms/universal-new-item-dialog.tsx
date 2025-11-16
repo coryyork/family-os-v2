@@ -211,7 +211,8 @@ const UniversalNewItemDialog = memo(({
     if (isOpen) {
       setItemType(defaultType);
       form.reset(getDefaultValues());
-      if ((itemType === "headline" || itemType === "goal") && selectedTeamId) {
+      // Only pre-select team if it's not the "ALL" option
+      if ((itemType === "headline" || itemType === "goal") && selectedTeamId && selectedTeamId !== "ALL") {
         setSelectedTeams([selectedTeamId]);
       }
     } else {
@@ -223,7 +224,8 @@ const UniversalNewItemDialog = memo(({
   useEffect(() => {
     form.reset(getDefaultValues());
     if (itemType === "headline" || itemType === "goal") {
-      setSelectedTeams(selectedTeamId ? [selectedTeamId] : []);
+      // Only pre-select team if it's not the "ALL" option
+      setSelectedTeams(selectedTeamId && selectedTeamId !== "ALL" ? [selectedTeamId] : []);
     }
   }, [itemType]);
 
