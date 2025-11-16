@@ -293,7 +293,7 @@ export interface IStorage {
   // Team Activity methods
   getTeamActivities(teamId: string, limit?: number): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'> })[]>;
   createTeamActivity(activity: InsertTeamActivity): Promise<TeamActivity>;
-  getUserTeamActivities(userId: string, limit?: number): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'> })[]>;
+  getUserTeamActivities(userId: string, limit?: number): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'>; team?: Pick<Team, 'id' | 'name'> })[]>;
 
   // World Clocks methods
   getUserWorldClocks(userId: string): Promise<UserWorldClock[]>;
@@ -2984,7 +2984,7 @@ export class DatabaseStorage implements IStorage {
     return result;
   }
 
-  async getUserTeamActivities(userId: string, limit: number = 20): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'> })[]> {
+  async getUserTeamActivities(userId: string, limit: number = 20): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'>; team?: Pick<Team, 'id' | 'name'> })[]> {
     // Get user's teams first
     const userTeams = await db
       .select({ teamId: teamMembers.teamId })
@@ -3002,9 +3002,14 @@ export class DatabaseStorage implements IStorage {
           id: users.id,
           name: users.name,
         },
+        team: {
+          id: teams.id,
+          name: teams.name,
+        },
       })
       .from(teamActivities)
       .innerJoin(users, eq(teamActivities.userId, users.id))
+      .innerJoin(teams, eq(teamActivities.teamId, teams.id))
       .where(inArray(teamActivities.teamId, teamIds))
       .orderBy(desc(teamActivities.createdAt))
       .limit(limit);
@@ -3012,6 +3017,7 @@ export class DatabaseStorage implements IStorage {
     return results.map(result => ({
       ...result.activity,
       user: result.user,
+      team: result.team,
     }));
   }
 
