@@ -2840,6 +2840,61 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Create a manual time entry for a specific todo (convenience endpoint)
+  app.post("/api/todos/:todoId/time", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId } = req.params;
+      const { duration, description, date } = req.body;
+
+      // Parse duration string (e.g., "2h", "1.5h", "90m", "2h 30m", "1h30m")
+      let durationSeconds = 0;
+      if (typeof duration === 'string') {
+        // Match hours with optional decimal (e.g., "2h", "1.5h", "2 h")
+        const hourMatches = duration.matchAll(/(\d+(?:\.\d+)?)\s*h/gi);
+        for (const match of hourMatches) {
+          durationSeconds += parseFloat(match[1]) * 3600;
+        }
+        
+        // Match minutes (e.g., "30m", "30 m")
+        const minMatches = duration.matchAll(/(\d+)\s*m/gi);
+        for (const match of minMatches) {
+          durationSeconds += parseInt(match[1]) * 60;
+        }
+      } else if (typeof duration === 'number') {
+        durationSeconds = duration;
+      }
+
+      // Validate duration is positive
+      if (durationSeconds <= 0) {
+        return res.status(400).json({ error: 'Invalid duration: must be a positive value (e.g., "2h", "90m", "1h 30m")' });
+      }
+
+      // Calculate start and end times based on the provided date
+      const entryDate = date ? new Date(date) : new Date();
+      const endTime = new Date(entryDate);
+      endTime.setHours(12, 0, 0, 0); // Set to noon
+      const startTime = new Date(endTime.getTime() - (durationSeconds * 1000));
+
+      const validatedData = insertTimeEntrySchema.parse({
+        userId: req.user!.id,
+        todoId,
+        startTime: startTime.toISOString(),
+        endTime: endTime.toISOString(),
+        duration: Math.floor(durationSeconds),
+        description: description || null,
+        isRunning: false,
+        isPaused: false,
+        pausedAt: null,
+        pausedDuration: 0,
+      });
+      
+      const timeEntry = await storage.createTimeEntry(validatedData);
+      res.status(201).json(timeEntry);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Start a timer
   app.post("/api/todos/:todoId/timer/start", requireAuth, async (req, res, next) => {
     try {
