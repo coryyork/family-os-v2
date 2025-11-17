@@ -294,20 +294,20 @@ export default function IssueActivityFeed({ issueId }: IssueActivityFeedProps) {
           )}
         </ScrollArea>
         
-        <div className="p-4 space-y-3">
+        <div className="p-4 space-y-3 border-t">
           <div className="relative">
             <Textarea
               ref={textareaRef}
               placeholder="Add a comment... Use @ to mention someone"
               value={comment}
               onChange={handleCommentChange}
-              className="min-h-[80px] pr-12"
+              className="min-h-[80px] pr-12 resize-none"
               data-testid="input-comment"
             />
             <Button
               size="icon"
               variant="ghost"
-              className="absolute bottom-2 right-2"
+              className="absolute bottom-2 right-2 z-10 touch-manipulation"
               onClick={handleSubmitComment}
               disabled={!comment.trim() || createCommentMutation.isPending}
               data-testid="button-send-comment"

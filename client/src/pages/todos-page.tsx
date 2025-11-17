@@ -421,7 +421,7 @@ export default function TodosPage() {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex h-screen bg-background">
       <Sidebar 
         user={user} 
         teams={teams || []} 
@@ -429,7 +429,7 @@ export default function TodosPage() {
         onTeamChange={setSelectedTeamId}
       />
       
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col min-h-0">
         <Header 
           onNewItem={() => setShowCreateTodoDialog(true)} 
           teams={teams || []}
@@ -438,7 +438,7 @@ export default function TodosPage() {
           user={user || undefined}
         />
         
-        <main className="flex-1 overflow-y-auto p-3 sm:p-6">
+        <main className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-6">
           <div className="w-full space-y-3 sm:space-y-6">
             {/* Title and Actions */}
             <div className="border-b border-border pb-3">
