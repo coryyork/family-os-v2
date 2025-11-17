@@ -86,6 +86,12 @@ const worldCities: CityOption[] = [
   { name: "Vancouver", timezone: "America/Vancouver", country: "Canada", uniqueKey: "vancouver-canada", latitude: 49.2827, longitude: -123.1207 },
   { name: "Montreal", timezone: "America/Montreal", country: "Canada", uniqueKey: "montreal-canada", latitude: 45.5017, longitude: -73.5673 },
   { name: "Calgary", timezone: "America/Edmonton", country: "Canada", uniqueKey: "calgary-canada", latitude: 51.0447, longitude: -114.0719 },
+  { name: "Winnipeg", timezone: "America/Winnipeg", country: "Canada", uniqueKey: "winnipeg-canada", latitude: 49.8951, longitude: -97.1384 },
+  { name: "Ottawa", timezone: "America/Toronto", country: "Canada", uniqueKey: "ottawa-canada", latitude: 45.4215, longitude: -75.6972 },
+  { name: "Edmonton", timezone: "America/Edmonton", country: "Canada", uniqueKey: "edmonton-canada", latitude: 53.5461, longitude: -113.4938 },
+  { name: "Quebec City", timezone: "America/Toronto", country: "Canada", uniqueKey: "quebec-city-canada", latitude: 46.8139, longitude: -71.2080 },
+  { name: "Halifax", timezone: "America/Halifax", country: "Canada", uniqueKey: "halifax-canada", latitude: 44.6488, longitude: -63.5752 },
+  { name: "Victoria", timezone: "America/Vancouver", country: "Canada", uniqueKey: "victoria-canada", latitude: 48.4284, longitude: -123.3656 },
   
   // Europe
   { name: "Madrid", timezone: "Europe/Madrid", country: "Spain", uniqueKey: "madrid-spain", latitude: 40.4168, longitude: -3.7038 },
