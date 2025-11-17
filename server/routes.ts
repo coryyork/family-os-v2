@@ -890,6 +890,13 @@ export function registerRoutes(app: Express): Server {
       const { activityId } = req.params;
       const userId = req.user!.id;
       
+      // Check if already liked to make this endpoint idempotent
+      const alreadyLiked = await storage.isActivityLikedByUser(activityId, userId);
+      if (alreadyLiked) {
+        // Already liked, return success without creating duplicate
+        return res.json({ success: true, alreadyLiked: true });
+      }
+      
       const like = await storage.likeActivity({ activityId, userId });
       
       // Get the activity to find the owner for notification
@@ -898,6 +905,7 @@ export function registerRoutes(app: Express): Server {
         await storage.createNotification({
           userId: activity.userId,
           type: "activity_liked",
+          title: "Activity Liked",
           message: `${req.user!.name} liked your activity`,
           metadata: { activityId, likedBy: userId }
         });
@@ -969,6 +977,7 @@ export function registerRoutes(app: Express): Server {
           await storage.createNotification({
             userId: parentComment.userId,
             type: "comment_replied",
+            title: "Comment Reply",
             message: `${req.user!.name} replied to your comment`,
             metadata: { activityId, commentId: comment.id, parentCommentId }
           });
@@ -978,6 +987,7 @@ export function registerRoutes(app: Express): Server {
         await storage.createNotification({
           userId: activity.userId,
           type: "activity_commented",
+          title: "New Comment",
           message: `${req.user!.name} commented on your activity`,
           metadata: { activityId, commentId: comment.id }
         });
