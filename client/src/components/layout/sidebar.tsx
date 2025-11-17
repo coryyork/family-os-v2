@@ -29,7 +29,8 @@ import {
   Activity,
   GitBranch,
   Headphones,
-  Shield
+  Shield,
+  Calculator
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -78,6 +79,7 @@ const management = [
   { name: "Accountability Chart", icon: Users, href: "/accountability-chart" },
   { name: "Knowledge Base", icon: Brain, href: "/knowledge-base" },
   { name: "Limitless", icon: Headphones, href: "/limitless" },
+  { name: "Calculators", icon: Calculator, href: "/calculators" },
   { name: "Timesheets", icon: Clock, href: "/timesheets" },
   { name: "Reports", icon: BarChart3, href: "#" },
   { name: "Settings", icon: Settings, href: "/settings" },
