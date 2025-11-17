@@ -147,7 +147,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   });
 
   // Get current user's teams for smart defaults
-  const { data: userTeams } = useQuery({
+  const { data: userTeams, isLoading: userTeamsLoading } = useQuery({
     queryKey: ["/api/teams"],
   });
 
@@ -233,25 +233,231 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
     setQuickTodoForm({ memberId, isOpen: true });
   };
 
-  const handleSubmitQuickTodo = () => {
+  const handleSubmitQuickTodo = async () => {
     if (!todoTitle.trim() || !quickTodoForm.memberId) return;
+    
+    // Get a valid team ID - if teamId is "ALL", find a shared team
+    let validTeamId = teamId;
+    if (teamId === "ALL") {
+      // Wait for userTeams to load before proceeding
+      if (userTeamsLoading) {
+        toast({
+          title: "Loading",
+          description: "Please wait while team data loads...",
+        });
+        return;
+      }
+      
+      // Find a shared team between current user and assignee
+      try {
+        const response = await fetch(`/api/users/${quickTodoForm.memberId}/teams`);
+        if (!response.ok) {
+          throw new Error(`Failed to fetch assignee teams: ${response.status}`);
+        }
+        
+        const assigneeTeams = await response.json();
+        
+        // Find intersection of current user's teams and assignee's teams
+        if (!userTeams || !Array.isArray(userTeams) || userTeams.length === 0) {
+          toast({
+            title: "Error",
+            description: "You must belong to at least one team to create todos.",
+            variant: "destructive",
+          });
+          return;
+        }
+        
+        if (!Array.isArray(assigneeTeams) || assigneeTeams.length === 0) {
+          toast({
+            title: "Error",
+            description: "Assignee doesn't belong to any teams. Cannot create todo.",
+            variant: "destructive",
+          });
+          return;
+        }
+        
+        // Normalize team IDs to ensure proper matching, filtering out teams without valid IDs
+        const normalizeTeam = (team: any) => {
+          const id = team.id || team.teamId;
+          return id ? { id, ...team } : null;
+        };
+        
+        const normalizedUserTeams = userTeams.map(normalizeTeam).filter(Boolean);
+        const normalizedAssigneeTeams = assigneeTeams.map(normalizeTeam).filter(Boolean);
+        
+        // Check if we have valid teams after normalization
+        if (normalizedUserTeams.length === 0) {
+          toast({
+            title: "Error",
+            description: "Unable to find valid team IDs. Please refresh and try again.",
+            variant: "destructive",
+          });
+          return;
+        }
+        
+        if (normalizedAssigneeTeams.length === 0) {
+          toast({
+            title: "Error",
+            description: "Assignee has no valid teams. Cannot create todo.",
+            variant: "destructive",
+          });
+          return;
+        }
+        
+        // Find first shared team
+        const sharedTeam = normalizedUserTeams.find((userTeam: any) => 
+          normalizedAssigneeTeams.some((assigneeTeam: any) => assigneeTeam.id === userTeam.id)
+        );
+        
+        if (!sharedTeam || !sharedTeam.id) {
+          toast({
+            title: "Error",
+            description: "No shared team found with assignee. Please select a specific team.",
+            variant: "destructive",
+          });
+          return;
+        }
+        
+        validTeamId = sharedTeam.id;
+      } catch (error) {
+        console.error("Error finding shared team:", error);
+        toast({
+          title: "Error",
+          description: "Unable to find a shared team. Please try again or select a specific team.",
+          variant: "destructive",
+        });
+        return;
+      }
+    }
     
     createTodoMutation.mutate({
       title: todoTitle.trim(),
       description: todoDescription.trim() || undefined,
       assigneeId: quickTodoForm.memberId,
-      teamId: teamId,
+      teamId: validTeamId,
       dueDate: todoDueDate ? new Date(todoDueDate).toISOString() : undefined,
     });
   };
 
-  const handleQuickAddTodo = (memberId: string) => {
+  const handleQuickAddTodo = async (memberId: string) => {
     if (!quickAddTodo.trim()) return;
+    
+    // Get a valid team ID - if teamId is "ALL", find a shared team
+    let validTeamId = teamId;
+    if (teamId === "ALL") {
+      // Wait for userTeams to load before proceeding
+      if (userTeamsLoading) {
+        toast({
+          title: "Loading",
+          description: "Please wait while team data loads...",
+        });
+        return;
+      }
+      
+      // Find a shared team between current user and assignee
+      try {
+        const response = await fetch(`/api/users/${memberId}/teams`);
+        if (!response.ok) {
+          throw new Error(`Failed to fetch assignee teams: ${response.status}`);
+        }
+        
+        const assigneeTeams = await response.json();
+        
+        // Find intersection of current user's teams and assignee's teams
+        if (!userTeams || !Array.isArray(userTeams) || userTeams.length === 0) {
+          toast({
+            title: "Error",
+            description: "You must belong to at least one team to create todos.",
+            variant: "destructive",
+          });
+          setQuickAddTodo("");
+          setQuickAddDueDate("");
+          setShowQuickAddForMember(null);
+          return;
+        }
+        
+        if (!Array.isArray(assigneeTeams) || assigneeTeams.length === 0) {
+          toast({
+            title: "Error",
+            description: "Assignee doesn't belong to any teams. Cannot create todo.",
+            variant: "destructive",
+          });
+          setQuickAddTodo("");
+          setQuickAddDueDate("");
+          setShowQuickAddForMember(null);
+          return;
+        }
+        
+        // Normalize team IDs to ensure proper matching, filtering out teams without valid IDs
+        const normalizeTeam = (team: any) => {
+          const id = team.id || team.teamId;
+          return id ? { id, ...team } : null;
+        };
+        
+        const normalizedUserTeams = userTeams.map(normalizeTeam).filter(Boolean);
+        const normalizedAssigneeTeams = assigneeTeams.map(normalizeTeam).filter(Boolean);
+        
+        // Check if we have valid teams after normalization
+        if (normalizedUserTeams.length === 0) {
+          toast({
+            title: "Error",
+            description: "Unable to find valid team IDs. Please refresh and try again.",
+            variant: "destructive",
+          });
+          setQuickAddTodo("");
+          setQuickAddDueDate("");
+          setShowQuickAddForMember(null);
+          return;
+        }
+        
+        if (normalizedAssigneeTeams.length === 0) {
+          toast({
+            title: "Error",
+            description: "Assignee has no valid teams. Cannot create todo.",
+            variant: "destructive",
+          });
+          setQuickAddTodo("");
+          setQuickAddDueDate("");
+          setShowQuickAddForMember(null);
+          return;
+        }
+        
+        // Find first shared team
+        const sharedTeam = normalizedUserTeams.find((userTeam: any) => 
+          normalizedAssigneeTeams.some((assigneeTeam: any) => assigneeTeam.id === userTeam.id)
+        );
+        
+        if (!sharedTeam || !sharedTeam.id) {
+          toast({
+            title: "Error",
+            description: "No shared team found with assignee. Please select a specific team.",
+            variant: "destructive",
+          });
+          setQuickAddTodo("");
+          setQuickAddDueDate("");
+          setShowQuickAddForMember(null);
+          return;
+        }
+        
+        validTeamId = sharedTeam.id;
+      } catch (error) {
+        console.error("Error finding shared team:", error);
+        toast({
+          title: "Error",
+          description: "Unable to find a shared team. Please try again or select a specific team.",
+          variant: "destructive",
+        });
+        setQuickAddTodo("");
+        setQuickAddDueDate("");
+        setShowQuickAddForMember(null);
+        return;
+      }
+    }
     
     createTodoMutation.mutate({
       title: quickAddTodo.trim(),
       assigneeId: memberId, // Use the specific member ID
-      teamId: teamId,
+      teamId: validTeamId,
       dueDate: quickAddDueDate ? new Date(quickAddDueDate).toISOString() : undefined,
     });
     
