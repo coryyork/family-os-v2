@@ -143,6 +143,7 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
   const [expandedActivity, setExpandedActivity] = useState<string | null>(null);
   const [commentText, setCommentText] = useState<{ [key: string]: string }>({});
   const [replyToComment, setReplyToComment] = useState<{ activityId: string; commentId: string } | null>(null);
+  const [likedActivities, setLikedActivities] = useState<Set<string>>(new Set());
   
   // Use different API endpoint when "ALL" is selected
   const isAllTeams = teamId === "ALL";
@@ -159,6 +160,21 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
   const { data: likes } = useQuery<Like[]>({
     queryKey: ['/api/activities', expandedActivity, 'likes'],
     enabled: !!expandedActivity,
+    onSuccess: (data) => {
+      // Update local state with whether current user has liked this activity
+      if (expandedActivity && data) {
+        const userLiked = data.some(like => like.userId === user?.id);
+        setLikedActivities(prev => {
+          const next = new Set(prev);
+          if (userLiked) {
+            next.add(expandedActivity);
+          } else {
+            next.delete(expandedActivity);
+          }
+          return next;
+        });
+      }
+    },
   });
 
   // Fetch comments for expanded activity
@@ -167,41 +183,54 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
     enabled: !!expandedActivity,
   });
 
-  // Check if current user has liked the expanded activity
-  const hasLiked = likes?.some(like => like.userId === user?.id) || false;
-
   // Like mutation
   const likeMutation = useMutation({
     mutationFn: (activityId: string) => 
-      apiRequest(`/api/activities/${activityId}/like`, {
-        method: 'POST',
-      }),
+      apiRequest('POST', `/api/activities/${activityId}/like`),
+    onMutate: (activityId) => {
+      // Optimistically update UI
+      setLikedActivities(prev => new Set(prev).add(activityId));
+    },
     onSuccess: (_, activityId) => {
       queryClient.invalidateQueries({ queryKey: ['/api/activities', activityId, 'likes'] });
       queryClient.invalidateQueries({ queryKey });
+    },
+    onError: (_, activityId) => {
+      // Rollback on error
+      setLikedActivities(prev => {
+        const next = new Set(prev);
+        next.delete(activityId);
+        return next;
+      });
     },
   });
 
   // Unlike mutation
   const unlikeMutation = useMutation({
     mutationFn: (activityId: string) => 
-      apiRequest(`/api/activities/${activityId}/like`, {
-        method: 'DELETE',
-      }),
+      apiRequest('DELETE', `/api/activities/${activityId}/like`),
+    onMutate: (activityId) => {
+      // Optimistically update UI
+      setLikedActivities(prev => {
+        const next = new Set(prev);
+        next.delete(activityId);
+        return next;
+      });
+    },
     onSuccess: (_, activityId) => {
       queryClient.invalidateQueries({ queryKey: ['/api/activities', activityId, 'likes'] });
       queryClient.invalidateQueries({ queryKey });
+    },
+    onError: (_, activityId) => {
+      // Rollback on error
+      setLikedActivities(prev => new Set(prev).add(activityId));
     },
   });
 
   // Comment mutation
   const commentMutation = useMutation({
     mutationFn: ({ activityId, content, parentCommentId }: { activityId: string; content: string; parentCommentId?: string }) => 
-      apiRequest(`/api/activities/${activityId}/comments`, {
-        method: 'POST',
-        body: JSON.stringify({ content, parentCommentId }),
-        headers: { 'Content-Type': 'application/json' },
-      }),
+      apiRequest('POST', `/api/activities/${activityId}/comments`, { content, parentCommentId }),
     onSuccess: (_, { activityId }) => {
       queryClient.invalidateQueries({ queryKey: ['/api/activities', activityId, 'comments'] });
       queryClient.invalidateQueries({ queryKey });
@@ -211,7 +240,8 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
   });
 
   const handleLikeToggle = (activityId: string) => {
-    if (hasLiked) {
+    const isLiked = likedActivities.has(activityId);
+    if (isLiked) {
       unlikeMutation.mutate(activityId);
     } else {
       likeMutation.mutate(activityId);
@@ -260,6 +290,7 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
             {activities.map((activity) => {
               const IconComponent = getActivityIcon(activity.action);
               const isExpanded = expandedActivity === activity.id;
+              const hasLiked = likedActivities.has(activity.id);
               
               return (
                 <div key={activity.id} className="rounded-lg border border-border bg-card">
@@ -307,15 +338,13 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
                           variant="ghost"
                           size="sm"
                           className="h-7 gap-1 text-xs"
-                          onClick={() => {
-                            setExpandedActivity(isExpanded ? null : activity.id);
-                            if (!isExpanded) {
-                              handleLikeToggle(activity.id);
-                            }
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleLikeToggle(activity.id);
                           }}
                           data-testid={`button-like-${activity.id}`}
                         >
-                          <Heart className={`h-3 w-3 ${isExpanded && hasLiked ? 'fill-red-500 text-red-500' : ''}`} />
+                          <Heart className={`h-3 w-3 ${hasLiked ? 'fill-red-500 text-red-500' : ''}`} />
                           <span>{activity.likesCount || 0}</span>
                         </Button>
 
