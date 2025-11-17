@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +21,10 @@ import {
   Newspaper,
   CheckSquare,
   AlertCircle,
-  Calendar
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw
 } from "lucide-react";
 import { format, formatDistanceToNow, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from "date-fns";
 import { DollarSign, Hash, Percent } from "lucide-react";
@@ -238,6 +242,15 @@ function GoalsSection({ goals, stats }: { goals: Goal[]; stats: TeamMeetingData[
 
 // Scorecard Section
 function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; teamId: string }) {
+  // State for date navigation offset per period type
+  const [dateOffsets, setDateOffsets] = useState<Record<string, number>>({
+    daily: 0,
+    weekly: 0,
+    monthly: 0,
+    quarterly: 0,
+    annual: 0
+  });
+
   // Fetch line items for the team
   const { data: lineItems = [], isLoading: lineItemsLoading } = useQuery<any[]>({
     queryKey: [`/api/scorecard-line-items/team/${teamId}`],
@@ -276,11 +289,11 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
   });
 
   // Helper functions
-  const generateDatePeriods = (period: string, count: number = 6) => {
+  const generateDatePeriods = (period: string, count: number = 6, offset: number = 0) => {
     switch (period) {
       case 'daily':
         return Array.from({ length: count }, (_, i) => {
-          const date = subDays(new Date(), i);
+          const date = subDays(new Date(), i + offset);
           return {
             date,
             dateKey: format(date, 'yyyy-MM-dd'),
@@ -290,8 +303,8 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
       
       case 'weekly':
         return Array.from({ length: count }, (_, i) => {
-          const weekStart = startOfWeek(subWeeks(new Date(), i), { weekStartsOn: 1 });
-          const weekEnd = endOfWeek(subWeeks(new Date(), i), { weekStartsOn: 1 });
+          const weekStart = startOfWeek(subWeeks(new Date(), i + offset), { weekStartsOn: 1 });
+          const weekEnd = endOfWeek(subWeeks(new Date(), i + offset), { weekStartsOn: 1 });
           return {
             date: weekStart,
             dateKey: format(weekStart, 'yyyy-MM-dd'),
@@ -301,7 +314,7 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
       
       case 'monthly':
         return Array.from({ length: count }, (_, i) => {
-          const monthStart = startOfMonth(subMonths(new Date(), i));
+          const monthStart = startOfMonth(subMonths(new Date(), i + offset));
           return {
             date: monthStart,
             dateKey: format(monthStart, 'yyyy-MM-dd'),
@@ -311,7 +324,7 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
       
       default:
         return Array.from({ length: count }, (_, i) => {
-          const date = subDays(new Date(), i);
+          const date = subDays(new Date(), i + offset);
           return {
             date,
             dateKey: format(date, 'yyyy-MM-dd'),
@@ -319,6 +332,28 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
           };
         });
     }
+  };
+
+  // Navigation handlers
+  const goBack = (periodType: string, count: number = 6) => {
+    setDateOffsets(prev => ({
+      ...prev,
+      [periodType]: prev[periodType] + count
+    }));
+  };
+
+  const goForward = (periodType: string, count: number = 6) => {
+    setDateOffsets(prev => ({
+      ...prev,
+      [periodType]: Math.max(0, prev[periodType] - count)
+    }));
+  };
+
+  const goToToday = (periodType: string) => {
+    setDateOffsets(prev => ({
+      ...prev,
+      [periodType]: 0
+    }));
   };
 
   const getUnitIcon = (unit: string) => {
@@ -414,13 +449,53 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
               <div className="space-y-8">
                 {sortedPeriods.map(periodType => {
                   const periodMetrics = metricsByPeriod[periodType];
-                  const periods = generateDatePeriods(periodType, 6);
+                  const currentOffset = dateOffsets[periodType] || 0;
+                  const periods = generateDatePeriods(periodType, 6, currentOffset);
                   
                   return (
                     <div key={periodType}>
-                      <h3 className="text-sm font-semibold mb-3 text-foreground">
-                        {getPeriodDisplayName(periodType)}
-                      </h3>
+                      <div className="flex items-center justify-between mb-3">
+                        <h3 className="text-sm font-semibold text-foreground">
+                          {getPeriodDisplayName(periodType)}
+                        </h3>
+                        
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => goBack(periodType, 6)}
+                            className="h-8 px-2 touch-manipulation"
+                            data-testid={`button-nav-back-${periodType}`}
+                          >
+                            <ChevronLeft className="h-4 w-4" />
+                            <span className="sr-only">Previous</span>
+                          </Button>
+                          
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => goForward(periodType, 6)}
+                            disabled={currentOffset === 0}
+                            className="h-8 px-2 touch-manipulation"
+                            data-testid={`button-nav-forward-${periodType}`}
+                          >
+                            <ChevronRight className="h-4 w-4" />
+                            <span className="sr-only">Next</span>
+                          </Button>
+                          
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => goToToday(periodType)}
+                            disabled={currentOffset === 0}
+                            className="h-8 px-2 text-xs touch-manipulation"
+                            data-testid={`button-nav-today-${periodType}`}
+                          >
+                            <RotateCcw className="h-4 w-4 mr-1" />
+                            Today
+                          </Button>
+                        </div>
+                      </div>
                       
                       <div className="overflow-x-auto">
                         <table className="w-full border-collapse text-sm">
