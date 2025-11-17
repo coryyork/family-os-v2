@@ -941,56 +941,109 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Get comments for an activity
+  // Get comments for an activity (unified - fetches from appropriate table based on entityType)
   app.get("/api/activities/:activityId/comments", requireAuth, async (req, res, next) => {
     try {
       const { activityId } = req.params;
-      const comments = await storage.getActivityComments(activityId);
+      
+      // Get the activity to determine entityType
+      const activity = await storage.getActivityById(activityId);
+      if (!activity) {
+        return res.status(404).json({ message: "Activity not found" });
+      }
+      
+      let comments;
+      
+      // Fetch comments from the appropriate table based on entityType
+      if (activity.entityType === 'todo' && activity.entityId) {
+        comments = await storage.getTodoComments(activity.entityId);
+      } else if (activity.entityType === 'issue' && activity.entityId) {
+        comments = await storage.getIssueComments(activity.entityId);
+      } else {
+        // For other activity types, use activity comments
+        comments = await storage.getActivityComments(activityId);
+      }
+      
       res.json(comments);
     } catch (error) {
       next(error);
     }
   });
 
-  // Create a comment on an activity
+  // Create a comment on an activity (unified - saves to appropriate table based on entityType)
   app.post("/api/activities/:activityId/comments", requireAuth, async (req, res, next) => {
     try {
       const { activityId } = req.params;
       const userId = req.user!.id;
       const { content, parentCommentId } = req.body;
       
-      const comment = await storage.createActivityComment({
-        activityId,
-        userId,
-        content,
-        parentCommentId: parentCommentId || null
-      });
-      
-      // Get the activity to find the owner for notification
+      // Get the activity to determine entityType
       const activity = await storage.getActivityById(activityId);
+      if (!activity) {
+        return res.status(404).json({ message: "Activity not found" });
+      }
       
-      // Send notification based on whether it's a reply or new comment
-      if (parentCommentId) {
-        // It's a reply - notify the parent comment author
-        const parentComment = await storage.getCommentById(parentCommentId);
-        if (parentComment && parentComment.userId !== userId) {
+      let comment;
+      
+      // Save comment to the appropriate table based on entityType
+      if (activity.entityType === 'todo' && activity.entityId) {
+        comment = await storage.createTodoComment({
+          todoId: activity.entityId,
+          userId,
+          content,
+          mentionedUserIds: [] // We can add mention parsing later if needed
+        });
+      } else if (activity.entityType === 'issue' && activity.entityId) {
+        comment = await storage.createIssueComment({
+          issueId: activity.entityId,
+          userId,
+          content,
+          mentionedUserIds: []
+        });
+      } else {
+        // For other activity types, use activity comments
+        comment = await storage.createActivityComment({
+          activityId,
+          userId,
+          content,
+          parentCommentId: parentCommentId || null
+        });
+      }
+      
+      // Send notification based on entity type
+      if (activity.entityType === 'todo' || activity.entityType === 'issue') {
+        // For todos/issues, notify the owner/reporter
+        if (activity.userId !== userId) {
           await storage.createNotification({
-            userId: parentComment.userId,
-            type: "comment_replied",
-            title: "Comment Reply",
-            message: `${req.user!.name} replied to your comment`,
-            metadata: { activityId, commentId: comment.id, parentCommentId }
+            userId: activity.userId,
+            type: "activity_commented",
+            title: "New Comment",
+            message: `${req.user!.name} commented on your ${activity.entityType}`,
+            metadata: { activityId, commentId: comment.id, entityType: activity.entityType, entityId: activity.entityId }
           });
         }
-      } else if (activity && activity.userId !== userId) {
-        // It's a new comment - notify the activity owner
-        await storage.createNotification({
-          userId: activity.userId,
-          type: "activity_commented",
-          title: "New Comment",
-          message: `${req.user!.name} commented on your activity`,
-          metadata: { activityId, commentId: comment.id }
-        });
+      } else {
+        // For activity comments, handle replies
+        if (parentCommentId) {
+          const parentComment = await storage.getCommentById(parentCommentId);
+          if (parentComment && parentComment.userId !== userId) {
+            await storage.createNotification({
+              userId: parentComment.userId,
+              type: "comment_replied",
+              title: "Comment Reply",
+              message: `${req.user!.name} replied to your comment`,
+              metadata: { activityId, commentId: comment.id, parentCommentId }
+            });
+          }
+        } else if (activity.userId !== userId) {
+          await storage.createNotification({
+            userId: activity.userId,
+            type: "activity_commented",
+            title: "New Comment",
+            message: `${req.user!.name} commented on your activity`,
+            metadata: { activityId, commentId: comment.id }
+          });
+        }
       }
       
       res.json(comment);
@@ -3018,6 +3071,22 @@ export function registerRoutes(app: Express): Server {
         reporterId: req.user!.id,
       });
       const issue = await storage.createIssue(validatedData);
+      
+      // Create team activity entry for issue creation
+      try {
+        await storage.createTeamActivity({
+          teamId: issue.teamId,
+          userId: req.user!.id,
+          action: 'created_issue',
+          entityType: 'issue',
+          entityId: issue.id,
+          entityTitle: issue.title,
+          details: issue.description || undefined,
+        });
+      } catch (activityError) {
+        console.error('Failed to create issue activity entry:', activityError);
+      }
+      
       res.status(201).json(issue);
     } catch (error) {
       next(error);
