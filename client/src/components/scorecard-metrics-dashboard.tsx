@@ -4,7 +4,8 @@ import { format, subDays, subWeeks, subMonths, subQuarters, subYears, startOfWee
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { BarChart3, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { BarChart3, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
@@ -37,6 +38,15 @@ export default function ScorecardMetricsDashboard() {
 
   // Period count for historical data
   const [periodCount, setPeriodCount] = useState<number>(10);
+
+  // State for date navigation offset per period type
+  const [dateOffsets, setDateOffsets] = useState<Record<string, number>>({
+    daily: 0,
+    weekly: 0,
+    monthly: 0,
+    quarterly: 0,
+    annual: 0
+  });
 
   // Fetch user's scorecard line items
   const { data: metrics = [], isLoading: metricsLoading } = useQuery<ExtendedScorecardLineItem[]>({
@@ -124,11 +134,11 @@ export default function ScorecardMetricsDashboard() {
   const isLoading = metricsLoading || entriesLoading;
 
   // Generate date periods based on line item type
-  const generateDatePeriods = (period: string, count: number = 10) => {
+  const generateDatePeriods = (period: string, count: number = 10, offset: number = 0) => {
     switch (period) {
       case 'daily':
         return Array.from({ length: count }, (_, i) => {
-          const date = subDays(new Date(), i);
+          const date = subDays(new Date(), i + offset);
           return {
             date,
             dateKey: format(date, 'yyyy-MM-dd'),
@@ -138,8 +148,8 @@ export default function ScorecardMetricsDashboard() {
       
       case 'weekly':
         return Array.from({ length: count }, (_, i) => {
-          const weekStart = startOfWeek(subWeeks(new Date(), i), { weekStartsOn: 1 });
-          const weekEnd = endOfWeek(subWeeks(new Date(), i), { weekStartsOn: 1 });
+          const weekStart = startOfWeek(subWeeks(new Date(), i + offset), { weekStartsOn: 1 });
+          const weekEnd = endOfWeek(subWeeks(new Date(), i + offset), { weekStartsOn: 1 });
           return {
             date: weekStart,
             dateKey: format(weekStart, 'yyyy-MM-dd'),
@@ -149,7 +159,7 @@ export default function ScorecardMetricsDashboard() {
       
       case 'monthly':
         return Array.from({ length: count }, (_, i) => {
-          const monthStart = startOfMonth(subMonths(new Date(), i));
+          const monthStart = startOfMonth(subMonths(new Date(), i + offset));
           return {
             date: monthStart,
             dateKey: format(monthStart, 'yyyy-MM-dd'),
@@ -159,7 +169,7 @@ export default function ScorecardMetricsDashboard() {
       
       case 'quarterly':
         return Array.from({ length: count }, (_, i) => {
-          const quarterStart = startOfQuarter(subQuarters(new Date(), i));
+          const quarterStart = startOfQuarter(subQuarters(new Date(), i + offset));
           const year = quarterStart.getFullYear();
           const quarter = Math.floor(quarterStart.getMonth() / 3) + 1;
           return {
@@ -171,7 +181,7 @@ export default function ScorecardMetricsDashboard() {
       
       case 'annual':
         return Array.from({ length: count }, (_, i) => {
-          const yearStart = startOfYear(subYears(new Date(), i));
+          const yearStart = startOfYear(subYears(new Date(), i + offset));
           return {
             date: yearStart,
             dateKey: format(yearStart, 'yyyy-MM-dd'),
@@ -181,7 +191,7 @@ export default function ScorecardMetricsDashboard() {
       
       default:
         return Array.from({ length: count }, (_, i) => {
-          const date = subDays(new Date(), i);
+          const date = subDays(new Date(), i + offset);
           return {
             date,
             dateKey: format(date, 'yyyy-MM-dd'),
@@ -189,6 +199,28 @@ export default function ScorecardMetricsDashboard() {
           };
         });
     }
+  };
+
+  // Navigation handlers
+  const goBack = (periodType: string, count: number) => {
+    setDateOffsets(prev => ({
+      ...prev,
+      [periodType]: prev[periodType] + count
+    }));
+  };
+
+  const goForward = (periodType: string, count: number) => {
+    setDateOffsets(prev => ({
+      ...prev,
+      [periodType]: Math.max(0, prev[periodType] - count)
+    }));
+  };
+
+  const goToToday = (periodType: string) => {
+    setDateOffsets(prev => ({
+      ...prev,
+      [periodType]: 0
+    }));
   };
 
   const getPeriodBounds = (dateStr: string, period: string) => {
@@ -455,13 +487,53 @@ export default function ScorecardMetricsDashboard() {
   };
 
   const renderMetricTable = (periodType: string, periodMetrics: ExtendedScorecardLineItem[]) => {
-    const periods = generateDatePeriods(periodType, periodCount);
+    const currentOffset = dateOffsets[periodType] || 0;
+    const periods = generateDatePeriods(periodType, periodCount, currentOffset);
     
     return (
       <div key={periodType} className="mb-8">
-        <h3 className="text-lg font-semibold mb-4 text-foreground">
-          {getPeriodDisplayName(periodType)}
-        </h3>
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-semibold text-foreground">
+            {getPeriodDisplayName(periodType)}
+          </h3>
+          
+          <div className="flex items-center gap-1">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => goBack(periodType, periodCount)}
+              className="h-8 px-2 touch-manipulation"
+              data-testid={`button-nav-back-${periodType}`}
+            >
+              <ChevronLeft className="h-4 w-4" />
+              <span className="sr-only">Previous</span>
+            </Button>
+            
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => goForward(periodType, periodCount)}
+              disabled={currentOffset === 0}
+              className="h-8 px-2 touch-manipulation"
+              data-testid={`button-nav-forward-${periodType}`}
+            >
+              <ChevronRight className="h-4 w-4" />
+              <span className="sr-only">Next</span>
+            </Button>
+            
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => goToToday(periodType)}
+              disabled={currentOffset === 0}
+              className="h-8 px-2 text-xs touch-manipulation"
+              data-testid={`button-nav-today-${periodType}`}
+            >
+              <RotateCcw className="h-4 w-4 mr-1" />
+              Today
+            </Button>
+          </div>
+        </div>
         
         {/* Desktop Table View */}
         <div className="hidden md:block">
