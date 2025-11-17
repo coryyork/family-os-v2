@@ -350,15 +350,15 @@ interface GoalWithDetails extends Goal {
 }
 
 // Memoized QuickAddTodo component to prevent remounting during parent re-renders
-const QuickAddTodo = memo(({ goalId, teamMembers, onTodoCreated }: {
+const QuickAddTodo = memo(({ goalId, goalTeamId, teamMembers, onTodoCreated }: {
   goalId: string;
+  goalTeamId: string;
   teamMembers?: User[];
   onTodoCreated: () => void;
 }) => {
   const [quickTodoTitle, setQuickTodoTitle] = useState("");
   const [quickTodoAssignee, setQuickTodoAssignee] = useState("unassigned");
   const editingGuard = useEditingGuard();
-  const { selectedTeamId } = useTeam();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { user } = useAuth();
@@ -367,14 +367,14 @@ const QuickAddTodo = memo(({ goalId, teamMembers, onTodoCreated }: {
   const quickCreateTodoMutation = useMutation({
     mutationFn: async (title: string) => {
       const assigneeId = quickTodoAssignee === "unassigned" ? null : quickTodoAssignee;
-      if (!selectedTeamId) {
-        throw new Error("No team selected");
+      if (!goalTeamId) {
+        throw new Error("No team associated with this goal");
       }
       return await apiRequest("POST", "/api/todos", {
         title,
         goalId,
         assigneeId,
-        teamId: selectedTeamId,
+        teamId: goalTeamId,
         createdBy: user?.id,
         status: "not_started",
         priority: "3"
@@ -579,8 +579,9 @@ const MilestoneForm = memo(({ goalId, onMilestoneCreated, onCancel }: {
 MilestoneForm.displayName = 'MilestoneForm';
 
 // Memoized QuickAddIssue component to prevent remounting during parent re-renders
-const QuickAddIssue = memo(({ goalId, teamMembers, onIssueCreated }: {
+const QuickAddIssue = memo(({ goalId, goalTeamId, teamMembers, onIssueCreated }: {
   goalId: string;
+  goalTeamId: string;
   teamMembers?: User[];
   onIssueCreated: () => void;
 }) => {
@@ -588,7 +589,6 @@ const QuickAddIssue = memo(({ goalId, teamMembers, onIssueCreated }: {
   const [quickIssueAssignee, setQuickIssueAssignee] = useState("unassigned");
   const [quickIssuePriority, setQuickIssuePriority] = useState("3");
   const editingGuard = useEditingGuard();
-  const { selectedTeamId } = useTeam();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { user } = useAuth();
@@ -597,8 +597,8 @@ const QuickAddIssue = memo(({ goalId, teamMembers, onIssueCreated }: {
   const quickCreateIssueMutation = useMutation({
     mutationFn: async (title: string) => {
       const assigneeId = quickIssueAssignee === "unassigned" ? null : quickIssueAssignee;
-      if (!selectedTeamId) {
-        throw new Error("No team selected");
+      if (!goalTeamId) {
+        throw new Error("No team associated with this goal");
       }
       return await apiRequest("POST", "/api/issues", {
         title,
@@ -607,7 +607,7 @@ const QuickAddIssue = memo(({ goalId, teamMembers, onIssueCreated }: {
         reporterId: user?.id,
         assigneeId,
         goalId,
-        teamId: selectedTeamId,
+        teamId: goalTeamId,
         status: "open"
       });
     },
@@ -2211,6 +2211,7 @@ export default function GoalDetailsPage() {
                       {/* Quick Issue Creation */}
                       <QuickAddIssue 
                         goalId={goalId || ""} 
+                        goalTeamId={goal.teamId || goal.teams?.[0]?.id || ""}
                         teamMembers={teamMembers} 
                         onIssueCreated={handleQuickIssueCreated} 
                       />
@@ -2425,6 +2426,7 @@ export default function GoalDetailsPage() {
                       {/* Quick Todo Creation */}
                       <QuickAddTodo 
                         goalId={goalId || ""} 
+                        goalTeamId={goal.teamId || goal.teams?.[0]?.id || ""}
                         teamMembers={teamMembers} 
                         onTodoCreated={handleQuickTodoCreated} 
                       />

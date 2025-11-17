@@ -61,6 +61,8 @@ Preferred communication style: Simple, everyday language.
 - **Daily.co Video Rooms**: Embedded video conferencing with Daily.co API integration featuring room creation/deletion, team-scoped access control, embedded iframe-based video calls, and persistent room management with database storage.
 - **All Teams Goal Creation Fix**: Prevents goal creation errors when "All Teams" is selected in team selector by validating team selection and providing clear error messages, ensuring goals are only created for specific teams.
 - **Social Engagement on Activity Feed**: Complete like and comment system for team activities with database tables (activity_likes, activity_comments), RESTful API endpoints for creating/deleting likes and comments, nested reply support via parentCommentId, real-time notification dispatch (activity_liked, activity_commented, comment_replied), expandable comments UI with avatars and timestamps, optimistic UI updates via TanStack Query, and proper access control ensuring users can only delete their own comments.
+- **Scorecard Period Count Selector**: Configurable historical data display for scorecards with dropdown options (10, 20, 30, 52, 90 periods) on both Scorecards page and My Day Zero page, enabling users to view extended historical metrics data with intelligent mobile view optimization.
+- **Goal Quick Add Team Fix**: Fixed foreign key constraint violation when creating todos/issues from goal details page by using goal's teamId or first associated team instead of potentially invalid team selector value ("ALL"), properly handling both legacy single-team and modern multi-team goal associations.
 
 # External Dependencies
 
