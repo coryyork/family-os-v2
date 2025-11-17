@@ -34,6 +34,11 @@ interface TimeBoxingData {
     priority: 'company' | 'team' | 'personal';
     seconds: number;
   }>;
+  dailyData: Array<{
+    date: string;
+    totalSeconds: number;
+    companyGoalSeconds: number;
+  }>;
 }
 
 interface CircularProgressProps {
@@ -256,9 +261,122 @@ export function TimeBoxing() {
           </TabsContent>
 
           <TabsContent value="week" className="mt-6">
-            <div className="text-center text-muted-foreground py-12">
-              Week view coming soon
-            </div>
+            {isLoading ? (
+              <div className="flex items-center justify-center py-12">
+                <div className="text-muted-foreground">Loading...</div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-4">
+                {(() => {
+                  const weekStart = startOfWeek(today, { weekStartsOn: 1 });
+                  const weekDays = eachDayOfInterval({
+                    start: weekStart,
+                    end: endOfWeek(today, { weekStartsOn: 1 }),
+                  });
+
+                  return weekDays.map((day, index) => {
+                    const dateStr = format(day, 'yyyy-MM-dd');
+                    const dayData = timeBoxingData?.dailyData.find(d => d.date === dateStr);
+                    const totalSecs = dayData?.totalSeconds || 0;
+                    const companySecs = dayData?.companyGoalSeconds || 0;
+                    const isToday = isSameDay(day, today);
+
+                    const totalColor = getProgressColor(totalSecs, TOTAL_GOAL_SECONDS);
+                    const companyColor = getProgressColor(companySecs, COMPANY_GOAL_SECONDS);
+
+                    const totalHours = Math.floor(totalSecs / 3600);
+                    const totalMinutes = Math.floor((totalSecs % 3600) / 60);
+                    const companyHours = Math.floor(companySecs / 3600);
+                    const companyMinutes = Math.floor((companySecs % 3600) / 60);
+
+                    return (
+                      <div
+                        key={dateStr}
+                        className={`flex flex-col items-center p-3 rounded-lg ${
+                          isToday ? 'bg-primary/5 border-2 border-primary' : 'bg-muted/30'
+                        }`}
+                        data-testid={`week-day-${index}`}
+                      >
+                        <div className="text-xs font-semibold mb-1">
+                          {format(day, 'EEE')}
+                        </div>
+                        <div className="text-xs text-muted-foreground mb-2">
+                          {format(day, 'MMM d')}
+                        </div>
+
+                        {/* Total Time Mini Ring */}
+                        <div className="flex flex-col items-center mb-3">
+                          <svg width={60} height={60} className="transform -rotate-90">
+                            <circle
+                              cx={30}
+                              cy={30}
+                              r={24}
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth={4}
+                              className="text-muted opacity-20"
+                            />
+                            <circle
+                              cx={30}
+                              cy={30}
+                              r={24}
+                              fill="none"
+                              stroke={totalColor}
+                              strokeWidth={4}
+                              strokeDasharray={2 * Math.PI * 24}
+                              strokeDashoffset={
+                                2 * Math.PI * 24 * (1 - Math.min(totalSecs / TOTAL_GOAL_SECONDS, 1))
+                              }
+                              strokeLinecap="round"
+                              className="transition-all duration-500"
+                            />
+                          </svg>
+                          <div className="text-[10px] font-semibold mt-1">
+                            {totalHours > 0 ? `${totalHours}h ${totalMinutes}m` : `${totalMinutes}m`}
+                          </div>
+                          <div className="text-[9px] text-muted-foreground">Total</div>
+                        </div>
+
+                        {/* Company Goal Mini Ring */}
+                        <div className="flex flex-col items-center">
+                          <svg width={60} height={60} className="transform -rotate-90">
+                            <circle
+                              cx={30}
+                              cy={30}
+                              r={24}
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth={4}
+                              className="text-muted opacity-20"
+                            />
+                            <circle
+                              cx={30}
+                              cy={30}
+                              r={24}
+                              fill="none"
+                              stroke={companyColor}
+                              strokeWidth={4}
+                              strokeDasharray={2 * Math.PI * 24}
+                              strokeDashoffset={
+                                2 * Math.PI * 24 * (1 - Math.min(companySecs / COMPANY_GOAL_SECONDS, 1))
+                              }
+                              strokeLinecap="round"
+                              className="transition-all duration-500"
+                            />
+                          </svg>
+                          <div className="text-[10px] font-semibold mt-1">
+                            {companyHours > 0
+                              ? `${companyHours}h ${companyMinutes}m`
+                              : `${companyMinutes}m`}
+                          </div>
+                          <div className="text-[9px] text-muted-foreground">Company</div>
+                        </div>
+                      </div>
+                    );
+                  });
+                })()}
+              </div>
+            )}
           </TabsContent>
 
           <TabsContent value="month" className="mt-6">

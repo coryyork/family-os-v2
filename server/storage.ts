@@ -339,6 +339,11 @@ export interface IStorage {
       priority: 'company' | 'team' | 'personal';
       seconds: number;
     }>;
+    dailyData: Array<{
+      date: string;
+      totalSeconds: number;
+      companyGoalSeconds: number;
+    }>;
   }>;
 
   // Scorecard methods
@@ -3696,6 +3701,11 @@ export class DatabaseStorage implements IStorage {
       priority: 'company' | 'team' | 'personal';
       seconds: number;
     }>;
+    dailyData: Array<{
+      date: string;
+      totalSeconds: number;
+      companyGoalSeconds: number;
+    }>;
   }> {
     // Get all time entries for user in date range
     const entries = await db
@@ -3716,9 +3726,10 @@ export class DatabaseStorage implements IStorage {
         )
       );
 
-    // Calculate total seconds
+    // Calculate total seconds and build per-day data
     let totalSeconds = 0;
     const todoGoalMap = new Map<string, Array<{ goalId: string; goalTitle: string; priority: 'company' | 'team' | 'personal' }>>();
+    const dailyMap = new Map<string, { totalSeconds: number; companyGoalSeconds: number }>();
 
     for (const entry of entries) {
       const duration = entry.timeEntry.isRunning
@@ -3726,6 +3737,14 @@ export class DatabaseStorage implements IStorage {
         : entry.timeEntry.duration || 0;
       
       totalSeconds += duration;
+
+      // Group by date (YYYY-MM-DD format)
+      const entryDate = new Date(entry.timeEntry.startTime).toISOString().split('T')[0];
+      if (!dailyMap.has(entryDate)) {
+        dailyMap.set(entryDate, { totalSeconds: 0, companyGoalSeconds: 0 });
+      }
+      const dayData = dailyMap.get(entryDate)!;
+      dayData.totalSeconds += duration;
 
       // Get goals for this todo if we haven't already
       if (entry.todo && !todoGoalMap.has(entry.todo.id)) {
@@ -3746,6 +3765,17 @@ export class DatabaseStorage implements IStorage {
           goalTitle: tg.goal.title,
           priority: tg.goal.priority as 'company' | 'team' | 'personal',
         })));
+      }
+
+      // Calculate company goal time for this day
+      if (entry.todo) {
+        const todoGoals = todoGoalMap.get(entry.todo.id) || [];
+        const durationPerGoal = todoGoals.length > 0 ? duration / todoGoals.length : 0;
+        for (const goal of todoGoals) {
+          if (goal.priority === 'company') {
+            dayData.companyGoalSeconds += durationPerGoal;
+          }
+        }
       }
     }
 
@@ -3784,7 +3814,7 @@ export class DatabaseStorage implements IStorage {
       }
     }
 
-    // Convert map to array and sort by time descending
+    // Convert maps to arrays and sort
     const goalBreakdown = Array.from(goalTimeMap.entries())
       .map(([goalId, data]) => ({
         goalId,
@@ -3794,10 +3824,19 @@ export class DatabaseStorage implements IStorage {
       }))
       .sort((a, b) => b.seconds - a.seconds);
 
+    const dailyData = Array.from(dailyMap.entries())
+      .map(([date, data]) => ({
+        date,
+        totalSeconds: Math.floor(data.totalSeconds),
+        companyGoalSeconds: Math.floor(data.companyGoalSeconds),
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+
     return {
       totalSeconds: Math.floor(totalSeconds),
       companyGoalSeconds: Math.floor(companyGoalSeconds),
       goalBreakdown,
+      dailyData,
     };
   }
 
