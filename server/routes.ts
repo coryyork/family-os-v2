@@ -2969,6 +2969,28 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get time boxing data for current user with goal breakdown
+  app.get("/api/time-boxing", requireAuth, async (req, res, next) => {
+    try {
+      const { startDate, endDate } = req.query;
+      
+      if (!startDate || !endDate) {
+        return res.status(400).json({ error: "startDate and endDate are required" });
+      }
+      
+      const userId = req.user!.id;
+      const timeBoxingData = await storage.getTimeBoxingData(
+        userId, 
+        startDate as string, 
+        endDate as string
+      );
+      
+      res.json(timeBoxingData);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Issues
   app.get("/api/teams/:teamId/issues", requireAuth, async (req, res, next) => {
     try {

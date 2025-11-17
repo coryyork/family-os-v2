@@ -330,6 +330,16 @@ export interface IStorage {
   getActiveTimersForTodo(todoId: string): Promise<(TimeEntry & { user: User })[]>;
   getTotalTimeForTodo(todoId: string): Promise<number>; // Total duration in seconds
   getTotalTimeForGoal(goalId: string): Promise<number>; // Total duration in seconds for all goal-related todos
+  getTimeBoxingData(userId: string, startDate: string, endDate: string): Promise<{
+    totalSeconds: number;
+    companyGoalSeconds: number;
+    goalBreakdown: Array<{
+      goalId: string;
+      goalTitle: string;
+      priority: 'company' | 'team' | 'personal';
+      seconds: number;
+    }>;
+  }>;
 
   // Scorecard methods
   getScorecardsByTeam(teamId: string): Promise<Scorecard[]>;
@@ -3675,6 +3685,120 @@ export class DatabaseStorage implements IStorage {
       .where(inArray(timeEntries.todoId, todoIds));
     
     return Math.floor(results[0]?.totalDuration || 0);
+  }
+
+  async getTimeBoxingData(userId: string, startDate: string, endDate: string): Promise<{
+    totalSeconds: number;
+    companyGoalSeconds: number;
+    goalBreakdown: Array<{
+      goalId: string;
+      goalTitle: string;
+      priority: 'company' | 'team' | 'personal';
+      seconds: number;
+    }>;
+  }> {
+    // Get all time entries for user in date range
+    const entries = await db
+      .select({
+        timeEntry: timeEntries,
+        todo: {
+          id: todos.id,
+          title: todos.title,
+        }
+      })
+      .from(timeEntries)
+      .leftJoin(todos, eq(timeEntries.todoId, todos.id))
+      .where(
+        and(
+          eq(timeEntries.userId, userId),
+          sql`DATE(${timeEntries.startTime}) >= ${startDate}`,
+          sql`DATE(${timeEntries.startTime}) <= ${endDate}`
+        )
+      );
+
+    // Calculate total seconds
+    let totalSeconds = 0;
+    const todoGoalMap = new Map<string, Array<{ goalId: string; goalTitle: string; priority: 'company' | 'team' | 'personal' }>>();
+
+    for (const entry of entries) {
+      const duration = entry.timeEntry.isRunning
+        ? Math.floor((Date.now() - new Date(entry.timeEntry.startTime).getTime()) / 1000)
+        : entry.timeEntry.duration || 0;
+      
+      totalSeconds += duration;
+
+      // Get goals for this todo if we haven't already
+      if (entry.todo && !todoGoalMap.has(entry.todo.id)) {
+        const todoGoals = await db
+          .select({
+            goal: {
+              id: goals.id,
+              title: goals.title,
+              priority: goals.priority,
+            }
+          })
+          .from(goalTodos)
+          .innerJoin(goals, eq(goalTodos.goalId, goals.id))
+          .where(eq(goalTodos.todoId, entry.todo.id));
+        
+        todoGoalMap.set(entry.todo.id, todoGoals.map(tg => ({
+          goalId: tg.goal.id,
+          goalTitle: tg.goal.title,
+          priority: tg.goal.priority as 'company' | 'team' | 'personal',
+        })));
+      }
+    }
+
+    // Build goal breakdown
+    const goalTimeMap = new Map<string, { goalTitle: string; priority: 'company' | 'team' | 'personal'; seconds: number }>();
+    let companyGoalSeconds = 0;
+
+    for (const entry of entries) {
+      if (!entry.todo) continue;
+
+      const duration = entry.timeEntry.isRunning
+        ? Math.floor((Date.now() - new Date(entry.timeEntry.startTime).getTime()) / 1000)
+        : entry.timeEntry.duration || 0;
+
+      const todoGoals = todoGoalMap.get(entry.todo.id) || [];
+      
+      // Distribute time equally across all goals for this todo
+      const durationPerGoal = todoGoals.length > 0 ? duration / todoGoals.length : 0;
+
+      for (const goal of todoGoals) {
+        if (!goalTimeMap.has(goal.goalId)) {
+          goalTimeMap.set(goal.goalId, {
+            goalTitle: goal.goalTitle,
+            priority: goal.priority,
+            seconds: 0,
+          });
+        }
+
+        const existing = goalTimeMap.get(goal.goalId)!;
+        existing.seconds += durationPerGoal;
+
+        // Track company goal time
+        if (goal.priority === 'company') {
+          companyGoalSeconds += durationPerGoal;
+        }
+      }
+    }
+
+    // Convert map to array and sort by time descending
+    const goalBreakdown = Array.from(goalTimeMap.entries())
+      .map(([goalId, data]) => ({
+        goalId,
+        goalTitle: data.goalTitle,
+        priority: data.priority,
+        seconds: Math.floor(data.seconds),
+      }))
+      .sort((a, b) => b.seconds - a.seconds);
+
+    return {
+      totalSeconds: Math.floor(totalSeconds),
+      companyGoalSeconds: Math.floor(companyGoalSeconds),
+      goalBreakdown,
+    };
   }
 
   // Profile-related methods

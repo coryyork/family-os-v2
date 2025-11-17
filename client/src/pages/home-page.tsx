@@ -12,6 +12,7 @@ import MyTodos from "@/components/dashboard/my-todos";
 import MyAssignedIssues from "@/components/dashboard/critical-issues";
 import TeamMemberTodos from "@/components/dashboard/team-member-todos";
 import UserCalendarWidget from "@/components/dashboard/user-calendar-widget";
+import { TimeBoxing } from "@/components/dashboard/time-boxing";
 import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
@@ -107,6 +108,9 @@ export default function HomePage() {
           <WorldClocks />
           
           <ActiveTimers />
+          
+          {/* Time Boxing Widget */}
+          <TimeBoxing />
           
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
             {/* Left column - wider */}
