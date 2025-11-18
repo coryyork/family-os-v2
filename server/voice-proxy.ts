@@ -28,7 +28,6 @@ async function prepareKnowledgeBaseContext(companyId: string, userId: string): P
       userTodos,
       userGoals,
       userIssues,
-      knowledgeItems,
       userTeams,
       user
     ] = await Promise.all([
@@ -36,10 +35,47 @@ async function prepareKnowledgeBaseContext(companyId: string, userId: string): P
       storage.getUserTodos(userId),
       storage.getGoalsByUser(userId),
       storage.getUserAssignedIssues(userId, companyId),
-      storage.listKnowledgeItems({ companyId, userId }),
       storage.getUserTeams(userId),
       storage.getUser(userId)
     ]);
+    
+    // Fetch knowledge items from all accessible scopes in parallel for efficiency
+    const knowledgePromises = [];
+    
+    // Get company-wide knowledge
+    knowledgePromises.push(
+      storage.listKnowledgeItems({ 
+        companyId, 
+        scope: 'company' 
+      })
+    );
+    
+    // Get knowledge from all teams the user has access to
+    userTeams.forEach(team => {
+      knowledgePromises.push(
+        storage.listKnowledgeItems({ 
+          companyId,
+          teamId: team.id,
+          scope: 'team'
+        })
+      );
+    });
+    
+    // Get user's private knowledge
+    knowledgePromises.push(
+      storage.listKnowledgeItems({ 
+        companyId,
+        userId,
+        scope: 'private'
+      })
+    );
+    
+    // Wait for all knowledge fetches to complete
+    const allKnowledgeResults = await Promise.all(knowledgePromises);
+    const allKnowledgeItems = allKnowledgeResults.flat();
+    
+    // Remove duplicates
+    const knowledgeItems = Array.from(new Map(allKnowledgeItems.map(item => [item.id, item])).values());
     
     // Fetch recent Limitless recordings if API key is configured
     let limitlessContext = '';

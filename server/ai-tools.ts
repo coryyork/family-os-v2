@@ -1728,9 +1728,68 @@ export const aiToolFunctions: ToolFunction[] = [
       required: ["query"]
     },
     execute: async (params, context) => {
+      // Only search across all scopes when both scope and teamId are undefined (true "all scopes" search)
+      if (!params.teamId && !params.scope) {
+        const userTeams = await storage.getUserTeams(context.userId);
+        const allResults = [];
+        
+        // Search company-wide knowledge
+        const companyResults = await storage.searchKnowledge(params.query, {
+          companyId: context.companyId,
+          scope: "company"
+        });
+        allResults.push(...companyResults);
+        
+        // Search all team knowledge bases the user has access to in parallel
+        const teamSearchPromises = userTeams.map(team => 
+          storage.searchKnowledge(params.query, {
+            companyId: context.companyId,
+            teamId: team.id,
+            scope: "team"
+          })
+        );
+        const teamResults = await Promise.all(teamSearchPromises);
+        teamResults.forEach(results => allResults.push(...results));
+        
+        // Include user's private knowledge
+        const privateResults = await storage.searchKnowledge(params.query, {
+          companyId: context.companyId,
+          userId: context.userId,
+          scope: "private"
+        });
+        allResults.push(...privateResults);
+        
+        // Remove duplicates (in case some items appear multiple times)
+        const uniqueResults = Array.from(new Map(allResults.map(item => [item.id, item])).values());
+        return uniqueResults;
+      }
+      
+      // When scope is "team" but no specific teamId, search all teams user has access to
+      if (params.scope === "team" && !params.teamId) {
+        const userTeams = await storage.getUserTeams(context.userId);
+        const allResults = [];
+        
+        // Search all team knowledge bases the user has access to in parallel
+        const teamSearchPromises = userTeams.map(team => 
+          storage.searchKnowledge(params.query, {
+            companyId: context.companyId,
+            teamId: team.id,
+            scope: "team"
+          })
+        );
+        const teamResults = await Promise.all(teamSearchPromises);
+        teamResults.forEach(results => allResults.push(...results));
+        
+        // Remove duplicates
+        const uniqueResults = Array.from(new Map(allResults.map(item => [item.id, item])).values());
+        return uniqueResults;
+      }
+      
+      // Original logic for when specific filters are provided
       const filters = {
         companyId: context.companyId,
         ...(params.teamId && { teamId: params.teamId }),
+        ...(params.scope && { scope: params.scope }),
         ...(params.scope === "private" && { userId: context.userId })
       };
       return await storage.searchKnowledge(params.query, filters);
@@ -1748,6 +1807,64 @@ export const aiToolFunctions: ToolFunction[] = [
       }
     },
     execute: async (params, context) => {
+      // Only list across all scopes when both scope and teamId are undefined (true "all scopes" list)
+      if (!params.teamId && !params.scope) {
+        const userTeams = await storage.getUserTeams(context.userId);
+        const allItems = [];
+        
+        // Get company-wide knowledge items
+        const companyItems = await storage.listKnowledgeItems({
+          companyId: context.companyId,
+          scope: "company"
+        });
+        allItems.push(...companyItems);
+        
+        // Get knowledge items from all teams the user has access to in parallel
+        const teamListPromises = userTeams.map(team => 
+          storage.listKnowledgeItems({
+            companyId: context.companyId,
+            teamId: team.id,
+            scope: "team"
+          })
+        );
+        const teamResults = await Promise.all(teamListPromises);
+        teamResults.forEach(items => allItems.push(...items));
+        
+        // Include user's private knowledge
+        const privateItems = await storage.listKnowledgeItems({
+          companyId: context.companyId,
+          userId: context.userId,
+          scope: "private"
+        });
+        allItems.push(...privateItems);
+        
+        // Remove duplicates (in case some items appear multiple times)
+        const uniqueItems = Array.from(new Map(allItems.map(item => [item.id, item])).values());
+        return uniqueItems;
+      }
+      
+      // When scope is "team" but no specific teamId, list from all teams user has access to
+      if (params.scope === "team" && !params.teamId) {
+        const userTeams = await storage.getUserTeams(context.userId);
+        const allItems = [];
+        
+        // Get knowledge items from all teams the user has access to in parallel
+        const teamListPromises = userTeams.map(team => 
+          storage.listKnowledgeItems({
+            companyId: context.companyId,
+            teamId: team.id,
+            scope: "team"
+          })
+        );
+        const teamResults = await Promise.all(teamListPromises);
+        teamResults.forEach(items => allItems.push(...items));
+        
+        // Remove duplicates
+        const uniqueItems = Array.from(new Map(allItems.map(item => [item.id, item])).values());
+        return uniqueItems;
+      }
+      
+      // Original logic for when specific filters are provided
       const filters = {
         companyId: context.companyId,
         ...(params.scope && { scope: params.scope }),
