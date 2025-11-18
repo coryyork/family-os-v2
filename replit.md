@@ -49,7 +49,7 @@ Preferred communication style: Simple, everyday language.
 - **Scorecard Input Clearing**: Ensures scorecard input fields can be fully cleared by fixing TanStack Query cache key mismatches and invalidation alignment.
 - **Erase All Scorecards and Measurables**: Company admin-only feature for complete data reset of scorecard-related data with transactional deletion.
 - **Daily Pulse Accountability**: Team accountability feature with daily reports, multi-goal selection, and issue linking.
-- **Recurring Todo Scheduler**: Background task for creating recurring todo instances.
+- **Recurring Todo Scheduler**: Background task for creating recurring todo instances. Parent recurring todos are protected from bulk archive operations - they can only be deleted via the "Manage Recurring Todos" dialog to ensure continuous instance generation.
 - **Google Calendar Integration**: Read-only display of user's Google Calendar events.
 - **SendGrid Inbound Email**: Webhook for parsing inbound emails to create todos.
 - **Process Mapper**: Visual process mapping tool with seat ownership, multi-team mapping, quick templates, stage details, reordering, and compensating transactions.
