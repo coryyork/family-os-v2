@@ -109,9 +109,6 @@ export default function HomePage() {
           
           <ActiveTimers />
           
-          {/* Time Boxing Widget */}
-          <TimeBoxing />
-          
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
             {/* Left column - wider */}
             <div className="md:col-span-1 xl:col-span-2 space-y-6">
@@ -122,9 +119,12 @@ export default function HomePage() {
             {/* Right column - narrower */}
             <div className="md:col-span-1 xl:col-span-1 flex flex-col gap-6">
               <div className="order-1">
-                <MyTodos teamId="ALL" />
+                <TimeBoxing />
               </div>
               <div className="order-2">
+                <MyTodos teamId="ALL" />
+              </div>
+              <div className="order-3">
                 <UserCalendarWidget />
               </div>
             </div>
