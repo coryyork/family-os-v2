@@ -2409,7 +2409,11 @@ export class DatabaseStorage implements IStorage {
       .where(and(
         eq(todos.teamId, teamId),
         eq(todos.status, "completed"),
-        eq(todos.archived, false)
+        eq(todos.archived, false),
+        or(
+          eq(todos.isRecurringInstance, true),
+          eq(todos.recurrenceType, 'none')
+        )
       ))
       .returning({ id: todos.id });
     
