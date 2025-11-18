@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
-import { Video, Plus, Trash2, X } from "lucide-react";
+import { Video, Plus, Trash2, X, Copy, ExternalLink } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest } from "@/lib/queryClient";
 import { useForm } from "react-hook-form";
@@ -27,8 +27,9 @@ type Room = {
   name: string;
   dailyRoomName: string;
   dailyRoomUrl: string;
-  teamId: string;
+  teamId: string | null;
   createdBy: string;
+  isPersonal?: boolean;
   isActive: boolean;
   createdAt: string;
 };
@@ -58,7 +59,12 @@ export default function RoomsPage() {
     queryKey: ["/api/teams"],
   });
 
-  // Fetch rooms
+  // Fetch personal room
+  const { data: personalRoom, isLoading: isLoadingPersonalRoom } = useQuery<Room>({
+    queryKey: ["/api/rooms/personal"],
+  });
+
+  // Fetch team rooms
   const { data: rooms = [], isLoading } = useQuery<Room[]>({
     queryKey: ["/api/rooms"],
   });
@@ -197,6 +203,14 @@ export default function RoomsPage() {
     return room.createdBy === user?.id || user?.role === "company_admin";
   };
 
+  const handleCopyLink = (url: string) => {
+    navigator.clipboard.writeText(url);
+    toast({
+      title: "Link copied",
+      description: "Room link has been copied to clipboard",
+    });
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-7xl mx-auto p-6">
@@ -220,6 +234,77 @@ export default function RoomsPage() {
               Create Room
             </Button>
           </div>
+        </div>
+
+        {/* Personal Room Section */}
+        <div className="mb-8">
+          <h2 className="text-xl font-semibold mb-4 text-foreground">My Personal Room</h2>
+          {isLoadingPersonalRoom ? (
+            <Card>
+              <CardHeader>
+                <Skeleton className="h-6 w-3/4" />
+                <Skeleton className="h-4 w-1/2 mt-2" />
+              </CardHeader>
+              <CardContent>
+                <Skeleton className="h-10 w-full" />
+              </CardContent>
+            </Card>
+          ) : personalRoom ? (
+            <Card className="bg-gradient-to-br from-primary/5 to-primary/10 border-primary/20" data-testid="card-personal-room">
+              <CardHeader>
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex-1">
+                    <CardTitle className="text-xl" data-testid="text-personal-room-name">
+                      {personalRoom.name}
+                    </CardTitle>
+                    <CardDescription className="mt-2">
+                      <Badge variant="default" className="text-xs">
+                        Personal • Publicly Accessible
+                      </Badge>
+                    </CardDescription>
+                    <p className="text-sm text-muted-foreground mt-2">
+                      Share this link with anyone - no login required
+                    </p>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <Button
+                    onClick={() => handleJoinRoom(personalRoom)}
+                    className="flex-1"
+                    data-testid="button-join-personal-room"
+                  >
+                    <Video className="h-4 w-4 mr-2" />
+                    Join Room
+                  </Button>
+                  <Button
+                    onClick={() => handleCopyLink(personalRoom.dailyRoomUrl)}
+                    variant="secondary"
+                    className="flex-1"
+                    data-testid="button-copy-personal-room-link"
+                  >
+                    <Copy className="h-4 w-4 mr-2" />
+                    Copy Link
+                  </Button>
+                  <Button
+                    onClick={() => window.open(personalRoom.dailyRoomUrl, '_blank')}
+                    variant="outline"
+                    className="flex-1"
+                    data-testid="button-open-personal-room"
+                  >
+                    <ExternalLink className="h-4 w-4 mr-2" />
+                    Open in New Tab
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
+
+        {/* Team Rooms */}
+        <div className="mb-4">
+          <h2 className="text-xl font-semibold text-foreground">Team Rooms</h2>
         </div>
 
         {/* Rooms Grid */}

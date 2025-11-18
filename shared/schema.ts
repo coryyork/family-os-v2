@@ -587,11 +587,15 @@ export const rooms = pgTable("rooms", {
   name: text("name").notNull(),
   dailyRoomName: text("daily_room_name").notNull().unique(), // Daily.co room name
   dailyRoomUrl: text("daily_room_url").notNull(), // Full Daily.co room URL
-  teamId: varchar("team_id").references(() => teams.id).notNull(),
+  teamId: varchar("team_id").references(() => teams.id), // Nullable for personal rooms
   createdBy: varchar("created_by").references(() => users.id).notNull(),
+  isPersonal: boolean("is_personal").default(false), // Personal rooms are publicly accessible
   isActive: boolean("is_active").default(true), // Whether room is currently active
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => ({
+  // Ensure each user can only have one active personal room
+  uniquePersonalRoomPerUser: sql`CREATE UNIQUE INDEX IF NOT EXISTS "unique_personal_room_per_user" ON "rooms" ("created_by") WHERE "is_personal" = true AND "is_active" = true`,
+}));
 
 // Relations
 export const companiesRelations = relations(companies, ({ many }) => ({

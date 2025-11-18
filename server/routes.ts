@@ -1204,6 +1204,104 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get or create personal room for the current user
+  app.get("/api/rooms/personal", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const userName = req.user!.name;
+      
+      // Check if user already has a personal room (with explicit ordering for consistency)
+      const existingRoom = await db
+        .select()
+        .from(rooms)
+        .where(
+          and(
+            eq(rooms.createdBy, userId),
+            eq(rooms.isPersonal, true),
+            eq(rooms.isActive, true)
+          )
+        )
+        .orderBy(desc(rooms.createdAt))
+        .limit(1);
+      
+      if (existingRoom.length > 0) {
+        return res.json(existingRoom[0]);
+      }
+      
+      // Create new personal room
+      const dailyRoomName = `personal-${userId}`;
+      const roomName = `${userName}'s Personal Room`;
+      
+      let dailyRoom;
+      try {
+        // Create Daily.co room
+        dailyRoom = await createDailyRoom({
+          name: dailyRoomName,
+          privacy: 'public', // Public so anyone can join with the link
+          properties: {
+            enable_chat: true,
+            enable_screenshare: true,
+            enable_recording: false,
+          }
+        });
+      } catch (dailyError: any) {
+        console.error('❌ Daily.co room creation failed:', dailyError);
+        
+        if (dailyError instanceof DailyAPIError || dailyError.name === 'DailyAPIError') {
+          return res.status(dailyError.status || 500).json({
+            message: dailyError.message,
+            error: dailyError.error,
+            details: dailyError.details
+          });
+        }
+        
+        const errorMessage = dailyError?.message || "Unknown error";
+        return res.status(500).json({ 
+          message: `Failed to create Daily.co room: ${errorMessage}`,
+          error: String(dailyError)
+        });
+      }
+      
+      // Save room to database with explicit user ownership
+      const [newRoom] = await db
+        .insert(rooms)
+        .values({
+          name: roomName,
+          dailyRoomName: dailyRoom.name,
+          dailyRoomUrl: dailyRoom.url,
+          teamId: null, // Personal rooms don't belong to a team
+          createdBy: userId,
+          isPersonal: true,
+          isActive: true,
+        })
+        .returning();
+      
+      // Verify ownership by re-querying with user constraint
+      const verifiedRoom = await db
+        .select()
+        .from(rooms)
+        .where(
+          and(
+            eq(rooms.id, newRoom.id),
+            eq(rooms.createdBy, userId)
+          )
+        )
+        .limit(1);
+      
+      if (verifiedRoom.length === 0) {
+        // This should never happen, but if it does, it's a critical security issue
+        console.error('❌ SECURITY: Personal room ownership verification failed for user', userId);
+        return res.status(500).json({ 
+          message: 'Failed to verify room ownership',
+        });
+      }
+      
+      res.json(verifiedRoom[0]);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Rooms - Daily.co video conference rooms
   app.get("/api/rooms", requireAuth, async (req, res, next) => {
     try {
