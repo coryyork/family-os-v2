@@ -41,14 +41,10 @@ interface CreateRoomParams {
  * Get the Daily.co API key at runtime (not at module load time)
  */
 function getDailyApiKey(): string | undefined {
-  // Try to find the API key with case-insensitive search
-  // Looking for DAILY_API_KEY or DAILY_API_Key or any variant
-  const apiKey = process.env.DAILY_API_KEY || 
-                 process.env.DAILY_API_Key ||
-                 process.env.daily_api_key;
+  const apiKey = process.env.dailyco;
   
   if (!apiKey) {
-    console.warn('⚠️ Daily.co API key not found (tried DAILY_API_KEY, DAILY_API_Key, daily_api_key)');
+    console.warn('⚠️ Daily.co API key not found (looking for "dailyco" environment variable)');
     return undefined;
   }
   
@@ -79,7 +75,7 @@ export async function testDailyApiKey(): Promise<{ success: boolean; message: st
   if (!apiKey) {
     return {
       success: false,
-      message: 'DAILY_API_KEY environment variable is not set'
+      message: 'dailyco environment variable is not set'
     };
   }
 
@@ -134,7 +130,7 @@ export async function createDailyRoom(params: CreateRoomParams = {}): Promise<Da
       401,
       'Daily.co API key not configured',
       'Missing API Key',
-      'The DAILY_API_KEY environment variable is not set. Please contact your administrator to configure Daily.co integration.'
+      'The dailyco environment variable is not set. Please contact your administrator to configure Daily.co integration.'
     );
   }
 
@@ -177,7 +173,7 @@ export async function createDailyRoom(params: CreateRoomParams = {}): Promise<Da
           401, 
           'Daily.co authentication failed',
           'Invalid API Key',
-          'The Daily.co API key is invalid or not configured properly. Please contact your administrator to update the DAILY_API_KEY.'
+          'The Daily.co API key is invalid or not configured properly. Please contact your administrator to update the dailyco secret.'
         );
       }
       

@@ -95,7 +95,7 @@ export default function RoomsPage() {
       if (status === 401 && (message.includes("Daily.co") || errorDetails.includes("API"))) {
         toast({
           title: "Daily.co API Key Issue",
-          description: "The Daily.co API key is invalid or not configured. Please contact your administrator to update the DAILY_API_KEY environment variable.",
+          description: "The Daily.co API key is invalid or not configured. Please contact your administrator to update the dailyco secret.",
           variant: "destructive",
         });
       } else if (status === 401 || message.includes("Authentication required")) {
@@ -111,7 +111,7 @@ export default function RoomsPage() {
       } else if (message.includes("Invalid Daily.co API key") || errorDetails.includes("Invalid API Key")) {
         toast({
           title: "Invalid API Key",
-          description: "The Daily.co API key is invalid. Please contact your administrator to update the DAILY_API_KEY.",
+          description: "The Daily.co API key is invalid. Please contact your administrator to update the dailyco secret.",
           variant: "destructive",
         });
       } else if (message.includes("503") || message.includes("temporarily unavailable")) {
