@@ -18,6 +18,7 @@ interface ExtendedScorecardLineItem extends ScorecardLineItem {
     periodStart: Date;
     periodEnd: Date;
   };
+  scorecardIds?: string[];
 }
 
 export default function ScorecardMetricsDashboard() {
@@ -306,6 +307,12 @@ export default function ScorecardMetricsDashboard() {
         }
       }
       
+      // Also invalidate Scorecards page queries so changes appear there immediately
+      queryClient.invalidateQueries({ queryKey: ['/api/scorecards', 'entries'] });
+      if (variables.scorecardId) {
+        queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${variables.scorecardId}/entries`] });
+      }
+      
       if (user?.id) {
         queryClient.invalidateQueries({ queryKey: [`/api/users/${user.id}/scorecard-line-items`] });
       }
@@ -356,8 +363,13 @@ export default function ScorecardMetricsDashboard() {
       if (value.trim()) {
         const bounds = getPeriodBounds(periodDateKey, period);
         
+        // Find the line item to get its scorecardId
+        const lineItem = metrics.find(m => m.id === lineItemId);
+        const scorecardId = lineItem?.scorecardIds?.[0]; // Use first scorecard if multiple assignments
+        
         saveEntryMutation.mutate({
           lineItemId, 
+          scorecardId, // Include scorecardId so entries can be found by scorecard
           periodStart: bounds.start,
           periodEnd: bounds.end,
           value: value.trim()
