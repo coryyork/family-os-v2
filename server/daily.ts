@@ -141,14 +141,26 @@ export async function createDailyRoom(params: CreateRoomParams = {}): Promise<Da
     });
 
     if (!response.ok) {
-      const errorData = await response.json();
-      console.error('❌ Failed to create Daily.co room:', errorData);
+      let errorData;
+      let errorMessage;
       
-      if (response.status === 401) {
-        throw new Error('Invalid Daily.co API key - please verify your DAILY_API_KEY is correct');
+      try {
+        errorData = await response.json();
+        console.error('❌ Failed to create Daily.co room:', errorData);
+        errorMessage = errorData.error || errorData.info || JSON.stringify(errorData);
+      } catch (parseError) {
+        errorMessage = `HTTP ${response.status} ${response.statusText}`;
       }
       
-      throw new Error(`Daily.co API error: ${response.status}`);
+      if (response.status === 401) {
+        throw new Error('Invalid Daily.co API key - please verify your DAILY_API_KEY is correct. Error: ' + errorMessage);
+      }
+      
+      if (response.status === 403) {
+        throw new Error('Daily.co API key lacks permissions. Error: ' + errorMessage);
+      }
+      
+      throw new Error(`Daily.co API error: ${response.status} - ${errorMessage}`);
     }
 
     const room: DailyRoom = await response.json();

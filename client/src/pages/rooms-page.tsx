@@ -88,10 +88,17 @@ export default function RoomsPage() {
     },
     onError: (error: any) => {
       const message = error?.message || "Failed to create room";
+      const errorDetails = error?.details || error?.error || "";
       const status = error?.status || error?.response?.status;
       
-      // Check for authentication issues first
-      if (status === 401 || message.includes("Authentication required")) {
+      // Check for Daily.co authentication errors
+      if (status === 401 && (message.includes("Daily.co") || errorDetails.includes("API"))) {
+        toast({
+          title: "Daily.co API Key Issue",
+          description: "The Daily.co API key is invalid or not configured. Please contact your administrator to update the DAILY_API_KEY environment variable.",
+          variant: "destructive",
+        });
+      } else if (status === 401 || message.includes("Authentication required")) {
         toast({
           title: "Session expired",
           description: "Your session has expired. Please refresh the page and log in again.",
@@ -101,7 +108,7 @@ export default function RoomsPage() {
         setTimeout(() => {
           window.location.reload();
         }, 2000);
-      } else if (message.includes("Invalid Daily.co API key")) {
+      } else if (message.includes("Invalid Daily.co API key") || errorDetails.includes("Invalid API Key")) {
         toast({
           title: "Invalid API Key",
           description: "The Daily.co API key is invalid. Please contact your administrator to update the DAILY_API_KEY.",
@@ -110,13 +117,13 @@ export default function RoomsPage() {
       } else if (message.includes("503") || message.includes("temporarily unavailable")) {
         toast({
           title: "Service unavailable",
-          description: "Video service is temporarily unavailable. Please contact your administrator.",
+          description: errorDetails || "Video service is temporarily unavailable. Please try again later.",
           variant: "destructive",
         });
       } else {
         toast({
           title: "Error",
-          description: message,
+          description: errorDetails || message,
           variant: "destructive",
         });
       }

@@ -1265,14 +1265,31 @@ export function registerRoutes(app: Express): Server {
           }
         });
       } catch (dailyError: any) {
-        // Handle specific Daily.co errors
+        // Handle specific Daily.co errors with better messaging
         const errorMessage = dailyError?.message || "Unknown error";
+        console.error('❌ Daily.co room creation failed:', errorMessage);
         
-        if (errorMessage.includes("Invalid Daily.co API key")) {
-          return res.status(401).json({ message: errorMessage });
+        if (errorMessage.includes("Invalid Daily.co API key") || errorMessage.includes("authentication")) {
+          return res.status(401).json({ 
+            message: "Daily.co authentication failed. Please check your API key configuration.",
+            error: "Invalid API Key",
+            details: "The Daily.co API key is invalid or not configured properly. Please contact your administrator."
+          });
         }
         
-        return res.status(503).json({ message: "Video service temporarily unavailable" });
+        if (errorMessage.includes("API error: 401")) {
+          return res.status(401).json({ 
+            message: "Daily.co authentication failed. Please check your API key configuration.",
+            error: "Authentication Error",
+            details: "Unable to authenticate with Daily.co. Please ensure your API key is valid."
+          });
+        }
+        
+        return res.status(503).json({ 
+          message: "Video service temporarily unavailable",
+          error: "Service Unavailable",
+          details: errorMessage
+        });
       }
       
       try {
@@ -1338,6 +1355,24 @@ export function registerRoutes(app: Express): Server {
         .where(eq(rooms.id, id));
       
       res.json({ message: "Room deleted successfully" });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Daily.co API key validation endpoint (admin only)
+  app.get("/api/daily/validate", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const user = await storage.getUserById(userId);
+      
+      // Only allow company admins to check API key status
+      if (!user || user.role !== 'company_admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      
+      const validationResult = await testDailyApiKey();
+      res.json(validationResult);
     } catch (error) {
       next(error);
     }
