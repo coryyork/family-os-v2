@@ -1,5 +1,20 @@
 const DAILY_API_BASE_URL = 'https://api.daily.co/v1';
 
+// Custom error class for Daily.co API errors
+export class DailyAPIError extends Error {
+  status: number;
+  error: string;
+  details: string;
+
+  constructor(status: number, message: string, error: string, details: string) {
+    super(message);
+    this.name = 'DailyAPIError';
+    this.status = status;
+    this.error = error;
+    this.details = details;
+  }
+}
+
 interface DailyRoom {
   id: string;
   name: string;
@@ -115,7 +130,12 @@ export async function testDailyApiKey(): Promise<{ success: boolean; message: st
 export async function createDailyRoom(params: CreateRoomParams = {}): Promise<DailyRoom> {
   const apiKey = getDailyApiKey();
   if (!apiKey) {
-    throw new Error('Daily.co API key is not configured - please set DAILY_API_KEY environment variable');
+    throw new DailyAPIError(
+      401,
+      'Daily.co API key not configured',
+      'Missing API Key',
+      'The DAILY_API_KEY environment variable is not set. Please contact your administrator to configure Daily.co integration.'
+    );
   }
 
   try {
@@ -153,14 +173,29 @@ export async function createDailyRoom(params: CreateRoomParams = {}): Promise<Da
       }
       
       if (response.status === 401) {
-        throw new Error('Invalid Daily.co API key - please verify your DAILY_API_KEY is correct. Error: ' + errorMessage);
+        throw new DailyAPIError(
+          401, 
+          'Daily.co authentication failed',
+          'Invalid API Key',
+          'The Daily.co API key is invalid or not configured properly. Please contact your administrator to update the DAILY_API_KEY.'
+        );
       }
       
       if (response.status === 403) {
-        throw new Error('Daily.co API key lacks permissions. Error: ' + errorMessage);
+        throw new DailyAPIError(
+          403,
+          'Daily.co permission denied',
+          'Insufficient Permissions',
+          'The Daily.co API key lacks necessary permissions. Please check your Daily.co account settings.'
+        );
       }
       
-      throw new Error(`Daily.co API error: ${response.status} - ${errorMessage}`);
+      throw new DailyAPIError(
+        response.status,
+        `Daily.co API error: ${errorMessage}`,
+        'Service Error',
+        errorMessage
+      );
     }
 
     const room: DailyRoom = await response.json();

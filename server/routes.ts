@@ -8,7 +8,7 @@ import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc } from "drizzle-orm";
 import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms } from "@shared/schema";
-import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey } from "./daily";
+import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
@@ -1265,29 +1265,32 @@ export function registerRoutes(app: Express): Server {
           }
         });
       } catch (dailyError: any) {
-        // Handle specific Daily.co errors with better messaging
+        // Handle specific Daily.co errors with structured error responses
+        console.error('❌ Daily.co room creation failed:', dailyError);
+        
+        // Check if it's a DailyAPIError with structured data
+        if (dailyError instanceof DailyAPIError || dailyError.name === 'DailyAPIError') {
+          return res.status(dailyError.status || 500).json({
+            message: dailyError.message,
+            error: dailyError.error,
+            details: dailyError.details
+          });
+        }
+        
+        // Fallback for other error types
         const errorMessage = dailyError?.message || "Unknown error";
-        console.error('❌ Daily.co room creation failed:', errorMessage);
         
         if (errorMessage.includes("Invalid Daily.co API key") || errorMessage.includes("authentication")) {
           return res.status(401).json({ 
-            message: "Daily.co authentication failed. Please check your API key configuration.",
+            message: "Daily.co authentication failed",
             error: "Invalid API Key",
             details: "The Daily.co API key is invalid or not configured properly. Please contact your administrator."
           });
         }
         
-        if (errorMessage.includes("API error: 401")) {
-          return res.status(401).json({ 
-            message: "Daily.co authentication failed. Please check your API key configuration.",
-            error: "Authentication Error",
-            details: "Unable to authenticate with Daily.co. Please ensure your API key is valid."
-          });
-        }
-        
         return res.status(503).json({ 
           message: "Video service temporarily unavailable",
-          error: "Service Unavailable",
+          error: "Service Error",
           details: errorMessage
         });
       }
