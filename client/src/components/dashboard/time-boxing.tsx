@@ -41,77 +41,137 @@ interface TimeBoxingData {
   }>;
 }
 
-interface CircularProgressProps {
-  value: number;
-  max: number;
+interface CombinedRingsProps {
+  totalSeconds: number;
+  companyGoalSeconds: number;
+  totalGoalSeconds: number;
+  companyGoalMax: number;
   size?: number;
-  strokeWidth?: number;
-  color: string;
-  label: string;
-  sublabel: string;
 }
 
-function CircularProgress({ value, max, size = 160, strokeWidth = 12, color, label, sublabel }: CircularProgressProps) {
-  const radius = (size - strokeWidth) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const percentage = Math.min((value / max) * 100, 100);
-  const offset = circumference - (percentage / 100) * circumference;
-
-  const hours = Math.floor(value / 3600);
-  const minutes = Math.floor((value % 3600) / 60);
-  const displayTime = hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
-  const goalHours = Math.floor(max / 3600);
+function CombinedRings({ 
+  totalSeconds, 
+  companyGoalSeconds, 
+  totalGoalSeconds, 
+  companyGoalMax,
+  size = 220 
+}: CombinedRingsProps) {
+  const centerX = size / 2;
+  const centerY = size / 2;
+  
+  // Outer ring (Total Time - 8h goal) - Orange/Amber like Apple Watch Move ring
+  const outerStrokeWidth = 16;
+  const outerRadius = (size / 2) - (outerStrokeWidth / 2) - 10;
+  const outerCircumference = 2 * Math.PI * outerRadius;
+  const outerPercentage = Math.min((totalSeconds / totalGoalSeconds) * 100, 100);
+  const outerOffset = outerCircumference - (outerPercentage / 100) * outerCircumference;
+  
+  // Inner ring (Company Goals - 4h goal) - Red/Pink like Apple Watch Exercise ring
+  const innerStrokeWidth = 16;
+  const innerRadius = outerRadius - outerStrokeWidth - 8;
+  const innerCircumference = 2 * Math.PI * innerRadius;
+  const innerPercentage = Math.min((companyGoalSeconds / companyGoalMax) * 100, 100);
+  const innerOffset = innerCircumference - (innerPercentage / 100) * innerCircumference;
+  
+  // Calculate colors based on progress
+  const outerColor = getProgressColor(totalSeconds, totalGoalSeconds);
+  const innerColor = getProgressColor(companyGoalSeconds, companyGoalMax);
+  
+  // Format time display
+  const totalHours = Math.floor(totalSeconds / 3600);
+  const totalMinutes = Math.floor((totalSeconds % 3600) / 60);
+  const totalDisplay = totalHours > 0 ? `${totalHours}h ${totalMinutes}m` : `${totalMinutes}m`;
+  
+  const companyHours = Math.floor(companyGoalSeconds / 3600);
+  const companyMinutes = Math.floor((companyGoalSeconds % 3600) / 60);
+  const companyDisplay = companyHours > 0 ? `${companyHours}h ${companyMinutes}m` : `${companyMinutes}m`;
 
   return (
     <div className="flex flex-col items-center">
       <svg width={size} height={size} className="transform -rotate-90">
+        {/* Outer ring background (Total Time) */}
         <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
+          cx={centerX}
+          cy={centerY}
+          r={outerRadius}
           fill="none"
           stroke="currentColor"
-          strokeWidth={strokeWidth}
+          strokeWidth={outerStrokeWidth}
           className="text-muted opacity-20"
         />
+        {/* Outer ring progress (Total Time) */}
         <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
+          cx={centerX}
+          cy={centerY}
+          r={outerRadius}
           fill="none"
-          stroke={color}
-          strokeWidth={strokeWidth}
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
+          stroke={outerColor}
+          strokeWidth={outerStrokeWidth}
+          strokeDasharray={outerCircumference}
+          strokeDashoffset={outerOffset}
           strokeLinecap="round"
           className="transition-all duration-500"
         />
-        <text
-          x={size / 2}
-          y={size / 2}
-          textAnchor="middle"
-          dy="-0.3em"
-          className="text-2xl font-bold fill-current transform rotate-90"
-          style={{ transformOrigin: 'center' }}
-        >
-          {displayTime}
-        </text>
-        <text
-          x={size / 2}
-          y={size / 2}
-          textAnchor="middle"
-          dy="1.2em"
-          className="text-sm fill-muted-foreground transform rotate-90"
-          style={{ transformOrigin: 'center' }}
-        >
-          of {goalHours}h
-        </text>
+        
+        {/* Inner ring background (Company Goals) */}
+        <circle
+          cx={centerX}
+          cy={centerY}
+          r={innerRadius}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={innerStrokeWidth}
+          className="text-muted opacity-20"
+        />
+        {/* Inner ring progress (Company Goals) */}
+        <circle
+          cx={centerX}
+          cy={centerY}
+          r={innerRadius}
+          fill="none"
+          stroke={innerColor}
+          strokeWidth={innerStrokeWidth}
+          strokeDasharray={innerCircumference}
+          strokeDashoffset={innerOffset}
+          strokeLinecap="round"
+          className="transition-all duration-500"
+        />
       </svg>
-      <div className="mt-4 text-center">
-        <div className="font-semibold text-sm">{label}</div>
-        <div className="text-xs text-muted-foreground">{sublabel}</div>
-        <div className="text-lg font-bold mt-1" style={{ color }}>
-          {percentage.toFixed(0)}%
+      
+      {/* Legend below rings */}
+      <div className="mt-6 space-y-3 w-full max-w-xs">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-3 h-3 rounded-full" style={{ backgroundColor: outerColor }} />
+            <div>
+              <div className="text-sm font-semibold">Total Time</div>
+              <div className="text-xs text-muted-foreground">All work tracked</div>
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-sm font-bold">{totalDisplay}</div>
+            <div className="text-xs text-muted-foreground">of {Math.floor(totalGoalSeconds / 3600)}h</div>
+            <div className="text-xs font-semibold" style={{ color: outerColor }}>
+              {outerPercentage.toFixed(0)}%
+            </div>
+          </div>
+        </div>
+        
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-3 h-3 rounded-full" style={{ backgroundColor: innerColor }} />
+            <div>
+              <div className="text-sm font-semibold">Company Goals</div>
+              <div className="text-xs text-muted-foreground">Strategic work</div>
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-sm font-bold">{companyDisplay}</div>
+            <div className="text-xs text-muted-foreground">of {Math.floor(companyGoalMax / 3600)}h</div>
+            <div className="text-xs font-semibold" style={{ color: innerColor }}>
+              {innerPercentage.toFixed(0)}%
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -189,20 +249,12 @@ export function TimeBoxing() {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 justify-items-center">
-                  <CircularProgress
-                    value={totalSeconds}
-                    max={TOTAL_GOAL_SECONDS}
-                    color={totalColor}
-                    label="Total Time"
-                    sublabel="All work tracked"
-                  />
-                  <CircularProgress
-                    value={companyGoalSeconds}
-                    max={COMPANY_GOAL_SECONDS}
-                    color={companyColor}
-                    label="Company Goals"
-                    sublabel="Strategic work"
+                <div className="flex justify-center">
+                  <CombinedRings
+                    totalSeconds={totalSeconds}
+                    companyGoalSeconds={companyGoalSeconds}
+                    totalGoalSeconds={TOTAL_GOAL_SECONDS}
+                    companyGoalMax={COMPANY_GOAL_SECONDS}
                   />
                 </div>
 
@@ -304,72 +356,69 @@ export function TimeBoxing() {
                           {format(day, 'MMM d')}
                         </div>
 
-                        {/* Total Time Mini Ring */}
-                        <div className="flex flex-col items-center mb-3">
-                          <svg width={60} height={60} className="transform -rotate-90">
+                        {/* Combined Mini Rings */}
+                        <div className="flex flex-col items-center">
+                          <svg width={70} height={70} className="transform -rotate-90">
+                            {/* Outer ring background (Total Time) */}
                             <circle
-                              cx={30}
-                              cy={30}
-                              r={24}
+                              cx={35}
+                              cy={35}
+                              r={28}
                               fill="none"
                               stroke="currentColor"
-                              strokeWidth={4}
+                              strokeWidth={6}
                               className="text-muted opacity-20"
                             />
+                            {/* Outer ring progress (Total Time) */}
                             <circle
-                              cx={30}
-                              cy={30}
-                              r={24}
+                              cx={35}
+                              cy={35}
+                              r={28}
                               fill="none"
                               stroke={totalColor}
-                              strokeWidth={4}
-                              strokeDasharray={2 * Math.PI * 24}
+                              strokeWidth={6}
+                              strokeDasharray={2 * Math.PI * 28}
                               strokeDashoffset={
-                                2 * Math.PI * 24 * (1 - Math.min(totalSecs / TOTAL_GOAL_SECONDS, 1))
+                                2 * Math.PI * 28 * (1 - Math.min(totalSecs / TOTAL_GOAL_SECONDS, 1))
                               }
                               strokeLinecap="round"
                               className="transition-all duration-500"
                             />
-                          </svg>
-                          <div className="text-[10px] font-semibold mt-1">
-                            {totalHours > 0 ? `${totalHours}h ${totalMinutes}m` : `${totalMinutes}m`}
-                          </div>
-                          <div className="text-[9px] text-muted-foreground">Total</div>
-                        </div>
-
-                        {/* Company Goal Mini Ring */}
-                        <div className="flex flex-col items-center">
-                          <svg width={60} height={60} className="transform -rotate-90">
+                            
+                            {/* Inner ring background (Company Goals) */}
                             <circle
-                              cx={30}
-                              cy={30}
-                              r={24}
+                              cx={35}
+                              cy={35}
+                              r={19}
                               fill="none"
                               stroke="currentColor"
-                              strokeWidth={4}
+                              strokeWidth={6}
                               className="text-muted opacity-20"
                             />
+                            {/* Inner ring progress (Company Goals) */}
                             <circle
-                              cx={30}
-                              cy={30}
-                              r={24}
+                              cx={35}
+                              cy={35}
+                              r={19}
                               fill="none"
                               stroke={companyColor}
-                              strokeWidth={4}
-                              strokeDasharray={2 * Math.PI * 24}
+                              strokeWidth={6}
+                              strokeDasharray={2 * Math.PI * 19}
                               strokeDashoffset={
-                                2 * Math.PI * 24 * (1 - Math.min(companySecs / COMPANY_GOAL_SECONDS, 1))
+                                2 * Math.PI * 19 * (1 - Math.min(companySecs / COMPANY_GOAL_SECONDS, 1))
                               }
                               strokeLinecap="round"
                               className="transition-all duration-500"
                             />
                           </svg>
-                          <div className="text-[10px] font-semibold mt-1">
+                          <div className="text-[10px] font-semibold mt-2">
+                            {totalHours > 0 ? `${totalHours}h ${totalMinutes}m` : `${totalMinutes}m`}
+                          </div>
+                          <div className="text-[9px] text-muted-foreground">
                             {companyHours > 0
                               ? `${companyHours}h ${companyMinutes}m`
                               : `${companyMinutes}m`}
                           </div>
-                          <div className="text-[9px] text-muted-foreground">Company</div>
                         </div>
                       </div>
                     );
