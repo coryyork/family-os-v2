@@ -180,9 +180,9 @@ function CombinedRings({
 
 function getProgressColor(value: number, max: number): string {
   const percentage = (value / max) * 100;
-  if (percentage >= 100) return '#00C7BE'; // Cyan - exceeded
+  if (percentage >= 100) return '#FF6B35'; // Orange - exceeded
   if (percentage >= 87.5) return '#7ED321'; // Green - close to goal
-  if (percentage >= 50) return '#F5A623'; // Yellow/Orange - halfway
+  if (percentage >= 50) return '#FFD23F'; // Yellow - halfway
   return '#D0021B'; // Red - far from goal
 }
 
