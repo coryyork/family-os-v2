@@ -377,30 +377,56 @@ export default function RoomsPage() {
 
         {/* Join Room Dialog (Full Screen) */}
         <Dialog open={showJoinDialog} onOpenChange={setShowJoinDialog}>
-          <DialogContent className="max-w-screen-xl h-[90vh]" data-testid="dialog-join-room">
-            <DialogHeader>
-              <div className="flex items-center justify-between">
-                <DialogTitle>{selectedRoom?.name}</DialogTitle>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setShowJoinDialog(false)}
-                  data-testid="button-close-join-room"
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-            </DialogHeader>
-            <div className="flex-1 h-full">
+          <DialogContent 
+            className="max-w-screen-xl h-[90vh] md:h-[90vh] p-0 md:p-6 w-screen h-screen md:w-auto md:h-auto md:max-w-screen-xl md:h-[90vh]" 
+            data-testid="dialog-join-room"
+          >
+            {/* Floating Header on Mobile, Normal on Desktop */}
+            <div className="absolute top-0 left-0 right-0 z-50 bg-gradient-to-b from-black/80 to-transparent md:relative md:bg-transparent md:from-transparent md:to-transparent p-4 md:p-0">
+              <DialogHeader className="space-y-0">
+                <div className="flex items-center justify-between">
+                  <DialogTitle className="text-white md:text-foreground text-lg md:text-base">
+                    {selectedRoom?.name}
+                  </DialogTitle>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setShowJoinDialog(false)}
+                    data-testid="button-close-join-room"
+                    className="h-10 w-10 md:h-9 md:w-9 text-white md:text-foreground hover:bg-white/20 md:hover:bg-accent"
+                  >
+                    <X className="h-5 w-5 md:h-4 md:w-4" />
+                  </Button>
+                </div>
+              </DialogHeader>
+            </div>
+            
+            {/* Video Container - Fullscreen on mobile, aspect ratio on desktop */}
+            <div className="h-full w-full md:flex-1">
               {selectedRoom && (
-                <AspectRatio ratio={16 / 9} className="bg-muted">
-                  <iframe
-                    src={selectedRoom.dailyRoomUrl}
-                    allow="camera; microphone; fullscreen; display-capture; autoplay"
-                    className="w-full h-full rounded-lg"
-                    data-testid="iframe-daily-room"
-                  />
-                </AspectRatio>
+                <>
+                  {/* Mobile: Full viewport height, no aspect ratio */}
+                  <div className="md:hidden h-full w-full bg-muted">
+                    <iframe
+                      src={selectedRoom.dailyRoomUrl}
+                      allow="camera; microphone; fullscreen; display-capture; autoplay"
+                      className="w-full h-full"
+                      data-testid="iframe-daily-room"
+                    />
+                  </div>
+                  
+                  {/* Desktop: Aspect ratio maintained */}
+                  <div className="hidden md:block">
+                    <AspectRatio ratio={16 / 9} className="bg-muted">
+                      <iframe
+                        src={selectedRoom.dailyRoomUrl}
+                        allow="camera; microphone; fullscreen; display-capture; autoplay"
+                        className="w-full h-full rounded-lg"
+                        data-testid="iframe-daily-room"
+                      />
+                    </AspectRatio>
+                  </div>
+                </>
               )}
             </div>
           </DialogContent>
