@@ -139,6 +139,27 @@ export default function RoomsPage() {
     },
   });
 
+  // Recreate personal room mutation
+  const recreatePersonalRoomMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("POST", "/api/rooms/personal/recreate", {});
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/rooms/personal"] });
+      toast({
+        title: "Personal room recreated",
+        description: "Your personal room has been recreated with recording enabled.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to recreate room",
+        description: error?.message || "Could not recreate your personal room.",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Delete room mutation
   const deleteRoomMutation = useMutation({
     mutationFn: async (roomId: string) => {
@@ -301,33 +322,53 @@ export default function RoomsPage() {
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <Button
-                    onClick={() => handleJoinRoom(personalRoom)}
-                    className="flex-1"
-                    data-testid="button-join-personal-room"
-                  >
-                    <Video className="h-4 w-4 mr-2" />
-                    Join Room
-                  </Button>
-                  <Button
-                    onClick={() => handleCopyLink(personalRoom.dailyRoomUrl)}
-                    variant="secondary"
-                    className="flex-1"
-                    data-testid="button-copy-personal-room-link"
-                  >
-                    <Copy className="h-4 w-4 mr-2" />
-                    Copy Link
-                  </Button>
-                  <Button
-                    onClick={() => window.open(personalRoom.dailyRoomUrl, '_blank')}
-                    variant="outline"
-                    className="flex-1"
-                    data-testid="button-open-personal-room"
-                  >
-                    <ExternalLink className="h-4 w-4 mr-2" />
-                    Open in New Tab
-                  </Button>
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <Button
+                      onClick={() => handleJoinRoom(personalRoom)}
+                      className="flex-1"
+                      data-testid="button-join-personal-room"
+                    >
+                      <Video className="h-4 w-4 mr-2" />
+                      Join Room
+                    </Button>
+                    <Button
+                      onClick={() => handleCopyLink(personalRoom.dailyRoomUrl)}
+                      variant="secondary"
+                      className="flex-1"
+                      data-testid="button-copy-personal-room-link"
+                    >
+                      <Copy className="h-4 w-4 mr-2" />
+                      Copy Link
+                    </Button>
+                    <Button
+                      onClick={() => window.open(personalRoom.dailyRoomUrl, '_blank')}
+                      variant="outline"
+                      className="flex-1"
+                      data-testid="button-open-personal-room"
+                    >
+                      <ExternalLink className="h-4 w-4 mr-2" />
+                      Open in New Tab
+                    </Button>
+                  </div>
+                  <div className="pt-2 border-t">
+                    <Button
+                      onClick={() => recreatePersonalRoomMutation.mutate()}
+                      disabled={recreatePersonalRoomMutation.isPending}
+                      variant="outline"
+                      size="sm"
+                      className="w-full text-xs"
+                      data-testid="button-recreate-personal-room"
+                    >
+                      <Circle className="h-3 w-3 mr-2 fill-red-500 text-red-500" />
+                      {recreatePersonalRoomMutation.isPending 
+                        ? "Recreating room..." 
+                        : "Recreate room with recording enabled"}
+                    </Button>
+                    <p className="text-xs text-muted-foreground mt-2 text-center">
+                      Click to enable recording in your personal room
+                    </p>
+                  </div>
                 </div>
               </CardContent>
             </Card>

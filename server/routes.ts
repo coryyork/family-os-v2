@@ -1343,6 +1343,42 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Recreate personal room (delete old one and create new one with updated settings)
+  app.post("/api/rooms/personal/recreate", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Find and delete existing personal room
+      const existingRooms = await db
+        .select()
+        .from(rooms)
+        .where(
+          and(
+            eq(rooms.createdBy, userId),
+            eq(rooms.isPersonal, true),
+            eq(rooms.isActive, true)
+          )
+        );
+      
+      // Delete all existing personal rooms (should only be one, but just in case)
+      for (const room of existingRooms) {
+        // Delete from Daily.co
+        await deleteDailyRoom(room.dailyRoomName);
+        
+        // Mark as inactive in database
+        await db
+          .update(rooms)
+          .set({ isActive: false })
+          .where(eq(rooms.id, room.id));
+      }
+      
+      // Now when they call GET /api/rooms/personal, it will create a new one with recording enabled
+      res.json({ message: "Personal room will be recreated with updated settings" });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Rooms - Daily.co video conference rooms
   app.get("/api/rooms", requireAuth, async (req, res, next) => {
     try {
