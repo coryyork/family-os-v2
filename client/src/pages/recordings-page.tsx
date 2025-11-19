@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Video, Play, Clock } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Video, Play, Clock, FileText } from "lucide-react";
 import { format } from "date-fns";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
@@ -55,10 +57,10 @@ const formatDuration = (seconds: number | null) => {
   return `${minutes} min ${remainingSeconds} sec`;
 };
 
-function RecordingCard({ recording }: { recording: Recording }) {
+function RecordingCard({ recording, onPlay }: { recording: Recording; onPlay: (recording: Recording) => void }) {
   const handlePlay = () => {
     if (recording.videoUrl) {
-      window.open(recording.videoUrl, "_blank");
+      onPlay(recording);
     }
   };
 
@@ -114,10 +116,11 @@ function RecordingCard({ recording }: { recording: Recording }) {
   );
 }
 
-function RecordingsList({ recordings, isLoading, emptyMessage }: { 
+function RecordingsList({ recordings, isLoading, emptyMessage, onPlay }: { 
   recordings: Recording[], 
   isLoading: boolean,
-  emptyMessage: string 
+  emptyMessage: string,
+  onPlay: (recording: Recording) => void
 }) {
   if (isLoading) {
     return (
@@ -154,9 +157,159 @@ function RecordingsList({ recordings, isLoading, emptyMessage }: {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
       {recordings.map((recording) => (
-        <RecordingCard key={recording.id} recording={recording} />
+        <RecordingCard key={recording.id} recording={recording} onPlay={onPlay} />
       ))}
     </div>
+  );
+}
+
+type TranscriptWord = {
+  word: string;
+  start_time: number;
+  end_time: number;
+};
+
+type TranscriptSegment = {
+  speaker: string;
+  words: TranscriptWord[];
+  start_time: number;
+  end_time: number;
+};
+
+function RecordingPlaybackDialog({ 
+  recording, 
+  open, 
+  onClose 
+}: { 
+  recording: Recording | null; 
+  open: boolean; 
+  onClose: () => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [transcript, setTranscript] = useState<TranscriptSegment[] | null>(null);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [isLoadingTranscript, setIsLoadingTranscript] = useState(false);
+
+  // Fetch transcript when dialog opens
+  useEffect(() => {
+    if (open && recording?.transcriptUrl) {
+      setIsLoadingTranscript(true);
+      fetch(recording.transcriptUrl)
+        .then(res => res.json())
+        .then(data => {
+          // Assuming Daily.co transcript format - adjust based on actual format
+          setTranscript(data.segments || data.words || []);
+          setIsLoadingTranscript(false);
+        })
+        .catch(err => {
+          console.error('Failed to load transcript:', err);
+          setIsLoadingTranscript(false);
+        });
+    } else {
+      setTranscript(null);
+    }
+  }, [open, recording?.transcriptUrl]);
+
+  // Update current time as video plays
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const handleTimeUpdate = () => {
+      setCurrentTime(video.currentTime);
+    };
+
+    video.addEventListener('timeupdate', handleTimeUpdate);
+    return () => video.removeEventListener('timeupdate', handleTimeUpdate);
+  }, [open]);
+
+  if (!recording) return null;
+
+  const seekToTime = (time: number) => {
+    if (videoRef.current) {
+      videoRef.current.currentTime = time;
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="max-w-6xl h-[90vh]">
+        <DialogHeader>
+          <DialogTitle>{recording.room?.name || "Recording"}</DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col lg:flex-row gap-4 h-full overflow-hidden">
+          {/* Video Player */}
+          <div className="lg:w-2/3 flex-shrink-0">
+            <video
+              ref={videoRef}
+              src={recording.videoUrl || undefined}
+              controls
+              className="w-full h-auto max-h-[60vh] rounded-lg bg-black"
+              data-testid="video-player"
+            >
+              Your browser does not support the video tag.
+            </video>
+          </div>
+
+          {/* Transcript Panel */}
+          <div className="lg:w-1/3 flex flex-col border rounded-lg">
+            <div className="p-4 border-b">
+              <div className="flex items-center gap-2">
+                <FileText className="h-5 w-5" />
+                <h3 className="font-semibold">Transcript</h3>
+              </div>
+            </div>
+            <ScrollArea className="flex-1 p-4">
+              {isLoadingTranscript && (
+                <div className="space-y-3">
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-5/6" />
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-4/5" />
+                </div>
+              )}
+              {!isLoadingTranscript && !transcript && recording.transcriptUrl && (
+                <p className="text-sm text-muted-foreground">
+                  No transcript available for this recording.
+                </p>
+              )}
+              {!isLoadingTranscript && !recording.transcriptUrl && (
+                <p className="text-sm text-muted-foreground">
+                  Transcript is being processed. Please check back later.
+                </p>
+              )}
+              {!isLoadingTranscript && transcript && transcript.length > 0 && (
+                <div className="space-y-4">
+                  {transcript.map((segment, idx) => {
+                    const isActive = currentTime >= segment.start_time && currentTime <= segment.end_time;
+                    return (
+                      <div
+                        key={idx}
+                        className={`cursor-pointer p-2 rounded transition-colors ${
+                          isActive ? 'bg-primary/10 border-l-2 border-primary' : 'hover:bg-muted/50'
+                        }`}
+                        onClick={() => seekToTime(segment.start_time)}
+                        data-testid={`transcript-segment-${idx}`}
+                      >
+                        <div className="text-xs font-semibold text-muted-foreground mb-1">
+                          {segment.speaker || 'Speaker'}
+                        </div>
+                        <div className="text-sm">
+                          {segment.words?.map(w => w.word).join(' ') || '...'}
+                        </div>
+                        <div className="text-xs text-muted-foreground mt-1">
+                          {new Date(segment.start_time * 1000).toISOString().substr(11, 8)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </ScrollArea>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -164,6 +317,8 @@ export default function RecordingsPage() {
   const { user } = useAuth();
   const { teams, selectedTeamId, handleTeamChange } = useTeam();
   const [activeTab, setActiveTab] = useState<"personal" | "team">("personal");
+  const [selectedRecording, setSelectedRecording] = useState<Recording | null>(null);
+  const [isPlaybackOpen, setIsPlaybackOpen] = useState(false);
 
   // Fetch personal recordings
   const { data: personalRecordings = [], isLoading: isLoadingPersonal } = useQuery<Recording[]>({
@@ -184,6 +339,16 @@ export default function RecordingsPage() {
       return response.json();
     },
   });
+
+  const handlePlayRecording = (recording: Recording) => {
+    setSelectedRecording(recording);
+    setIsPlaybackOpen(true);
+  };
+
+  const handleClosePlayback = () => {
+    setIsPlaybackOpen(false);
+    setSelectedRecording(null);
+  };
 
   return (
     <div className="flex h-screen bg-background">
@@ -228,6 +393,7 @@ export default function RecordingsPage() {
                   recordings={personalRecordings}
                   isLoading={isLoadingPersonal}
                   emptyMessage="Start recording in your personal room to see recordings here."
+                  onPlay={handlePlayRecording}
                 />
               </TabsContent>
 
@@ -236,12 +402,20 @@ export default function RecordingsPage() {
                   recordings={teamRecordings}
                   isLoading={isLoadingTeam}
                   emptyMessage="Team recordings will appear here when you or your team members start recording in team rooms."
+                  onPlay={handlePlayRecording}
                 />
               </TabsContent>
             </Tabs>
           </div>
         </main>
       </div>
+
+      {/* Playback Dialog */}
+      <RecordingPlaybackDialog
+        recording={selectedRecording}
+        open={isPlaybackOpen}
+        onClose={handleClosePlayback}
+      />
     </div>
   );
 }
