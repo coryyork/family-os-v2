@@ -688,34 +688,34 @@ export default function ScorecardMetricsDashboard() {
         
         {/* Desktop Table View */}
         <div className="hidden md:block">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr>
-                <th className="text-center p-2 border-b font-medium" style={{ width: '40px' }}>
-                  <GripVertical className="h-4 w-4 text-muted-foreground mx-auto" />
-                </th>
-                <th className="text-left p-2 border-b font-medium">Measurable</th>
-                <th className="text-center p-2 border-b font-medium bg-blue-50 dark:bg-blue-900/20">
-                  <div>Total</div>
-                  <div className="text-[10px] font-normal text-muted-foreground">Sum</div>
-                </th>
-                <th className="text-center p-2 border-b font-medium bg-yellow-50 dark:bg-yellow-900/20">Goal</th>
-                {periods.map((period) => (
-                  <th key={period.dateKey} className="text-center p-2 border-b font-medium min-w-[140px]">
-                    {period.displayDate}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <DndContext
-              sensors={metricSensors}
-              collisionDetection={closestCenter}
-              onDragEnd={(event) => handleLineItemDragEnd(event, periodType)}
+          <DndContext
+            sensors={metricSensors}
+            collisionDetection={closestCenter}
+            onDragEnd={(event) => handleLineItemDragEnd(event, periodType)}
+          >
+            <SortableContext
+              items={periodMetrics.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)).map(m => m.id)}
+              strategy={verticalListSortingStrategy}
             >
-              <SortableContext
-                items={periodMetrics.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)).map(m => m.id)}
-                strategy={verticalListSortingStrategy}
-              >
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr>
+                    <th className="text-center p-2 border-b font-medium" style={{ width: '40px' }}>
+                      <GripVertical className="h-4 w-4 text-muted-foreground mx-auto" />
+                    </th>
+                    <th className="text-left p-2 border-b font-medium">Measurable</th>
+                    <th className="text-center p-2 border-b font-medium bg-blue-50 dark:bg-blue-900/20">
+                      <div>Total</div>
+                      <div className="text-[10px] font-normal text-muted-foreground">Sum</div>
+                    </th>
+                    <th className="text-center p-2 border-b font-medium bg-yellow-50 dark:bg-yellow-900/20">Goal</th>
+                    {periods.map((period) => (
+                      <th key={period.dateKey} className="text-center p-2 border-b font-medium min-w-[140px]">
+                        {period.displayDate}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
                 <tbody>
                   {periodMetrics.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((metric) => (
                     <SortableMetricRow key={metric.id} metric={metric}>
@@ -846,9 +846,9 @@ export default function ScorecardMetricsDashboard() {
                     </SortableMetricRow>
                   ))}
                 </tbody>
-              </SortableContext>
-            </DndContext>
-          </table>
+              </table>
+            </SortableContext>
+          </DndContext>
         </div>
 
         {/* Mobile View */}
