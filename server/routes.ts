@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import express from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { webSocketBroadcaster } from "./websocket-broadcaster";
@@ -10,7 +11,7 @@ import { eq, and, inArray, ne, desc } from "drizzle-orm";
 import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings } from "@shared/schema";
 import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording } from "./daily";
 import { z } from "zod";
-import { scrypt, randomBytes, timingSafeEqual } from "crypto";
+import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
 import { sendInvitationEmail } from "./email";
@@ -46,6 +47,44 @@ async function hashPassword(password: string) {
   const salt = randomBytes(16).toString("hex");
   const buf = (await scryptAsync(password, salt, 64)) as Buffer;
   return `${buf.toString("hex")}.${salt}`;
+}
+
+// HMAC verification for Daily.co webhooks
+// Per Daily.co docs: signature = HMAC-SHA256(base64_decode(secret), timestamp + '.' + JSON.stringify(body))
+function verifyDailyWebhookSignature(
+  rawBody: string | Buffer,
+  signature: string | undefined,
+  timestamp: string | undefined,
+  secret: string
+): boolean {
+  if (!signature || !timestamp) {
+    return false;
+  }
+
+  try {
+    // Decode the BASE-64 secret
+    const secretBuffer = Buffer.from(secret, 'base64');
+    
+    // The signature is computed as: timestamp + '.' + JSON.stringify(event)
+    const signaturePayload = timestamp + '.' + rawBody.toString();
+    
+    // Compute HMAC-SHA256
+    const hmac = createHmac('sha256', secretBuffer);
+    const computedSignature = hmac.update(signaturePayload).digest('base64');
+    
+    // Compare signatures using timing-safe comparison
+    const signatureBuffer = Buffer.from(signature, 'base64');
+    const computedBuffer = Buffer.from(computedSignature, 'base64');
+    
+    if (signatureBuffer.length !== computedBuffer.length) {
+      return false;
+    }
+    
+    return timingSafeEqual(signatureBuffer, computedBuffer);
+  } catch (error) {
+    console.error('Error verifying Daily.co webhook signature:', error);
+    return false;
+  }
 }
 
 // Helper function to sanitize user objects before sending to clients
@@ -1689,15 +1728,50 @@ export function registerRoutes(app: Express): Server {
 
   // Daily.co Webhook Handler
   // This endpoint receives webhooks from Daily.co when recordings and transcripts are ready
-  app.post("/api/webhooks/daily", async (req, res, next) => {
+  // HMAC verification middleware: use raw body for signature verification
+  app.post("/api/webhooks/daily",
+    express.raw({ type: 'application/json' }),
+    async (req, res, next) => {
     try {
-      // Respond immediately to avoid timeout
-      res.status(200).send('OK');
+      const webhookSecret = process.env.DAILY_WEBHOOK_SECRET;
+      const signature = req.get('X-Webhook-Signature');
+      const timestamp = req.get('X-Webhook-Timestamp');
+      
+      // Require webhook secret in production
+      if (!webhookSecret) {
+        console.error('❌ DAILY_WEBHOOK_SECRET not configured - webhook rejected');
+        return res.status(500).json({ message: 'Webhook verification not configured' });
+      }
+      
+      // Validate timestamp to prevent replay attacks (allow 5 minute skew)
+      if (timestamp) {
+        const webhookTime = parseInt(timestamp);
+        const currentTime = Math.floor(Date.now() / 1000);
+        const timeDiff = Math.abs(currentTime - webhookTime);
+        const maxSkew = 300; // 5 minutes in seconds
+        
+        if (timeDiff > maxSkew) {
+          console.error(`❌ Webhook timestamp too old: ${timeDiff}s difference (max ${maxSkew}s)`);
+          return res.status(401).json({ message: 'Webhook timestamp invalid' });
+        }
+      }
+      
+      // Verify HMAC signature
+      if (!verifyDailyWebhookSignature(req.body, signature, timestamp, webhookSecret)) {
+        console.error('❌ Invalid Daily.co webhook signature');
+        return res.status(401).json({ message: 'Invalid signature' });
+      }
+      
+      console.log('✅ Daily.co webhook signature verified');
 
-      const body = req.body;
+      // Parse the JSON body (since we used raw parser)
+      const body = JSON.parse(req.body.toString());
       const eventType = body.type;
 
       console.log('📥 Received Daily.co webhook:', eventType);
+      
+      // Respond immediately to avoid timeout
+      res.status(200).send('OK');
 
       // Process the webhook event asynchronously
       if (eventType === 'recording.ready-to-download') {
