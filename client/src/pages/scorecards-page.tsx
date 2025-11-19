@@ -82,6 +82,46 @@ function SortableScorecardWrapper({
   );
 }
 
+// Sortable wrapper component for individual line item (measurable) in a table row
+function SortableLineItemRow({ 
+  assignment, 
+  children 
+}: { 
+  assignment: any; 
+  children: React.ReactNode;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: assignment.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <tr ref={setNodeRef} style={style} className="border-b hover:bg-muted/50 group">
+      <td className="p-3 text-center">
+        <button
+          {...attributes}
+          {...listeners}
+          className="cursor-grab active:cursor-grabbing p-1 hover:bg-muted rounded touch-none"
+          data-testid={`drag-handle-line-item-${assignment.id}`}
+        >
+          <GripVertical className="h-4 w-4 text-muted-foreground" />
+        </button>
+      </td>
+      {children}
+    </tr>
+  );
+}
+
 export default function ScorecardsPage() {
   const [location, setLocation] = useLocation();
   const { user } = useAuth();
@@ -191,6 +231,14 @@ export default function ScorecardsPage() {
   // Change owner state
   const [showChangeOwner, setShowChangeOwner] = useState(false);
   const [selectedAssignmentForOwnerChange, setSelectedAssignmentForOwnerChange] = useState<any>(null);
+  
+  // Drag and drop sensors for line items
+  const lineItemSensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
   
   const saveEntryMutation = useMutation({
     mutationFn: async (entryData: any) => {
@@ -429,6 +477,24 @@ export default function ScorecardsPage() {
       toast({
         title: "Error",
         description: "Failed to update measurable owner",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Mutation to update line item sort order
+  const updateLineItemSortOrderMutation = useMutation({
+    mutationFn: async ({ scorecardId, assignmentIds }: { scorecardId: string; assignmentIds: string[] }) => {
+      return await apiRequest("PATCH", `/api/scorecards/${scorecardId}/assignments/reorder`, { assignmentIds });
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${variables.scorecardId}/assignments`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/scorecard-assignments`] });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update line item order",
         variant: "destructive",
       });
     },
@@ -827,6 +893,32 @@ export default function ScorecardsPage() {
     
     setScorecardOrder(newOrder);
     updateScorecardOrderMutation.mutate(newOrder);
+  };
+  
+  // Drag end handler for line items
+  const handleLineItemDragEnd = (event: DragEndEvent, scorecardId: string) => {
+    const { active, over } = event;
+    
+    if (!over || active.id === over.id) {
+      return;
+    }
+    
+    const scorecardAssignments = assignments[scorecardId] || [];
+    const sortedAssignments = [...scorecardAssignments].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0));
+    
+    const oldIndex = sortedAssignments.findIndex((a: any) => a.id === active.id);
+    const newIndex = sortedAssignments.findIndex((a: any) => a.id === over.id);
+    
+    if (oldIndex === -1 || newIndex === -1) {
+      return;
+    }
+    
+    // Optimistically update the order in the UI
+    const reorderedAssignments = arrayMove(sortedAssignments, oldIndex, newIndex);
+    const assignmentIds = reorderedAssignments.map((a: any) => a.id);
+    
+    // Update the backend
+    updateLineItemSortOrderMutation.mutate({ scorecardId, assignmentIds });
   };
   
   const createLineItemMutation = useMutation({
@@ -1515,6 +1607,9 @@ export default function ScorecardsPage() {
                               <table className="w-full border-collapse table-fixed" style={{ minWidth: '800px' }}>
                               <thead>
                                 <tr className="border-b">
+                                  <th className="text-center p-3 font-medium" style={{ width: '40px' }}>
+                                    <GripVertical className="h-4 w-4 text-muted-foreground mx-auto" />
+                                  </th>
                                   <th className="text-center p-3 font-medium" style={{ width: '50px' }}>
                                     <Checkbox
                                       checked={selectAllMode && assignments[scorecard.id]?.length > 0}
@@ -1558,16 +1653,25 @@ export default function ScorecardsPage() {
                                   ))}
                                 </tr>
                               </thead>
-                              <tbody>
-                                {assignments[scorecard.id].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((assignment: any) => (
-                                  <tr key={assignment.id} className="border-b hover:bg-muted/50 group">
-                                    <td className="p-3 text-center">
-                                      <Checkbox
-                                        checked={selectedAssignments.includes(assignment.id)}
-                                        onCheckedChange={(checked) => handleSelectAssignment(assignment.id, checked as boolean)}
-                                        data-testid={`checkbox-assignment-${assignment.id}`}
-                                      />
-                                    </td>
+                              <DndContext
+                                sensors={lineItemSensors}
+                                collisionDetection={closestCenter}
+                                onDragEnd={(event) => handleLineItemDragEnd(event, scorecard.id)}
+                              >
+                                <SortableContext
+                                  items={assignments[scorecard.id].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((a: any) => a.id)}
+                                  strategy={verticalListSortingStrategy}
+                                >
+                                  <tbody>
+                                    {assignments[scorecard.id].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((assignment: any) => (
+                                      <SortableLineItemRow key={assignment.id} assignment={assignment}>
+                                        <td className="p-3 text-center">
+                                          <Checkbox
+                                            checked={selectedAssignments.includes(assignment.id)}
+                                            onCheckedChange={(checked) => handleSelectAssignment(assignment.id, checked as boolean)}
+                                            data-testid={`checkbox-assignment-${assignment.id}`}
+                                          />
+                                        </td>
                                     <td className="p-3">
                                       <div className="flex items-center gap-3">
                                         {getUnitIcon(assignment.lineItem.unitType || 'number')}
@@ -1827,9 +1931,11 @@ export default function ScorecardsPage() {
                                         </td>
                                       );
                                     })}
-                                  </tr>
+                                  </SortableLineItemRow>
                                 ))}
                               </tbody>
+                                </SortableContext>
+                              </DndContext>
                             </table>
                             </div>
                           </>
