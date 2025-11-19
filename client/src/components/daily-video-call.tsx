@@ -164,8 +164,8 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
     <div className="relative w-full h-full">
       <div ref={containerRef} className="w-full h-full" data-testid="daily-video-container" />
       
-      {/* Recording Controls Overlay */}
-      <div className="absolute top-4 right-4 z-10 flex items-center gap-2">
+      {/* Recording Controls Overlay - Bottom on mobile, top-right on desktop */}
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 md:bottom-auto md:top-4 md:left-auto md:right-4 md:translate-x-0 z-10 flex items-center gap-2">
         {isRecording && (
           <div className="flex items-center gap-2 bg-red-500/90 px-3 py-2 rounded-lg shadow-lg" data-testid="recording-indicator">
             <Circle className="h-3 w-3 fill-white text-white animate-pulse" />
