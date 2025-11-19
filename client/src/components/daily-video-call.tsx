@@ -22,6 +22,14 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
 
   useEffect(() => {
     if (!containerRef.current) return;
+    
+    // Prevent duplicate instances
+    if (callObjectRef.current) {
+      console.log("Call object already exists, skipping creation");
+      return;
+    }
+
+    console.log("Creating new Daily call object for room:", roomUrl);
 
     // Create Daily call object
     const callObject = DailyIframe.createFrame(containerRef.current, {
@@ -36,10 +44,17 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
     callObjectRef.current = callObject;
 
     // Join the room
-    callObject.join({ url: roomUrl });
+    callObject.join({ url: roomUrl }).catch((error) => {
+      console.error("Failed to join room:", error);
+      toast({
+        title: "Failed to join room",
+        description: "Could not connect to the video call. Please try again.",
+        variant: "destructive",
+      });
+    });
 
     // Listen for recording events
-    callObject.on("recording-started", async (event: DailyEventObjectRecordingStarted) => {
+    const handleRecordingStarted = async (event: DailyEventObjectRecordingStarted) => {
       console.log("Recording started:", event);
       setIsRecording(true);
       setIsStartingRecording(false);
@@ -60,9 +75,9 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
       } catch (error) {
         console.error("Failed to create recording record:", error);
       }
-    });
+    };
 
-    callObject.on("recording-stopped", async (event: DailyEventObjectRecordingStopped) => {
+    const handleRecordingStopped = async (event: DailyEventObjectRecordingStopped) => {
       console.log("Recording stopped:", event);
       setIsRecording(false);
       setIsStoppingRecording(false);
@@ -81,9 +96,9 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
           console.error("Failed to update recording record:", error);
         }
       }
-    });
+    };
 
-    callObject.on("recording-error", (event: any) => {
+    const handleRecordingError = (event: any) => {
       console.error("Recording error:", event);
       setIsRecording(false);
       setIsStartingRecording(false);
@@ -94,13 +109,22 @@ export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: Dail
         description: event.errorMsg || "Failed to control recording",
         variant: "destructive",
       });
-    });
+    };
+
+    callObject.on("recording-started", handleRecordingStarted);
+    callObject.on("recording-stopped", handleRecordingStopped);
+    callObject.on("recording-error", handleRecordingError);
 
     // Cleanup
     return () => {
+      console.log("Cleaning up Daily call object");
+      callObject.off("recording-started", handleRecordingStarted);
+      callObject.off("recording-stopped", handleRecordingStopped);
+      callObject.off("recording-error", handleRecordingError);
       callObject.destroy();
+      callObjectRef.current = null;
     };
-  }, [roomUrl, roomId, onRecordingStateChange, toast]);
+  }, [roomUrl, roomId]);
 
   const handleStartRecording = async () => {
     if (!callObjectRef.current) return;
