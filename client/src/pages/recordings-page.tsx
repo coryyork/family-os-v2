@@ -163,17 +163,29 @@ function RecordingsList({ recordings, isLoading, emptyMessage, onPlay }: {
   );
 }
 
-type TranscriptWord = {
+type DeepgramWord = {
   word: string;
-  start_time: number;
-  end_time: number;
+  start: number;
+  end: number;
+  confidence: number;
+  punctuated_word?: string;
+};
+
+type DeepgramUtterance = {
+  speaker: number;
+  start: number;
+  end: number;
+  confidence: number;
+  transcript: string;
+  words?: DeepgramWord[];
 };
 
 type TranscriptSegment = {
   speaker: string;
-  words: TranscriptWord[];
-  start_time: number;
-  end_time: number;
+  text: string;
+  start: number;
+  end: number;
+  words?: DeepgramWord[];
 };
 
 function RecordingPlaybackDialog({ 
@@ -190,19 +202,167 @@ function RecordingPlaybackDialog({
   const [currentTime, setCurrentTime] = useState(0);
   const [isLoadingTranscript, setIsLoadingTranscript] = useState(false);
 
+  // Parse VTT format transcript
+  const parseVTT = (vttText: string): TranscriptSegment[] => {
+    const segments: TranscriptSegment[] = [];
+    const lines = vttText.split('\n');
+    let currentSpeaker = 'Speaker';
+    let currentText: string[] = [];
+    let currentStart = 0;
+    let currentEnd = 0;
+    let inCue = false;
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      
+      // Check for timestamp line (format: 00:00:00.000 --> 00:00:05.000)
+      if (line.includes('-->')) {
+        const timestamps = line.split('-->').map(t => t.trim());
+        currentStart = parseVTTTimestamp(timestamps[0]);
+        currentEnd = parseVTTTimestamp(timestamps[1]);
+        inCue = true;
+      }
+      // Check for speaker label (format: <v Speaker>text)
+      else if (line.startsWith('<v ')) {
+        const match = line.match(/<v\s+([^>]+)>(.+)/);
+        if (match) {
+          currentSpeaker = match[1];
+          if (match[2]) {
+            currentText.push(match[2]);
+          }
+        }
+      }
+      // Collect text content (accumulate all non-empty lines)
+      else if (line && !line.startsWith('WEBVTT') && !line.match(/^\d+$/) && inCue) {
+        // Check for inline speaker label (Speaker 0: text)
+        if (line.includes(':') && currentText.length === 0) {
+          const colonIndex = line.indexOf(':');
+          const beforeColon = line.substring(0, colonIndex).trim();
+          // Check if this looks like a speaker label (not a time or other format)
+          if (beforeColon && !beforeColon.includes('.') && beforeColon.split(' ').length <= 3) {
+            currentSpeaker = beforeColon;
+            const afterColon = line.substring(colonIndex + 1).trim();
+            if (afterColon) {
+              currentText.push(afterColon);
+            }
+          } else {
+            currentText.push(line);
+          }
+        } else {
+          currentText.push(line);
+        }
+      }
+      // Blank line = segment boundary
+      else if (line === '' && currentText.length > 0) {
+        segments.push({
+          speaker: currentSpeaker,
+          text: currentText.join(' '),
+          start: currentStart,
+          end: currentEnd,
+        });
+        currentText = [];
+        currentSpeaker = 'Speaker';
+        inCue = false;
+      }
+    }
+
+    // Flush final segment if we have accumulated text
+    if (currentText.length > 0) {
+      segments.push({
+        speaker: currentSpeaker,
+        text: currentText.join(' '),
+        start: currentStart,
+        end: currentEnd,
+      });
+    }
+
+    return segments;
+  };
+
+  // Convert VTT timestamp (HH:MM:SS.mmm) to seconds
+  const parseVTTTimestamp = (timestamp: string): number => {
+    const parts = timestamp.split(':');
+    if (parts.length === 3) {
+      const hours = parseInt(parts[0]);
+      const minutes = parseInt(parts[1]);
+      const seconds = parseFloat(parts[2]);
+      return hours * 3600 + minutes * 60 + seconds;
+    }
+    return 0;
+  };
+
   // Fetch transcript when dialog opens
   useEffect(() => {
     if (open && recording?.transcriptUrl) {
       setIsLoadingTranscript(true);
       fetch(recording.transcriptUrl)
-        .then(res => res.json())
-        .then(data => {
-          // Assuming Daily.co transcript format - adjust based on actual format
-          setTranscript(data.segments || data.words || []);
+        .then(res => {
+          if (!res.ok) {
+            throw new Error(`Failed to fetch transcript: ${res.status} ${res.statusText}`);
+          }
+          
+          // Daily.co transcripts can be VTT or JSON (Deepgram format)
+          const contentType = res.headers.get('content-type');
+          if (contentType?.includes('json')) {
+            return res.json().then(data => ({ format: 'json' as const, data }));
+          } else {
+            return res.text().then(data => ({ format: 'vtt' as const, data }));
+          }
+        })
+        .then(({ format, data }) => {
+          let segments: TranscriptSegment[] = [];
+
+          if (format === 'vtt') {
+            // Parse VTT format
+            segments = parseVTT(data as string);
+          } else {
+            // Parse Deepgram JSON format
+            // Check for utterances (speaker-segmented)
+            if (data.utterances && Array.isArray(data.utterances)) {
+              segments = data.utterances.map((utt: DeepgramUtterance, idx: number) => ({
+                speaker: `Speaker ${utt.speaker ?? idx}`,
+                text: utt.transcript,
+                start: utt.start,
+                end: utt.end,
+                words: utt.words,
+              }));
+            }
+            // Otherwise use words from alternatives
+            else if (data.results?.channels?.[0]?.alternatives?.[0]?.words) {
+              const words = data.results.channels[0].alternatives[0].words;
+              
+              // Group words into ~10 second segments for better UX
+              const segmentDuration = 10;
+              const tempSegments: TranscriptSegment[] = [];
+              let currentSegment: DeepgramWord[] = [];
+              let segmentStart = words[0]?.start || 0;
+              
+              words.forEach((word: DeepgramWord, idx: number) => {
+                currentSegment.push(word);
+                
+                if (word.end - segmentStart >= segmentDuration || idx === words.length - 1) {
+                  tempSegments.push({
+                    speaker: 'Speaker',
+                    text: currentSegment.map(w => w.punctuated_word || w.word).join(' '),
+                    start: currentSegment[0].start,
+                    end: currentSegment[currentSegment.length - 1].end,
+                    words: currentSegment,
+                  });
+                  currentSegment = [];
+                  segmentStart = words[idx + 1]?.start || 0;
+                }
+              });
+              
+              segments = tempSegments;
+            }
+          }
+
+          setTranscript(segments);
           setIsLoadingTranscript(false);
         })
         .catch(err => {
           console.error('Failed to load transcript:', err);
+          setTranscript(null); // Set to null to show error message
           setIsLoadingTranscript(false);
         });
     } else {
@@ -268,9 +428,14 @@ function RecordingPlaybackDialog({
                   <Skeleton className="h-4 w-4/5" />
                 </div>
               )}
+              {!isLoadingTranscript && transcript && transcript.length === 0 && recording.transcriptUrl && (
+                <p className="text-sm text-muted-foreground">
+                  No transcript data found in the file.
+                </p>
+              )}
               {!isLoadingTranscript && !transcript && recording.transcriptUrl && (
                 <p className="text-sm text-muted-foreground">
-                  No transcript available for this recording.
+                  Failed to load transcript. Please try again.
                 </p>
               )}
               {!isLoadingTranscript && !recording.transcriptUrl && (
@@ -281,24 +446,24 @@ function RecordingPlaybackDialog({
               {!isLoadingTranscript && transcript && transcript.length > 0 && (
                 <div className="space-y-4">
                   {transcript.map((segment, idx) => {
-                    const isActive = currentTime >= segment.start_time && currentTime <= segment.end_time;
+                    const isActive = currentTime >= segment.start && currentTime <= segment.end;
                     return (
                       <div
                         key={idx}
                         className={`cursor-pointer p-2 rounded transition-colors ${
                           isActive ? 'bg-primary/10 border-l-2 border-primary' : 'hover:bg-muted/50'
                         }`}
-                        onClick={() => seekToTime(segment.start_time)}
+                        onClick={() => seekToTime(segment.start)}
                         data-testid={`transcript-segment-${idx}`}
                       >
                         <div className="text-xs font-semibold text-muted-foreground mb-1">
-                          {segment.speaker || 'Speaker'}
+                          {segment.speaker}
                         </div>
                         <div className="text-sm">
-                          {segment.words?.map(w => w.word).join(' ') || '...'}
+                          {segment.text}
                         </div>
                         <div className="text-xs text-muted-foreground mt-1">
-                          {new Date(segment.start_time * 1000).toISOString().substr(11, 8)}
+                          {new Date(segment.start * 1000).toISOString().substr(11, 8)}
                         </div>
                       </div>
                     );
