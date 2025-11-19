@@ -1267,11 +1267,40 @@ export function registerRoutes(app: Express): Server {
         return res.json(existingRoom[0]);
       }
       
-      // Create new personal room
+      // Room not in database, check if it exists in Daily.co
       const dailyRoomName = `personal-${userId}`;
       const roomName = `${userName}'s Personal Room`;
       
       let dailyRoom;
+      
+      // First, try to fetch existing room from Daily.co
+      try {
+        dailyRoom = await getDailyRoom(dailyRoomName);
+        
+        if (dailyRoom) {
+          // Room exists in Daily.co but not in database - sync it
+          console.log('✅ Found existing room in Daily.co, syncing to database:', dailyRoomName);
+          
+          const [syncedRoom] = await db
+            .insert(rooms)
+            .values({
+              name: roomName,
+              dailyRoomName: dailyRoom.name,
+              dailyRoomUrl: dailyRoom.url,
+              teamId: null,
+              createdBy: userId,
+              isPersonal: true,
+              isActive: true,
+            })
+            .returning();
+          
+          return res.json(syncedRoom);
+        }
+      } catch (fetchError: any) {
+        console.log('ℹ️ Room does not exist in Daily.co, will create new one:', dailyRoomName);
+      }
+      
+      // Room doesn't exist anywhere, create it
       try {
         // Create Daily.co room
         dailyRoom = await createDailyRoom({

@@ -74,14 +74,6 @@ function RoomsPageContent() {
     retry: false, // Don't retry on error
   });
 
-  // Debug logging
-  console.log("Personal Room State:", {
-    isLoading: isLoadingPersonalRoom,
-    isError: isPersonalRoomError,
-    error: personalRoomError,
-    data: personalRoom
-  });
-
   // Fetch team rooms
   const { 
     data: rooms = [], 
@@ -91,14 +83,6 @@ function RoomsPageContent() {
   } = useQuery<Room[]>({
     queryKey: ["/api/rooms"],
     retry: false, // Don't retry on error
-  });
-
-  // Debug logging
-  console.log("Team Rooms State:", {
-    isLoading,
-    isError: isRoomsError,
-    error: roomsError,
-    data: rooms
   });
 
   // Create room form
