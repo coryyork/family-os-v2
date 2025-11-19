@@ -32,6 +32,8 @@ interface CreateRoomParams {
     enable_chat?: boolean;
     enable_screenshare?: boolean;
     enable_recording?: 'cloud' | 'local' | false;
+    enable_transcription?: boolean;
+    enable_transcription_storage?: boolean;
     max_participants?: number;
     enable_knocking?: boolean;
   };
@@ -151,7 +153,9 @@ export async function createDailyRoom(params: CreateRoomParams = {}): Promise<Da
         properties: params.properties || {
           enable_chat: true,
           enable_screenshare: true,
-          enable_recording: false,
+          enable_recording: 'cloud', // Enable cloud recording by default
+          enable_transcription: true, // Enable transcription by default
+          enable_transcription_storage: true, // Store transcripts
         },
       }),
     });
@@ -298,5 +302,117 @@ export async function listDailyRooms(): Promise<DailyRoom[]> {
   } catch (error) {
     console.error('❌ Error listing Daily.co rooms:', error);
     return [];
+  }
+}
+
+/**
+ * Start recording in a Daily.co room
+ * Returns the recording ID
+ */
+export async function startRecording(roomName: string): Promise<{ recordingId: string } | null> {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
+    throw new DailyAPIError(
+      401,
+      'Daily.co API key not configured',
+      'Missing API Key',
+      'The dailyco environment variable is not set.'
+    );
+  }
+
+  try {
+    const response = await fetch(`${DAILY_API_BASE_URL}/recordings`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        room_name: roomName,
+        properties: {
+          enable_chat: true,
+        }
+      }),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      console.error('❌ Failed to start recording:', errorData);
+      throw new DailyAPIError(
+        response.status,
+        'Failed to start recording',
+        'Recording Error',
+        JSON.stringify(errorData)
+      );
+    }
+
+    const data = await response.json();
+    console.log(`✅ Recording started in room ${roomName}, ID: ${data.id}`);
+    return { recordingId: data.id };
+  } catch (error) {
+    console.error('❌ Error starting recording:', error);
+    throw error;
+  }
+}
+
+/**
+ * Stop recording in a Daily.co room
+ */
+export async function stopRecording(recordingId: string): Promise<boolean> {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
+    return false;
+  }
+
+  try {
+    const response = await fetch(`${DAILY_API_BASE_URL}/recordings/${recordingId}`, {
+      method: 'DELETE',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+      },
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      console.error('❌ Failed to stop recording:', errorData);
+      return false;
+    }
+
+    console.log(`✅ Recording stopped: ${recordingId}`);
+    return true;
+  } catch (error) {
+    console.error('❌ Error stopping recording:', error);
+    return false;
+  }
+}
+
+/**
+ * Get recording details from Daily.co
+ */
+export async function getRecording(recordingId: string): Promise<any | null> {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
+    return null;
+  }
+
+  try {
+    const response = await fetch(`${DAILY_API_BASE_URL}/recordings/${recordingId}`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+      },
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      console.error('❌ Failed to get recording:', errorData);
+      return null;
+    }
+
+    const data = await response.json();
+    return data;
+  } catch (error) {
+    console.error('❌ Error getting recording:', error);
+    return null;
   }
 }

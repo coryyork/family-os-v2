@@ -7,8 +7,8 @@ import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms } from "@shared/schema";
-import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError } from "./daily";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings } from "@shared/schema";
+import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
@@ -1241,7 +1241,9 @@ export function registerRoutes(app: Express): Server {
           properties: {
             enable_chat: true,
             enable_screenshare: true,
-            enable_recording: false,
+            enable_recording: 'cloud', // Enable cloud recording
+            enable_transcription: true, // Enable transcription
+            enable_transcription_storage: true, // Store transcripts
           }
         });
       } catch (dailyError: any) {
@@ -1360,7 +1362,9 @@ export function registerRoutes(app: Express): Server {
           properties: {
             enable_chat: true,
             enable_screenshare: true,
-            enable_recording: false,
+            enable_recording: 'cloud', // Enable cloud recording
+            enable_transcription: true, // Enable transcription
+            enable_transcription_storage: true, // Store transcripts
           }
         });
       } catch (dailyError: any) {
@@ -1475,6 +1479,209 @@ export function registerRoutes(app: Express): Server {
       
       const validationResult = await testDailyApiKey();
       res.json(validationResult);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Recordings - Start a recording in a room
+  app.post("/api/recordings/start", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { roomId } = req.body;
+
+      if (!roomId) {
+        return res.status(400).json({ message: "roomId is required" });
+      }
+
+      // Get the room
+      const [room] = await db
+        .select()
+        .from(rooms)
+        .where(eq(rooms.id, roomId))
+        .limit(1);
+
+      if (!room) {
+        return res.status(404).json({ message: "Room not found" });
+      }
+
+      // Verify room access - must be owner of personal room or team member for team rooms
+      if (room.isPersonal) {
+        // For personal rooms, only the creator can start recording
+        if (room.createdBy !== userId) {
+          return res.status(403).json({ message: "Only the room owner can start recording in personal rooms" });
+        }
+      } else {
+        // For team rooms, user must be a member of the team
+        const userTeams = await storage.getUserTeams(userId);
+        const hasAccess = userTeams.some(team => team.id === room.teamId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied - you must be a team member to record in this room" });
+        }
+      }
+
+      // Start recording via Daily.co API
+      const recordingData = await startRecording(room.dailyRoomName);
+
+      if (!recordingData) {
+        return res.status(500).json({ message: "Failed to start recording" });
+      }
+
+      // Create recording record in database
+      const [recording] = await db
+        .insert(recordings)
+        .values({
+          roomId: room.id,
+          ownerId: userId,
+          dailyRecordingId: recordingData.recordingId,
+          status: "in_progress",
+          startedAt: new Date(),
+        })
+        .returning();
+
+      res.json(recording);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Recordings - Stop a recording
+  app.post("/api/recordings/:id/stop", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+
+      // Get the recording with room info
+      const [result] = await db
+        .select({
+          recording: recordings,
+          room: rooms,
+        })
+        .from(recordings)
+        .leftJoin(rooms, eq(recordings.roomId, rooms.id))
+        .where(eq(recordings.id, id))
+        .limit(1);
+
+      if (!result || !result.recording) {
+        return res.status(404).json({ message: "Recording not found" });
+      }
+
+      const recording = result.recording;
+      const room = result.room;
+
+      // Verify access - must be owner or team admin
+      if (recording.ownerId !== userId) {
+        // Check if user is team admin for team rooms
+        if (room && !room.isPersonal && room.teamId) {
+          const user = await storage.getUserById(userId);
+          const userTeams = await storage.getUserTeams(userId);
+          const hasAccess = userTeams.some(team => team.id === room.teamId);
+          
+          if (!hasAccess || user?.role !== 'company_admin') {
+            return res.status(403).json({ message: "Only the recording owner or company admin can stop it" });
+          }
+        } else {
+          return res.status(403).json({ message: "Only the recording owner can stop it" });
+        }
+      }
+
+      if (!recording.dailyRecordingId) {
+        return res.status(400).json({ message: "No Daily.co recording ID found" });
+      }
+
+      // Stop recording via Daily.co API
+      const stopped = await stopRecording(recording.dailyRecordingId);
+
+      if (!stopped) {
+        return res.status(500).json({ message: "Failed to stop recording" });
+      }
+
+      // Calculate duration in seconds
+      const durationMs = recording.startedAt ? new Date().getTime() - new Date(recording.startedAt).getTime() : 0;
+      const durationSeconds = Math.floor(durationMs / 1000);
+
+      // Update recording status to processing
+      const [updatedRecording] = await db
+        .update(recordings)
+        .set({
+          status: "processing",
+          endedAt: new Date(),
+          durationSeconds,
+        })
+        .where(eq(recordings.id, id))
+        .returning();
+
+      res.json(updatedRecording);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Recordings - Get all recordings for the current user
+  app.get("/api/recordings", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { type } = req.query; // 'personal' or 'team'
+
+      let query = db
+        .select({
+          recording: recordings,
+          room: rooms,
+        })
+        .from(recordings)
+        .leftJoin(rooms, eq(recordings.roomId, rooms.id))
+        .where(eq(recordings.ownerId, userId));
+
+      const allRecordings = await query.orderBy(desc(recordings.startedAt));
+
+      // Filter by type if specified
+      let filteredRecordings = allRecordings;
+      if (type === 'personal') {
+        filteredRecordings = allRecordings.filter(r => r.room?.isPersonal === true);
+      } else if (type === 'team') {
+        filteredRecordings = allRecordings.filter(r => r.room?.isPersonal === false);
+      }
+
+      res.json(filteredRecordings);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Recordings - Get a single recording
+  app.get("/api/recordings/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const userId = req.user!.id;
+
+      const [result] = await db
+        .select({
+          recording: recordings,
+          room: rooms,
+        })
+        .from(recordings)
+        .leftJoin(rooms, eq(recordings.roomId, rooms.id))
+        .where(eq(recordings.id, id))
+        .limit(1);
+
+      if (!result) {
+        return res.status(404).json({ message: "Recording not found" });
+      }
+
+      // Verify access (owner or team member for team rooms)
+      if (result.recording.ownerId !== userId) {
+        if (result.room && result.room.teamId) {
+          const userTeams = await storage.getUserTeams(userId);
+          const hasAccess = userTeams.some(team => team.id === result.room!.teamId);
+          if (!hasAccess) {
+            return res.status(403).json({ message: "Access denied" });
+          }
+        } else {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+
+      res.json(result);
     } catch (error) {
       next(error);
     }

@@ -29,7 +29,8 @@ import {
   Activity,
   GitBranch,
   Headphones,
-  Shield
+  Shield,
+  Film
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -69,6 +70,7 @@ const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 
   { name: "Calendar", icon: Calendar, href: "/calendar", count: null },
   { name: "Meetings", icon: Video, href: "/meetings", count: null },
   { name: "Rooms", icon: Video, href: "/rooms", count: null },
+  { name: "Recordings", icon: Film, href: "/recordings", count: null },
   { name: "Process Mapper", icon: GitBranch, href: "/process-maps", count: null },
 ];
 

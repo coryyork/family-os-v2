@@ -581,6 +581,9 @@ export const meetingAttendees = pgTable("meeting_attendees", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Recording status enum
+export const recordingStatusEnum = pgEnum("recording_status", ["in_progress", "processing", "ready", "failed"]);
+
 // Rooms table - Daily.co video conference rooms
 export const rooms = pgTable("rooms", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -596,6 +599,23 @@ export const rooms = pgTable("rooms", {
   // Ensure each user can only have one active personal room
   uniquePersonalRoomPerUser: sql`CREATE UNIQUE INDEX IF NOT EXISTS "unique_personal_room_per_user" ON "rooms" ("created_by") WHERE "is_personal" = true AND "is_active" = true`,
 }));
+
+// Recordings table - stores Daily.co video recordings with transcripts
+export const recordings = pgTable("recordings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  roomId: varchar("room_id").references(() => rooms.id).notNull(),
+  ownerId: varchar("owner_id").references(() => users.id).notNull(), // User who started the recording
+  dailyRecordingId: text("daily_recording_id"), // Daily.co recording ID
+  dailyTranscriptId: text("daily_transcript_id"), // Daily.co transcript ID
+  status: recordingStatusEnum("status").default("in_progress"),
+  startedAt: timestamp("started_at").defaultNow(),
+  endedAt: timestamp("ended_at"),
+  durationSeconds: integer("duration_seconds"),
+  videoUrl: text("video_url"), // URL to download/stream the recording
+  transcriptUrl: text("transcript_url"), // URL to download the transcript (WebVTT format)
+  thumbnailUrl: text("thumbnail_url"), // Thumbnail/preview image
+  createdAt: timestamp("created_at").defaultNow(),
+});
 
 // Relations
 export const companiesRelations = relations(companies, ({ many }) => ({
@@ -1854,3 +1874,12 @@ export const insertRoomSchema = createInsertSchema(rooms).omit({
 
 export type Room = typeof rooms.$inferSelect;
 export type InsertRoom = z.infer<typeof insertRoomSchema>;
+
+// Recordings schemas and types
+export const insertRecordingSchema = createInsertSchema(recordings).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type Recording = typeof recordings.$inferSelect;
+export type InsertRecording = z.infer<typeof insertRecordingSchema>;

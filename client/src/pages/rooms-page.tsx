@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
-import { Video, Plus, Trash2, X, Copy, ExternalLink } from "lucide-react";
+import { Video, Plus, Trash2, X, Copy, ExternalLink, Circle, Square } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest } from "@/lib/queryClient";
 import { useForm } from "react-hook-form";
@@ -51,6 +51,8 @@ export default function RoomsPage() {
   const [showJoinDialog, setShowJoinDialog] = useState(false);
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
   const [roomToDelete, setRoomToDelete] = useState<Room | null>(null);
+  const [currentRecordingId, setCurrentRecordingId] = useState<string | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -209,6 +211,63 @@ export default function RoomsPage() {
       title: "Link copied",
       description: "Room link has been copied to clipboard",
     });
+  };
+
+  // Start recording mutation
+  const startRecordingMutation = useMutation({
+    mutationFn: async (roomId: string) => {
+      return apiRequest("POST", "/api/recordings/start", { roomId });
+    },
+    onSuccess: (data: any) => {
+      setCurrentRecordingId(data.id);
+      setIsRecording(true);
+      toast({
+        title: "Recording started",
+        description: "Your video session is now being recorded.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to start recording",
+        description: error?.message || "Could not start recording. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Stop recording mutation
+  const stopRecordingMutation = useMutation({
+    mutationFn: async (recordingId: string) => {
+      return apiRequest("POST", `/api/recordings/${recordingId}/stop`, {});
+    },
+    onSuccess: () => {
+      setCurrentRecordingId(null);
+      setIsRecording(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/recordings"] });
+      toast({
+        title: "Recording stopped",
+        description: "Your recording is being processed and will be available soon.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to stop recording",
+        description: error?.message || "Could not stop recording. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleStartRecording = () => {
+    if (selectedRoom) {
+      startRecordingMutation.mutate(selectedRoom.id);
+    }
+  };
+
+  const handleStopRecording = () => {
+    if (currentRecordingId) {
+      stopRecordingMutation.mutate(currentRecordingId);
+    }
   };
 
   return (
@@ -469,19 +528,54 @@ export default function RoomsPage() {
             {/* Floating Header on Mobile, Normal on Desktop */}
             <div className="absolute top-0 left-0 right-0 z-50 bg-gradient-to-b from-black/80 to-transparent md:relative md:bg-transparent md:from-transparent md:to-transparent p-4 md:p-0">
               <DialogHeader className="space-y-0">
-                <div className="flex items-center justify-between">
-                  <DialogTitle className="text-white md:text-foreground text-lg md:text-base">
-                    {selectedRoom?.name}
-                  </DialogTitle>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setShowJoinDialog(false)}
-                    data-testid="button-close-join-room"
-                    className="h-10 w-10 md:h-9 md:w-9 text-white md:text-foreground hover:bg-white/20 md:hover:bg-accent"
-                  >
-                    <X className="h-5 w-5 md:h-4 md:w-4" />
-                  </Button>
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <DialogTitle className="text-white md:text-foreground text-lg md:text-base">
+                      {selectedRoom?.name}
+                    </DialogTitle>
+                    {isRecording && (
+                      <div className="flex items-center gap-2 bg-red-500/20 px-3 py-1 rounded-full" data-testid="recording-indicator">
+                        <Circle className="h-3 w-3 fill-red-500 text-red-500 animate-pulse" />
+                        <span className="text-sm font-medium text-white md:text-red-500">Recording</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {/* Recording Controls */}
+                    {!isRecording ? (
+                      <Button
+                        onClick={handleStartRecording}
+                        disabled={startRecordingMutation.isPending}
+                        variant="default"
+                        size="sm"
+                        data-testid="button-start-recording"
+                        className="text-white md:text-foreground"
+                      >
+                        <Circle className="h-4 w-4 mr-2 fill-red-500 text-red-500" />
+                        {startRecordingMutation.isPending ? "Starting..." : "Start Recording"}
+                      </Button>
+                    ) : (
+                      <Button
+                        onClick={handleStopRecording}
+                        disabled={stopRecordingMutation.isPending}
+                        variant="destructive"
+                        size="sm"
+                        data-testid="button-stop-recording"
+                      >
+                        <Square className="h-4 w-4 mr-2" />
+                        {stopRecordingMutation.isPending ? "Stopping..." : "Stop Recording"}
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setShowJoinDialog(false)}
+                      data-testid="button-close-join-room"
+                      className="h-10 w-10 md:h-9 md:w-9 text-white md:text-foreground hover:bg-white/20 md:hover:bg-accent"
+                    >
+                      <X className="h-5 w-5 md:h-4 md:w-4" />
+                    </Button>
+                  </div>
                 </div>
               </DialogHeader>
             </div>
