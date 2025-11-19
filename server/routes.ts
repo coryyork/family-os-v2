@@ -1687,6 +1687,124 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Daily.co Webhook Handler
+  // This endpoint receives webhooks from Daily.co when recordings and transcripts are ready
+  app.post("/api/webhooks/daily", async (req, res, next) => {
+    try {
+      // Respond immediately to avoid timeout
+      res.status(200).send('OK');
+
+      const body = req.body;
+      const eventType = body.type;
+
+      console.log('📥 Received Daily.co webhook:', eventType);
+
+      // Process the webhook event asynchronously
+      if (eventType === 'recording.ready-to-download') {
+        const payload = body.payload;
+        const dailyRecordingId = payload.recording_id;
+        const roomName = payload.room_name;
+        const duration = payload.duration; // Duration in seconds
+        const downloadLink = payload.download_link;
+
+        console.log(`📹 Recording ready for room: ${roomName}, duration: ${duration}s`);
+
+        // Find the recording in our database by Daily recording ID
+        const [recording] = await db
+          .select()
+          .from(recordings)
+          .where(eq(recordings.dailyRecordingId, dailyRecordingId))
+          .limit(1);
+
+        if (recording) {
+          // Update the recording with video URL and status
+          await db
+            .update(recordings)
+            .set({
+              status: 'ready',
+              videoUrl: downloadLink,
+              durationSeconds: duration,
+            })
+            .where(eq(recordings.id, recording.id));
+
+          console.log(`✅ Updated recording ${recording.id} with video URL`);
+        } else {
+          console.warn(`⚠️ Recording not found for Daily recording ID: ${dailyRecordingId}`);
+        }
+      } else if (eventType === 'transcript.ready-to-download') {
+        const payload = body.payload;
+        const transcriptId = payload.transcript_id;
+        const roomName = payload.room_name;
+        const downloadLink = payload.download_link;
+
+        console.log(`📝 Transcript ready for room: ${roomName}`);
+
+        // Find the recording by room name and update with transcript
+        // Note: We may need to correlate transcript with recording differently
+        // For now, we'll find the most recent "processing" recording for this room
+        const [room] = await db
+          .select()
+          .from(rooms)
+          .where(eq(rooms.dailyRoomName, roomName))
+          .limit(1);
+
+        if (room) {
+          const [recording] = await db
+            .select()
+            .from(recordings)
+            .where(
+              and(
+                eq(recordings.roomId, room.id),
+                eq(recordings.status, 'processing')
+              )
+            )
+            .orderBy(desc(recordings.startedAt))
+            .limit(1);
+
+          if (recording) {
+            await db
+              .update(recordings)
+              .set({
+                transcriptUrl: downloadLink,
+                dailyTranscriptId: transcriptId,
+              })
+              .where(eq(recordings.id, recording.id));
+
+            console.log(`✅ Updated recording ${recording.id} with transcript URL`);
+          }
+        }
+      } else if (eventType === 'recording.error' || eventType === 'transcript.error') {
+        const payload = body.payload;
+        const errorMessage = payload.error || 'Unknown error';
+        
+        console.error(`❌ Daily.co error: ${eventType} - ${errorMessage}`);
+        
+        // If we have a recording ID, mark it as failed
+        if (payload.recording_id) {
+          const [recording] = await db
+            .select()
+            .from(recordings)
+            .where(eq(recordings.dailyRecordingId, payload.recording_id))
+            .limit(1);
+
+          if (recording) {
+            await db
+              .update(recordings)
+              .set({
+                status: 'failed',
+              })
+              .where(eq(recordings.id, recording.id));
+
+            console.log(`⚠️ Marked recording ${recording.id} as failed`);
+          }
+        }
+      }
+    } catch (error) {
+      console.error('❌ Error processing Daily.co webhook:', error);
+      // Don't call next(error) since we already responded
+    }
+  });
+
   // Goals
   app.get("/api/teams/:teamId/goals", requireAuth, async (req, res, next) => {
     try {

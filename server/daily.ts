@@ -416,3 +416,34 @@ export async function getRecording(recordingId: string): Promise<any | null> {
     return null;
   }
 }
+
+/**
+ * Get access link for a recording
+ */
+export async function getRecordingAccessLink(recordingId: string): Promise<string | null> {
+  const apiKey = getDailyApiKey();
+  if (!apiKey) {
+    return null;
+  }
+
+  try {
+    const response = await fetch(`${DAILY_API_BASE_URL}/recordings/${recordingId}/access-link`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+      },
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      console.error('❌ Failed to get recording access link:', errorData);
+      return null;
+    }
+
+    const data = await response.json();
+    return data.download_link || null;
+  } catch (error) {
+    console.error('❌ Error getting recording access link:', error);
+    return null;
+  }
+}
