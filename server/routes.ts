@@ -4706,6 +4706,34 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Reorder scorecard line items for My Day Zero dashboard
+  app.post("/api/scorecard-line-items/reorder", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { lineItemIds } = req.body;
+      
+      if (!Array.isArray(lineItemIds)) {
+        return res.status(400).json({ message: "lineItemIds must be an array" });
+      }
+      
+      // Update sortOrder for each line item
+      await Promise.all(
+        lineItemIds.map((lineItemId: string, index: number) =>
+          db.update(scorecardLineItems)
+            .set({ sortOrder: index })
+            .where(and(
+              eq(scorecardLineItems.id, lineItemId),
+              eq(scorecardLineItems.ownerId, userId)
+            ))
+        )
+      );
+      
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.delete("/api/scorecard-line-items/:id", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;

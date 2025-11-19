@@ -5,12 +5,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { BarChart3, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
+import { BarChart3, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, ChevronLeft, ChevronRight, RotateCcw, GripVertical } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import type { ScorecardLineItem, ScorecardEntry } from "@shared/schema";
+import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 
 interface ExtendedScorecardLineItem extends ScorecardLineItem {
   latestEntry?: ScorecardEntry & {
@@ -19,6 +22,88 @@ interface ExtendedScorecardLineItem extends ScorecardLineItem {
     periodEnd: Date;
   };
   scorecardIds?: string[];
+}
+
+// Sortable wrapper component for desktop table row
+function SortableMetricRow({ 
+  metric, 
+  children 
+}: { 
+  metric: ExtendedScorecardLineItem; 
+  children: React.ReactNode;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: metric.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <tr ref={setNodeRef} style={style} className="group hover:bg-muted/50">
+      <td className="p-2 border-b text-center">
+        <button
+          {...attributes}
+          {...listeners}
+          className="cursor-grab active:cursor-grabbing p-1 hover:bg-muted rounded touch-none"
+          data-testid={`drag-handle-metric-${metric.id}`}
+        >
+          <GripVertical className="h-4 w-4 text-muted-foreground" />
+        </button>
+      </td>
+      {children}
+    </tr>
+  );
+}
+
+// Sortable wrapper component for mobile card
+function SortableMetricCard({ 
+  metric, 
+  children 
+}: { 
+  metric: ExtendedScorecardLineItem; 
+  children: React.ReactNode;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: metric.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <div ref={setNodeRef} style={style} className="border rounded-lg p-4 space-y-3 bg-card">
+      <div className="flex items-start gap-2">
+        <button
+          {...attributes}
+          {...listeners}
+          className="cursor-grab active:cursor-grabbing p-1 hover:bg-muted rounded touch-none flex-shrink-0"
+          data-testid={`drag-handle-metric-mobile-${metric.id}`}
+        >
+          <GripVertical className="h-5 w-5 text-muted-foreground" />
+        </button>
+        <div className="flex-1 min-w-0 space-y-3">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default function ScorecardMetricsDashboard() {
@@ -48,6 +133,14 @@ export default function ScorecardMetricsDashboard() {
     quarterly: 0,
     annual: 0
   });
+
+  // Drag and drop sensors
+  const metricSensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
 
   // Fetch user's scorecard line items
   const { data: metrics = [], isLoading: metricsLoading } = useQuery<ExtendedScorecardLineItem[]>({
@@ -349,6 +442,52 @@ export default function ScorecardMetricsDashboard() {
     },
   });
 
+  // Mutation to update line item sort order
+  const updateLineItemSortOrderMutation = useMutation({
+    mutationFn: async ({ lineItemIds }: { lineItemIds: string[] }) => {
+      return await apiRequest("POST", `/api/scorecard-line-items/reorder`, { lineItemIds });
+    },
+    onSuccess: () => {
+      if (user?.id) {
+        queryClient.invalidateQueries({ queryKey: [`/api/users/${user.id}/scorecard-line-items`] });
+      }
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update measurable order",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Drag end handler for line items
+  const handleLineItemDragEnd = (event: DragEndEvent, periodType: string) => {
+    const { active, over } = event;
+    
+    if (!over || active.id === over.id) {
+      return;
+    }
+    
+    // Filter metrics for the current period type
+    const filteredMetrics = metrics.filter(m => m.periodInterval === periodType);
+    const sortedMetrics = [...filteredMetrics].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+    
+    const oldIndex = sortedMetrics.findIndex(m => m.id === active.id);
+    const newIndex = sortedMetrics.findIndex(m => m.id === over.id);
+    
+    if (oldIndex === -1 || newIndex === -1) {
+      return;
+    }
+    
+    // Reorder the metrics
+    const reorderedMetrics = arrayMove(sortedMetrics, oldIndex, newIndex);
+    const lineItemIds = reorderedMetrics.map(m => m.id);
+    
+    // Update the backend
+    updateLineItemSortOrderMutation.mutate({ lineItemIds });
+  };
+
   const debouncedSaveEntry = (lineItemId: string, periodDateKey: string, value: string, period: string) => {
     // Create unique key for this field to track its timeout independently
     const fieldKey = `${lineItemId}-${periodDateKey}`;
@@ -552,6 +691,9 @@ export default function ScorecardMetricsDashboard() {
           <table className="w-full border-collapse">
             <thead>
               <tr>
+                <th className="text-center p-2 border-b font-medium" style={{ width: '40px' }}>
+                  <GripVertical className="h-4 w-4 text-muted-foreground mx-auto" />
+                </th>
                 <th className="text-left p-2 border-b font-medium">Measurable</th>
                 <th className="text-center p-2 border-b font-medium bg-blue-50 dark:bg-blue-900/20">
                   <div>Total</div>
@@ -565,10 +707,19 @@ export default function ScorecardMetricsDashboard() {
                 ))}
               </tr>
             </thead>
-            <tbody>
-              {periodMetrics.map((metric) => (
-                <tr key={metric.id} className="group hover:bg-muted/50">
-                  <td className="p-2 border-b min-w-[180px]">
+            <DndContext
+              sensors={metricSensors}
+              collisionDetection={closestCenter}
+              onDragEnd={(event) => handleLineItemDragEnd(event, periodType)}
+            >
+              <SortableContext
+                items={periodMetrics.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)).map(m => m.id)}
+                strategy={verticalListSortingStrategy}
+              >
+                <tbody>
+                  {periodMetrics.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((metric) => (
+                    <SortableMetricRow key={metric.id} metric={metric}>
+                      <td className="p-2 border-b min-w-[180px]">
                     <div className="flex items-center gap-2">
                       {getUnitIcon(metric.unitType || 'number')}
                       <div className="flex-1 min-w-0">
@@ -692,21 +843,32 @@ export default function ScorecardMetricsDashboard() {
                       </td>
                     );
                   })}
-                </tr>
-              ))}
-            </tbody>
+                    </SortableMetricRow>
+                  ))}
+                </tbody>
+              </SortableContext>
+            </DndContext>
           </table>
         </div>
 
         {/* Mobile View */}
         <div className="md:hidden space-y-4">
-          {periodMetrics.map((metric) => {
-            const mobilePeriods = generateDatePeriods(periodType, Math.min(4, periodCount));
-            
-            return (
-              <div key={metric.id} className="border rounded-lg p-4 space-y-3">
-                {/* Header */}
-                <div className="flex items-center gap-2">
+          <DndContext
+            sensors={metricSensors}
+            collisionDetection={closestCenter}
+            onDragEnd={(event) => handleLineItemDragEnd(event, periodType)}
+          >
+            <SortableContext
+              items={periodMetrics.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)).map(m => m.id)}
+              strategy={verticalListSortingStrategy}
+            >
+              {periodMetrics.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((metric) => {
+                const mobilePeriods = generateDatePeriods(periodType, Math.min(4, periodCount));
+                
+                return (
+                  <SortableMetricCard key={metric.id} metric={metric}>
+                    {/* Header */}
+                    <div className="flex items-center gap-2">
                   {getUnitIcon(metric.unitType || 'number')}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1 flex-wrap">
@@ -818,9 +980,11 @@ export default function ScorecardMetricsDashboard() {
                     );
                   })}
                 </div>
-              </div>
-            );
-          })}
+                  </SortableMetricCard>
+                );
+              })}
+            </SortableContext>
+          </DndContext>
         </div>
       </div>
     );
