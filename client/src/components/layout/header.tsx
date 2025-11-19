@@ -133,10 +133,10 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
       
 
       {/* Mobile Team Switcher - Separate row */}
-      {teams && teams.length > 0 && onTeamChange && selectedTeamId && (
+      {teams && teams.length > 0 && onTeamChange && (
         <div className="md:hidden px-4 pb-3 bg-muted/30 border-t border-border">
           <div className="bg-background rounded-lg border border-border shadow-sm p-3">
-            <Select value={selectedTeamId} onValueChange={onTeamChange}>
+            <Select value={selectedTeamId || "ALL"} onValueChange={onTeamChange}>
               <SelectTrigger className="w-full border-2 border-primary/20 hover:border-primary/40 focus:border-primary bg-background font-medium" data-testid="select-team-mobile">
                 <SelectValue placeholder="Select a team">
                   {selectedTeamId === "ALL" ? "🏢 All Teams" : teams.find(t => t.id === selectedTeamId)?.name || "Select a team"}
