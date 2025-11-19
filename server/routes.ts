@@ -1321,7 +1321,8 @@ export function registerRoutes(app: Express): Server {
         .where(
           and(
             inArray(rooms.teamId, teamIds),
-            eq(rooms.isActive, true)
+            eq(rooms.isActive, true),
+            eq(rooms.isPersonal, false) // Explicitly exclude personal rooms from team rooms list
           )
         )
         .orderBy(desc(rooms.createdAt));
