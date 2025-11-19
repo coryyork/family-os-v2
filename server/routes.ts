@@ -4648,6 +4648,29 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Batch update sortOrder for assignments
+  app.patch("/api/scorecards/:scorecardId/assignments/reorder", requireAuth, async (req, res, next) => {
+    try {
+      const { scorecardId } = req.params;
+      const { assignmentIds } = req.body as { assignmentIds: string[] };
+      
+      if (!Array.isArray(assignmentIds) || assignmentIds.length === 0) {
+        return res.status(400).json({ error: "assignmentIds must be a non-empty array" });
+      }
+      
+      // Update each assignment's sortOrder based on its position in the array
+      await Promise.all(
+        assignmentIds.map((assignmentId, index) =>
+          storage.updateScorecardAssignment(assignmentId, { sortOrder: index })
+        )
+      );
+      
+      res.json({ message: "Sort order updated successfully" });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Scorecard Line Item Routes
   app.get("/api/users/:userId/scorecard-line-items", requireAuth, async (req, res, next) => {
     try {
