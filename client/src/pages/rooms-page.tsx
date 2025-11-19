@@ -24,6 +24,7 @@ import { formatDistanceToNow } from "date-fns";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { DailyVideoCall } from "@/components/daily-video-call";
+import { ErrorBoundary } from "@/components/error-boundary";
 
 type Room = {
   id: string;
@@ -46,7 +47,7 @@ const createRoomFormSchema = insertRoomSchema.extend({
   name: z.string().min(1, "Room name is required"),
 });
 
-export default function RoomsPage() {
+function RoomsPageContent() {
   const { user } = useAuth();
   const { selectedTeamId } = useTeam();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
@@ -664,5 +665,13 @@ export default function RoomsPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function RoomsPage() {
+  return (
+    <ErrorBoundary>
+      <RoomsPageContent />
+    </ErrorBoundary>
   );
 }
