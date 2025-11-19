@@ -122,6 +122,48 @@ function SortableLineItemRow({
   );
 }
 
+// Sortable wrapper component for mobile card view
+function SortableMobileCard({ 
+  assignment, 
+  children 
+}: { 
+  assignment: any; 
+  children: React.ReactNode;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: assignment.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <div ref={setNodeRef} style={style} className="border rounded-lg p-4 space-y-3 bg-card">
+      <div className="flex items-start gap-2">
+        <button
+          {...attributes}
+          {...listeners}
+          className="cursor-grab active:cursor-grabbing p-1 hover:bg-muted rounded touch-none flex-shrink-0"
+          data-testid={`drag-handle-mobile-${assignment.id}`}
+        >
+          <GripVertical className="h-5 w-5 text-muted-foreground" />
+        </button>
+        <div className="flex-1 min-w-0 space-y-3">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ScorecardsPage() {
   const [location, setLocation] = useLocation();
   const { user } = useAuth();
@@ -1449,10 +1491,19 @@ export default function ScorecardsPage() {
                           <>
                             {/* Mobile view - visible only on small screens */}
                             <div className="md:hidden space-y-4">
-                              {assignments[scorecard.id].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((assignment: any) => (
-                                <div key={assignment.id} className="border rounded-lg p-4 space-y-3">
-                                  {/* Header with checkbox and title */}
-                                  <div className="flex items-center justify-between">
+                              <DndContext
+                                sensors={lineItemSensors}
+                                collisionDetection={closestCenter}
+                                onDragEnd={(event) => handleLineItemDragEnd(event, scorecard.id)}
+                              >
+                                <SortableContext
+                                  items={assignments[scorecard.id].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((a: any) => a.id)}
+                                  strategy={verticalListSortingStrategy}
+                                >
+                                  {assignments[scorecard.id].sort((a: any, b: any) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((assignment: any) => (
+                                    <SortableMobileCard key={assignment.id} assignment={assignment}>
+                                      {/* Header with checkbox and title */}
+                                      <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-3 flex-1 min-w-0">
                                       <Checkbox
                                         checked={selectedAssignments.includes(assignment.id)}
@@ -1598,8 +1649,10 @@ export default function ScorecardsPage() {
                                       );
                                     })}
                                   </div>
-                                </div>
-                              ))}
+                                    </SortableMobileCard>
+                                  ))}
+                                </SortableContext>
+                              </DndContext>
                             </div>
 
                             {/* Desktop table view - hidden on mobile */}
