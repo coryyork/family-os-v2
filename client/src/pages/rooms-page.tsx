@@ -63,13 +63,25 @@ export default function RoomsPage() {
   });
 
   // Fetch personal room
-  const { data: personalRoom, isLoading: isLoadingPersonalRoom } = useQuery<Room>({
+  const { 
+    data: personalRoom, 
+    isLoading: isLoadingPersonalRoom,
+    isError: isPersonalRoomError,
+    error: personalRoomError
+  } = useQuery<Room>({
     queryKey: ["/api/rooms/personal"],
+    retry: false, // Don't retry on error
   });
 
   // Fetch team rooms
-  const { data: rooms = [], isLoading } = useQuery<Room[]>({
+  const { 
+    data: rooms = [], 
+    isLoading,
+    isError: isRoomsError,
+    error: roomsError
+  } = useQuery<Room[]>({
     queryKey: ["/api/rooms"],
+    retry: false, // Don't retry on error
   });
 
   // Create room form
@@ -136,6 +148,27 @@ export default function RoomsPage() {
           variant: "destructive",
         });
       }
+    },
+  });
+
+  // Sync personal room mutation
+  const syncPersonalRoomMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("POST", "/api/rooms/personal/sync", {});
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/rooms/personal"] });
+      toast({
+        title: "Personal room synced",
+        description: "Your personal room has been synced from Daily.co.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to sync room",
+        description: error?.message || "Could not sync your personal room from Daily.co.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -302,6 +335,25 @@ export default function RoomsPage() {
                 <Skeleton className="h-10 w-full" />
               </CardContent>
             </Card>
+          ) : isPersonalRoomError ? (
+            <Card className="border-destructive/50 bg-destructive/5">
+              <CardHeader>
+                <CardTitle className="text-destructive">Failed to load personal room</CardTitle>
+                <CardDescription>
+                  {(personalRoomError as any)?.message || "Could not load your personal room. It may need to be synced from Daily.co."}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button
+                  onClick={() => syncPersonalRoomMutation.mutate()}
+                  disabled={syncPersonalRoomMutation.isPending}
+                  variant="outline"
+                  data-testid="button-sync-personal-room"
+                >
+                  {syncPersonalRoomMutation.isPending ? "Syncing..." : "Sync from Daily.co"}
+                </Button>
+              </CardContent>
+            </Card>
           ) : personalRoom ? (
             <Card className="bg-gradient-to-br from-primary/5 to-primary/10 border-primary/20" data-testid="card-personal-room">
               <CardHeader>
@@ -395,6 +447,19 @@ export default function RoomsPage() {
               </Card>
             ))}
           </div>
+        ) : isRoomsError ? (
+          <Card className="border-destructive/50 bg-destructive/5">
+            <CardContent className="flex flex-col items-center justify-center py-16">
+              <Video className="h-16 w-16 text-destructive mb-4" />
+              <h3 className="text-xl font-semibold mb-2 text-destructive">Failed to load team rooms</h3>
+              <p className="text-muted-foreground mb-6">
+                {(roomsError as any)?.message || "Could not load team rooms. Please try refreshing the page."}
+              </p>
+              <Button onClick={() => queryClient.invalidateQueries({ queryKey: ["/api/rooms"] })}>
+                Retry
+              </Button>
+            </CardContent>
+          </Card>
         ) : rooms.length === 0 ? (
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-16">

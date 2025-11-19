@@ -1379,6 +1379,65 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Sync existing personal room from Daily.co to database
+  app.post("/api/rooms/personal/sync", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const userName = req.user!.name;
+      
+      // Check if user already has a personal room in database
+      const existingRoom = await db
+        .select()
+        .from(rooms)
+        .where(
+          and(
+            eq(rooms.createdBy, userId),
+            eq(rooms.isPersonal, true),
+            eq(rooms.isActive, true)
+          )
+        )
+        .limit(1);
+      
+      if (existingRoom.length > 0) {
+        return res.json({ 
+          message: "Personal room already exists in database",
+          room: existingRoom[0]
+        });
+      }
+      
+      // Try to fetch existing room from Daily.co
+      const dailyRoomName = `personal-${userId}`;
+      const dailyRoom = await getDailyRoom(dailyRoomName);
+      
+      if (!dailyRoom) {
+        return res.status(404).json({ 
+          message: "No personal room found in Daily.co. Please create one first.",
+        });
+      }
+      
+      // Save room to database
+      const [newRoom] = await db
+        .insert(rooms)
+        .values({
+          name: `${userName}'s Personal Room`,
+          dailyRoomName: dailyRoom.name,
+          dailyRoomUrl: dailyRoom.url,
+          teamId: null,
+          createdBy: userId,
+          isPersonal: true,
+          isActive: true,
+        })
+        .returning();
+      
+      res.json({ 
+        message: "Personal room synced successfully from Daily.co",
+        room: newRoom
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Rooms - Daily.co video conference rooms
   app.get("/api/rooms", requireAuth, async (req, res, next) => {
     try {
