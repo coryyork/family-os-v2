@@ -21,6 +21,8 @@ import { z } from "zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
 import { formatDistanceToNow } from "date-fns";
+import Sidebar from "@/components/layout/sidebar";
+import Header from "@/components/layout/header";
 
 type Room = {
   id: string;
@@ -270,30 +272,52 @@ export default function RoomsPage() {
     }
   };
 
+  const handleTeamChange = (teamId: string) => {
+    // Team change is handled by the useTeam context
+  };
+
+  const handleNewItem = () => {
+    setShowCreateDialog(true);
+  };
+
   return (
     <div className="min-h-screen bg-background">
-      <div className="max-w-7xl mx-auto p-6">
-        {/* Header */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-foreground" data-testid="text-page-title">
-                Video Rooms
-              </h1>
-              <p className="text-muted-foreground mt-1">
-                Create and join video conference rooms for your teams
-              </p>
+      <Sidebar 
+        user={user} 
+        teams={teams} 
+        selectedTeamId={selectedTeamId} 
+        onTeamChange={handleTeamChange}
+      />
+      <div className="md:ml-64">
+        <Header 
+          onNewItem={handleNewItem}
+          teams={teams}
+          selectedTeamId={selectedTeamId}
+          onTeamChange={handleTeamChange}
+          user={user}
+        />
+        <div className="p-6">
+          {/* Header */}
+          <div className="mb-8">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-3xl font-bold text-foreground" data-testid="text-page-title">
+                  Video Rooms
+                </h1>
+                <p className="text-muted-foreground mt-1">
+                  Create and join video conference rooms for your teams
+                </p>
+              </div>
+              <Button
+                onClick={() => setShowCreateDialog(true)}
+                data-testid="button-create-room"
+                className="flex items-center gap-2"
+              >
+                <Plus className="h-4 w-4" />
+                Create Room
+              </Button>
             </div>
-            <Button
-              onClick={() => setShowCreateDialog(true)}
-              data-testid="button-create-room"
-              className="flex items-center gap-2"
-            >
-              <Plus className="h-4 w-4" />
-              Create Room
-            </Button>
           </div>
-        </div>
 
         {/* Personal Room Section */}
         <div className="mb-8">
@@ -635,6 +659,7 @@ export default function RoomsPage() {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+        </div>
       </div>
     </div>
   );
