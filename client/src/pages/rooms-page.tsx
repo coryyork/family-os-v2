@@ -23,6 +23,7 @@ import { useToast } from "@/hooks/use-toast";
 import { formatDistanceToNow } from "date-fns";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
+import { DailyVideoCall } from "@/components/daily-video-call";
 
 type Room = {
   id: string;
@@ -53,8 +54,6 @@ export default function RoomsPage() {
   const [showJoinDialog, setShowJoinDialog] = useState(false);
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
   const [roomToDelete, setRoomToDelete] = useState<Room | null>(null);
-  const [currentRecordingId, setCurrentRecordingId] = useState<string | null>(null);
-  const [isRecording, setIsRecording] = useState(false);
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -215,69 +214,19 @@ export default function RoomsPage() {
     });
   };
 
-  // Start recording mutation
-  const startRecordingMutation = useMutation({
-    mutationFn: async (roomId: string) => {
-      return apiRequest("POST", "/api/recordings/start", { roomId });
-    },
-    onSuccess: (data: any) => {
-      setCurrentRecordingId(data.id);
-      setIsRecording(true);
-      toast({
-        title: "Recording started",
-        description: "Your video session is now being recorded.",
-      });
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Failed to start recording",
-        description: error?.message || "Could not start recording. Please try again.",
-        variant: "destructive",
-      });
-    },
-  });
-
-  // Stop recording mutation
-  const stopRecordingMutation = useMutation({
-    mutationFn: async (recordingId: string) => {
-      return apiRequest("POST", `/api/recordings/${recordingId}/stop`, {});
-    },
-    onSuccess: () => {
-      setCurrentRecordingId(null);
-      setIsRecording(false);
-      queryClient.invalidateQueries({ queryKey: ["/api/recordings"] });
-      toast({
-        title: "Recording stopped",
-        description: "Your recording is being processed and will be available soon.",
-      });
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Failed to stop recording",
-        description: error?.message || "Could not stop recording. Please try again.",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const handleStartRecording = () => {
-    if (selectedRoom) {
-      startRecordingMutation.mutate(selectedRoom.id);
-    }
-  };
-
-  const handleStopRecording = () => {
-    if (currentRecordingId) {
-      stopRecordingMutation.mutate(currentRecordingId);
-    }
-  };
-
   const handleTeamChange = (teamId: string) => {
     // Team change is handled by the useTeam context
   };
 
   const handleNewItem = () => {
     setShowCreateDialog(true);
+  };
+
+  const handleRecordingStateChange = (isRecording: boolean, recordingId?: string) => {
+    // Invalidate recordings query when recording state changes
+    if (!isRecording) {
+      queryClient.invalidateQueries({ queryKey: ["/api/recordings"] });
+    }
   };
 
   return (
@@ -546,90 +495,21 @@ export default function RoomsPage() {
         {/* Join Room Dialog (Full Screen) */}
         <Dialog open={showJoinDialog} onOpenChange={setShowJoinDialog}>
           <DialogContent 
-            className="max-w-screen-xl h-[90vh] md:h-[90vh] p-0 md:p-6 w-screen h-screen md:w-auto md:h-auto md:max-w-screen-xl md:h-[90vh]" 
+            className="max-w-screen-xl h-[90vh] p-0 md:p-6" 
             data-testid="dialog-join-room"
           >
-            {/* Floating Header on Mobile, Normal on Desktop */}
-            <div className="absolute top-0 left-0 right-0 z-50 bg-gradient-to-b from-black/80 to-transparent md:relative md:bg-transparent md:from-transparent md:to-transparent p-4 md:p-0">
-              <DialogHeader className="space-y-0">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <DialogTitle className="text-white md:text-foreground text-lg md:text-base">
-                      {selectedRoom?.name}
-                    </DialogTitle>
-                    {isRecording && (
-                      <div className="flex items-center gap-2 bg-red-500/20 px-3 py-1 rounded-full" data-testid="recording-indicator">
-                        <Circle className="h-3 w-3 fill-red-500 text-red-500 animate-pulse" />
-                        <span className="text-sm font-medium text-white md:text-red-500">Recording</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {/* Recording Controls */}
-                    {!isRecording ? (
-                      <Button
-                        onClick={handleStartRecording}
-                        disabled={startRecordingMutation.isPending}
-                        variant="default"
-                        size="sm"
-                        data-testid="button-start-recording"
-                        className="text-white md:text-foreground"
-                      >
-                        <Circle className="h-4 w-4 mr-2 fill-red-500 text-red-500" />
-                        {startRecordingMutation.isPending ? "Starting..." : "Start Recording"}
-                      </Button>
-                    ) : (
-                      <Button
-                        onClick={handleStopRecording}
-                        disabled={stopRecordingMutation.isPending}
-                        variant="destructive"
-                        size="sm"
-                        data-testid="button-stop-recording"
-                      >
-                        <Square className="h-4 w-4 mr-2" />
-                        {stopRecordingMutation.isPending ? "Stopping..." : "Stop Recording"}
-                      </Button>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => setShowJoinDialog(false)}
-                      data-testid="button-close-join-room"
-                      className="h-10 w-10 md:h-9 md:w-9 text-white md:text-foreground hover:bg-white/20 md:hover:bg-accent"
-                    >
-                      <X className="h-5 w-5 md:h-4 md:w-4" />
-                    </Button>
-                  </div>
-                </div>
-              </DialogHeader>
-            </div>
+            <DialogHeader className="px-6 pt-6 md:p-0">
+              <DialogTitle>{selectedRoom?.name}</DialogTitle>
+            </DialogHeader>
             
-            {/* Video Container - Fullscreen on mobile, aspect ratio on desktop */}
-            <div className="h-full w-full md:flex-1">
+            {/* Video Container */}
+            <div className="h-[calc(90vh-4rem)] md:h-[calc(90vh-8rem)]">
               {selectedRoom && (
-                <>
-                  {/* Mobile: Full viewport height, no aspect ratio */}
-                  <div className="md:hidden h-full w-full bg-muted">
-                    <iframe
-                      src={selectedRoom.dailyRoomUrl}
-                      allow="camera; microphone; fullscreen; display-capture; autoplay"
-                      className="w-full h-full"
-                      data-testid="iframe-daily-room"
-                    />
-                  </div>
-                  
-                  {/* Desktop: Aspect ratio maintained */}
-                  <div className="hidden md:block">
-                    <AspectRatio ratio={16 / 9} className="bg-muted">
-                      <iframe
-                        src={selectedRoom.dailyRoomUrl}
-                        allow="camera; microphone; fullscreen; display-capture; autoplay"
-                        className="w-full h-full rounded-lg"
-                        data-testid="iframe-daily-room"
-                      />
-                    </AspectRatio>
-                  </div>
-                </>
+                <DailyVideoCall
+                  roomUrl={selectedRoom.dailyRoomUrl}
+                  roomId={selectedRoom.id}
+                  onRecordingStateChange={handleRecordingStateChange}
+                />
               )}
             </div>
           </DialogContent>

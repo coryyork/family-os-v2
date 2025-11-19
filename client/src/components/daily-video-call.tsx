@@ -1,0 +1,180 @@
+import { useEffect, useRef, useState } from "react";
+import DailyIframe, { DailyCall, DailyEventObjectRecordingStarted, DailyEventObjectRecordingStopped } from "@daily-co/daily-js";
+import { Button } from "@/components/ui/button";
+import { Circle, Square } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
+
+interface DailyVideoCallProps {
+  roomUrl: string;
+  roomId: string;
+  onRecordingStateChange?: (isRecording: boolean, recordingId?: string) => void;
+}
+
+export function DailyVideoCall({ roomUrl, roomId, onRecordingStateChange }: DailyVideoCallProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const callObjectRef = useRef<DailyCall | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isStartingRecording, setIsStartingRecording] = useState(false);
+  const [isStoppingRecording, setIsStoppingRecording] = useState(false);
+  const [currentRecordingId, setCurrentRecordingId] = useState<string | null>(null);
+  const { toast } = useToast();
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+
+    // Create Daily call object
+    const callObject = DailyIframe.createFrame(containerRef.current, {
+      iframeStyle: {
+        width: "100%",
+        height: "100%",
+        border: "0",
+      },
+      showLeaveButton: true,
+    });
+
+    callObjectRef.current = callObject;
+
+    // Join the room
+    callObject.join({ url: roomUrl });
+
+    // Listen for recording events
+    callObject.on("recording-started", async (event: DailyEventObjectRecordingStarted) => {
+      console.log("Recording started:", event);
+      setIsRecording(true);
+      setIsStartingRecording(false);
+      
+      // Create recording record in database
+      try {
+        const response = await apiRequest("POST", "/api/recordings/create", {
+          roomId,
+          dailyRecordingId: event.recordingId || null,
+        });
+        setCurrentRecordingId(response.id);
+        onRecordingStateChange?.(true, response.id);
+        
+        toast({
+          title: "Recording started",
+          description: "The meeting is now being recorded.",
+        });
+      } catch (error) {
+        console.error("Failed to create recording record:", error);
+      }
+    });
+
+    callObject.on("recording-stopped", async (event: DailyEventObjectRecordingStopped) => {
+      console.log("Recording stopped:", event);
+      setIsRecording(false);
+      setIsStoppingRecording(false);
+      
+      // Update recording record in database
+      if (currentRecordingId) {
+        try {
+          await apiRequest("PATCH", `/api/recordings/${currentRecordingId}/stop`, {});
+          onRecordingStateChange?.(false);
+          
+          toast({
+            title: "Recording stopped",
+            description: "The recording has been saved.",
+          });
+        } catch (error) {
+          console.error("Failed to update recording record:", error);
+        }
+      }
+    });
+
+    callObject.on("recording-error", (event: any) => {
+      console.error("Recording error:", event);
+      setIsRecording(false);
+      setIsStartingRecording(false);
+      setIsStoppingRecording(false);
+      
+      toast({
+        title: "Recording error",
+        description: event.errorMsg || "Failed to control recording",
+        variant: "destructive",
+      });
+    });
+
+    // Cleanup
+    return () => {
+      callObject.destroy();
+    };
+  }, [roomUrl, roomId, onRecordingStateChange, toast]);
+
+  const handleStartRecording = async () => {
+    if (!callObjectRef.current) return;
+    
+    setIsStartingRecording(true);
+    try {
+      await callObjectRef.current.startRecording();
+    } catch (error) {
+      console.error("Error starting recording:", error);
+      setIsStartingRecording(false);
+      toast({
+        title: "Failed to start recording",
+        description: "Could not start the recording. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleStopRecording = async () => {
+    if (!callObjectRef.current) return;
+    
+    setIsStoppingRecording(true);
+    try {
+      await callObjectRef.current.stopRecording();
+    } catch (error) {
+      console.error("Error stopping recording:", error);
+      setIsStoppingRecording(false);
+      toast({
+        title: "Failed to stop recording",
+        description: "Could not stop the recording. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  return (
+    <div className="relative w-full h-full">
+      <div ref={containerRef} className="w-full h-full" data-testid="daily-video-container" />
+      
+      {/* Recording Controls Overlay */}
+      <div className="absolute top-4 right-4 z-10 flex items-center gap-2">
+        {isRecording && (
+          <div className="flex items-center gap-2 bg-red-500/90 px-3 py-2 rounded-lg shadow-lg" data-testid="recording-indicator">
+            <Circle className="h-3 w-3 fill-white text-white animate-pulse" />
+            <span className="text-sm font-medium text-white">Recording</span>
+          </div>
+        )}
+        
+        {!isRecording ? (
+          <Button
+            onClick={handleStartRecording}
+            disabled={isStartingRecording}
+            variant="default"
+            size="sm"
+            data-testid="button-start-recording"
+            className="bg-white hover:bg-gray-100 text-gray-900 shadow-lg"
+          >
+            <Circle className="h-4 w-4 mr-2 fill-red-500 text-red-500" />
+            {isStartingRecording ? "Starting..." : "Start Recording"}
+          </Button>
+        ) : (
+          <Button
+            onClick={handleStopRecording}
+            disabled={isStoppingRecording}
+            variant="destructive"
+            size="sm"
+            data-testid="button-stop-recording"
+            className="shadow-lg"
+          >
+            <Square className="h-4 w-4 mr-2" />
+            {isStoppingRecording ? "Stopping..." : "Stop Recording"}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

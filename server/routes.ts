@@ -1523,11 +1523,11 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Recordings - Start a recording in a room
-  app.post("/api/recordings/start", requireAuth, async (req, res, next) => {
+  // Recordings - Create a recording record (called when recording-started event fires on frontend)
+  app.post("/api/recordings/create", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
-      const { roomId } = req.body;
+      const { roomId, dailyRecordingId } = req.body;
 
       if (!roomId) {
         return res.status(400).json({ message: "roomId is required" });
@@ -1559,20 +1559,13 @@ export function registerRoutes(app: Express): Server {
         }
       }
 
-      // Start recording via Daily.co API
-      const recordingData = await startRecording(room.dailyRoomName);
-
-      if (!recordingData) {
-        return res.status(500).json({ message: "Failed to start recording" });
-      }
-
       // Create recording record in database
       const [recording] = await db
         .insert(recordings)
         .values({
           roomId: room.id,
           ownerId: userId,
-          dailyRecordingId: recordingData.recordingId,
+          dailyRecordingId: dailyRecordingId || null,
           status: "in_progress",
           startedAt: new Date(),
         })
@@ -1584,8 +1577,8 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Recordings - Stop a recording
-  app.post("/api/recordings/:id/stop", requireAuth, async (req, res, next) => {
+  // Recordings - Stop a recording (update database record when recording-stopped event fires)
+  app.patch("/api/recordings/:id/stop", requireAuth, async (req, res, next) => {
     try {
       const { id } = req.params;
       const userId = req.user!.id;
@@ -1624,22 +1617,11 @@ export function registerRoutes(app: Express): Server {
         }
       }
 
-      if (!recording.dailyRecordingId) {
-        return res.status(400).json({ message: "No Daily.co recording ID found" });
-      }
-
-      // Stop recording via Daily.co API
-      const stopped = await stopRecording(recording.dailyRecordingId);
-
-      if (!stopped) {
-        return res.status(500).json({ message: "Failed to stop recording" });
-      }
-
       // Calculate duration in seconds
       const durationMs = recording.startedAt ? new Date().getTime() - new Date(recording.startedAt).getTime() : 0;
       const durationSeconds = Math.floor(durationMs / 1000);
 
-      // Update recording status to processing
+      // Update recording status to processing (will be updated to "ready" by webhook when processing completes)
       const [updatedRecording] = await db
         .update(recordings)
         .set({
