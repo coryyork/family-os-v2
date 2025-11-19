@@ -10,6 +10,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
+import { useLocation } from "wouter";
 
 interface TeamActivityProps {
   teamId: string;
@@ -262,6 +263,42 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
   const getUserInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
   };
+
+  /**
+   * Get the navigation URL for an activity based on its entityType and entityId
+   */
+  const getActivityNavigationUrl = (activity: ActivityWithUser): string | null => {
+    if (!activity.entityType || !activity.entityId) {
+      return null;
+    }
+
+    switch (activity.entityType) {
+      case 'todo':
+        return `/todos/${activity.entityId}`; // Navigate to specific todo detail page
+      case 'goal':
+        return `/goals/${activity.entityId}`; // Navigate to specific goal detail page
+      case 'issue':
+        return `/issues/${activity.entityId}`; // Navigate to specific issue detail page
+      default:
+        return null; // Non-navigable activities like 'user_login', 'joined_team'
+    }
+  };
+
+  /**
+   * Check if an activity is clickable (has a valid navigation target)
+   */
+  const isActivityClickable = (activity: ActivityWithUser): boolean => {
+    return getActivityNavigationUrl(activity) !== null;
+  };
+
+  const [, setLocation] = useLocation();
+
+  const handleActivityClick = (activity: ActivityWithUser) => {
+    const url = getActivityNavigationUrl(activity);
+    if (url) {
+      setLocation(url);
+    }
+  };
   
   return (
     <Card className="h-[500px] flex flex-col">
@@ -292,9 +329,15 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
               const isExpanded = expandedActivity === activity.id;
               const hasLiked = likedActivities.has(activity.id);
               
+              const isClickable = isActivityClickable(activity);
+              
               return (
                 <div key={activity.id} className="rounded-lg border border-border bg-card">
-                  <div className="flex items-start space-x-3 p-3">
+                  <div 
+                    className={`flex items-start space-x-3 p-3 ${isClickable ? 'cursor-pointer hover:bg-accent/50 transition-colors' : ''}`}
+                    onClick={() => isClickable && handleActivityClick(activity)}
+                    data-testid={`activity-card-${activity.id}`}
+                  >
                     <Avatar className="h-8 w-8 flex-shrink-0">
                       <AvatarFallback className="text-xs font-medium">
                         {getUserInitials(activity.user.name)}
@@ -352,7 +395,10 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
                           variant="ghost"
                           size="sm"
                           className="h-7 gap-1 text-xs"
-                          onClick={() => setExpandedActivity(isExpanded ? null : activity.id)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExpandedActivity(isExpanded ? null : activity.id);
+                          }}
                           data-testid={`button-comment-${activity.id}`}
                         >
                           <MessageCircle className="h-3 w-3" />
