@@ -285,14 +285,14 @@ function RoomsPageContent() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar 
         user={user} 
         teams={teams} 
         selectedTeamId={selectedTeamId} 
         onTeamChange={handleTeamChange}
       />
-      <div className="md:ml-64">
+      <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
           onNewItem={handleNewItem}
           teams={teams}
@@ -301,7 +301,7 @@ function RoomsPageContent() {
           user={user}
           hideTitle={true}
         />
-        <div className="p-6">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
           {/* Header */}
           <div className="mb-8">
             <div className="flex items-center justify-between">
@@ -647,7 +647,7 @@ function RoomsPageContent() {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-        </div>
+        </main>
       </div>
     </div>
   );
