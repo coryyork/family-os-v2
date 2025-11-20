@@ -1274,13 +1274,13 @@ export function registerRoutes(app: Express): Server {
       let dailyRoom;
       
       // First, try to fetch existing room from Daily.co
-      try {
-        dailyRoom = await getDailyRoom(dailyRoomName);
+      dailyRoom = await getDailyRoom(dailyRoomName);
+      
+      if (dailyRoom) {
+        // Room exists in Daily.co but not in database - sync it
+        console.log('✅ Found existing room in Daily.co, syncing to database:', dailyRoomName);
         
-        if (dailyRoom) {
-          // Room exists in Daily.co but not in database - sync it
-          console.log('✅ Found existing room in Daily.co, syncing to database:', dailyRoomName);
-          
+        try {
           const [syncedRoom] = await db
             .insert(rooms)
             .values({
@@ -1295,10 +1295,51 @@ export function registerRoutes(app: Express): Server {
             .returning();
           
           return res.json(syncedRoom);
+        } catch (insertError: any) {
+          // Insert failed - likely because room already exists in DB
+          // Query for ANY existing personal room for this user (even if inactive)
+          console.log('⚠️ Sync insert failed, querying for existing room:', insertError.message);
+          
+          const existingRoomRetry = await db
+            .select()
+            .from(rooms)
+            .where(
+              and(
+                eq(rooms.createdBy, userId),
+                eq(rooms.isPersonal, true)
+                // Don't filter by isActive - room might be inactive
+              )
+            )
+            .orderBy(desc(rooms.createdAt))
+            .limit(1);
+          
+          if (existingRoomRetry.length > 0) {
+            const room = existingRoomRetry[0];
+            
+            // If room is inactive, reactivate it
+            if (!room.isActive) {
+              console.log('🔄 Reactivating inactive personal room');
+              const [reactivatedRoom] = await db
+                .update(rooms)
+                .set({ isActive: true })
+                .where(eq(rooms.id, room.id))
+                .returning();
+              
+              return res.json(reactivatedRoom);
+            }
+            
+            console.log('✅ Found existing room in database after sync failure');
+            return res.json(room);
+          }
+          
+          // If still not found, something is seriously wrong
+          console.error('❌ Room exists in Daily.co but cannot sync or find in database');
+          throw insertError;
         }
-      } catch (fetchError: any) {
-        console.log('ℹ️ Room does not exist in Daily.co, will create new one:', dailyRoomName);
       }
+      
+      // Room doesn't exist in Daily.co, proceed to create it
+      console.log('ℹ️ Room does not exist in Daily.co, will create new one:', dailyRoomName);
       
       // Room doesn't exist anywhere, create it
       try {
