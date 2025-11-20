@@ -18,9 +18,12 @@ interface HeaderProps {
   selectedTeamId?: string;
   onTeamChange?: (teamId: string) => void;
   user?: User;
+  title?: string;
+  subtitle?: string;
+  hideTitle?: boolean;
 }
 
-export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamChange, user }: HeaderProps) {
+export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamChange, user, title, subtitle, hideTitle = false }: HeaderProps) {
   const pwa = usePWAInstall();
   const { isVoiceEnabled, isVoiceConnected, setVoiceEnabled } = useAI();
   const queryClient = useQueryClient();
@@ -47,22 +50,30 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
     <header className="sticky top-0 z-50 bg-card border-b border-border">
       <div className="flex items-center px-4 sm:px-6 py-3 sm:py-4 gap-2 sm:gap-4">
         {/* Left section - Title and description */}
-        <div className="hidden sm:flex flex-shrink-0 pl-12 md:pl-0">
-          <div>
-            <h1 className="text-lg sm:text-2xl font-bold text-card-foreground whitespace-nowrap">Team Dashboard</h1>
-            <p className="text-sm text-muted-foreground hidden lg:block mt-0.5 whitespace-nowrap">
-              Welcome back{user?.name ? `, ${user.name}` : ''}! Here's what's happening with your team.
-            </p>
-          </div>
-        </div>
+        {!hideTitle && (
+          <>
+            <div className="hidden sm:flex flex-shrink-0 pl-12 md:pl-0">
+              <div>
+                <h1 className="text-lg sm:text-2xl font-bold text-card-foreground whitespace-nowrap">
+                  {title || "Team Dashboard"}
+                </h1>
+                <p className="text-sm text-muted-foreground hidden lg:block mt-0.5 whitespace-nowrap">
+                  {subtitle || `Welcome back${user?.name ? `, ${user.name}` : ''}! Here's what's happening with your team.`}
+                </p>
+              </div>
+            </div>
 
-        {/* Mobile title - simplified with space for menu button */}
-        <div className="sm:hidden flex-shrink-0 ml-8 lg:ml-0">
-          <h1 className="text-lg font-bold text-card-foreground whitespace-nowrap">Dashboard</h1>
-        </div>
+            {/* Mobile title - simplified with space for menu button */}
+            <div className="sm:hidden flex-shrink-0 ml-8 lg:ml-0">
+              <h1 className="text-lg font-bold text-card-foreground whitespace-nowrap">
+                {title ? title.split(' ')[0] : "Dashboard"}
+              </h1>
+            </div>
+          </>
+        )}
 
         {/* Spacer to push right section */}
-        <div className="flex-1"></div>
+        <div className={`flex-1 ${hideTitle ? 'pl-12 md:pl-0' : ''}`}></div>
         
         {/* Right section - Actions */}
         <div className="flex items-center space-x-1 sm:space-x-3 flex-shrink-0">

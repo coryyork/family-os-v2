@@ -299,6 +299,7 @@ function RoomsPageContent() {
           selectedTeamId={selectedTeamId}
           onTeamChange={handleTeamChange}
           user={user}
+          hideTitle={true}
         />
         <div className="p-6">
           {/* Header */}
