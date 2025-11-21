@@ -11,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal, RefreshCw, Archive, Timer, Mic, Search } from "lucide-react";
+import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal, RefreshCw, Archive, Timer, Mic, Search, Users, Target } from "lucide-react";
 import { Todo } from "@shared/schema";
 import { Link } from "wouter";
 import { format, addDays, addWeeks, setHours, setMinutes, nextMonday } from "date-fns";
@@ -724,9 +724,31 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                            title={todo.title}>
                           {todo.title}
                         </p>
-                        {/* Badges row for Limitless/Recurring */}
-                        {(todo.limitlessLifelogId || (todo.recurrenceType && todo.recurrenceType !== 'none')) && (
+                        {/* Badges row for Team/Goal/Limitless/Recurring */}
+                        {((todo as any).teamName || (todo as any).goalTitle || todo.limitlessLifelogId || (todo.recurrenceType && todo.recurrenceType !== 'none')) && (
                           <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                            {(todo as any).teamName && (
+                              <Badge 
+                                variant="outline" 
+                                className="flex items-center gap-1 text-sky-600 dark:text-sky-400 border-sky-300 dark:border-sky-700 text-xs"
+                                title={`Team: ${(todo as any).teamName}`}
+                                data-testid={`badge-team-mobile-${index}`}
+                              >
+                                <Users className="h-3 w-3" />
+                                {(todo as any).teamName}
+                              </Badge>
+                            )}
+                            {(todo as any).goalTitle && (
+                              <Badge 
+                                variant="outline" 
+                                className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 border-emerald-300 dark:border-emerald-700 text-xs"
+                                title={`Goal: ${(todo as any).goalTitle}`}
+                                data-testid={`badge-goal-mobile-${index}`}
+                              >
+                                <Target className="h-3 w-3" />
+                                {(todo as any).goalTitle}
+                              </Badge>
+                            )}
                             {todo.limitlessLifelogId && (
                               <Link href={`/limitless?lifelog=${todo.limitlessLifelogId}`}>
                                 <Badge 
@@ -1085,9 +1107,31 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                            title={todo.title}>
                           {todo.title}
                         </p>
-                        {/* Badges row for Limitless/Recurring */}
-                        {(todo.limitlessLifelogId || (todo.recurrenceType && todo.recurrenceType !== 'none')) && (
+                        {/* Badges row for Team/Goal/Limitless/Recurring */}
+                        {((todo as any).teamName || (todo as any).goalTitle || todo.limitlessLifelogId || (todo.recurrenceType && todo.recurrenceType !== 'none')) && (
                           <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                            {(todo as any).teamName && (
+                              <Badge 
+                                variant="outline" 
+                                className="flex items-center gap-1 text-sky-600 dark:text-sky-400 border-sky-300 dark:border-sky-700 text-xs"
+                                title={`Team: ${(todo as any).teamName}`}
+                                data-testid={`badge-team-${index}`}
+                              >
+                                <Users className="h-3 w-3" />
+                                {(todo as any).teamName}
+                              </Badge>
+                            )}
+                            {(todo as any).goalTitle && (
+                              <Badge 
+                                variant="outline" 
+                                className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 border-emerald-300 dark:border-emerald-700 text-xs"
+                                title={`Goal: ${(todo as any).goalTitle}`}
+                                data-testid={`badge-goal-${index}`}
+                              >
+                                <Target className="h-3 w-3" />
+                                {(todo as any).goalTitle}
+                              </Badge>
+                            )}
                             {todo.limitlessLifelogId && (
                               <Link href={`/limitless?lifelog=${todo.limitlessLifelogId}`}>
                                 <Badge 
