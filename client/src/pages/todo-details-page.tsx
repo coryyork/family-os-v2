@@ -10,6 +10,7 @@ import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2, Save, X, Upload, File, Download, X as XIcon, Loader2 } from "lucide-react";
 import { format } from "date-fns";
@@ -448,6 +449,10 @@ export default function TodoDetailsPage() {
   // Time tracking section state
   const [isTimeTrackingExpanded, setIsTimeTrackingExpanded] = useState(false);
 
+  // Combobox open states
+  const [goalComboboxOpen, setGoalComboboxOpen] = useState(false);
+  const [issueComboboxOpen, setIssueComboboxOpen] = useState(false);
+
   // Update timer every second for live display
   useEffect(() => {
     const interval = setInterval(() => {
@@ -513,13 +518,13 @@ export default function TodoDetailsPage() {
   });
 
   // Fetch all goals for the team (for goal selector)
-  const { data: teamGoals = [] } = useQuery<any[]>({
+  const { data: teamGoals = [], isLoading: goalsLoading } = useQuery<any[]>({
     queryKey: [`/api/teams/${todo?.teamId}/goals`],
     enabled: !!todo?.teamId,
   });
 
   // Fetch all issues for the team (for issue selector)
-  const { data: teamIssues = [] } = useQuery<any[]>({
+  const { data: teamIssues = [], isLoading: issuesLoading } = useQuery<any[]>({
     queryKey: [`/api/teams/${todo?.teamId}/issues`],
     enabled: !!todo?.teamId,
   });
@@ -1256,26 +1261,51 @@ export default function TodoDetailsPage() {
                         <Target className="h-4 w-4 text-muted-foreground" />
                         <div className="flex-1">
                           <div className="text-sm font-medium text-muted-foreground mb-1">Goal</div>
-                          <Select
-                            value={todo.goalId || "no_goal"}
-                            onValueChange={(value) => {
-                              const goalId = value === "no_goal" ? null : value;
-                              updateGoalMutation.mutate(goalId);
-                            }}
-                            disabled={updateGoalMutation.isPending}
-                          >
-                            <SelectTrigger className="h-8 text-sm border-0 bg-transparent hover:bg-muted p-0" data-testid="select-goal">
-                              <SelectValue placeholder="No Goal" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="no_goal">No Goal</SelectItem>
-                              {teamGoals.map((goal) => (
-                                <SelectItem key={goal.id} value={goal.id}>
-                                  {goal.title}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                          <Popover open={goalComboboxOpen} onOpenChange={setGoalComboboxOpen}>
+                            <PopoverTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                role="combobox"
+                                aria-expanded={goalComboboxOpen}
+                                className="h-8 text-sm border-0 bg-transparent hover:bg-muted p-0 justify-start font-normal w-full"
+                                data-testid="select-goal"
+                                disabled={updateGoalMutation.isPending}
+                              >
+                                {goalsLoading && todo.goalId ? "Loading goal..." : 
+                                 todo.goalId ? (teamGoals.find((goal) => goal.id === todo.goalId)?.title || "No Goal") : 
+                                 "No Goal"}
+                              </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-[300px] p-0" align="start">
+                              <Command>
+                                <CommandInput placeholder="Search goals..." />
+                                <CommandEmpty>No goals found.</CommandEmpty>
+                                <CommandGroup className="max-h-[200px] overflow-auto">
+                                  <CommandItem
+                                    value="__no_goal__"
+                                    onSelect={() => {
+                                      updateGoalMutation.mutate(null);
+                                      setGoalComboboxOpen(false);
+                                    }}
+                                  >
+                                    No Goal
+                                  </CommandItem>
+                                  {teamGoals.map((goal) => (
+                                    <CommandItem
+                                      key={goal.id}
+                                      value={goal.title}
+                                      onSelect={() => {
+                                        updateGoalMutation.mutate(goal.id || null);
+                                        setGoalComboboxOpen(false);
+                                      }}
+                                    >
+                                      {goal.title}
+                                    </CommandItem>
+                                  ))}
+                                </CommandGroup>
+                              </Command>
+                            </PopoverContent>
+                          </Popover>
                         </div>
                       </div>
 
@@ -1286,26 +1316,51 @@ export default function TodoDetailsPage() {
                         </svg>
                         <div className="flex-1">
                           <div className="text-sm font-medium text-muted-foreground mb-1">Issue</div>
-                          <Select
-                            value={todo.issueId || "no_issue"}
-                            onValueChange={(value) => {
-                              const issueId = value === "no_issue" ? null : value;
-                              updateIssueMutation.mutate(issueId);
-                            }}
-                            disabled={updateIssueMutation.isPending}
-                          >
-                            <SelectTrigger className="h-8 text-sm border-0 bg-transparent hover:bg-muted p-0" data-testid="select-issue">
-                              <SelectValue placeholder="No Issue" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="no_issue">No Issue</SelectItem>
-                              {teamIssues.map((issue) => (
-                                <SelectItem key={issue.id} value={issue.id}>
-                                  {issue.title}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                          <Popover open={issueComboboxOpen} onOpenChange={setIssueComboboxOpen}>
+                            <PopoverTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                role="combobox"
+                                aria-expanded={issueComboboxOpen}
+                                className="h-8 text-sm border-0 bg-transparent hover:bg-muted p-0 justify-start font-normal w-full"
+                                data-testid="select-issue"
+                                disabled={updateIssueMutation.isPending}
+                              >
+                                {issuesLoading && todo.issueId ? "Loading issue..." : 
+                                 todo.issueId ? (teamIssues.find((issue) => issue.id === todo.issueId)?.title || "No Issue") : 
+                                 "No Issue"}
+                              </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-[300px] p-0" align="start">
+                              <Command>
+                                <CommandInput placeholder="Search issues..." />
+                                <CommandEmpty>No issues found.</CommandEmpty>
+                                <CommandGroup className="max-h-[200px] overflow-auto">
+                                  <CommandItem
+                                    value="__no_issue__"
+                                    onSelect={() => {
+                                      updateIssueMutation.mutate(null);
+                                      setIssueComboboxOpen(false);
+                                    }}
+                                  >
+                                    No Issue
+                                  </CommandItem>
+                                  {teamIssues.map((issue) => (
+                                    <CommandItem
+                                      key={issue.id}
+                                      value={issue.title}
+                                      onSelect={() => {
+                                        updateIssueMutation.mutate(issue.id || null);
+                                        setIssueComboboxOpen(false);
+                                      }}
+                                    >
+                                      {issue.title}
+                                    </CommandItem>
+                                  ))}
+                                </CommandGroup>
+                              </Command>
+                            </PopoverContent>
+                          </Popover>
                         </div>
                       </div>
 
