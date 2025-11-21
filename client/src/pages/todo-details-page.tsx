@@ -512,6 +512,18 @@ export default function TodoDetailsPage() {
     enabled: !!user?.companyId,
   });
 
+  // Fetch all goals for the team (for goal selector)
+  const { data: teamGoals = [] } = useQuery<any[]>({
+    queryKey: [`/api/teams/${todo?.teamId}/goals`],
+    enabled: !!todo?.teamId,
+  });
+
+  // Fetch all issues for the team (for issue selector)
+  const { data: teamIssues = [] } = useQuery<any[]>({
+    queryKey: [`/api/teams/${todo?.teamId}/issues`],
+    enabled: !!todo?.teamId,
+  });
+
   // Get active timers for this todo (all users)
   const { data: activeTimers = [] } = useQuery<any[]>({
     queryKey: [`/api/todos/${todoId}/active-timers`],
@@ -614,6 +626,60 @@ export default function TodoDetailsPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", todo?.teamId, "todos"] });
       queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
       queryClient.invalidateQueries({ queryKey: ["/api/users/calendar-data"] });
+    },
+  });
+
+  // Update goal mutation
+  const updateGoalMutation = useMutation({
+    mutationFn: async (goalId: string | null) => {
+      if (!todoId) throw new Error("No todo ID available");
+      const oldGoalId = todo?.goalId;
+      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, { goalId });
+      return { updatedTodo: await res.json(), oldGoalId, newGoalId: goalId };
+    },
+    onSuccess: ({ updatedTodo, oldGoalId, newGoalId }) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todos", todoId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "todos"] });
+      queryClient.invalidateQueries({ queryKey: [`/api/teams/${todo?.teamId}/todos`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
+      // Invalidate old and new goal detail queries
+      if (oldGoalId) {
+        queryClient.invalidateQueries({ queryKey: [`/api/goals/${oldGoalId}/details`] });
+      }
+      if (newGoalId) {
+        queryClient.invalidateQueries({ queryKey: [`/api/goals/${newGoalId}/details`] });
+      }
+      toast({
+        title: "Goal updated",
+        description: "Todo goal relationship updated successfully",
+      });
+    },
+  });
+
+  // Update issue mutation
+  const updateIssueMutation = useMutation({
+    mutationFn: async (issueId: string | null) => {
+      if (!todoId) throw new Error("No todo ID available");
+      const oldIssueId = todo?.issueId;
+      const res = await apiRequest("PATCH", `/api/todos/${todoId}`, { issueId });
+      return { updatedTodo: await res.json(), oldIssueId, newIssueId: issueId };
+    },
+    onSuccess: ({ updatedTodo, oldIssueId, newIssueId }) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todos", todoId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "todos"] });
+      queryClient.invalidateQueries({ queryKey: [`/api/teams/${todo?.teamId}/todos`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
+      // Invalidate old and new issue queries
+      if (oldIssueId) {
+        queryClient.invalidateQueries({ queryKey: [`/api/issues/${oldIssueId}`] });
+      }
+      if (newIssueId) {
+        queryClient.invalidateQueries({ queryKey: [`/api/issues/${newIssueId}`] });
+      }
+      toast({
+        title: "Issue updated",
+        description: "Todo issue relationship updated successfully",
+      });
     },
   });
 
@@ -1180,6 +1246,64 @@ export default function TodoDetailsPage() {
                               <SelectItem value="3">Medium</SelectItem>
                               <SelectItem value="4">Low</SelectItem>
                               <SelectItem value="5">Lowest</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+
+                      {/* Goal */}
+                      <div className="flex items-center gap-3">
+                        <Target className="h-4 w-4 text-muted-foreground" />
+                        <div className="flex-1">
+                          <div className="text-sm font-medium text-muted-foreground mb-1">Goal</div>
+                          <Select
+                            value={todo.goalId || "no_goal"}
+                            onValueChange={(value) => {
+                              const goalId = value === "no_goal" ? null : value;
+                              updateGoalMutation.mutate(goalId);
+                            }}
+                            disabled={updateGoalMutation.isPending}
+                          >
+                            <SelectTrigger className="h-8 text-sm border-0 bg-transparent hover:bg-muted p-0" data-testid="select-goal">
+                              <SelectValue placeholder="No Goal" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="no_goal">No Goal</SelectItem>
+                              {teamGoals.map((goal) => (
+                                <SelectItem key={goal.id} value={goal.id}>
+                                  {goal.title}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+
+                      {/* Issue */}
+                      <div className="flex items-center gap-3">
+                        <svg className="h-4 w-4 text-muted-foreground" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                        </svg>
+                        <div className="flex-1">
+                          <div className="text-sm font-medium text-muted-foreground mb-1">Issue</div>
+                          <Select
+                            value={todo.issueId || "no_issue"}
+                            onValueChange={(value) => {
+                              const issueId = value === "no_issue" ? null : value;
+                              updateIssueMutation.mutate(issueId);
+                            }}
+                            disabled={updateIssueMutation.isPending}
+                          >
+                            <SelectTrigger className="h-8 text-sm border-0 bg-transparent hover:bg-muted p-0" data-testid="select-issue">
+                              <SelectValue placeholder="No Issue" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="no_issue">No Issue</SelectItem>
+                              {teamIssues.map((issue) => (
+                                <SelectItem key={issue.id} value={issue.id}>
+                                  {issue.title}
+                                </SelectItem>
+                              ))}
                             </SelectContent>
                           </Select>
                         </div>

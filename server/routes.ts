@@ -3059,7 +3059,7 @@ export function registerRoutes(app: Express): Server {
 
       // Filter out any invalid fields - only allow fields that exist in the todos table
       const allowedFields = ['title', 'description', 'status', 'archived', 'startDate', 'dueDate', 
-                            'teamId', 'assigneeId', 'goalId', 'priority', 'recurrenceType', 
+                            'teamId', 'assigneeId', 'goalId', 'issueId', 'priority', 'recurrenceType', 
                             'recurrenceInterval', 'recurrenceEndDate', 'parentTodoId', 'instanceDate'];
       const filteredUpdates: any = {};
       for (const key of Object.keys(updates)) {
@@ -3076,6 +3076,61 @@ export function registerRoutes(app: Express): Server {
       const originalTodo = await storage.getTodo(id);
       if (!originalTodo) {
         return res.status(404).json({ error: "Todo not found" });
+      }
+      
+      // Validate goalId belongs to same team/company as the todo
+      if ('goalId' in filteredUpdates && filteredUpdates.goalId !== null) {
+        const goal = await storage.getGoal(filteredUpdates.goalId);
+        if (!goal) {
+          return res.status(404).json({ error: "Goal not found" });
+        }
+        // Check if goal belongs to one of the todo's team OR same company
+        const goalTeams = await storage.getGoalTeams(filteredUpdates.goalId);
+        const todoTeam = await storage.getTeam(originalTodo.teamId);
+        if (!todoTeam) {
+          return res.status(404).json({ error: "Todo team not found" });
+        }
+        // Goal must either be associated with the todo's team OR belong to the same company
+        const isGoalInTodoTeam = goalTeams.some(gt => gt.id === originalTodo.teamId);
+        const isGoalInSameCompany = goalTeams.some(gt => gt.companyId === todoTeam.companyId);
+        if (!isGoalInTodoTeam && !isGoalInSameCompany) {
+          return res.status(403).json({ error: "Goal must belong to the same team or company as the todo" });
+        }
+        // Also check if user has access to the goal
+        const userTeams = await storage.getUserTeams(req.user!.id);
+        const hasUserAccess = goalTeams.some(gt => userTeams.some(ut => ut.id === gt.id));
+        if (!hasUserAccess) {
+          return res.status(403).json({ error: "You don't have access to this goal" });
+        }
+      }
+      
+      // Validate issueId belongs to same team/company as the todo
+      if ('issueId' in filteredUpdates && filteredUpdates.issueId !== null) {
+        const issue = await storage.getIssue(filteredUpdates.issueId);
+        if (!issue) {
+          return res.status(404).json({ error: "Issue not found" });
+        }
+        // Check if issue belongs to the same team or company as the todo
+        const todoTeam = await storage.getTeam(originalTodo.teamId);
+        if (!todoTeam) {
+          return res.status(404).json({ error: "Todo team not found" });
+        }
+        const issueTeam = await storage.getTeam(issue.teamId);
+        if (!issueTeam) {
+          return res.status(404).json({ error: "Issue team not found" });
+        }
+        // Issue must belong to the same team or company
+        const isSameTeam = issue.teamId === originalTodo.teamId;
+        const isSameCompany = issueTeam.companyId === todoTeam.companyId;
+        if (!isSameTeam && !isSameCompany) {
+          return res.status(403).json({ error: "Issue must belong to the same team or company as the todo" });
+        }
+        // Also check if user has access to the issue
+        const userTeams = await storage.getUserTeams(req.user!.id);
+        const hasUserAccess = userTeams.some(ut => ut.id === issue.teamId);
+        if (!hasUserAccess) {
+          return res.status(403).json({ error: "You don't have access to this issue" });
+        }
       }
       
       const todo = await storage.updateTodo(id, filteredUpdates);
