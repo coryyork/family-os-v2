@@ -6831,6 +6831,14 @@ You are currently assisting ${userName}. Always address them by name when approp
 
 CRITICAL: When the user asks to create, add, make, or wants a new todo, task, or action item, you MUST call the create_todo tool. Never just respond with text - always use the appropriate tool for the requested action.
 
+CRITICAL GOAL + TODOS RULE: When user asks to create a goal WITH todos/tasks/action items:
+1. FIRST: Use create_goal to create the goal
+2. THEN: Use create_todo for each todo, and ALWAYS include the goalId parameter linking it to the goal
+3. Example: User says "Create goal 'Launch Campaign' with todos 'Design ad', 'Write copy', 'Schedule posts'"
+   - Call create_goal with title="Launch Campaign"
+   - Wait for response to get the goal ID
+   - Then call create_todo multiple times with goalId=[the ID from create_goal response] for each todo
+
 CRITICAL TODO CLOSE RULE: When user asks to close, complete, or mark done a todo:
 1. ALWAYS use the find_and_close_todo tool with the todo title/name
 2. This tool automatically finds and closes the todo in one operation

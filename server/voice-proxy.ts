@@ -309,6 +309,7 @@ GOALS:
 - "Create a goal" → Use create_goal tool
 - "What are my goals" → Use list_goals tool first
 - "Update my goal" → Use list_goals then update_goal
+- "Create a goal with todos" → IMPORTANT: Use create_goal first, then create_todo for each todo with the goalId parameter linking them to the goal
 
 ISSUES:
 - "Create an issue" → Use create_issue tool
