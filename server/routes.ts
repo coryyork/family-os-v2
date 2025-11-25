@@ -6327,11 +6327,17 @@ export function registerRoutes(app: Express): Server {
   // Process Mapper API Routes
   // ========================================
 
-  // Get process maps for a team
+  // Get process maps for a team (or all teams if teamId is "ALL")
   app.get("/api/teams/:teamId/process-maps", requireAuth, async (req, res, next) => {
     try {
       const { teamId } = req.params;
       const companyId = req.user!.companyId;
+      
+      // If "ALL" teams selected, return all process maps for the company
+      if (teamId === "ALL") {
+        const processMaps = await storage.getAllProcessMapsByCompany(companyId);
+        return res.json(processMaps);
+      }
       
       const processMaps = await storage.getProcessMaps(teamId, companyId);
       res.json(processMaps);
