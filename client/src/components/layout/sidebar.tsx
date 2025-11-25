@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { User, Team } from "@shared/schema";
 import { cn } from "@/lib/utils";
 import { Link, useLocation } from "wouter";
@@ -26,11 +26,14 @@ import {
   TrendingUp,
   ChevronDown,
   ChevronRight,
+  ChevronLeft,
   Activity,
   GitBranch,
   Headphones,
   Shield,
-  Film
+  Film,
+  PanelLeftClose,
+  PanelLeft
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -48,6 +51,8 @@ interface SidebarProps {
   teams: Team[];
   selectedTeamId: string;
   onTeamChange: (teamId: string) => void;
+  isCollapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
 }
 
 const getNavigation = (overdueTodosCount: number = 0, openIssuesCount: number = 0) => [
@@ -85,7 +90,9 @@ const management = [
   { name: "Settings", icon: Settings, href: "/settings" },
 ];
 
-export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: SidebarProps) {
+const SIDEBAR_COLLAPSED_KEY = "sidebar-collapsed";
+
+export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isCollapsed: controlledCollapsed, onCollapsedChange }: SidebarProps) {
   const [location] = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [showCreateAccountDialog, setShowCreateAccountDialog] = useState(false);
@@ -95,6 +102,41 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
   const { logoutMutation } = useAuth();
   const queryClient = useQueryClient();
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({});
+  
+  // Sidebar collapse state - use controlled prop if provided, otherwise manage internally
+  const [internalCollapsed, setInternalCollapsed] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
+      return stored === 'true';
+    }
+    return false;
+  });
+  
+  const isCollapsed = controlledCollapsed ?? internalCollapsed;
+  
+  const toggleCollapsed = useCallback(() => {
+    const newValue = !isCollapsed;
+    if (onCollapsedChange) {
+      onCollapsedChange(newValue);
+    } else {
+      setInternalCollapsed(newValue);
+    }
+    localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(newValue));
+  }, [isCollapsed, onCollapsedChange]);
+  
+  // Keyboard shortcut: Cmd/Ctrl + \ (backslash) to toggle sidebar
+  // Using backslash as it's a common sidebar toggle in IDEs and doesn't conflict with browser shortcuts
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === '\\') {
+        event.preventDefault();
+        toggleCollapsed();
+      }
+    };
+    
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [toggleCollapsed]);
 
   // Fetch dashboard stats to get overdue todos count
   const { data: dashboardStats } = useQuery({
@@ -178,8 +220,16 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
       </div>
 
       {/* Desktop Sidebar */}
-      <div className="hidden lg:flex w-64 bg-card border-r border-border flex-col h-screen overflow-hidden">
-        <div className="flex-1 overflow-auto">
+      <div 
+        className={cn(
+          "hidden lg:flex bg-card border-r border-border flex-col h-screen overflow-hidden transition-all duration-300 ease-in-out",
+          isCollapsed ? "w-0" : "w-64"
+        )}
+      >
+        <div className={cn(
+          "flex-1 overflow-auto transition-opacity duration-200",
+          isCollapsed ? "opacity-0 pointer-events-none" : "opacity-100"
+        )}>
           <SidebarContent 
             user={user}
             teams={teams}
@@ -194,9 +244,27 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange }: S
             closeMobileMenu={closeMobileMenu}
             expandedMenus={expandedMenus}
             setExpandedMenus={setExpandedMenus}
+            isCollapsed={isCollapsed}
+            toggleCollapsed={toggleCollapsed}
           />
         </div>
       </div>
+      
+      {/* Floating Expand Button - shows when sidebar is collapsed */}
+      {isCollapsed && (
+        <div className="hidden lg:block fixed left-0 top-1/2 -translate-y-1/2 z-50">
+          <Button
+            variant="secondary"
+            size="icon"
+            onClick={toggleCollapsed}
+            className="h-12 w-6 rounded-l-none rounded-r-lg border border-l-0 border-border shadow-md hover:w-8 transition-all duration-200"
+            data-testid="button-expand-sidebar"
+            title="Expand sidebar (Ctrl+\)"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
 
       {/* Mobile Sidebar Overlay */}
       {isMobileMenuOpen && (
@@ -313,7 +381,9 @@ function SidebarContent({
   logoutMutation,
   closeMobileMenu,
   expandedMenus,
-  setExpandedMenus
+  setExpandedMenus,
+  isCollapsed,
+  toggleCollapsed
 }: {
   user: any;
   teams: any[];
@@ -328,6 +398,8 @@ function SidebarContent({
   closeMobileMenu: () => void;
   expandedMenus: Record<string, boolean>;
   setExpandedMenus: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
+  isCollapsed?: boolean;
+  toggleCollapsed?: () => void;
 }) {
   const [location] = useLocation();
 
@@ -335,16 +407,31 @@ function SidebarContent({
     <div className="flex flex-col h-full">
       {/* Company Header */}
       <div className="p-3 sm:p-4 border-b border-border">
-        <div className="flex items-center space-x-2 sm:space-x-3">
-          <div className="w-9 h-9 bg-black flex items-center justify-center border-2 border-black">
-            <div className="w-7 h-7 border-2 border-white flex items-center justify-center bg-black">
-              <span className="text-white font-bold text-lg">0</span>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-2 sm:space-x-3">
+            <div className="w-9 h-9 bg-black flex items-center justify-center border-2 border-black">
+              <div className="w-7 h-7 border-2 border-white flex items-center justify-center bg-black">
+                <span className="text-white font-bold text-lg">0</span>
+              </div>
+            </div>
+            <div>
+              <div className="font-semibold text-card-foreground leading-none">DayZero</div>
+              <div className="text-[10px] text-muted-foreground tracking-wider">.TEAM</div>
             </div>
           </div>
-          <div>
-            <div className="font-semibold text-card-foreground leading-none">DayZero</div>
-            <div className="text-[10px] text-muted-foreground tracking-wider">.TEAM</div>
-          </div>
+          {/* Collapse Toggle Button - only show on desktop */}
+          {toggleCollapsed && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={toggleCollapsed}
+              className="hidden lg:flex h-8 w-8 text-muted-foreground hover:text-foreground"
+              data-testid="button-collapse-sidebar"
+              title="Collapse sidebar (Ctrl+\)"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </Button>
+          )}
         </div>
 
         <div className="mt-3">
