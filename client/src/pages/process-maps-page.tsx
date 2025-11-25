@@ -370,6 +370,16 @@ export default function ProcessMapsPage() {
                               {process.description}
                             </CardDescription>
                           )}
+                          <div className="flex flex-wrap gap-2 mt-3">
+                            {process.teamIds?.map((teamId) => {
+                              const teamName = teams?.find(t => t.id === teamId)?.name;
+                              return teamName ? (
+                                <span key={teamId} className="inline-block px-2 py-1 text-xs bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 rounded" data-testid={`badge-team-${teamId}`}>
+                                  {teamName}
+                                </span>
+                              ) : null;
+                            })}
+                          </div>
                         </div>
                         <Button
                           variant="ghost"
