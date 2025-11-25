@@ -2276,6 +2276,511 @@ export const aiToolFunctions: ToolFunction[] = [
         goalTitle: milestone.goal?.title || 'Unknown goal'
       };
     }
+  },
+
+  // Process Map AI Tools - Only available to owners
+  {
+    name: "list_my_process_maps",
+    description: "LIST PROCESS MAPS I OWN - Get all process maps where you are the owner through your org chart seat assignment. Only process maps you own can be edited via AI. Use this to see which process maps you can create/edit with AI assistance.",
+    parameters: {
+      type: "object",
+      properties: {},
+      required: []
+    },
+    execute: async (params, context) => {
+      try {
+        const ownedProcessMaps = await storage.getProcessMapsOwnedByUser(context.userId, context.companyId);
+        
+        if (ownedProcessMaps.length === 0) {
+          // Check if user has any seats assigned
+          const userSeats = await storage.getUserAssignedSeats(context.userId, context.companyId);
+          if (userSeats.length === 0) {
+            return {
+              success: true,
+              processMaps: [],
+              message: "You don't have any org chart seats assigned. Ask an admin to assign you to a seat on the org chart, then you can own process maps.",
+              hint: "Process map ownership is tied to org chart seats"
+            };
+          }
+          return {
+            success: true,
+            processMaps: [],
+            seats: userSeats.map(s => ({ id: s.id, title: s.title })),
+            message: "You don't own any process maps yet. You can create a new process map and it will be assigned to one of your seats.",
+            hint: "Use create_process_map to create a new one"
+          };
+        }
+
+        return {
+          success: true,
+          processMaps: ownedProcessMaps.map(pm => ({
+            id: pm.id,
+            name: pm.name,
+            description: pm.description,
+            owningSeat: pm.owningSeat ? { id: pm.owningSeat.id, title: pm.owningSeat.title } : null,
+            teams: pm.teams?.map((t: any) => ({ id: t.id, name: t.name })) || [],
+            stageCount: pm.stages?.length || 0,
+            stages: pm.stages?.map((s: any) => ({
+              id: s.id,
+              name: s.name,
+              order: s.stageOrder,
+              seatTitle: s.seat?.title
+            })) || []
+          })),
+          count: ownedProcessMaps.length
+        };
+      } catch (error) {
+        console.error('Error listing owned process maps:', error);
+        throw new Error('Failed to list your process maps');
+      }
+    }
+  },
+
+  {
+    name: "create_process_map",
+    description: "CREATE A NEW PROCESS MAP - Create a new process map that you will own through your org chart seat. You must have at least one seat assigned in the org chart to create a process map. The process map will be owned by one of your seats.",
+    parameters: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Name of the process map (e.g., 'Customer Onboarding Process', 'Sales Pipeline')" },
+        description: { type: "string", description: "Optional description of what this process covers" },
+        seatId: { type: "string", description: "Optional: ID of your seat to assign ownership. If not provided, will use your first assigned seat." }
+      },
+      required: ["name"]
+    },
+    execute: async (params, context) => {
+      try {
+        // Get user's assigned seats
+        const userSeats = await storage.getUserAssignedSeats(context.userId, context.companyId);
+        
+        if (userSeats.length === 0) {
+          return {
+            success: false,
+            error: "You need to be assigned to an org chart seat before you can create process maps. Ask an admin to assign you to a seat."
+          };
+        }
+
+        // Determine which seat to use for ownership
+        let owningSeatId = params.seatId;
+        if (!owningSeatId) {
+          owningSeatId = userSeats[0].id;
+        } else {
+          // Verify the provided seatId belongs to the user
+          const validSeat = userSeats.find(s => s.id === owningSeatId);
+          if (!validSeat) {
+            return {
+              success: false,
+              error: "The specified seat doesn't belong to you. You can only create process maps owned by your own seats.",
+              yourSeats: userSeats.map(s => ({ id: s.id, title: s.title }))
+            };
+          }
+        }
+
+        // Create the process map
+        const processMap = await storage.createProcessMap({
+          name: params.name,
+          description: params.description || null,
+          owningSeatId
+        }, context.companyId);
+
+        // Get the seat details for response
+        const seat = userSeats.find(s => s.id === owningSeatId);
+
+        // Broadcast cache invalidation
+        await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+          '/api/process-maps',
+          '/api/dashboard'
+        ], {
+          action: 'create',
+          entityType: 'processMap',
+          entityId: processMap.id,
+          userId: context.userId
+        });
+
+        return {
+          success: true,
+          processMap: {
+            id: processMap.id,
+            name: processMap.name,
+            description: processMap.description,
+            owningSeat: seat ? { id: seat.id, title: seat.title } : null
+          },
+          message: `Process map "${params.name}" created successfully! You can now add stages to it.`,
+          hint: "Use add_process_stage to add stages to this process map"
+        };
+      } catch (error) {
+        console.error('Error creating process map:', error);
+        throw new Error('Failed to create process map');
+      }
+    }
+  },
+
+  {
+    name: "update_process_map",
+    description: "UPDATE A PROCESS MAP YOU OWN - Update the name or description of a process map. You can only update process maps that you own through your org chart seat.",
+    parameters: {
+      type: "object",
+      properties: {
+        processMapId: { type: "string", description: "ID of the process map to update - use list_my_process_maps to find IDs" },
+        name: { type: "string", description: "New name for the process map" },
+        description: { type: "string", description: "New description for the process map" }
+      },
+      required: ["processMapId"]
+    },
+    execute: async (params, context) => {
+      try {
+        // Verify ownership
+        const ownedProcessMaps = await storage.getProcessMapsOwnedByUser(context.userId, context.companyId);
+        const processMap = ownedProcessMaps.find(pm => pm.id === params.processMapId);
+        
+        if (!processMap) {
+          return {
+            success: false,
+            error: "Process map not found or you don't own it. You can only edit process maps assigned to your org chart seats.",
+            hint: "Use list_my_process_maps to see process maps you can edit"
+          };
+        }
+
+        const updates: any = {};
+        if (params.name) updates.name = params.name;
+        if (params.description !== undefined) updates.description = params.description;
+
+        if (Object.keys(updates).length === 0) {
+          return {
+            success: false,
+            error: "No updates provided. Specify 'name' and/or 'description' to update."
+          };
+        }
+
+        const updatedProcessMap = await storage.updateProcessMap(params.processMapId, updates, context.companyId);
+
+        // Broadcast cache invalidation
+        await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+          '/api/process-maps',
+          `/api/process-maps/${params.processMapId}`,
+          '/api/dashboard'
+        ], {
+          action: 'update',
+          entityType: 'processMap',
+          entityId: params.processMapId,
+          userId: context.userId
+        });
+
+        return {
+          success: true,
+          processMap: {
+            id: updatedProcessMap.id,
+            name: updatedProcessMap.name,
+            description: updatedProcessMap.description
+          },
+          message: `Process map updated successfully!`
+        };
+      } catch (error) {
+        console.error('Error updating process map:', error);
+        throw new Error('Failed to update process map');
+      }
+    }
+  },
+
+  {
+    name: "add_process_stage",
+    description: "ADD A STAGE TO A PROCESS MAP YOU OWN - Add a new stage to a process map. Stages represent steps in the process flow. You can only add stages to process maps you own.",
+    parameters: {
+      type: "object",
+      properties: {
+        processMapId: { type: "string", description: "ID of the process map to add the stage to" },
+        name: { type: "string", description: "Name of the stage (e.g., 'Initial Contact', 'Proposal Sent', 'Contract Signed')" },
+        description: { type: "string", description: "Description of what happens in this stage" },
+        stageOrder: { type: "number", description: "Position of this stage (0-based index). If not provided, adds to the end." },
+        slaValue: { type: "number", description: "Optional SLA value (e.g., 24 for 24 hours)" },
+        slaUnit: { type: "string", description: "Optional SLA unit: 'minutes', 'hours', or 'days'" },
+        touchpoints: { type: "array", items: { type: "string" }, description: "Optional list of touchpoints/interactions in this stage" },
+        emotions: { type: "array", items: { type: "string" }, description: "Optional list of customer emotions at this stage" },
+        painPoints: { type: "array", items: { type: "string" }, description: "Optional list of pain points or challenges in this stage" }
+      },
+      required: ["processMapId", "name"]
+    },
+    execute: async (params, context) => {
+      try {
+        // Verify ownership
+        const ownedProcessMaps = await storage.getProcessMapsOwnedByUser(context.userId, context.companyId);
+        const processMap = ownedProcessMaps.find(pm => pm.id === params.processMapId);
+        
+        if (!processMap) {
+          return {
+            success: false,
+            error: "Process map not found or you don't own it. You can only add stages to process maps assigned to your org chart seats.",
+            hint: "Use list_my_process_maps to see process maps you can edit"
+          };
+        }
+
+        // Determine stage order
+        const existingStages = processMap.stages || [];
+        const stageOrder = params.stageOrder !== undefined 
+          ? params.stageOrder 
+          : existingStages.length;
+
+        // Create the stage
+        const stage = await storage.createProcessStage({
+          processMapId: params.processMapId,
+          name: params.name,
+          description: params.description || null,
+          stageOrder,
+          slaValue: params.slaValue || null,
+          slaUnit: params.slaUnit as any || null,
+          touchpoints: params.touchpoints || null,
+          emotions: params.emotions || null,
+          painPoints: params.painPoints || null,
+          seatId: null
+        });
+
+        // Broadcast cache invalidation
+        await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+          '/api/process-maps',
+          `/api/process-maps/${params.processMapId}`,
+          `/api/process-maps/${params.processMapId}/stages`,
+          '/api/dashboard'
+        ], {
+          action: 'create',
+          entityType: 'processStage',
+          entityId: stage.id,
+          userId: context.userId
+        });
+
+        return {
+          success: true,
+          stage: {
+            id: stage.id,
+            name: stage.name,
+            description: stage.description,
+            stageOrder: stage.stageOrder,
+            slaValue: stage.slaValue,
+            slaUnit: stage.slaUnit
+          },
+          processMapName: processMap.name,
+          message: `Stage "${params.name}" added to "${processMap.name}" at position ${stageOrder + 1}`
+        };
+      } catch (error) {
+        console.error('Error adding process stage:', error);
+        throw new Error('Failed to add process stage');
+      }
+    }
+  },
+
+  {
+    name: "update_process_stage",
+    description: "UPDATE A STAGE IN A PROCESS MAP YOU OWN - Update an existing stage's details. You can only update stages in process maps you own.",
+    parameters: {
+      type: "object",
+      properties: {
+        stageId: { type: "string", description: "ID of the stage to update" },
+        name: { type: "string", description: "New name for the stage" },
+        description: { type: "string", description: "New description for the stage" },
+        stageOrder: { type: "number", description: "New position for this stage" },
+        slaValue: { type: "number", description: "New SLA value" },
+        slaUnit: { type: "string", description: "New SLA unit: 'minutes', 'hours', or 'days'" },
+        touchpoints: { type: "array", items: { type: "string" }, description: "New list of touchpoints" },
+        emotions: { type: "array", items: { type: "string" }, description: "New list of emotions" },
+        painPoints: { type: "array", items: { type: "string" }, description: "New list of pain points" }
+      },
+      required: ["stageId"]
+    },
+    execute: async (params, context) => {
+      try {
+        // Get all owned process maps to find the stage
+        const ownedProcessMaps = await storage.getProcessMapsOwnedByUser(context.userId, context.companyId);
+        
+        let foundStage = null;
+        let foundProcessMap = null;
+        
+        for (const pm of ownedProcessMaps) {
+          const stage = pm.stages?.find((s: any) => s.id === params.stageId);
+          if (stage) {
+            foundStage = stage;
+            foundProcessMap = pm;
+            break;
+          }
+        }
+        
+        if (!foundStage || !foundProcessMap) {
+          return {
+            success: false,
+            error: "Stage not found or you don't own the process map it belongs to.",
+            hint: "Use list_my_process_maps to see your process maps and their stages"
+          };
+        }
+
+        const updates: any = {};
+        if (params.name) updates.name = params.name;
+        if (params.description !== undefined) updates.description = params.description;
+        if (params.stageOrder !== undefined) updates.stageOrder = params.stageOrder;
+        if (params.slaValue !== undefined) updates.slaValue = params.slaValue;
+        if (params.slaUnit !== undefined) updates.slaUnit = params.slaUnit;
+        if (params.touchpoints !== undefined) updates.touchpoints = params.touchpoints;
+        if (params.emotions !== undefined) updates.emotions = params.emotions;
+        if (params.painPoints !== undefined) updates.painPoints = params.painPoints;
+
+        if (Object.keys(updates).length === 0) {
+          return {
+            success: false,
+            error: "No updates provided."
+          };
+        }
+
+        const updatedStage = await storage.updateProcessStage(params.stageId, updates, context.companyId);
+
+        // Broadcast cache invalidation
+        await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+          '/api/process-maps',
+          `/api/process-maps/${foundProcessMap.id}`,
+          `/api/process-maps/${foundProcessMap.id}/stages`,
+          '/api/dashboard'
+        ], {
+          action: 'update',
+          entityType: 'processStage',
+          entityId: params.stageId,
+          userId: context.userId
+        });
+
+        return {
+          success: true,
+          stage: {
+            id: updatedStage.id,
+            name: updatedStage.name,
+            description: updatedStage.description,
+            stageOrder: updatedStage.stageOrder
+          },
+          processMapName: foundProcessMap.name,
+          message: `Stage updated successfully in "${foundProcessMap.name}"`
+        };
+      } catch (error) {
+        console.error('Error updating process stage:', error);
+        throw new Error('Failed to update process stage');
+      }
+    }
+  },
+
+  {
+    name: "delete_process_stage",
+    description: "DELETE A STAGE FROM A PROCESS MAP YOU OWN - Remove a stage from a process map. You can only delete stages from process maps you own.",
+    parameters: {
+      type: "object",
+      properties: {
+        stageId: { type: "string", description: "ID of the stage to delete" }
+      },
+      required: ["stageId"]
+    },
+    execute: async (params, context) => {
+      try {
+        // Get all owned process maps to find the stage
+        const ownedProcessMaps = await storage.getProcessMapsOwnedByUser(context.userId, context.companyId);
+        
+        let foundStage = null;
+        let foundProcessMap = null;
+        
+        for (const pm of ownedProcessMaps) {
+          const stage = pm.stages?.find((s: any) => s.id === params.stageId);
+          if (stage) {
+            foundStage = stage;
+            foundProcessMap = pm;
+            break;
+          }
+        }
+        
+        if (!foundStage || !foundProcessMap) {
+          return {
+            success: false,
+            error: "Stage not found or you don't own the process map it belongs to.",
+            hint: "Use list_my_process_maps to see your process maps and their stages"
+          };
+        }
+
+        await storage.deleteProcessStage(params.stageId, context.companyId);
+
+        // Broadcast cache invalidation
+        await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+          '/api/process-maps',
+          `/api/process-maps/${foundProcessMap.id}`,
+          `/api/process-maps/${foundProcessMap.id}/stages`,
+          '/api/dashboard'
+        ], {
+          action: 'delete',
+          entityType: 'processStage',
+          entityId: params.stageId,
+          userId: context.userId
+        });
+
+        return {
+          success: true,
+          deletedStageName: foundStage.name,
+          processMapName: foundProcessMap.name,
+          message: `Stage "${foundStage.name}" deleted from "${foundProcessMap.name}"`
+        };
+      } catch (error) {
+        console.error('Error deleting process stage:', error);
+        throw new Error('Failed to delete process stage');
+      }
+    }
+  },
+
+  {
+    name: "delete_process_map",
+    description: "DELETE A PROCESS MAP YOU OWN - Permanently delete a process map and all its stages. You can only delete process maps you own.",
+    parameters: {
+      type: "object",
+      properties: {
+        processMapId: { type: "string", description: "ID of the process map to delete" },
+        confirmName: { type: "string", description: "Type the exact name of the process map to confirm deletion" }
+      },
+      required: ["processMapId", "confirmName"]
+    },
+    execute: async (params, context) => {
+      try {
+        // Verify ownership
+        const ownedProcessMaps = await storage.getProcessMapsOwnedByUser(context.userId, context.companyId);
+        const processMap = ownedProcessMaps.find(pm => pm.id === params.processMapId);
+        
+        if (!processMap) {
+          return {
+            success: false,
+            error: "Process map not found or you don't own it.",
+            hint: "Use list_my_process_maps to see process maps you can delete"
+          };
+        }
+
+        // Verify confirmation name matches
+        if (params.confirmName !== processMap.name) {
+          return {
+            success: false,
+            error: `Confirmation name doesn't match. Please type "${processMap.name}" exactly to confirm deletion.`,
+            processMapName: processMap.name
+          };
+        }
+
+        await storage.deleteProcessMap(params.processMapId, context.companyId);
+
+        // Broadcast cache invalidation
+        await webSocketBroadcaster.broadcastCacheInvalidation(context.companyId, [
+          '/api/process-maps',
+          `/api/process-maps/${params.processMapId}`,
+          '/api/dashboard'
+        ], {
+          action: 'delete',
+          entityType: 'processMap',
+          entityId: params.processMapId,
+          userId: context.userId
+        });
+
+        return {
+          success: true,
+          deletedProcessMapName: processMap.name,
+          message: `Process map "${processMap.name}" and all its stages have been permanently deleted.`
+        };
+      } catch (error) {
+        console.error('Error deleting process map:', error);
+        throw new Error('Failed to delete process map');
+      }
+    }
   }
 ];
 

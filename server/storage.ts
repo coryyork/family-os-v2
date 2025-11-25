@@ -535,8 +535,13 @@ export interface IStorage {
   createVisionQuarterlyGoalSlot(data: InsertVisionQuarterlyGoalSlot): Promise<VisionQuarterlyGoalSlot>;
   deleteVisionQuarterlyGoalSlot(id: string, companyId: string): Promise<void>;
   
+  // Org Chart User Seats
+  getUserAssignedSeats(userId: string, companyId: string): Promise<OrgChartSeat[]>;
+  getProcessMapsOwnedByUser(userId: string, companyId: string): Promise<any[]>;
+  
   // Process Mapper methods
   getProcessMaps(teamId: string, companyId: string): Promise<any[]>;
+  getAllProcessMapsByCompany(companyId: string): Promise<any[]>;
   getProcessMapById(id: string, companyId: string): Promise<any | undefined>;
   createProcessMap(data: InsertProcessMap, companyId: string): Promise<ProcessMap>;
   updateProcessMap(id: string, updates: Partial<ProcessMap>, companyId: string): Promise<ProcessMap>;
@@ -5171,6 +5176,75 @@ export class DatabaseStorage implements IStorage {
       .orderBy(orgChartRoles.sortOrder, orgChartRoles.createdAt);
   }
 
+  // Get all seats assigned to a user
+  async getUserAssignedSeats(userId: string, companyId: string): Promise<OrgChartSeat[]> {
+    const seats = await db
+      .select()
+      .from(orgChartSeats)
+      .where(and(
+        eq(orgChartSeats.assignedUserId, userId),
+        eq(orgChartSeats.companyId, companyId)
+      ));
+    return seats;
+  }
+
+  // Get process maps owned by user through their assigned seats
+  async getProcessMapsOwnedByUser(userId: string, companyId: string): Promise<any[]> {
+    // First get user's assigned seats
+    const userSeats = await this.getUserAssignedSeats(userId, companyId);
+    if (userSeats.length === 0) return [];
+
+    const userSeatIds = userSeats.map(s => s.id);
+    
+    // Get process maps where owningSeatId matches any of user's seats
+    const results = await db
+      .select({
+        processMap: processMaps,
+        owningSeat: orgChartSeats
+      })
+      .from(processMaps)
+      .leftJoin(orgChartSeats, eq(processMaps.owningSeatId, orgChartSeats.id))
+      .where(and(
+        eq(processMaps.companyId, companyId),
+        inArray(processMaps.owningSeatId, userSeatIds)
+      ))
+      .orderBy(desc(processMaps.createdAt));
+
+    // Get team associations and stages for each process map
+    const processMapData = await Promise.all(results.map(async ({ processMap, owningSeat }) => {
+      const teamAssociations = await db
+        .select({ team: teams })
+        .from(processMapTeams)
+        .leftJoin(teams, eq(processMapTeams.teamId, teams.id))
+        .where(eq(processMapTeams.processMapId, processMap.id));
+
+      const stages = await db
+        .select({
+          stage: processStages,
+          seat: orgChartSeats,
+          assignedUser: users
+        })
+        .from(processStages)
+        .leftJoin(orgChartSeats, eq(processStages.seatId, orgChartSeats.id))
+        .leftJoin(users, eq(orgChartSeats.assignedUserId, users.id))
+        .where(eq(processStages.processMapId, processMap.id))
+        .orderBy(asc(processStages.stageOrder));
+
+      return {
+        ...processMap,
+        owningSeat,
+        teams: teamAssociations.map(ta => ta.team).filter(Boolean),
+        stages: stages.map(s => ({
+          ...s.stage,
+          seat: s.seat,
+          assignedUser: s.assignedUser
+        }))
+      };
+    }));
+
+    return processMapData;
+  }
+
   // AI Knowledge methods
   async createKnowledgeItem(item: InsertAIKnowledgeItem): Promise<AIKnowledgeItem> {
     const [result] = await db
@@ -7224,6 +7298,43 @@ export class DatabaseStorage implements IStorage {
     }
     
     return results;
+  }
+
+  async getAllProcessMapsByCompany(companyId: string): Promise<any[]> {
+    const results = await db
+      .select({
+        processMap: processMaps,
+        owningSeat: orgChartSeats,
+        assignedUser: {
+          id: users.id,
+          name: users.name
+        }
+      })
+      .from(processMaps)
+      .leftJoin(orgChartSeats, eq(processMaps.owningSeatId, orgChartSeats.id))
+      .leftJoin(users, eq(orgChartSeats.assignedUserId, users.id))
+      .where(eq(processMaps.companyId, companyId))
+      .orderBy(desc(processMaps.createdAt));
+    
+    // Get team associations for each process map
+    const processMapData = await Promise.all(results.map(async ({ processMap, owningSeat, assignedUser }) => {
+      const teamAssociations = await db
+        .select({ team: teams })
+        .from(processMapTeams)
+        .leftJoin(teams, eq(processMapTeams.teamId, teams.id))
+        .where(eq(processMapTeams.processMapId, processMap.id));
+      
+      return {
+        ...processMap,
+        owningSeat: owningSeat ? {
+          ...owningSeat,
+          assignedUser: assignedUser?.id ? assignedUser : undefined
+        } : undefined,
+        teams: teamAssociations.map(ta => ta.team).filter(Boolean)
+      };
+    }));
+    
+    return processMapData;
   }
 
   async getProcessMapById(id: string, companyId: string): Promise<any | undefined> {
