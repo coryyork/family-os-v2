@@ -1195,7 +1195,12 @@ export class DatabaseStorage implements IStorage {
       .set({ goalId: null })
       .where(eq(visionQuarterlyGoalSlots.goalId, id));
     
-    // 10. Finally, delete the goal itself (goalTeams will cascade automatically)
+    // 10. Nullify references in issues (issues have a goalId foreign key)
+    await db.update(issues)
+      .set({ goalId: null })
+      .where(eq(issues.goalId, id));
+    
+    // 11. Finally, delete the goal itself (goalTeams will cascade automatically)
     await db.delete(goals).where(eq(goals.id, id));
   }
 
