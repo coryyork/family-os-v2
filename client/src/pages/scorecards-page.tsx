@@ -1516,6 +1516,24 @@ export default function ScorecardsPage() {
                                           <div className="font-medium text-sm truncate">
                                             {assignment.lineItem.title}
                                           </div>
+                                          {/* Owner Badge */}
+                                          {(() => {
+                                            const ownerInfo = getOwnerInfo(assignment.lineItem.ownerId);
+                                            const displayName = ownerInfo?.name || ownerInfo?.username || 'Unknown';
+                                            return (
+                                              <div className="flex items-center gap-1 mt-1">
+                                                <Avatar className="h-5 w-5 flex-shrink-0">
+                                                  {ownerInfo?.profilePhotoPath && (
+                                                    <AvatarImage src={ownerInfo.profilePhotoPath} alt={displayName} />
+                                                  )}
+                                                  <AvatarFallback className="text-[10px] font-medium text-primary-foreground bg-primary">
+                                                    {getUserInitials(displayName)}
+                                                  </AvatarFallback>
+                                                </Avatar>
+                                                <span className="text-xs text-muted-foreground truncate">{displayName}</span>
+                                              </div>
+                                            );
+                                          })()}
                                         </div>
                                       </div>
                                     </div>
@@ -1763,11 +1781,26 @@ export default function ScorecardsPage() {
                                           <div className="font-medium text-sm leading-snug">
                                             {assignment.lineItem.title}
                                           </div>
-                                          {assignment.lineItem.goalValue && (
-                                            <div className="text-xs text-muted-foreground mt-0.5">
-                                              Goal: {assignment.lineItem.goalValue}
-                                            </div>
-                                          )}
+                                          <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                                            {/* Owner name badge */}
+                                            {(() => {
+                                              const ownerInfo = getOwnerInfo(assignment.lineItem.ownerId);
+                                              const displayName = ownerInfo?.name || ownerInfo?.username || 'Unknown';
+                                              return (
+                                                <span className="text-xs text-muted-foreground" data-testid={`owner-name-${assignment.id}`}>
+                                                  {displayName}
+                                                </span>
+                                              );
+                                            })()}
+                                            {assignment.lineItem.goalValue && (
+                                              <>
+                                                <span className="text-xs text-muted-foreground">•</span>
+                                                <span className="text-xs text-muted-foreground">
+                                                  Goal: {assignment.lineItem.goalValue}
+                                                </span>
+                                              </>
+                                            )}
+                                          </div>
                                         </div>
                                         {/* Progress Circle */}
                                         {assignment.lineItem.goalValue && parseFloat(assignment.lineItem.goalValue) > 0 && (
