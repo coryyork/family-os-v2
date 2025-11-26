@@ -434,6 +434,17 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get all visible teams (member teams + public non-private company teams)
+  // Used for features like headlines where users can post to any non-private team
+  app.get("/api/teams/visible", requireAuth, async (req, res, next) => {
+    try {
+      const teams = await storage.getAllVisibleTeams(req.user!.id);
+      res.json(teams);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get("/api/companies/:companyId/users", requireAuth, async (req, res, next) => {
     try {
       const { companyId } = req.params;

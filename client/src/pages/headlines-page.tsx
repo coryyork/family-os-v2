@@ -28,6 +28,13 @@ export default function HeadlinesPage() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
 
+  // Get all visible teams (member teams + public company teams) for headline creation
+  // This allows users to post headlines to any non-private team
+  const { data: visibleTeams, isLoading: visibleTeamsLoading } = useQuery<Team[]>({
+    queryKey: ["/api/teams/visible"],
+    enabled: !!user,
+  });
+
   // Get headlines created by current user
   const { data: userHeadlines, isLoading: userHeadlinesLoading } = useQuery<(Headline & { createdBy: { id: string; name: string } })[]>({
     queryKey: ["/api/headlines", { includeArchived: showArchived }],
@@ -143,7 +150,8 @@ export default function HeadlinesPage() {
 
   const getTeamNames = (teamIds: string[]) => {
     return teamIds.map(id => {
-      const team = teams?.find(t => t.id === id);
+      // Look up in visible teams first, then fall back to user's teams
+      const team = visibleTeams?.find(t => t.id === id) || teams?.find(t => t.id === id);
       return team?.name || "Unknown Team";
     }).join(", ");
   };
@@ -270,10 +278,10 @@ export default function HeadlinesPage() {
                       <div className="flex items-center space-x-2 pb-2 border-b border-border">
                         <Checkbox
                           id="select-all-teams"
-                          checked={teams && teams.length > 0 && selectedTeams.length === teams.length}
+                          checked={visibleTeams && visibleTeams.length > 0 && selectedTeams.length === visibleTeams.length}
                           onCheckedChange={(checked) => {
                             if (checked) {
-                              setSelectedTeams(teams?.map(t => t.id) || []);
+                              setSelectedTeams(visibleTeams?.map(t => t.id) || []);
                             } else {
                               setSelectedTeams([]);
                             }
@@ -287,24 +295,30 @@ export default function HeadlinesPage() {
                           Select All Teams
                         </label>
                       </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {teams?.map((team) => (
-                          <div key={team.id} className="flex items-center space-x-2">
-                            <Checkbox
-                              id={`team-${team.id}`}
-                              checked={selectedTeams.includes(team.id)}
-                              onCheckedChange={(checked) => handleTeamSelection(team.id, checked as boolean)}
-                              data-testid={`checkbox-team-${team.id}`}
-                            />
-                            <label 
-                              htmlFor={`team-${team.id}`} 
-                              className="text-sm text-card-foreground cursor-pointer"
-                            >
-                              {team.name}
-                            </label>
-                          </div>
-                        ))}
-                      </div>
+                      {visibleTeamsLoading ? (
+                        <div className="flex items-center justify-center py-4">
+                          <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary"></div>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                          {visibleTeams?.map((team) => (
+                            <div key={team.id} className="flex items-center space-x-2">
+                              <Checkbox
+                                id={`team-${team.id}`}
+                                checked={selectedTeams.includes(team.id)}
+                                onCheckedChange={(checked) => handleTeamSelection(team.id, checked as boolean)}
+                                data-testid={`checkbox-team-${team.id}`}
+                              />
+                              <label 
+                                htmlFor={`team-${team.id}`} 
+                                className="text-sm text-card-foreground cursor-pointer"
+                              >
+                                {team.name}
+                              </label>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
 
