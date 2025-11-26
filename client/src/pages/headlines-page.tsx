@@ -266,23 +266,45 @@ export default function HeadlinesPage() {
                     <label className="text-sm font-medium text-card-foreground mb-3 block">
                       Select Teams
                     </label>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {teams?.map((team) => (
-                        <div key={team.id} className="flex items-center space-x-2">
-                          <Checkbox
-                            id={`team-${team.id}`}
-                            checked={selectedTeams.includes(team.id)}
-                            onCheckedChange={(checked) => handleTeamSelection(team.id, checked as boolean)}
-                            data-testid={`checkbox-team-${team.id}`}
-                          />
-                          <label 
-                            htmlFor={`team-${team.id}`} 
-                            className="text-sm text-card-foreground cursor-pointer"
-                          >
-                            {team.name}
-                          </label>
-                        </div>
-                      ))}
+                    <div className="space-y-3">
+                      <div className="flex items-center space-x-2 pb-2 border-b border-border">
+                        <Checkbox
+                          id="select-all-teams"
+                          checked={teams && teams.length > 0 && selectedTeams.length === teams.length}
+                          onCheckedChange={(checked) => {
+                            if (checked) {
+                              setSelectedTeams(teams?.map(t => t.id) || []);
+                            } else {
+                              setSelectedTeams([]);
+                            }
+                          }}
+                          data-testid="checkbox-select-all-teams"
+                        />
+                        <label 
+                          htmlFor="select-all-teams" 
+                          className="text-sm font-medium text-card-foreground cursor-pointer"
+                        >
+                          Select All Teams
+                        </label>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {teams?.map((team) => (
+                          <div key={team.id} className="flex items-center space-x-2">
+                            <Checkbox
+                              id={`team-${team.id}`}
+                              checked={selectedTeams.includes(team.id)}
+                              onCheckedChange={(checked) => handleTeamSelection(team.id, checked as boolean)}
+                              data-testid={`checkbox-team-${team.id}`}
+                            />
+                            <label 
+                              htmlFor={`team-${team.id}`} 
+                              className="text-sm text-card-foreground cursor-pointer"
+                            >
+                              {team.name}
+                            </label>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </div>
 
