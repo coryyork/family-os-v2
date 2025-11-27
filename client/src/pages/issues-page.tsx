@@ -19,8 +19,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye, ArrowRight, Undo2, Users } from "lucide-react";
+import { Bug, Plus, AlertCircle, CheckCircle, Clock, Search, Filter, User as UserIcon, CheckCheck, Eye, ArrowRight, Undo2, Users, Merge } from "lucide-react";
 import { useLocation } from "wouter";
+import { CombineIssuesDialog } from "@/components/combine-issues-dialog";
 
 const createIssueSchema = z.object({
   title: z.string().min(1, "Title is required"),
@@ -52,6 +53,8 @@ export default function IssuesPage() {
   const [delegateDialogOpen, setDelegateDialogOpen] = useState<boolean>(false);
   const [selectedIssueForDelegation, setSelectedIssueForDelegation] = useState<Issue | null>(null);
   const [selectedTargetTeam, setSelectedTargetTeam] = useState<string>("");
+  const [combineDialogOpen, setCombineDialogOpen] = useState<boolean>(false);
+  const [selectedIssueForCombine, setSelectedIssueForCombine] = useState<Issue | null>(null);
   const quickIssueInputRef = useRef<HTMLInputElement>(null);
 
 
@@ -868,6 +871,21 @@ export default function IssuesPage() {
                               Send to Team
                             </Button>
                           )}
+                          {!showArchived && (
+                            <Button 
+                              variant="outline" 
+                              size="sm" 
+                              className="text-xs px-3 py-1" 
+                              onClick={() => {
+                                setSelectedIssueForCombine(issue);
+                                setCombineDialogOpen(true);
+                              }}
+                              data-testid={`button-combine-issue-${issue.id}`}
+                            >
+                              <Merge className="h-3 w-3 mr-1" />
+                              Combine
+                            </Button>
+                          )}
                           <Button 
                             variant="outline" 
                             size="sm" 
@@ -1238,6 +1256,18 @@ export default function IssuesPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Combine Issues Dialog */}
+      <CombineIssuesDialog
+        open={combineDialogOpen}
+        onOpenChange={(open) => {
+          setCombineDialogOpen(open);
+          if (!open) setSelectedIssueForCombine(null);
+        }}
+        sourceIssue={selectedIssueForCombine}
+        issues={issues || []}
+        teamId={selectedTeamId}
+      />
     </div>
   );
 }

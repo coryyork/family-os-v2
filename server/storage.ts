@@ -236,6 +236,9 @@ export interface IStorage {
   getDelegatedIssues(teamId: string): Promise<Issue[]>;
   getReceivedIssues(teamId: string): Promise<Issue[]>;
   
+  // Issue merge methods
+  mergeIssues(targetIssueId: string, sourceIssueId: string, userId: string): Promise<Issue>;
+  
   // Daily Pulse methods
   createDailyPulseReport(report: InsertDailyPulseReport): Promise<DailyPulseReport>;
   getDailyPulseReports(userId: string): Promise<DailyPulseReport[]>;
@@ -2687,6 +2690,110 @@ export class DatabaseStorage implements IStorage {
         )
       )
       .orderBy(desc(issues.delegatedAt));
+  }
+
+  async mergeIssues(targetIssueId: string, sourceIssueId: string, userId: string): Promise<Issue> {
+    // Get both issues
+    const targetIssue = await this.getIssue(targetIssueId);
+    const sourceIssue = await this.getIssue(sourceIssueId);
+    
+    if (!targetIssue) {
+      throw new Error("Target issue not found");
+    }
+    if (!sourceIssue) {
+      throw new Error("Source issue not found");
+    }
+    
+    // Move todos from source to target issue
+    await db
+      .update(todos)
+      .set({ issueId: targetIssueId })
+      .where(eq(todos.issueId, sourceIssueId));
+    
+    // Move comments from source to target issue
+    await db
+      .update(issueComments)
+      .set({ issueId: targetIssueId })
+      .where(eq(issueComments.issueId, sourceIssueId));
+    
+    // Move activities from source to target issue
+    await db
+      .update(issueActivities)
+      .set({ issueId: targetIssueId })
+      .where(eq(issueActivities.issueId, sourceIssueId));
+    
+    // Move files from source to target issue
+    await db
+      .update(issueFiles)
+      .set({ issueId: targetIssueId })
+      .where(eq(issueFiles.issueId, sourceIssueId));
+    
+    // Handle goal associations - move source's goal links to target if not duplicates
+    if (sourceIssue.goalId) {
+      // Check if target already has a link to this goal
+      const existingLink = await db
+        .select()
+        .from(goalIssues)
+        .where(
+          and(
+            eq(goalIssues.goalId, sourceIssue.goalId),
+            eq(goalIssues.issueId, targetIssueId)
+          )
+        )
+        .limit(1);
+      
+      if (existingLink.length === 0) {
+        // Create a new link for the target issue
+        await db
+          .insert(goalIssues)
+          .values({
+            goalId: sourceIssue.goalId,
+            issueId: targetIssueId,
+          });
+      }
+    }
+    
+    // Delete goal associations for the source issue
+    await db
+      .delete(goalIssues)
+      .where(eq(goalIssues.issueId, sourceIssueId));
+    
+    // Combine descriptions
+    let combinedDescription = targetIssue.description || "";
+    if (sourceIssue.description) {
+      if (combinedDescription) {
+        combinedDescription += "\n\n--- Merged from: " + sourceIssue.title + " ---\n\n" + sourceIssue.description;
+      } else {
+        combinedDescription = "--- Merged from: " + sourceIssue.title + " ---\n\n" + sourceIssue.description;
+      }
+    }
+    
+    // Update target issue with combined description
+    const [updatedIssue] = await db
+      .update(issues)
+      .set({ description: combinedDescription })
+      .where(eq(issues.id, targetIssueId))
+      .returning();
+    
+    // Create activity log for the merge
+    await this.createIssueActivity({
+      issueId: targetIssueId,
+      userId: userId,
+      action: 'merged',
+      changes: JSON.stringify({
+        mergedFrom: {
+          id: sourceIssueId,
+          title: sourceIssue.title
+        }
+      })
+    });
+    
+    // Delete the source issue
+    await db
+      .delete(issues)
+      .where(eq(issues.id, sourceIssueId));
+    
+    return updatedIssue;
   }
 
   async createIssueActivity(activity: InsertIssueActivity): Promise<IssueActivity> {

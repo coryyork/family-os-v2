@@ -24,8 +24,10 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
-  RotateCcw
+  RotateCcw,
+  Merge
 } from "lucide-react";
+import { CombineIssuesDialog } from "@/components/combine-issues-dialog";
 import { format, formatDistanceToNow, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from "date-fns";
 import { DollarSign, Hash, Percent } from "lucide-react";
 import { apiRequest, queryClient as globalQueryClient } from "@/lib/queryClient";
@@ -89,7 +91,7 @@ export function TeamDataSections({ meeting, section }: TeamDataSectionsProps) {
     case "todos":
       return <TodosSection todos={teamData.todos} stats={teamData.stats} />;
     case "issues":
-      return <IssuesSection issues={teamData.issues} stats={teamData.stats} />;
+      return <IssuesSection issues={teamData.issues} stats={teamData.stats} teamId={meeting.teamId} />;
     default:
       return <div>Section not found</div>;
   }
@@ -931,7 +933,10 @@ function TodosSection({ todos, stats }: { todos: Todo[]; stats: TeamMeetingData[
 }
 
 // Issues Section
-function IssuesSection({ issues, stats }: { issues: Issue[]; stats: TeamMeetingData["stats"] }) {
+function IssuesSection({ issues, stats, teamId }: { issues: Issue[]; stats: TeamMeetingData["stats"]; teamId: string }) {
+  const [combineDialogOpen, setCombineDialogOpen] = useState(false);
+  const [selectedIssueForCombine, setSelectedIssueForCombine] = useState<Issue | null>(null);
+  
   // DEFENSIVE: Add error boundaries and debugging
   console.log("IssuesSection rendered with:", { issues: issues?.length, stats });
   
@@ -978,6 +983,11 @@ function IssuesSection({ issues, stats }: { issues: Issue[]; stats: TeamMeetingD
       case "5": return "Info";
       default: return "Unknown";
     }
+  };
+
+  const handleCombineClick = (issue: Issue) => {
+    setSelectedIssueForCombine(issue);
+    setCombineDialogOpen(true);
   };
 
   return (
@@ -1086,11 +1096,23 @@ function IssuesSection({ issues, stats }: { issues: Issue[]; stats: TeamMeetingD
                           </div>
                         )}
                       </div>
-                      {issue.issueType && (
-                        <Badge variant="outline" className="text-xs">
-                          {issue.issueType === "short_term" ? "Short Term" : "Long Term"}
-                        </Badge>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {issue.issueType && (
+                          <Badge variant="outline" className="text-xs">
+                            {issue.issueType === "short_term" ? "Short Term" : "Long Term"}
+                          </Badge>
+                        )}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-xs h-7 px-2"
+                          onClick={() => handleCombineClick(issue)}
+                          data-testid={`button-combine-issue-meeting-${issue.id}`}
+                        >
+                          <Merge className="h-3 w-3 mr-1" />
+                          Combine
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -1099,6 +1121,18 @@ function IssuesSection({ issues, stats }: { issues: Issue[]; stats: TeamMeetingD
           )}
         </CardContent>
       </Card>
+
+      {/* Combine Issues Dialog */}
+      <CombineIssuesDialog
+        open={combineDialogOpen}
+        onOpenChange={(open) => {
+          setCombineDialogOpen(open);
+          if (!open) setSelectedIssueForCombine(null);
+        }}
+        sourceIssue={selectedIssueForCombine}
+        issues={issues}
+        teamId={teamId}
+      />
     </div>
   );
 }

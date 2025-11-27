@@ -4098,6 +4098,68 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Merge two issues into one
+  app.post("/api/issues/:targetId/merge", requireAuth, async (req, res, next) => {
+    try {
+      const { targetId } = req.params;
+      const { sourceIssueId } = req.body;
+      
+      if (!sourceIssueId) {
+        return res.status(400).json({ message: "Source issue ID is required" });
+      }
+      
+      if (targetId === sourceIssueId) {
+        return res.status(400).json({ message: "Cannot merge an issue with itself" });
+      }
+      
+      // Get both issues to verify they exist and are in the same team
+      const targetIssue = await storage.getIssue(targetId);
+      const sourceIssue = await storage.getIssue(sourceIssueId);
+      
+      if (!targetIssue) {
+        return res.status(404).json({ message: "Target issue not found" });
+      }
+      if (!sourceIssue) {
+        return res.status(404).json({ message: "Source issue not found" });
+      }
+      
+      // Verify both issues are in the same team
+      if (targetIssue.teamId !== sourceIssue.teamId) {
+        return res.status(400).json({ message: "Issues must be in the same team to merge" });
+      }
+      
+      // Verify user has access to the team
+      const userTeams = await storage.getUserTeams(req.user!.id);
+      const hasAccess = userTeams.some(t => t.id === targetIssue.teamId) || req.user!.role === 'company_admin';
+      
+      if (!hasAccess) {
+        return res.status(403).json({ message: "Not authorized to merge issues in this team" });
+      }
+      
+      // Merge the issues
+      const mergedIssue = await storage.mergeIssues(targetId, sourceIssueId, req.user!.id);
+      
+      // Create team activity for the merge
+      try {
+        await storage.createTeamActivity({
+          teamId: targetIssue.teamId,
+          userId: req.user!.id,
+          action: 'merged_issues',
+          entityType: 'issue',
+          entityId: targetId,
+          entityTitle: targetIssue.title,
+          details: `Merged "${sourceIssue.title}" into "${targetIssue.title}"`,
+        });
+      } catch (activityError) {
+        console.error('Failed to create team activity for merge:', activityError);
+      }
+      
+      res.json(mergedIssue);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Get issues delegated by this team to other teams
   app.get("/api/teams/:teamId/delegated-issues", requireAuth, async (req, res, next) => {
     try {
