@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck, Plus, Send, Clock, AlertCircle, Users, ExternalLink } from "lucide-react";
-import { format, isToday, isYesterday, formatDistanceToNow } from "date-fns";
+import { format, isToday, isYesterday, formatDistanceToNow, startOfDay, endOfDay, parseISO, isBefore, isSameDay } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import type { Todo, User as UserType, TeamMember, DashboardPreferences } from "@shared/schema";
 import { useLocation } from "wouter";
@@ -101,6 +101,185 @@ const UserGoals = ({ userId }: { userId: string }) => {
         <p className="text-[10px] text-muted-foreground text-center">+{userGoals.length - 3} more goals</p>
       )}
     </div>
+  );
+};
+
+// MiniRings component for team member profile cards
+const MiniRings = ({ userId }: { userId: string }) => {
+  const today = new Date();
+  
+  // Fetch time-boxing data for this user
+  const { data: timeBoxingData, isLoading: timeBoxingLoading } = useQuery<{ totalSeconds: number; companyGoalSeconds: number }>({
+    queryKey: ['/api/time-boxing', userId, format(today, 'yyyy-MM-dd')],
+    queryFn: async () => {
+      const params = new URLSearchParams({
+        startDate: format(today, 'yyyy-MM-dd'),
+        endDate: format(today, 'yyyy-MM-dd'),
+        userId: userId,
+      });
+      const response = await fetch(`/api/time-boxing?${params}`);
+      if (!response.ok) return { totalSeconds: 0, companyGoalSeconds: 0 };
+      return response.json();
+    },
+  });
+
+  // Fetch todos for this user
+  const { data: userTodos = [], isLoading: todosLoading } = useQuery<Todo[]>({
+    queryKey: ['/api/users', userId, 'todos'],
+    queryFn: async () => {
+      const response = await fetch(`/api/users/${userId}/todos`);
+      if (!response.ok) return [];
+      return response.json();
+    },
+  });
+
+  // Show loading placeholder while data is being fetched
+  const isLoading = timeBoxingLoading || todosLoading;
+  if (isLoading) {
+    const size = 44;
+    return (
+      <div 
+        className="animate-pulse bg-muted/30 rounded-full" 
+        style={{ width: size, height: size }}
+        data-testid={`mini-rings-loading-${userId}`}
+      />
+    );
+  }
+
+  // Calculate metrics
+  const totalSeconds = timeBoxingData?.totalSeconds || 0;
+  const companyGoalSeconds = timeBoxingData?.companyGoalSeconds || 0;
+  const TOTAL_GOAL_SECONDS = 8 * 3600;
+  const COMPANY_GOAL_SECONDS = 4 * 3600;
+
+  // Calculate todos due today OR overdue (matches main ring logic)
+  const todayEnd = endOfDay(today);
+  const todosDueOrOverdue = userTodos.filter((todo) => {
+    if (!todo.dueDate) return false;
+    const dueDate = typeof todo.dueDate === 'string' ? parseISO(todo.dueDate) : todo.dueDate;
+    // Include todos due today or earlier (overdue)
+    return isBefore(dueDate, todayEnd) || isSameDay(dueDate, today);
+  });
+  const todosDueTodayCount = todosDueOrOverdue.length;
+  const todosCompletedCount = todosDueOrOverdue.filter((todo) => todo.status === 'completed').length;
+
+  // Ring calculations
+  const size = 44;
+  const centerX = size / 2;
+  const centerY = size / 2;
+  
+  const outerStrokeWidth = 4;
+  const outerRadius = (size / 2) - (outerStrokeWidth / 2) - 2;
+  const outerCircumference = 2 * Math.PI * outerRadius;
+  const outerPercentage = Math.min((totalSeconds / TOTAL_GOAL_SECONDS) * 100, 100);
+  const outerOffset = outerCircumference - (outerPercentage / 100) * outerCircumference;
+  
+  const middleStrokeWidth = 4;
+  const middleRadius = outerRadius - outerStrokeWidth - 2;
+  const middleCircumference = 2 * Math.PI * middleRadius;
+  const middlePercentage = Math.min((companyGoalSeconds / COMPANY_GOAL_SECONDS) * 100, 100);
+  const middleOffset = middleCircumference - (middlePercentage / 100) * middleCircumference;
+  
+  const innerStrokeWidth = 4;
+  const innerRadius = middleRadius - middleStrokeWidth - 2;
+  const innerCircumference = 2 * Math.PI * innerRadius;
+  const rawPercentage = todosDueTodayCount === 0 ? 100 : (todosCompletedCount / todosDueTodayCount) * 100;
+  const innerPercentage = rawPercentage >= 100 ? 100 : Math.floor(rawPercentage / 25) * 25;
+  const innerOffset = innerCircumference - (innerPercentage / 100) * innerCircumference;
+
+  // Colors
+  const getProgressColor = (value: number, max: number): string => {
+    const percentage = (value / max) * 100;
+    if (percentage >= 100) return '#FF6B35';
+    if (percentage >= 87.5) return '#7ED321';
+    if (percentage >= 50) return '#FFD23F';
+    return '#D0021B';
+  };
+
+  const getTodoProgressColor = (completed: number, total: number): string => {
+    if (total === 0) return '#7ED321';
+    const percentage = (completed / total) * 100;
+    if (percentage >= 100) return '#7ED321';
+    if (percentage >= 75) return '#34D399';
+    if (percentage >= 50) return '#FFD23F';
+    return '#D0021B';
+  };
+
+  const outerColor = getProgressColor(totalSeconds, TOTAL_GOAL_SECONDS);
+  const middleColor = getProgressColor(companyGoalSeconds, COMPANY_GOAL_SECONDS);
+  const innerColor = todosDueTodayCount === 0 ? '#7ED321' : getTodoProgressColor(todosCompletedCount, todosDueTodayCount);
+
+  return (
+    <svg width={size} height={size} className="transform -rotate-90" data-testid={`mini-rings-${userId}`}>
+      {/* Outer ring background */}
+      <circle
+        cx={centerX}
+        cy={centerY}
+        r={outerRadius}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={outerStrokeWidth}
+        className="text-muted opacity-20"
+      />
+      {/* Outer ring progress */}
+      <circle
+        cx={centerX}
+        cy={centerY}
+        r={outerRadius}
+        fill="none"
+        stroke={outerColor}
+        strokeWidth={outerStrokeWidth}
+        strokeDasharray={outerCircumference}
+        strokeDashoffset={outerOffset}
+        strokeLinecap="round"
+      />
+      
+      {/* Middle ring background */}
+      <circle
+        cx={centerX}
+        cy={centerY}
+        r={middleRadius}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={middleStrokeWidth}
+        className="text-muted opacity-20"
+      />
+      {/* Middle ring progress */}
+      <circle
+        cx={centerX}
+        cy={centerY}
+        r={middleRadius}
+        fill="none"
+        stroke={middleColor}
+        strokeWidth={middleStrokeWidth}
+        strokeDasharray={middleCircumference}
+        strokeDashoffset={middleOffset}
+        strokeLinecap="round"
+      />
+      
+      {/* Inner ring background */}
+      <circle
+        cx={centerX}
+        cy={centerY}
+        r={innerRadius}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={innerStrokeWidth}
+        className="text-muted opacity-20"
+      />
+      {/* Inner ring progress */}
+      <circle
+        cx={centerX}
+        cy={centerY}
+        r={innerRadius}
+        fill="none"
+        stroke={innerColor}
+        strokeWidth={innerStrokeWidth}
+        strokeDasharray={innerCircumference}
+        strokeDashoffset={innerOffset}
+        strokeLinecap="round"
+      />
+    </svg>
   );
 };
 
@@ -738,6 +917,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                         {member.name}
                       </h3>
                     </div>
+                    <MiniRings userId={member.id} />
                   </div>
 
                   {/* Goals Section */}

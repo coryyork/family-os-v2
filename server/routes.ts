@@ -3774,18 +3774,29 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Get time boxing data for current user with goal breakdown
+  // Get time boxing data with goal breakdown (supports querying for teammates)
   app.get("/api/time-boxing", requireAuth, async (req, res, next) => {
     try {
-      const { startDate, endDate } = req.query;
+      const { startDate, endDate, userId: queryUserId } = req.query;
       
       if (!startDate || !endDate) {
         return res.status(400).json({ error: "startDate and endDate are required" });
       }
       
-      const userId = req.user!.id;
+      const currentUserId = req.user!.id;
+      let targetUserId = currentUserId;
+      
+      // If querying for another user, verify they are teammates (same company)
+      if (queryUserId && queryUserId !== currentUserId) {
+        const targetUser = await storage.getUserById(queryUserId as string);
+        if (!targetUser || targetUser.companyId !== req.user!.companyId) {
+          return res.status(403).json({ error: "Not authorized to view this user's data" });
+        }
+        targetUserId = queryUserId as string;
+      }
+      
       const timeBoxingData = await storage.getTimeBoxingData(
-        userId, 
+        targetUserId, 
         startDate as string, 
         endDate as string
       );
