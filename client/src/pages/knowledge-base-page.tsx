@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
@@ -34,6 +35,7 @@ interface KnowledgeFormData {
   title: string;
   content: string;
   type: "faq" | "document";
+  teamIds: string[];
 }
 
 export default function KnowledgeBasePage() {
@@ -48,14 +50,20 @@ export default function KnowledgeBasePage() {
   const [formData, setFormData] = useState<KnowledgeFormData>({
     title: "",
     content: "",
-    type: "faq"
+    type: "faq",
+    teamIds: []
   });
   
-  // Fetch knowledge items based on scope
-  const { data: knowledgeItems, isLoading: itemsLoading } = useQuery({
-    queryKey: ["/api/ai/knowledge", { scope: activeTab, teamId: knowledgeTeamId }],
+  // Extended type for items with team associations
+  interface AIKnowledgeItemWithTeams extends AIKnowledgeItem {
+    teamIds?: string[];
+  }
+  
+  // Fetch knowledge items based on scope (with team associations)
+  const { data: knowledgeItems, isLoading: itemsLoading } = useQuery<AIKnowledgeItemWithTeams[]>({
+    queryKey: ["/api/ai/knowledge", { scope: activeTab, teamId: knowledgeTeamId, withTeams: "true" }],
     queryFn: async () => {
-      const params = new URLSearchParams({ scope: activeTab });
+      const params = new URLSearchParams({ scope: activeTab, withTeams: "true" });
       if (activeTab === "team" && knowledgeTeamId) {
         params.append("teamId", knowledgeTeamId);
       }
@@ -79,7 +87,7 @@ export default function KnowledgeBasePage() {
       queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge"] });
       setIsAddDialogOpen(false);
       setEditingItem(null);
-      setFormData({ title: "", content: "", type: "faq" });
+      setFormData({ title: "", content: "", type: "faq", teamIds: [] });
       toast({
         title: editingItem ? "Item updated" : "Item created",
         description: editingItem ? "Knowledge item has been updated." : "New knowledge item has been added.",
@@ -103,24 +111,35 @@ export default function KnowledgeBasePage() {
   });
   
   const handleSaveKnowledgeItem = () => {
+    // Prepare the item data with teamIds
     const item = {
-      ...formData,
+      title: formData.title,
+      content: formData.content,
+      type: formData.type,
       scope: activeTab,
-      teamId: activeTab === "team" ? knowledgeTeamId : undefined,
+      teamIds: activeTab === "team" ? formData.teamIds : undefined,
     };
+    
+    // When editing, include teamIds in updates
+    const updateData = editingItem ? {
+      title: formData.title,
+      content: formData.content,
+      teamIds: formData.teamIds,
+    } : item;
     
     saveKnowledgeItemMutation.mutate({
       id: editingItem?.id,
-      item: editingItem ? formData : item,
+      item: updateData,
     });
   };
   
-  const handleEditItem = (item: AIKnowledgeItem) => {
+  const handleEditItem = (item: AIKnowledgeItemWithTeams) => {
     setEditingItem(item);
     setFormData({
       title: item.title,
       content: item.content,
       type: item.type as "faq" | "document",
+      teamIds: item.teamIds || [],
     });
     setIsAddDialogOpen(true);
   };
@@ -280,7 +299,7 @@ export default function KnowledgeBasePage() {
                 <Button
                   onClick={() => {
                     setEditingItem(null);
-                    setFormData({ title: "", content: "", type: "faq" });
+                    setFormData({ title: "", content: "", type: "faq", teamIds: knowledgeTeamId ? [knowledgeTeamId] : [] });
                   }}
                   data-testid="button-add-knowledge"
                 >
@@ -350,6 +369,45 @@ export default function KnowledgeBasePage() {
                       })) || []}
                     />
                   </div>
+                  
+                  {/* Team Selection - show for team-scoped items or when editing any item */}
+                  {(activeTab === "team" || editingItem?.scope === "team") && teams && teams.length > 0 && (
+                    <div className="grid gap-2">
+                      <Label>Teams</Label>
+                      <p className="text-sm text-muted-foreground mb-2">
+                        Select which teams should have access to this knowledge item
+                      </p>
+                      <div className="border rounded-md p-3 max-h-40 overflow-y-auto space-y-2">
+                        {teams.filter((team: any) => !team.isPrivate).map((team: any) => (
+                          <div key={team.id} className="flex items-center space-x-2">
+                            <Checkbox
+                              id={`team-${team.id}`}
+                              checked={formData.teamIds.includes(team.id)}
+                              onCheckedChange={(checked) => {
+                                if (checked) {
+                                  setFormData({ ...formData, teamIds: [...formData.teamIds, team.id] });
+                                } else {
+                                  setFormData({ ...formData, teamIds: formData.teamIds.filter(id => id !== team.id) });
+                                }
+                              }}
+                              data-testid={`checkbox-team-${team.id}`}
+                            />
+                            <label
+                              htmlFor={`team-${team.id}`}
+                              className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                            >
+                              {team.name}
+                            </label>
+                          </div>
+                        ))}
+                      </div>
+                      {formData.teamIds.length === 0 && (
+                        <p className="text-sm text-amber-600 dark:text-amber-400">
+                          Please select at least one team
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <DialogFooter>
                   <Button

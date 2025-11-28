@@ -2,7 +2,7 @@ import {
   companies, teams, teamMembers, goals, goalTeams, todos, issues, users, dashboardPreferences, notifications,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
-  orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
+  orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees,
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
   processMaps, processStages, processMapTeams,
@@ -40,6 +40,8 @@ import {
   type OrgChartSeat, type InsertOrgChartSeat,
   type OrgChartRole, type InsertOrgChartRole,
   type AIKnowledgeItem, type InsertAIKnowledgeItem,
+  type AIKnowledgeItemTeam, type InsertAIKnowledgeItemTeam,
+  type AIKnowledgeItemWithTeams,
   type AIKnowledgeFile, type InsertAIKnowledgeFile,
   type AISettings, type InsertAISettings,
   type AIConversation, type InsertAIConversation,
@@ -409,12 +411,18 @@ export interface IStorage {
   getOrgChartRolesBySeat(seatId: string): Promise<OrgChartRole[]>;
 
   // AI Knowledge methods
-  createKnowledgeItem(item: InsertAIKnowledgeItem): Promise<AIKnowledgeItem>;
+  createKnowledgeItem(item: InsertAIKnowledgeItem, teamIds?: string[]): Promise<AIKnowledgeItemWithTeams>;
   getKnowledgeItem(id: string): Promise<AIKnowledgeItem | undefined>;
+  getKnowledgeItemWithTeams(id: string): Promise<AIKnowledgeItemWithTeams | undefined>;
   listKnowledgeItems(filters: { companyId?: string; teamId?: string; userId?: string; scope?: string; }): Promise<AIKnowledgeItem[]>;
-  updateKnowledgeItem(id: string, updates: Partial<AIKnowledgeItem>): Promise<AIKnowledgeItem>;
+  listKnowledgeItemsWithTeams(filters: { companyId?: string; teamId?: string; userId?: string; scope?: string; }): Promise<AIKnowledgeItemWithTeams[]>;
+  updateKnowledgeItem(id: string, updates: Partial<AIKnowledgeItem>, teamIds?: string[]): Promise<AIKnowledgeItemWithTeams>;
   deleteKnowledgeItem(id: string): Promise<void>;
   searchKnowledge(query: string, filters: { companyId?: string; teamId?: string; userId?: string; }): Promise<AIKnowledgeItem[]>;
+  
+  // AI Knowledge Item Teams methods
+  setKnowledgeItemTeams(knowledgeItemId: string, teamIds: string[]): Promise<void>;
+  getKnowledgeItemTeams(knowledgeItemId: string): Promise<string[]>;
   
   // AI Knowledge Files methods
   addKnowledgeFile(file: InsertAIKnowledgeFile): Promise<AIKnowledgeFile>;
@@ -5358,12 +5366,21 @@ export class DatabaseStorage implements IStorage {
   }
 
   // AI Knowledge methods
-  async createKnowledgeItem(item: InsertAIKnowledgeItem): Promise<AIKnowledgeItem> {
+  async createKnowledgeItem(item: InsertAIKnowledgeItem, teamIds?: string[]): Promise<AIKnowledgeItemWithTeams> {
     const [result] = await db
       .insert(aiKnowledgeItems)
       .values(item)
       .returning();
-    return result;
+    
+    // If team IDs provided, create the team associations
+    if (teamIds && teamIds.length > 0) {
+      await this.setKnowledgeItemTeams(result.id, teamIds);
+    }
+    
+    return {
+      ...result,
+      teamIds: teamIds || []
+    };
   }
 
   async getKnowledgeItem(id: string): Promise<AIKnowledgeItem | undefined> {
@@ -5374,6 +5391,14 @@ export class DatabaseStorage implements IStorage {
     return result || undefined;
   }
 
+  async getKnowledgeItemWithTeams(id: string): Promise<AIKnowledgeItemWithTeams | undefined> {
+    const item = await this.getKnowledgeItem(id);
+    if (!item) return undefined;
+    
+    const teamIds = await this.getKnowledgeItemTeams(id);
+    return { ...item, teamIds };
+  }
+
   async listKnowledgeItems(filters: { companyId?: string; teamId?: string; userId?: string; scope?: string; }): Promise<AIKnowledgeItem[]> {
     const conditions = [];
     
@@ -5381,7 +5406,22 @@ export class DatabaseStorage implements IStorage {
       conditions.push(eq(aiKnowledgeItems.companyId, filters.companyId));
     }
     if (filters.teamId) {
-      conditions.push(eq(aiKnowledgeItems.teamId, filters.teamId));
+      // For team filter, check both the legacy teamId field and the junction table
+      const teamAssociations = await db
+        .select({ knowledgeItemId: aiKnowledgeItemTeams.knowledgeItemId })
+        .from(aiKnowledgeItemTeams)
+        .where(eq(aiKnowledgeItemTeams.teamId, filters.teamId));
+      const associatedIds = teamAssociations.map(ta => ta.knowledgeItemId);
+      
+      // Items with this team either via legacy field OR via junction table
+      if (associatedIds.length > 0) {
+        conditions.push(or(
+          eq(aiKnowledgeItems.teamId, filters.teamId),
+          inArray(aiKnowledgeItems.id, associatedIds)
+        ));
+      } else {
+        conditions.push(eq(aiKnowledgeItems.teamId, filters.teamId));
+      }
     }
     if (filters.userId) {
       conditions.push(eq(aiKnowledgeItems.userId, filters.userId));
@@ -5397,7 +5437,33 @@ export class DatabaseStorage implements IStorage {
     return await query.orderBy(desc(aiKnowledgeItems.createdAt));
   }
 
-  async updateKnowledgeItem(id: string, updates: Partial<AIKnowledgeItem>): Promise<AIKnowledgeItem> {
+  async listKnowledgeItemsWithTeams(filters: { companyId?: string; teamId?: string; userId?: string; scope?: string; }): Promise<AIKnowledgeItemWithTeams[]> {
+    const items = await this.listKnowledgeItems(filters);
+    
+    // Fetch team associations for all items
+    const itemIds = items.map(item => item.id);
+    if (itemIds.length === 0) return [];
+    
+    const allTeamAssociations = await db
+      .select()
+      .from(aiKnowledgeItemTeams)
+      .where(inArray(aiKnowledgeItemTeams.knowledgeItemId, itemIds));
+    
+    // Group team associations by knowledge item ID
+    const teamsByItem = new Map<string, string[]>();
+    for (const association of allTeamAssociations) {
+      const existing = teamsByItem.get(association.knowledgeItemId) || [];
+      existing.push(association.teamId);
+      teamsByItem.set(association.knowledgeItemId, existing);
+    }
+    
+    return items.map(item => ({
+      ...item,
+      teamIds: teamsByItem.get(item.id) || []
+    }));
+  }
+
+  async updateKnowledgeItem(id: string, updates: Partial<AIKnowledgeItem>, teamIds?: string[]): Promise<AIKnowledgeItemWithTeams> {
     const [result] = await db
       .update(aiKnowledgeItems)
       .set({
@@ -5406,11 +5472,23 @@ export class DatabaseStorage implements IStorage {
       })
       .where(eq(aiKnowledgeItems.id, id))
       .returning();
-    return result;
+    
+    // If team IDs provided, update the team associations
+    if (teamIds !== undefined) {
+      await this.setKnowledgeItemTeams(id, teamIds);
+    }
+    
+    const finalTeamIds = teamIds ?? await this.getKnowledgeItemTeams(id);
+    return {
+      ...result,
+      teamIds: finalTeamIds
+    };
   }
 
   async deleteKnowledgeItem(id: string): Promise<void> {
-    // Delete associated files first
+    // Delete associated team associations (cascade handles this, but be explicit)
+    await db.delete(aiKnowledgeItemTeams).where(eq(aiKnowledgeItemTeams.knowledgeItemId, id));
+    // Delete associated files
     await db.delete(aiKnowledgeFiles).where(eq(aiKnowledgeFiles.knowledgeItemId, id));
     // Then delete the knowledge item
     await db.delete(aiKnowledgeItems).where(eq(aiKnowledgeItems.id, id));
@@ -5424,7 +5502,21 @@ export class DatabaseStorage implements IStorage {
       conditions.push(eq(aiKnowledgeItems.companyId, filters.companyId));
     }
     if (filters.teamId) {
-      conditions.push(eq(aiKnowledgeItems.teamId, filters.teamId));
+      // Check both legacy teamId and junction table
+      const teamAssociations = await db
+        .select({ knowledgeItemId: aiKnowledgeItemTeams.knowledgeItemId })
+        .from(aiKnowledgeItemTeams)
+        .where(eq(aiKnowledgeItemTeams.teamId, filters.teamId));
+      const associatedIds = teamAssociations.map(ta => ta.knowledgeItemId);
+      
+      if (associatedIds.length > 0) {
+        conditions.push(or(
+          eq(aiKnowledgeItems.teamId, filters.teamId),
+          inArray(aiKnowledgeItems.id, associatedIds)
+        ));
+      } else {
+        conditions.push(eq(aiKnowledgeItems.teamId, filters.teamId));
+      }
     }
     if (filters.userId) {
       conditions.push(eq(aiKnowledgeItems.userId, filters.userId));
@@ -5443,6 +5535,30 @@ export class DatabaseStorage implements IStorage {
       .from(aiKnowledgeItems)
       .where(and(...conditions))
       .orderBy(desc(aiKnowledgeItems.createdAt));
+  }
+
+  // AI Knowledge Item Teams methods
+  async setKnowledgeItemTeams(knowledgeItemId: string, teamIds: string[]): Promise<void> {
+    // Delete existing associations
+    await db.delete(aiKnowledgeItemTeams).where(eq(aiKnowledgeItemTeams.knowledgeItemId, knowledgeItemId));
+    
+    // Insert new associations
+    if (teamIds.length > 0) {
+      await db.insert(aiKnowledgeItemTeams).values(
+        teamIds.map(teamId => ({
+          knowledgeItemId,
+          teamId
+        }))
+      );
+    }
+  }
+
+  async getKnowledgeItemTeams(knowledgeItemId: string): Promise<string[]> {
+    const associations = await db
+      .select({ teamId: aiKnowledgeItemTeams.teamId })
+      .from(aiKnowledgeItemTeams)
+      .where(eq(aiKnowledgeItemTeams.knowledgeItemId, knowledgeItemId));
+    return associations.map(a => a.teamId);
   }
 
   // AI Knowledge Files methods

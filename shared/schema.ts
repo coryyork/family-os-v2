@@ -1405,6 +1405,14 @@ export const aiKnowledgeItems = pgTable("ai_knowledge_items", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// AI Knowledge Item Teams junction table (many-to-many for team scope)
+export const aiKnowledgeItemTeams = pgTable("ai_knowledge_item_teams", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  knowledgeItemId: varchar("knowledge_item_id").references(() => aiKnowledgeItems.id, { onDelete: 'cascade' }).notNull(),
+  teamId: varchar("team_id").references(() => teams.id, { onDelete: 'cascade' }).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // AI Knowledge Files table
 export const aiKnowledgeFiles = pgTable("ai_knowledge_files", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -1542,6 +1550,19 @@ export const insertAIKnowledgeItemSchema = createInsertSchema(aiKnowledgeItems).
 
 export type AIKnowledgeItem = typeof aiKnowledgeItems.$inferSelect;
 export type InsertAIKnowledgeItem = z.infer<typeof insertAIKnowledgeItemSchema>;
+
+// AI Knowledge Item Teams schema and types (junction table)
+export const insertAIKnowledgeItemTeamSchema = createInsertSchema(aiKnowledgeItemTeams).omit({
+  id: true,
+  createdAt: true,
+});
+export type AIKnowledgeItemTeam = typeof aiKnowledgeItemTeams.$inferSelect;
+export type InsertAIKnowledgeItemTeam = z.infer<typeof insertAIKnowledgeItemTeamSchema>;
+
+// Extended type for knowledge items with their team associations
+export type AIKnowledgeItemWithTeams = AIKnowledgeItem & {
+  teamIds: string[];
+};
 
 // AI Knowledge Files schema and types
 export const insertAIKnowledgeFileSchema = createInsertSchema(aiKnowledgeFiles).omit({

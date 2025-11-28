@@ -6659,7 +6659,7 @@ export function registerRoutes(app: Express): Server {
     try {
       const userId = req.user!.id;
       const companyId = req.user!.companyId;
-      const { scope, teamId } = req.query;
+      const { scope, teamId, withTeams } = req.query;
       
       const filters: any = {};
       
@@ -6677,8 +6677,28 @@ export function registerRoutes(app: Express): Server {
         filters.companyId = companyId;
       }
       
-      const items = await storage.listKnowledgeItems(filters);
-      res.json(items);
+      // Return items with team associations if requested
+      if (withTeams === "true") {
+        const items = await storage.listKnowledgeItemsWithTeams(filters);
+        res.json(items);
+      } else {
+        const items = await storage.listKnowledgeItems(filters);
+        res.json(items);
+      }
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Get knowledge item with team associations
+  app.get("/api/ai/knowledge/:id", requireAuth, async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const item = await storage.getKnowledgeItemWithTeams(id);
+      if (!item) {
+        return res.status(404).json({ message: "Knowledge item not found" });
+      }
+      res.json(item);
     } catch (error) {
       next(error);
     }
@@ -6690,16 +6710,22 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       const companyId = req.user!.companyId;
       
-      const validatedItem = insertAIKnowledgeItemSchema.parse(req.body);
+      const { teamIds, ...itemData } = req.body;
+      const validatedItem = insertAIKnowledgeItemSchema.parse(itemData);
       
       // Set appropriate IDs based on scope
       if (validatedItem.scope === "company") {
         validatedItem.companyId = companyId;
       } else if (validatedItem.scope === "private") {
         validatedItem.userId = userId;
+      } else if (validatedItem.scope === "team") {
+        // For team scope, companyId should also be set for filtering
+        validatedItem.companyId = companyId;
       }
       
-      const item = await storage.createKnowledgeItem(validatedItem);
+      // Pass teamIds for multi-team association
+      const teamIdsArray = Array.isArray(teamIds) ? teamIds : (teamIds ? [teamIds] : undefined);
+      const item = await storage.createKnowledgeItem(validatedItem, teamIdsArray);
       res.status(201).json(item);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -6726,8 +6752,14 @@ export function registerRoutes(app: Express): Server {
         return res.status(403).json({ message: "Access denied" });
       }
       
-      const updates = req.body;
-      const updated = await storage.updateKnowledgeItem(id, updates);
+      const { teamIds, ...updates } = req.body;
+      
+      // Pass teamIds for multi-team association update
+      const teamIdsArray = teamIds !== undefined 
+        ? (Array.isArray(teamIds) ? teamIds : [teamIds])
+        : undefined;
+      
+      const updated = await storage.updateKnowledgeItem(id, updates, teamIdsArray);
       res.json(updated);
     } catch (error) {
       next(error);
