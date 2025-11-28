@@ -16,6 +16,7 @@ import { promisify } from "util";
 import * as QRCode from "qrcode";
 import { sendInvitationEmail } from "./email";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
+import { metricReminderScheduler } from "./metric-reminder-scheduler";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { ObjectPermission } from "./objectAcl";
 import OpenAI from "openai";
@@ -5176,6 +5177,18 @@ export function registerRoutes(app: Express): Server {
       res.json({ message: "Milestone reminder test completed successfully" });
     } catch (error) {
       console.error('❌ Manual milestone reminder test failed:', error);
+      next(error);
+    }
+  });
+
+  // Admin endpoint to test daily metric reminder system
+  app.post("/api/admin/test-metric-reminders", requireAuth, async (req, res, next) => {
+    try {
+      console.log('🧪 Manual metric reminder test triggered by:', req.user?.name);
+      await metricReminderScheduler.triggerManually();
+      res.json({ message: "Metric reminder test completed successfully" });
+    } catch (error) {
+      console.error('❌ Manual metric reminder test failed:', error);
       next(error);
     }
   });

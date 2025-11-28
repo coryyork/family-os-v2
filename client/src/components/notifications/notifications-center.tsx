@@ -199,6 +199,11 @@ interface NotificationItemProps {
 
 // Helper function to generate navigation URLs based on notification type and related entity
 const getNotificationUrl = (notification: Notification): string | null => {
+  // For scorecard/metric reminders, always go to my-day-zero page (no specific entity ID needed)
+  if (notification.type === 'metric_reminder') {
+    return '/my-day-zero';
+  }
+  
   if (!notification.relatedEntityId || !notification.relatedEntityType) {
     return null;
   }
@@ -210,6 +215,8 @@ const getNotificationUrl = (notification: Notification): string | null => {
       return `/issues/${notification.relatedEntityId}`;
     case 'goal':
       return `/goals/${notification.relatedEntityId}`;
+    case 'scorecard':
+      return '/my-day-zero';
     default:
       return null;
   }

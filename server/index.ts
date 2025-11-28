@@ -3,6 +3,7 @@ import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { recurringTodoScheduler } from "./recurring-todo-scheduler";
+import { metricReminderScheduler } from "./metric-reminder-scheduler";
 
 // Validate required environment variables before starting
 function validateEnvironment() {
@@ -56,6 +57,17 @@ async function initializeSchedulersAsync() {
     console.error('❌ Failed to initialize recurring todo scheduler:', error);
     // Don't fail the server startup for scheduler issues
   }
+
+  // Initialize and start metric reminder scheduler
+  try {
+    await new Promise(resolve => setTimeout(resolve, 100)); // Small delay between initializations
+    metricReminderScheduler.initialize();
+    metricReminderScheduler.start();
+    log('📊 Metric reminder scheduler initialized and started successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize metric reminder scheduler:', error);
+    // Don't fail the server startup for scheduler issues
+  }
   
   log('✅ All schedulers initialized successfully');
 }
@@ -86,6 +98,7 @@ process.on('uncaughtException', (error) => {
   console.error('Uncaught Exception:', error);
   milestoneReminderScheduler.stop();
   recurringTodoScheduler.stop();
+  metricReminderScheduler.stop();
   process.exit(1);
 });
 
@@ -93,6 +106,7 @@ process.on('unhandledRejection', (reason, promise) => {
   console.error('Unhandled Rejection at:', promise, 'reason:', reason);
   milestoneReminderScheduler.stop();
   recurringTodoScheduler.stop();
+  metricReminderScheduler.stop();
   process.exit(1);
 });
 
@@ -101,6 +115,7 @@ process.on('SIGINT', () => {
   console.log('Received SIGINT, shutting down gracefully...');
   milestoneReminderScheduler.stop();
   recurringTodoScheduler.stop();
+  metricReminderScheduler.stop();
   process.exit(0);
 });
 
@@ -108,6 +123,7 @@ process.on('SIGTERM', () => {
   console.log('Received SIGTERM, shutting down gracefully...');
   milestoneReminderScheduler.stop();
   recurringTodoScheduler.stop();
+  metricReminderScheduler.stop();
   process.exit(0);
 });
 

@@ -519,3 +519,103 @@ DayZero.TEAM`;
     html,
   });
 }
+
+interface DailyMetricInfo {
+  id: string;
+  title: string;
+  description: string | null;
+  teamId: string | null;
+}
+
+export async function sendDailyMetricReminderEmail(
+  userEmail: string,
+  userName: string,
+  metrics: DailyMetricInfo[]
+): Promise<boolean> {
+  const primaryDomain = process.env.REPLIT_DOMAINS 
+    ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
+    : 'your-app.replit.app';
+  
+  const baseUrl = process.env.REPLIT_DOMAINS 
+    ? `https://${primaryDomain}` 
+    : 'http://localhost:5000';
+
+  const scorecardUrl = `${baseUrl}/my-day-zero`;
+  const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+
+  const subject = `📊 Daily Metrics Reminder - ${metrics.length} metric${metrics.length > 1 ? 's' : ''} to update`;
+
+  const metricListText = metrics.map((m, i) => `${i + 1}. ${m.title}${m.description ? ` - ${m.description}` : ''}`).join('\n');
+  
+  const text = `Hi ${userName},
+
+This is your daily reminder to update your scorecard metrics for ${today}.
+
+You have ${metrics.length} daily metric${metrics.length > 1 ? 's' : ''} to update:
+
+${metricListText}
+
+Click here to update your metrics:
+${scorecardUrl}
+
+Keeping your metrics up to date helps your team stay aligned and track progress effectively.
+
+Best regards,
+DayZero.TEAM`;
+
+  const metricListHtml = metrics.map((m, i) => `
+    <div style="background: rgba(59, 130, 246, 0.1); border-left: 4px solid #3b82f6; padding: 12px 16px; margin: 10px 0; border-radius: 4px;">
+      <div style="display: flex; align-items: center;">
+        <span style="background: #3b82f6; color: white; border-radius: 50%; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; margin-right: 12px;">${i + 1}</span>
+        <div>
+          <h4 style="margin: 0; color: #60a5fa; font-size: 14px;">${m.title}</h4>
+          ${m.description ? `<p style="margin: 4px 0 0 0; color: #94a3b8; font-size: 12px;">${m.description}</p>` : ''}
+        </div>
+      </div>
+    </div>
+  `).join('');
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: white; border-radius: 12px; overflow: hidden;">
+      <div style="background: linear-gradient(90deg, #f59e0b 0%, #f97316 100%); padding: 20px; text-align: center;">
+        <h1 style="margin: 0; font-size: 24px; color: white;">DayZero.TEAM</h1>
+        <p style="margin: 10px 0 0 0; color: #fef3c7;">Daily Metrics Reminder</p>
+      </div>
+      
+      <div style="padding: 30px;">
+        <p style="color: #e2e8f0; font-size: 16px; margin-top: 0;">Hi ${userName},</p>
+        
+        <p style="color: #e2e8f0;">This is your daily reminder to update your scorecard metrics for <strong>${today}</strong>.</p>
+        
+        <div style="background: rgba(251, 191, 36, 0.1); border: 1px solid #f59e0b; border-radius: 8px; padding: 16px; margin: 20px 0;">
+          <h3 style="color: #fbbf24; margin: 0 0 8px 0; font-size: 16px;">
+            📊 You have ${metrics.length} daily metric${metrics.length > 1 ? 's' : ''} to update:
+          </h3>
+        </div>
+        
+        ${metricListHtml}
+        
+        <div style="text-align: center; margin: 30px 0;">
+          <a href="${scorecardUrl}" style="display: inline-block; background: linear-gradient(90deg, #f59e0b 0%, #f97316 100%); color: white; text-decoration: none; padding: 14px 28px; border-radius: 8px; font-weight: bold; font-size: 16px; box-shadow: 0 4px 6px rgba(0,0,0,0.2);">
+            Update My Metrics Now
+          </a>
+        </div>
+        
+        <p style="color: #94a3b8; font-size: 14px; text-align: center;">
+          Keeping your metrics up to date helps your team stay aligned and track progress effectively.
+        </p>
+        
+        <div style="border-top: 1px solid #374151; margin-top: 30px; padding-top: 20px; text-align: center; color: #64748b; font-size: 12px;">
+          <p style="margin: 0;">This is an automated daily reminder from DayZero.TEAM</p>
+        </div>
+      </div>
+    </div>
+  `;
+
+  return sendEmail({
+    to: userEmail,
+    subject,
+    text,
+    html,
+  });
+}
