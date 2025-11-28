@@ -164,6 +164,7 @@ function parseRelativeDateFromQuery(query: string, userTimezone: string): { star
 }
 
 // Helper function to validate assignee ID
+// Supports: UUID, full name, first name only, last name only, or partial match
 async function validateAssigneeId(assigneeId: string | undefined, defaultUserId: string, companyId: string, storage: any): Promise<string> {
   // If no assigneeId provided or if it's a known placeholder, use the default user
   if (!assigneeId || assigneeId === "your_user_id" || assigneeId === "cory_york") {
@@ -185,16 +186,58 @@ async function validateAssigneeId(assigneeId: string | undefined, defaultUserId:
     }
     return defaultUserId;
   } else {
-    // It's not a UUID - treat it as a name and search for the user by name or username
+    // It's not a UUID - treat it as a name and search for the user
+    // Support: exact match, first name match, last name match, partial name match
     try {
       const users = await storage.getUsersByCompany(companyId);
-      const userByName = users.find((u: any) => 
-        u.name?.toLowerCase() === assigneeId.toLowerCase() ||
-        u.username?.toLowerCase() === assigneeId.toLowerCase()
+      const searchTerm = assigneeId.toLowerCase().trim();
+      
+      // Priority 1: Exact match on full name or username
+      let userByName = users.find((u: any) => 
+        u.name?.toLowerCase() === searchTerm ||
+        u.username?.toLowerCase() === searchTerm
       );
       
+      // Priority 2: First name match (e.g., "Wisdom" matches "Wisdom Obi")
+      if (!userByName) {
+        userByName = users.find((u: any) => {
+          const firstName = u.name?.split(' ')[0]?.toLowerCase();
+          return firstName === searchTerm;
+        });
+        if (userByName) {
+          console.log(`validateAssigneeId: Found user by first name "${assigneeId}" -> ${userByName.id} (${userByName.name})`);
+        }
+      }
+      
+      // Priority 3: Last name match (e.g., "Obi" matches "Wisdom Obi")
+      if (!userByName) {
+        userByName = users.find((u: any) => {
+          const nameParts = u.name?.split(' ') || [];
+          const lastName = nameParts[nameParts.length - 1]?.toLowerCase();
+          return lastName === searchTerm;
+        });
+        if (userByName) {
+          console.log(`validateAssigneeId: Found user by last name "${assigneeId}" -> ${userByName.id} (${userByName.name})`);
+        }
+      }
+      
+      // Priority 4: Partial match - name contains the search term
+      if (!userByName) {
+        const partialMatches = users.filter((u: any) => 
+          u.name?.toLowerCase().includes(searchTerm) ||
+          u.username?.toLowerCase().includes(searchTerm)
+        );
+        // Only use partial match if there's exactly one result to avoid ambiguity
+        if (partialMatches.length === 1) {
+          userByName = partialMatches[0];
+          console.log(`validateAssigneeId: Found user by partial match "${assigneeId}" -> ${userByName.id} (${userByName.name})`);
+        } else if (partialMatches.length > 1) {
+          console.log(`validateAssigneeId: Multiple partial matches for "${assigneeId}": ${partialMatches.map((u: any) => u.name).join(', ')}`);
+        }
+      }
+      
       if (userByName) {
-        console.log(`validateAssigneeId: Found user by name "${assigneeId}" -> ${userByName.id} (${userByName.name})`);
+        console.log(`validateAssigneeId: Successfully resolved "${assigneeId}" -> ${userByName.id} (${userByName.name})`);
         return userByName.id;
       } else {
         console.log(`validateAssigneeId: No user found with name "${assigneeId}", using default user ${defaultUserId}`);
@@ -1039,13 +1082,45 @@ export const aiToolFunctions: ToolFunction[] = [
         if (!params.assigneeId.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)) {
           // Might be a username or name - try to find the user
           const users = await storage.getUsersByCompany(context.companyId);
-          const userByName = users.find((u: any) => 
-            u.name.toLowerCase() === params.assigneeId.toLowerCase() ||
-            u.username.toLowerCase() === params.assigneeId.toLowerCase()
+          const searchTerm = params.assigneeId.toLowerCase().trim();
+          
+          // Priority 1: Exact match on full name or username
+          let userByName = users.find((u: any) => 
+            u.name?.toLowerCase() === searchTerm ||
+            u.username?.toLowerCase() === searchTerm
           );
+          
+          // Priority 2: First name match (e.g., "Wisdom" matches "Wisdom Obi")
+          if (!userByName) {
+            userByName = users.find((u: any) => {
+              const firstName = u.name?.split(' ')[0]?.toLowerCase();
+              return firstName === searchTerm;
+            });
+          }
+          
+          // Priority 3: Last name match
+          if (!userByName) {
+            userByName = users.find((u: any) => {
+              const nameParts = u.name?.split(' ') || [];
+              const lastName = nameParts[nameParts.length - 1]?.toLowerCase();
+              return lastName === searchTerm;
+            });
+          }
+          
+          // Priority 4: Partial match (only if exactly one result)
+          if (!userByName) {
+            const partialMatches = users.filter((u: any) => 
+              u.name?.toLowerCase().includes(searchTerm) ||
+              u.username?.toLowerCase().includes(searchTerm)
+            );
+            if (partialMatches.length === 1) {
+              userByName = partialMatches[0];
+            }
+          }
+          
           if (userByName) {
             assigneeId = userByName.id;
-            console.log(`list_todos: Found user by name "${params.assigneeId}" -> ${assigneeId}`);
+            console.log(`list_todos: Found user by name "${params.assigneeId}" -> ${assigneeId} (${userByName.name})`);
           } else {
             console.log(`list_todos: No user found with name "${params.assigneeId}"`);
             return [];
@@ -1066,7 +1141,7 @@ export const aiToolFunctions: ToolFunction[] = [
         title: { type: "string", description: "Todo title" },
         description: { type: "string", description: "Todo description" },
         teamId: { type: "string", description: "Team ID or team name for the todo (optional - will use user's default team if not specified). You can use team names like 'leadership', 'development', etc." },
-        assigneeId: { type: "string", description: "User ID to assign the todo to" },
+        assigneeId: { type: "string", description: "User ID, first name, full name, or username of the person to assign to. Examples: 'Wisdom', 'John Smith', 'jsmith'. If not specified, assigns to the current user." },
         dueDate: { type: "string", description: "Due date and time in ISO format (YYYY-MM-DDTHH:MM:SS). IMPORTANT: Use the user's local timezone when parsing times - if user says '9:15 AM', format as '2025-10-27T09:15:00' (not UTC). The system will interpret this as local time." },
         priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority: 5=Critical/Highest, 4=High, 3=Medium, 2=Low, 1=Lowest" },
         goalId: { type: "string", description: "Goal ID to link this todo to a specific goal - use list_goals to find goal IDs. This creates a relationship between the todo and goal for better organization." },
@@ -1282,7 +1357,7 @@ export const aiToolFunctions: ToolFunction[] = [
             description: { type: "string", description: "New description for the todo" },
             status: { type: "string", enum: ["not_started", "in_progress", "completed", "on_hold", "blocked"], description: "Todo status: not_started, in_progress, completed, on_hold, blocked" },
             priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority level: 5=Critical/Highest, 4=High, 3=Medium, 2=Low, 1=Lowest" },
-            assigneeId: { type: "string", description: "User ID to assign the todo to" },
+            assigneeId: { type: "string", description: "User ID, first name, full name, or username of the person to assign to. Examples: 'Wisdom', 'John Smith', 'jsmith'." },
             goalId: { type: "string", description: "Goal ID to link this todo to a goal - use list_goals to find goal IDs, or null to unlink from current goal" },
             dueDate: { type: "string", description: "Due date and time in ISO format (YYYY-MM-DDTHH:MM:SS). IMPORTANT: Use the user's local timezone when parsing times. The system will interpret this as local time. Set to null to remove due date." }
           }
@@ -1376,7 +1451,7 @@ export const aiToolFunctions: ToolFunction[] = [
         description: { type: "string", description: "Detailed description of the issue, steps to reproduce, or impact" },
         teamId: { type: "string", description: "Team ID for the issue - use list_teams to find team IDs or use team names like 'leadership', 'development', etc." },
         priority: { type: "string", enum: ["1", "2", "3", "4", "5"], description: "Priority level: 5=Critical/Highest, 4=High, 3=Medium, 2=Low, 1=Lowest" },
-        assigneeId: { type: "string", description: "User ID to assign the issue to" },
+        assigneeId: { type: "string", description: "User ID, first name, full name, or username of the person to assign to. Examples: 'Wisdom', 'John Smith', 'jsmith'. If not specified, assigns to the current user." },
         issueType: { type: "string", enum: ["short_term", "long_term"], description: "Issue type: short_term for immediate fixes, long_term for complex issues requiring extended work. Default is short_term." },
         goalId: { type: "string", description: "Goal ID to link this issue to a specific goal - use list_goals to find goal IDs. This creates a relationship between the issue and goal for better organization." }
       },
