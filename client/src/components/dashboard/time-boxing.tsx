@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Clock, Target, TrendingUp, CheckSquare } from "lucide-react";
 import { useState } from "react";
-import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, parseISO, startOfDay } from "date-fns";
+import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, parseISO, startOfDay, endOfDay, isBefore, isEqual } from "date-fns";
 import { useAuth } from "@/hooks/use-auth";
 
 interface TimeEntry {
@@ -217,8 +217,8 @@ function CombinedRings({
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded-full" style={{ backgroundColor: innerColor }} />
             <div>
-              <div className="text-sm font-semibold">Todos Due Today</div>
-              <div className="text-xs text-muted-foreground">{todosDueToday === 0 ? 'No tasks due' : 'Task completion'}</div>
+              <div className="text-sm font-semibold">Pending Todos</div>
+              <div className="text-xs text-muted-foreground">{todosDueToday === 0 ? 'No tasks pending' : 'Due & overdue'}</div>
             </div>
           </div>
           <div className="text-right">
@@ -300,15 +300,16 @@ export function TimeBoxing() {
     enabled: !!user?.id,
   });
 
-  // Calculate todos due today metrics
-  const todayStart = startOfDay(today);
-  const todosDueToday = userTodos.filter((todo) => {
+  // Calculate todos due today OR overdue (all pending work that needs attention)
+  const todayEnd = endOfDay(today);
+  const todosDueOrOverdue = userTodos.filter((todo) => {
     if (!todo.dueDate) return false;
     const dueDate = typeof todo.dueDate === 'string' ? parseISO(todo.dueDate) : todo.dueDate;
-    return isSameDay(dueDate, todayStart);
+    // Include todos due today or earlier (overdue)
+    return isBefore(dueDate, todayEnd) || isSameDay(dueDate, today);
   });
-  const todosDueTodayCount = todosDueToday.length;
-  const todosCompletedCount = todosDueToday.filter((todo) => todo.status === 'completed').length;
+  const todosDueTodayCount = todosDueOrOverdue.length;
+  const todosCompletedCount = todosDueOrOverdue.filter((todo) => todo.status === 'completed').length;
 
   const totalSeconds = timeBoxingData?.totalSeconds || 0;
   const companyGoalSeconds = timeBoxingData?.companyGoalSeconds || 0;
