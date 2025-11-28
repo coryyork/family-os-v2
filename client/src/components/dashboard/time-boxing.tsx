@@ -83,7 +83,9 @@ function CombinedRings({
   const innerRadius = middleRadius - middleStrokeWidth - 6;
   const innerCircumference = 2 * Math.PI * innerRadius;
   // If no todos due, show as 100% complete (full ring)
-  const innerPercentage = todosDueToday === 0 ? 100 : Math.min((todosCompleted / todosDueToday) * 100, 100);
+  // Fill in 25% chunks for cleaner visual progression
+  const rawPercentage = todosDueToday === 0 ? 100 : (todosCompleted / todosDueToday) * 100;
+  const innerPercentage = rawPercentage >= 100 ? 100 : Math.floor(rawPercentage / 25) * 25;
   const innerOffset = innerCircumference - (innerPercentage / 100) * innerCircumference;
   
   // Calculate colors based on progress
