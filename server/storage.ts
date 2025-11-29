@@ -6,6 +6,7 @@ import {
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees,
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
   processMaps, processStages, processMapTeams, walletPassRegistrations,
+  activityRingChallenges, activityRingChallengeDays, activityRingTrophies,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -58,7 +59,11 @@ import {
   type DailyPulseReport, type InsertDailyPulseReport,
   type ProcessMap, type InsertProcessMap,
   type ProcessStage, type InsertProcessStage,
-  type WalletPassRegistration, type InsertWalletPassRegistration
+  type WalletPassRegistration, type InsertWalletPassRegistration,
+  type ActivityRingChallenge, type InsertActivityRingChallenge,
+  type ActivityRingChallengeDay, type InsertActivityRingChallengeDay,
+  type ActivityRingTrophy, type InsertActivityRingTrophy,
+  type ActivityRingChallengeWithUsers, type ActivityRingTrophyWithDetails
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -574,6 +579,26 @@ export interface IStorage {
   createWalletPassRegistration(data: InsertWalletPassRegistration): Promise<WalletPassRegistration>;
   deleteWalletPassRegistration(deviceLibraryIdentifier: string, passTypeIdentifier: string, serialNumber: string): Promise<void>;
   updateWalletPassRegistrationTag(serialNumber: string, passTypeIdentifier: string, tag: string): Promise<void>;
+  
+  // Activity Ring Challenge methods
+  createActivityRingChallenge(data: InsertActivityRingChallenge): Promise<ActivityRingChallenge>;
+  getActivityRingChallenge(id: string): Promise<ActivityRingChallengeWithUsers | undefined>;
+  getActivityRingChallengesForUser(userId: string, companyId: string, status?: string): Promise<ActivityRingChallengeWithUsers[]>;
+  getPendingChallengesForUser(userId: string): Promise<ActivityRingChallengeWithUsers[]>;
+  getActiveChallengeForUser(userId: string): Promise<ActivityRingChallengeWithUsers | undefined>;
+  hasActiveChallengeBetweenUsers(userId1: string, userId2: string): Promise<boolean>;
+  respondToChallenge(challengeId: string, userId: string, accept: boolean): Promise<ActivityRingChallenge>;
+  updateChallengeDay(challengeId: string, dayNumber: number, data: Partial<InsertActivityRingChallengeDay>): Promise<ActivityRingChallengeDay>;
+  createChallengeDay(data: InsertActivityRingChallengeDay): Promise<ActivityRingChallengeDay>;
+  getChallengeDays(challengeId: string): Promise<ActivityRingChallengeDay[]>;
+  updateChallenge(challengeId: string, updates: Partial<ActivityRingChallenge>): Promise<ActivityRingChallenge>;
+  forfeitChallenge(challengeId: string, forfeitingUserId: string): Promise<ActivityRingChallenge>;
+  completeChallenge(challengeId: string): Promise<ActivityRingChallenge>;
+  
+  // Activity Ring Trophy methods
+  createActivityRingTrophy(data: InsertActivityRingTrophy): Promise<ActivityRingTrophy>;
+  getUserTrophies(userId: string): Promise<ActivityRingTrophyWithDetails[]>;
+  getTrophy(id: string): Promise<ActivityRingTrophyWithDetails | undefined>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -7906,6 +7931,406 @@ export class DatabaseStorage implements IStorage {
         eq(walletPassRegistrations.serialNumber, serialNumber),
         eq(walletPassRegistrations.passTypeIdentifier, passTypeIdentifier)
       ));
+  }
+
+  // Activity Ring Challenge methods
+  async createActivityRingChallenge(data: InsertActivityRingChallenge): Promise<ActivityRingChallenge> {
+    const [challenge] = await db
+      .insert(activityRingChallenges)
+      .values(data)
+      .returning();
+    return challenge;
+  }
+
+  async getActivityRingChallenge(id: string): Promise<ActivityRingChallengeWithUsers | undefined> {
+    const [challenge] = await db
+      .select()
+      .from(activityRingChallenges)
+      .where(eq(activityRingChallenges.id, id));
+    
+    if (!challenge) return undefined;
+    
+    // Get challenger, challengee, and winner user info
+    const [challenger] = await db.select({
+      id: users.id,
+      name: users.name,
+      profilePhotoPath: users.profilePhotoPath
+    }).from(users).where(eq(users.id, challenge.challengerId));
+    
+    const [challengee] = await db.select({
+      id: users.id,
+      name: users.name,
+      profilePhotoPath: users.profilePhotoPath
+    }).from(users).where(eq(users.id, challenge.challengeeId));
+    
+    let winner = null;
+    if (challenge.winnerUserId) {
+      const [winnerResult] = await db.select({
+        id: users.id,
+        name: users.name,
+        profilePhotoPath: users.profilePhotoPath
+      }).from(users).where(eq(users.id, challenge.winnerUserId));
+      winner = winnerResult;
+    }
+    
+    // Get challenge days
+    const days = await db
+      .select()
+      .from(activityRingChallengeDays)
+      .where(eq(activityRingChallengeDays.challengeId, id))
+      .orderBy(asc(activityRingChallengeDays.dayNumber));
+    
+    return {
+      ...challenge,
+      challenger,
+      challengee,
+      winner,
+      days
+    };
+  }
+
+  async getActivityRingChallengesForUser(userId: string, companyId: string, status?: string): Promise<ActivityRingChallengeWithUsers[]> {
+    let whereClause = and(
+      eq(activityRingChallenges.companyId, companyId),
+      or(
+        eq(activityRingChallenges.challengerId, userId),
+        eq(activityRingChallenges.challengeeId, userId)
+      )
+    );
+    
+    if (status) {
+      whereClause = and(
+        whereClause,
+        sql`${activityRingChallenges.status}::text = ${status}`
+      );
+    }
+    
+    const challenges = await db
+      .select()
+      .from(activityRingChallenges)
+      .where(whereClause!)
+      .orderBy(desc(activityRingChallenges.createdAt));
+    
+    // Enrich with user info
+    const enrichedChallenges: ActivityRingChallengeWithUsers[] = [];
+    for (const challenge of challenges) {
+      const enriched = await this.getActivityRingChallenge(challenge.id);
+      if (enriched) {
+        enrichedChallenges.push(enriched);
+      }
+    }
+    
+    return enrichedChallenges;
+  }
+
+  async getPendingChallengesForUser(userId: string): Promise<ActivityRingChallengeWithUsers[]> {
+    const challenges = await db
+      .select()
+      .from(activityRingChallenges)
+      .where(and(
+        eq(activityRingChallenges.challengeeId, userId),
+        sql`${activityRingChallenges.status}::text = 'pending'`
+      ))
+      .orderBy(desc(activityRingChallenges.createdAt));
+    
+    const enrichedChallenges: ActivityRingChallengeWithUsers[] = [];
+    for (const challenge of challenges) {
+      const enriched = await this.getActivityRingChallenge(challenge.id);
+      if (enriched) {
+        enrichedChallenges.push(enriched);
+      }
+    }
+    
+    return enrichedChallenges;
+  }
+
+  async getActiveChallengeForUser(userId: string): Promise<ActivityRingChallengeWithUsers | undefined> {
+    const [challenge] = await db
+      .select()
+      .from(activityRingChallenges)
+      .where(and(
+        or(
+          eq(activityRingChallenges.challengerId, userId),
+          eq(activityRingChallenges.challengeeId, userId)
+        ),
+        sql`${activityRingChallenges.status}::text = 'active'`
+      ));
+    
+    if (!challenge) return undefined;
+    return this.getActivityRingChallenge(challenge.id);
+  }
+
+  async hasActiveChallengeBetweenUsers(userId1: string, userId2: string): Promise<boolean> {
+    const [existing] = await db
+      .select()
+      .from(activityRingChallenges)
+      .where(and(
+        or(
+          and(
+            eq(activityRingChallenges.challengerId, userId1),
+            eq(activityRingChallenges.challengeeId, userId2)
+          ),
+          and(
+            eq(activityRingChallenges.challengerId, userId2),
+            eq(activityRingChallenges.challengeeId, userId1)
+          )
+        ),
+        or(
+          sql`${activityRingChallenges.status}::text = 'pending'`,
+          sql`${activityRingChallenges.status}::text = 'active'`
+        )
+      ));
+    
+    return !!existing;
+  }
+
+  async respondToChallenge(challengeId: string, userId: string, accept: boolean): Promise<ActivityRingChallenge> {
+    const [challenge] = await db
+      .select()
+      .from(activityRingChallenges)
+      .where(eq(activityRingChallenges.id, challengeId));
+    
+    if (!challenge) {
+      throw new Error("Challenge not found");
+    }
+    
+    if (challenge.challengeeId !== userId) {
+      throw new Error("Only the challenged user can respond");
+    }
+    
+    if (challenge.status !== "pending") {
+      throw new Error("Challenge is not pending");
+    }
+    
+    if (accept) {
+      // Calculate start date and end date (5 business days)
+      const startDate = new Date();
+      startDate.setHours(0, 0, 0, 0);
+      
+      // Calculate end date - skip weekends
+      let endDate = new Date(startDate);
+      let businessDaysAdded = 0;
+      while (businessDaysAdded < 5) {
+        endDate.setDate(endDate.getDate() + 1);
+        const dayOfWeek = endDate.getDay();
+        if (dayOfWeek !== 0 && dayOfWeek !== 6) {
+          businessDaysAdded++;
+        }
+      }
+      
+      const [updated] = await db
+        .update(activityRingChallenges)
+        .set({
+          status: "active",
+          startDate,
+          endDate,
+          currentDay: 1,
+          updatedAt: new Date()
+        })
+        .where(eq(activityRingChallenges.id, challengeId))
+        .returning();
+      
+      // Create the 5 challenge day records
+      let currentDate = new Date(startDate);
+      for (let day = 1; day <= 5; day++) {
+        // Skip weekends
+        while (currentDate.getDay() === 0 || currentDate.getDay() === 6) {
+          currentDate.setDate(currentDate.getDate() + 1);
+        }
+        
+        await db.insert(activityRingChallengeDays).values({
+          challengeId,
+          dayNumber: day,
+          challengeDate: new Date(currentDate)
+        });
+        
+        currentDate.setDate(currentDate.getDate() + 1);
+      }
+      
+      return updated;
+    } else {
+      const [updated] = await db
+        .update(activityRingChallenges)
+        .set({
+          status: "declined",
+          updatedAt: new Date()
+        })
+        .where(eq(activityRingChallenges.id, challengeId))
+        .returning();
+      
+      return updated;
+    }
+  }
+
+  async updateChallengeDay(challengeId: string, dayNumber: number, data: Partial<InsertActivityRingChallengeDay>): Promise<ActivityRingChallengeDay> {
+    const [updated] = await db
+      .update(activityRingChallengeDays)
+      .set({ ...data, updatedAt: new Date() })
+      .where(and(
+        eq(activityRingChallengeDays.challengeId, challengeId),
+        eq(activityRingChallengeDays.dayNumber, dayNumber)
+      ))
+      .returning();
+    return updated;
+  }
+
+  async createChallengeDay(data: InsertActivityRingChallengeDay): Promise<ActivityRingChallengeDay> {
+    const [day] = await db
+      .insert(activityRingChallengeDays)
+      .values(data)
+      .returning();
+    return day;
+  }
+
+  async getChallengeDays(challengeId: string): Promise<ActivityRingChallengeDay[]> {
+    return await db
+      .select()
+      .from(activityRingChallengeDays)
+      .where(eq(activityRingChallengeDays.challengeId, challengeId))
+      .orderBy(asc(activityRingChallengeDays.dayNumber));
+  }
+
+  async updateChallenge(challengeId: string, updates: Partial<ActivityRingChallenge>): Promise<ActivityRingChallenge> {
+    const [updated] = await db
+      .update(activityRingChallenges)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(activityRingChallenges.id, challengeId))
+      .returning();
+    return updated;
+  }
+
+  async forfeitChallenge(challengeId: string, forfeitingUserId: string): Promise<ActivityRingChallenge> {
+    const [challenge] = await db
+      .select()
+      .from(activityRingChallenges)
+      .where(eq(activityRingChallenges.id, challengeId));
+    
+    if (!challenge) {
+      throw new Error("Challenge not found");
+    }
+    
+    // Determine winner (the other person)
+    const winnerId = challenge.challengerId === forfeitingUserId 
+      ? challenge.challengeeId 
+      : challenge.challengerId;
+    
+    const [updated] = await db
+      .update(activityRingChallenges)
+      .set({
+        status: "cancelled",
+        winnerUserId: winnerId,
+        updatedAt: new Date()
+      })
+      .where(eq(activityRingChallenges.id, challengeId))
+      .returning();
+    
+    return updated;
+  }
+
+  async completeChallenge(challengeId: string): Promise<ActivityRingChallenge> {
+    const [challenge] = await db
+      .select()
+      .from(activityRingChallenges)
+      .where(eq(activityRingChallenges.id, challengeId));
+    
+    if (!challenge) {
+      throw new Error("Challenge not found");
+    }
+    
+    // Calculate winner based on scores
+    let winnerId: string | null = null;
+    let isTie = false;
+    
+    if (challenge.challengerScore! > challenge.challengeeScore!) {
+      winnerId = challenge.challengerId;
+    } else if (challenge.challengeeScore! > challenge.challengerScore!) {
+      winnerId = challenge.challengeeId;
+    } else {
+      // It's a tie - check if both completed all rings every day
+      if (challenge.tieCount === 5) {
+        isTie = true; // Both get shared victory trophies
+      } else if (challenge.challengerScore! === challenge.challengeeScore!) {
+        isTie = true;
+      }
+    }
+    
+    const [updated] = await db
+      .update(activityRingChallenges)
+      .set({
+        status: "completed",
+        winnerUserId: winnerId,
+        isTie,
+        updatedAt: new Date()
+      })
+      .where(eq(activityRingChallenges.id, challengeId))
+      .returning();
+    
+    return updated;
+  }
+
+  // Activity Ring Trophy methods
+  async createActivityRingTrophy(data: InsertActivityRingTrophy): Promise<ActivityRingTrophy> {
+    const [trophy] = await db
+      .insert(activityRingTrophies)
+      .values(data)
+      .returning();
+    return trophy;
+  }
+
+  async getUserTrophies(userId: string): Promise<ActivityRingTrophyWithDetails[]> {
+    const trophies = await db
+      .select()
+      .from(activityRingTrophies)
+      .where(eq(activityRingTrophies.ownerUserId, userId))
+      .orderBy(desc(activityRingTrophies.awardedAt));
+    
+    const enrichedTrophies: ActivityRingTrophyWithDetails[] = [];
+    for (const trophy of trophies) {
+      const [opponent] = await db.select({
+        id: users.id,
+        name: users.name,
+        profilePhotoPath: users.profilePhotoPath
+      }).from(users).where(eq(users.id, trophy.opponentUserId));
+      
+      const [challenge] = await db
+        .select()
+        .from(activityRingChallenges)
+        .where(eq(activityRingChallenges.id, trophy.challengeId));
+      
+      enrichedTrophies.push({
+        ...trophy,
+        opponent,
+        challenge
+      });
+    }
+    
+    return enrichedTrophies;
+  }
+
+  async getTrophy(id: string): Promise<ActivityRingTrophyWithDetails | undefined> {
+    const [trophy] = await db
+      .select()
+      .from(activityRingTrophies)
+      .where(eq(activityRingTrophies.id, id));
+    
+    if (!trophy) return undefined;
+    
+    const [opponent] = await db.select({
+      id: users.id,
+      name: users.name,
+      profilePhotoPath: users.profilePhotoPath
+    }).from(users).where(eq(users.id, trophy.opponentUserId));
+    
+    const [challenge] = await db
+      .select()
+      .from(activityRingChallenges)
+      .where(eq(activityRingChallenges.id, trophy.challengeId));
+    
+    return {
+      ...trophy,
+      opponent,
+      challenge
+    };
   }
 }
 
