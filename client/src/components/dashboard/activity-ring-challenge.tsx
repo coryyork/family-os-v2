@@ -126,7 +126,7 @@ function CreateChallengeDialog({ onClose }: { onClose: () => void }) {
   const [message, setMessage] = useState("");
   
   const { data: companyUsers = [] } = useQuery<User[]>({
-    queryKey: ['/api/users'],
+    queryKey: ['/api/companies/users'],
     enabled: !!user?.companyId,
   });
   
