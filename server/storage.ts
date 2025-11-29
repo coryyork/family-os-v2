@@ -2396,6 +2396,41 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateTodo(id: string, updates: Partial<Todo>): Promise<Todo> {
+    // If goalId is being updated, we need to manage the goalTodos join table
+    if ('goalId' in updates) {
+      // Get the current todo to check if it has an existing goal relationship
+      const [currentTodo] = await db
+        .select({ goalId: todos.goalId })
+        .from(todos)
+        .where(eq(todos.id, id));
+      
+      const oldGoalId = currentTodo?.goalId;
+      const newGoalId = updates.goalId;
+      
+      // Only update goalTodos if the goalId is actually changing
+      if (oldGoalId !== newGoalId) {
+        // Remove old goalTodos entry if there was one
+        if (oldGoalId) {
+          await db.delete(goalTodos).where(
+            and(
+              eq(goalTodos.todoId, id),
+              eq(goalTodos.goalId, oldGoalId)
+            )
+          );
+        }
+        
+        // Add new goalTodos entry if setting a new goal
+        if (newGoalId) {
+          await db
+            .insert(goalTodos)
+            .values({
+              goalId: newGoalId,
+              todoId: id,
+            });
+        }
+      }
+    }
+    
     const [todo] = await db
       .update(todos)
       .set(updates)
