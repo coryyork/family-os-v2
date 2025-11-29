@@ -652,24 +652,24 @@ export default function ScorecardMetricsDashboard() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => goBack(periodType, periodCount)}
-              className="h-8 px-2 touch-manipulation"
-              data-testid={`button-nav-back-${periodType}`}
-            >
-              <ChevronLeft className="h-4 w-4" />
-              <span className="sr-only">Previous</span>
-            </Button>
-            
-            <Button
-              variant="outline"
-              size="sm"
               onClick={() => goForward(periodType, periodCount)}
               disabled={currentOffset === 0}
               className="h-8 px-2 touch-manipulation"
               data-testid={`button-nav-forward-${periodType}`}
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronLeft className="h-4 w-4" />
               <span className="sr-only">Next</span>
+            </Button>
+            
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => goBack(periodType, periodCount)}
+              className="h-8 px-2 touch-manipulation"
+              data-testid={`button-nav-back-${periodType}`}
+            >
+              <ChevronRight className="h-4 w-4" />
+              <span className="sr-only">Previous</span>
             </Button>
             
             <Button
