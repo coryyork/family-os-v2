@@ -1686,7 +1686,7 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/daily/validate", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
-      const user = await storage.getUserById(userId);
+      const user = await storage.getUser(userId);
       
       // Only allow company admins to check API key status
       if (!user || user.role !== 'company_admin') {
@@ -1782,7 +1782,7 @@ export function registerRoutes(app: Express): Server {
       if (recording.ownerId !== userId) {
         // Check if user is team admin for team rooms
         if (room && !room.isPersonal && room.teamId) {
-          const user = await storage.getUserById(userId);
+          const user = await storage.getUser(userId);
           const userTeams = await storage.getUserTeams(userId);
           const hasAccess = userTeams.some(team => team.id === room.teamId);
           
@@ -3788,7 +3788,7 @@ export function registerRoutes(app: Express): Server {
       
       // If querying for another user, verify they are teammates (same company)
       if (queryUserId && queryUserId !== currentUserId) {
-        const targetUser = await storage.getUserById(queryUserId as string);
+        const targetUser = await storage.getUser(queryUserId as string);
         if (!targetUser || targetUser.companyId !== req.user!.companyId) {
           return res.status(403).json({ error: "Not authorized to view this user's data" });
         }
