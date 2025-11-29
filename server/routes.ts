@@ -9858,6 +9858,263 @@ Example output:
       next(error);
     }
   });
+
+  // ============================================
+  // Activity Ring Challenge API Endpoints
+  // ============================================
+
+  // Create a new challenge
+  app.post("/api/activity-challenges", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { challengeeId, message } = req.body;
+      
+      if (!challengeeId) {
+        return res.status(400).json({ error: "challengeeId is required" });
+      }
+      
+      if (challengeeId === user.id) {
+        return res.status(400).json({ error: "You cannot challenge yourself" });
+      }
+      
+      // Check if there's already an active challenge between these users
+      const hasExisting = await storage.hasActiveChallengeBetweenUsers(user.id, challengeeId);
+      if (hasExisting) {
+        return res.status(400).json({ error: "There is already an active or pending challenge between these users" });
+      }
+      
+      // Check if the user already has an active challenge
+      const activeChallenge = await storage.getActiveChallengeForUser(user.id);
+      if (activeChallenge) {
+        return res.status(400).json({ error: "You already have an active challenge. Complete it first." });
+      }
+      
+      // Verify the challengee exists and is in the same company
+      const challengee = await storage.getUser(challengeeId);
+      if (!challengee || challengee.companyId !== user.companyId) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      const challenge = await storage.createActivityRingChallenge({
+        companyId: user.companyId,
+        challengerId: user.id,
+        challengeeId,
+        message: message || null,
+        status: "pending"
+      });
+      
+      // Create a notification for the challengee
+      await storage.createNotification({
+        userId: challengeeId,
+        type: "ring_challenge",
+        title: "New Activity Ring Challenge!",
+        message: `${user.name} has challenged you to a 5-day Activity Ring Challenge!`,
+        link: "/my-day-zero",
+        isRead: false
+      });
+      
+      const enrichedChallenge = await storage.getActivityRingChallenge(challenge.id);
+      res.status(201).json(enrichedChallenge);
+    } catch (error) {
+      console.error("Error creating challenge:", error);
+      next(error);
+    }
+  });
+
+  // Get all challenges for current user
+  app.get("/api/activity-challenges", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { status } = req.query;
+      
+      const challenges = await storage.getActivityRingChallengesForUser(
+        user.id, 
+        user.companyId, 
+        status as string | undefined
+      );
+      
+      res.json(challenges);
+    } catch (error) {
+      console.error("Error fetching challenges:", error);
+      next(error);
+    }
+  });
+
+  // Get pending challenges for current user (where they are the challengee)
+  app.get("/api/activity-challenges/pending", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const challenges = await storage.getPendingChallengesForUser(user.id);
+      res.json(challenges);
+    } catch (error) {
+      console.error("Error fetching pending challenges:", error);
+      next(error);
+    }
+  });
+
+  // Get current user's active challenge
+  app.get("/api/activity-challenges/active", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const challenge = await storage.getActiveChallengeForUser(user.id);
+      res.json(challenge || null);
+    } catch (error) {
+      console.error("Error fetching active challenge:", error);
+      next(error);
+    }
+  });
+
+  // Get specific challenge details
+  app.get("/api/activity-challenges/:id", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      
+      const challenge = await storage.getActivityRingChallenge(id);
+      if (!challenge) {
+        return res.status(404).json({ error: "Challenge not found" });
+      }
+      
+      // Verify user is part of this challenge
+      if (challenge.challengerId !== user.id && challenge.challengeeId !== user.id) {
+        return res.status(403).json({ error: "You are not part of this challenge" });
+      }
+      
+      res.json(challenge);
+    } catch (error) {
+      console.error("Error fetching challenge:", error);
+      next(error);
+    }
+  });
+
+  // Respond to a challenge (accept or decline)
+  app.post("/api/activity-challenges/:id/respond", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      const { accept } = req.body;
+      
+      if (typeof accept !== "boolean") {
+        return res.status(400).json({ error: "accept must be a boolean" });
+      }
+      
+      // Check if the user already has an active challenge
+      if (accept) {
+        const activeChallenge = await storage.getActiveChallengeForUser(user.id);
+        if (activeChallenge) {
+          return res.status(400).json({ error: "You already have an active challenge. Complete it first." });
+        }
+      }
+      
+      const challenge = await storage.respondToChallenge(id, user.id, accept);
+      
+      // Notify the challenger
+      const action = accept ? "accepted" : "declined";
+      await storage.createNotification({
+        userId: challenge.challengerId,
+        type: "ring_challenge",
+        title: `Challenge ${action}`,
+        message: `${user.name} has ${action} your Activity Ring Challenge!`,
+        link: "/my-day-zero",
+        isRead: false
+      });
+      
+      const enrichedChallenge = await storage.getActivityRingChallenge(challenge.id);
+      res.json(enrichedChallenge);
+    } catch (error: any) {
+      if (error.message) {
+        return res.status(400).json({ error: error.message });
+      }
+      console.error("Error responding to challenge:", error);
+      next(error);
+    }
+  });
+
+  // Forfeit a challenge
+  app.post("/api/activity-challenges/:id/forfeit", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      
+      const challenge = await storage.getActivityRingChallenge(id);
+      if (!challenge) {
+        return res.status(404).json({ error: "Challenge not found" });
+      }
+      
+      // Verify user is part of this challenge
+      if (challenge.challengerId !== user.id && challenge.challengeeId !== user.id) {
+        return res.status(403).json({ error: "You are not part of this challenge" });
+      }
+      
+      if (challenge.status !== "active" && challenge.status !== "pending") {
+        return res.status(400).json({ error: "Cannot forfeit this challenge" });
+      }
+      
+      const updated = await storage.forfeitChallenge(id, user.id);
+      
+      // Notify the opponent
+      const opponentId = challenge.challengerId === user.id ? challenge.challengeeId : challenge.challengerId;
+      await storage.createNotification({
+        userId: opponentId,
+        type: "ring_challenge",
+        title: "Opponent Forfeited",
+        message: `${user.name} has forfeited the Activity Ring Challenge. You win!`,
+        link: "/my-day-zero",
+        isRead: false
+      });
+      
+      // Create trophy for the winner
+      const opponent = await storage.getUser(opponentId);
+      await storage.createActivityRingTrophy({
+        ownerUserId: opponentId,
+        challengeId: id,
+        opponentUserId: user.id,
+        opponentNameSnapshot: user.name,
+        trophyType: "solo_win"
+      });
+      
+      const enrichedChallenge = await storage.getActivityRingChallenge(updated.id);
+      res.json(enrichedChallenge);
+    } catch (error) {
+      console.error("Error forfeiting challenge:", error);
+      next(error);
+    }
+  });
+
+  // Get user's trophies
+  app.get("/api/activity-trophies", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const trophies = await storage.getUserTrophies(user.id);
+      res.json(trophies);
+    } catch (error) {
+      console.error("Error fetching trophies:", error);
+      next(error);
+    }
+  });
+
+  // Get a specific trophy
+  app.get("/api/activity-trophies/:id", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      
+      const trophy = await storage.getTrophy(id);
+      if (!trophy) {
+        return res.status(404).json({ error: "Trophy not found" });
+      }
+      
+      // Verify user owns this trophy
+      if (trophy.ownerUserId !== user.id) {
+        return res.status(403).json({ error: "This is not your trophy" });
+      }
+      
+      res.json(trophy);
+    } catch (error) {
+      console.error("Error fetching trophy:", error);
+      next(error);
+    }
+  });
   
   return httpServer;
 }
