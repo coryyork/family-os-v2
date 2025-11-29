@@ -134,11 +134,7 @@ function CreateChallengeDialog({ onClose }: { onClose: () => void }) {
   
   const createMutation = useMutation({
     mutationFn: async (data: { challengeeId: string; message?: string }) => {
-      return await apiRequest("/api/activity-challenges", {
-        method: "POST",
-        body: JSON.stringify(data),
-        headers: { "Content-Type": "application/json" }
-      });
+      return await apiRequest("POST", "/api/activity-challenges", data);
     },
     onSuccess: () => {
       toast({ title: "Challenge sent!", description: "Your opponent will be notified." });
@@ -220,11 +216,7 @@ function PendingChallengeBanner({ challenge }: { challenge: Challenge }) {
   
   const respondMutation = useMutation({
     mutationFn: async (accept: boolean) => {
-      return await apiRequest(`/api/activity-challenges/${challenge.id}/respond`, {
-        method: "POST",
-        body: JSON.stringify({ accept }),
-        headers: { "Content-Type": "application/json" }
-      });
+      return await apiRequest("POST", `/api/activity-challenges/${challenge.id}/respond`, { accept });
     },
     onSuccess: (_, accept) => {
       toast({ 
@@ -297,10 +289,7 @@ function ActiveChallengeTracker({ challenge }: { challenge: Challenge }) {
   
   const forfeitMutation = useMutation({
     mutationFn: async () => {
-      return await apiRequest(`/api/activity-challenges/${challenge.id}/forfeit`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" }
-      });
+      return await apiRequest("POST", `/api/activity-challenges/${challenge.id}/forfeit`, {});
     },
     onSuccess: () => {
       toast({ title: "Challenge forfeited", description: "You've forfeited the challenge." });
