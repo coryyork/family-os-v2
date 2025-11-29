@@ -686,13 +686,26 @@ export default function MeetingRoomPage() {
               {/* Content Sections */}
               <div className="flex-1 overflow-auto p-3 sm:p-4">
                 <div className="h-full flex flex-col gap-4">
+                  {/* Mobile Agenda Toggle Button */}
+                  <div className="md:hidden">
+                    <Button
+                      variant="outline"
+                      onClick={() => setIsMobileAgendaOpen(true)}
+                      className="w-full flex items-center justify-center gap-2"
+                      data-testid="button-open-mobile-agenda"
+                    >
+                      <Menu className="h-4 w-4" />
+                      View Agenda
+                    </Button>
+                  </div>
+
                   {/* Top Section - Agenda and Team Data */}
-                  <div className="w-full min-h-[500px]">
+                  <div className="w-full min-h-[400px] md:min-h-[500px]">
                     <Card className="h-full">
                       <CardContent className="p-0 h-full">
-                        <div className="flex h-full flex-row min-h-[500px]">
-                          {/* Agenda Sidebar - Always visible */}
-                          <div className="w-72 sm:w-80 xl:w-96 border-r h-full shrink-0 bg-card">
+                        <div className="flex h-full flex-col md:flex-row min-h-[400px] md:min-h-[500px]">
+                          {/* Agenda Sidebar - Hidden on mobile, visible on desktop */}
+                          <div className="hidden md:block w-72 md:w-80 xl:w-96 border-r h-full shrink-0 bg-card">
                             <AgendaSidebar 
                               meeting={meeting} 
                               sectionTimings={sectionTimings}
@@ -704,8 +717,22 @@ export default function MeetingRoomPage() {
                             />
                           </div>
                           
-                          {/* Team Data Section - Full width on mobile, flex-1 on desktop to take remaining space */}
-                          <div className="w-full flex-1 p-4 overflow-auto">
+                          {/* Mobile Agenda Overlay */}
+                          <AgendaSidebar 
+                            meeting={meeting} 
+                            sectionTimings={sectionTimings}
+                            currentViewSection={activeAgendaItem || currentViewSection}
+                            onSectionChange={(section) => {
+                              handleSectionChange(section);
+                              setIsMobileAgendaOpen(false);
+                            }}
+                            isMobileOpen={isMobileAgendaOpen}
+                            onMobileClose={() => setIsMobileAgendaOpen(false)}
+                            className="md:hidden"
+                          />
+                          
+                          {/* Team Data Section - Full width on mobile, flex-1 on desktop */}
+                          <div className="w-full flex-1 p-3 md:p-4 overflow-auto">
                             {(() => {
                               // Add window debugging
                               if (typeof window !== 'undefined') {
@@ -753,9 +780,19 @@ export default function MeetingRoomPage() {
                                 );
                               } else {
                                 return (
-                                  <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground">
+                                  <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground p-4">
                                     <ClipboardList className="h-12 w-12 mb-4 opacity-50" />
-                                    <p>Select an agenda item to view details</p>
+                                    <p className="mb-3">Select an agenda item to view details</p>
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => setIsMobileAgendaOpen(true)}
+                                      className="md:hidden"
+                                      data-testid="button-open-agenda-empty-state"
+                                    >
+                                      <Menu className="h-4 w-4 mr-2" />
+                                      Open Agenda
+                                    </Button>
                                   </div>
                                 );
                               }
