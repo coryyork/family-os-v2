@@ -11,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal, RefreshCw, Archive, Timer, Mic, Search, Users, Target } from "lucide-react";
+import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal, RefreshCw, Archive, Timer, Mic, Search, Users, Target, Building2 } from "lucide-react";
 import { Todo } from "@shared/schema";
 import { Link } from "wouter";
 import { format, addDays, addWeeks, setHours, setMinutes, nextMonday } from "date-fns";
@@ -724,9 +724,20 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                            title={todo.title}>
                           {todo.title}
                         </p>
-                        {/* Badges row for Team/Goal/Limitless/Recurring */}
-                        {((todo as any).teamName || (todo as any).goalTitle || todo.limitlessLifelogId || (todo.recurrenceType && todo.recurrenceType !== 'none')) && (
+                        {/* Badges row for Team/Goal/Company Goal/Limitless/Recurring */}
+                        {((todo as any).teamName || (todo as any).goalTitle || (todo as any).goalPriority === "company" || todo.limitlessLifelogId || (todo.recurrenceType && todo.recurrenceType !== 'none')) && (
                           <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                            {(todo as any).goalPriority === "company" && (
+                              <Badge 
+                                variant="default" 
+                                className="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs"
+                                title="Company Goal"
+                                data-testid={`badge-company-goal-mobile-${index}`}
+                              >
+                                <Building2 className="h-3 w-3" />
+                                Company
+                              </Badge>
+                            )}
                             {(todo as any).teamName && (
                               <Badge 
                                 variant="outline" 
@@ -1107,9 +1118,20 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                            title={todo.title}>
                           {todo.title}
                         </p>
-                        {/* Badges row for Team/Goal/Limitless/Recurring */}
-                        {((todo as any).teamName || (todo as any).goalTitle || todo.limitlessLifelogId || (todo.recurrenceType && todo.recurrenceType !== 'none')) && (
+                        {/* Badges row for Team/Goal/Company Goal/Limitless/Recurring */}
+                        {((todo as any).teamName || (todo as any).goalTitle || (todo as any).goalPriority === "company" || todo.limitlessLifelogId || (todo.recurrenceType && todo.recurrenceType !== 'none')) && (
                           <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                            {(todo as any).goalPriority === "company" && (
+                              <Badge 
+                                variant="default" 
+                                className="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs"
+                                title="Company Goal"
+                                data-testid={`badge-company-goal-${index}`}
+                              >
+                                <Building2 className="h-3 w-3" />
+                                Company
+                              </Badge>
+                            )}
                             {(todo as any).teamName && (
                               <Badge 
                                 variant="outline" 
