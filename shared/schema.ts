@@ -1940,3 +1940,176 @@ export const insertRecordingSchema = createInsertSchema(recordings).omit({
 
 export type Recording = typeof recordings.$inferSelect;
 export type InsertRecording = z.infer<typeof insertRecordingSchema>;
+
+// Activity Ring Challenge Enums
+export const challengeStatusEnum = pgEnum("challenge_status", ["pending", "active", "declined", "cancelled", "completed"]);
+export const trophyTypeEnum = pgEnum("trophy_type", ["win", "shared_victory"]);
+
+// Activity Ring Challenges table
+export const activityRingChallenges = pgTable("activity_ring_challenges", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  companyId: varchar("company_id").references(() => companies.id).notNull(),
+  challengerId: varchar("challenger_id").references(() => users.id).notNull(), // User who initiated the challenge
+  challengeeId: varchar("challengee_id").references(() => users.id).notNull(), // User who was challenged
+  status: challengeStatusEnum("status").default("pending").notNull(),
+  startDate: timestamp("start_date"), // Set when challenge is accepted
+  endDate: timestamp("end_date"), // 5 business days from start
+  currentDay: integer("current_day").default(0), // 1-5, tracking which business day
+  challengerScore: integer("challenger_score").default(0), // Days won
+  challengeeScore: integer("challengee_score").default(0), // Days won
+  tieCount: integer("tie_count").default(0), // Days where both closed all rings
+  winnerUserId: varchar("winner_user_id").references(() => users.id), // Set when challenge completes
+  isTie: boolean("is_tie").default(false), // True if both users completed all rings every day
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => ({
+  // Index for efficient querying by participants
+  challengerIdIdx: sql`CREATE INDEX IF NOT EXISTS "activity_ring_challenges_challenger_id_idx" ON "activity_ring_challenges" ("challenger_id")`,
+  challengeeIdIdx: sql`CREATE INDEX IF NOT EXISTS "activity_ring_challenges_challengee_id_idx" ON "activity_ring_challenges" ("challengee_id")`,
+  statusIdx: sql`CREATE INDEX IF NOT EXISTS "activity_ring_challenges_status_idx" ON "activity_ring_challenges" ("status")`,
+}));
+
+// Activity Ring Challenge Days table - tracks daily results
+export const activityRingChallengeDays = pgTable("activity_ring_challenge_days", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  challengeId: varchar("challenge_id").references(() => activityRingChallenges.id, { onDelete: "cascade" }).notNull(),
+  dayNumber: integer("day_number").notNull(), // 1-5
+  challengeDate: timestamp("challenge_date").notNull(), // The actual date this day represents
+  // Challenger ring data (percentage 0-100 for each ring)
+  challengerTotalTimePercent: integer("challenger_total_time_percent").default(0),
+  challengerCompanyGoalsPercent: integer("challenger_company_goals_percent").default(0),
+  challengerTodosPercent: integer("challenger_todos_percent").default(0),
+  challengerClosedAll: boolean("challenger_closed_all").default(false), // True if all 3 rings at 100%
+  // Challengee ring data
+  challengeeTotalTimePercent: integer("challengee_total_time_percent").default(0),
+  challengeeCompanyGoalsPercent: integer("challengee_company_goals_percent").default(0),
+  challengeeTodosPercent: integer("challengee_todos_percent").default(0),
+  challengeeClosedAll: boolean("challengee_closed_all").default(false), // True if all 3 rings at 100%
+  // Winner for this day
+  dayWinnerUserId: varchar("day_winner_user_id").references(() => users.id), // null if tie
+  isTie: boolean("is_tie").default(false), // True if both closed all rings
+  isEvaluated: boolean("is_evaluated").default(false), // True once day has been scored
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => ({
+  // Unique constraint - one record per challenge per day
+  uniqueChallengeDay: unique().on(table.challengeId, table.dayNumber),
+  challengeIdIdx: sql`CREATE INDEX IF NOT EXISTS "activity_ring_challenge_days_challenge_id_idx" ON "activity_ring_challenge_days" ("challenge_id")`,
+}));
+
+// Activity Ring Trophies table - awarded to winners
+export const activityRingTrophies = pgTable("activity_ring_trophies", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  ownerUserId: varchar("owner_user_id").references(() => users.id).notNull(),
+  challengeId: varchar("challenge_id").references(() => activityRingChallenges.id, { onDelete: "cascade" }).notNull(),
+  opponentUserId: varchar("opponent_user_id").references(() => users.id).notNull(),
+  opponentName: text("opponent_name").notNull(), // Snapshot of opponent's name at time of challenge
+  trophyType: trophyTypeEnum("trophy_type").default("win").notNull(),
+  finalScore: text("final_score").notNull(), // e.g., "4-1" or "5-5 (shared victory)"
+  awardedAt: timestamp("awarded_at").defaultNow(),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  ownerUserIdIdx: sql`CREATE INDEX IF NOT EXISTS "activity_ring_trophies_owner_user_id_idx" ON "activity_ring_trophies" ("owner_user_id")`,
+  challengeIdIdx: sql`CREATE INDEX IF NOT EXISTS "activity_ring_trophies_challenge_id_idx" ON "activity_ring_trophies" ("challenge_id")`,
+}));
+
+// Activity Ring Challenge Relations
+export const activityRingChallengesRelations = relations(activityRingChallenges, ({ one, many }) => ({
+  company: one(companies, {
+    fields: [activityRingChallenges.companyId],
+    references: [companies.id],
+  }),
+  challenger: one(users, {
+    fields: [activityRingChallenges.challengerId],
+    references: [users.id],
+    relationName: "challengerRelation",
+  }),
+  challengee: one(users, {
+    fields: [activityRingChallenges.challengeeId],
+    references: [users.id],
+    relationName: "challengeeRelation",
+  }),
+  winner: one(users, {
+    fields: [activityRingChallenges.winnerUserId],
+    references: [users.id],
+    relationName: "winnerRelation",
+  }),
+  days: many(activityRingChallengeDays),
+  trophies: many(activityRingTrophies),
+}));
+
+export const activityRingChallengeDaysRelations = relations(activityRingChallengeDays, ({ one }) => ({
+  challenge: one(activityRingChallenges, {
+    fields: [activityRingChallengeDays.challengeId],
+    references: [activityRingChallenges.id],
+  }),
+  dayWinner: one(users, {
+    fields: [activityRingChallengeDays.dayWinnerUserId],
+    references: [users.id],
+  }),
+}));
+
+export const activityRingTrophiesRelations = relations(activityRingTrophies, ({ one }) => ({
+  owner: one(users, {
+    fields: [activityRingTrophies.ownerUserId],
+    references: [users.id],
+    relationName: "trophyOwnerRelation",
+  }),
+  challenge: one(activityRingChallenges, {
+    fields: [activityRingTrophies.challengeId],
+    references: [activityRingChallenges.id],
+  }),
+  opponent: one(users, {
+    fields: [activityRingTrophies.opponentUserId],
+    references: [users.id],
+    relationName: "trophyOpponentRelation",
+  }),
+}));
+
+// Activity Ring Challenge schemas and types
+export const insertActivityRingChallengeSchema = createInsertSchema(activityRingChallenges).omit({
+  id: true,
+  status: true,
+  startDate: true,
+  endDate: true,
+  currentDay: true,
+  challengerScore: true,
+  challengeeScore: true,
+  tieCount: true,
+  winnerUserId: true,
+  isTie: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertActivityRingChallengeDaySchema = createInsertSchema(activityRingChallengeDays).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertActivityRingTrophySchema = createInsertSchema(activityRingTrophies).omit({
+  id: true,
+  awardedAt: true,
+  createdAt: true,
+});
+
+export type ActivityRingChallenge = typeof activityRingChallenges.$inferSelect;
+export type InsertActivityRingChallenge = z.infer<typeof insertActivityRingChallengeSchema>;
+export type ActivityRingChallengeDay = typeof activityRingChallengeDays.$inferSelect;
+export type InsertActivityRingChallengeDay = z.infer<typeof insertActivityRingChallengeDaySchema>;
+export type ActivityRingTrophy = typeof activityRingTrophies.$inferSelect;
+export type InsertActivityRingTrophy = z.infer<typeof insertActivityRingTrophySchema>;
+
+// Extended types for challenges with user info
+export type ActivityRingChallengeWithUsers = ActivityRingChallenge & {
+  challenger: Pick<User, 'id' | 'name' | 'profilePhotoPath'>;
+  challengee: Pick<User, 'id' | 'name' | 'profilePhotoPath'>;
+  winner?: Pick<User, 'id' | 'name' | 'profilePhotoPath'> | null;
+  days?: ActivityRingChallengeDay[];
+};
+
+export type ActivityRingTrophyWithDetails = ActivityRingTrophy & {
+  opponent: Pick<User, 'id' | 'name' | 'profilePhotoPath'>;
+  challenge?: ActivityRingChallenge;
+};
