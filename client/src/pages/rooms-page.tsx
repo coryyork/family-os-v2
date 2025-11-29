@@ -405,24 +405,9 @@ function RoomsPageContent() {
                       Open in New Tab
                     </Button>
                   </div>
-                  <div className="pt-2 border-t">
-                    <Button
-                      onClick={() => recreatePersonalRoomMutation.mutate()}
-                      disabled={recreatePersonalRoomMutation.isPending}
-                      variant="outline"
-                      size="sm"
-                      className="w-full text-xs"
-                      data-testid="button-recreate-personal-room"
-                    >
-                      <Circle className="h-3 w-3 mr-2 fill-red-500 text-red-500" />
-                      {recreatePersonalRoomMutation.isPending 
-                        ? "Recreating room..." 
-                        : "Recreate room with recording enabled"}
-                    </Button>
-                    <p className="text-xs text-muted-foreground mt-2 text-center">
-                      Click to enable recording in your personal room
-                    </p>
-                  </div>
+                  <p className="text-xs text-muted-foreground text-center">
+                    Recording controls are available inside the meeting room
+                  </p>
                 </div>
               </CardContent>
             </Card>
