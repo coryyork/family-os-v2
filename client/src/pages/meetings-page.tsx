@@ -221,7 +221,7 @@ export default function MeetingsPage() {
     }
   };
 
-  if (teamsLoading || !selectedTeamId) {
+  if (teamsLoading) {
     return (
       <div className="flex h-screen overflow-hidden bg-background">
         <Sidebar 
@@ -234,6 +234,26 @@ export default function MeetingsPage() {
           <div className="text-center">
             <Video className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
             <h3 className="text-lg font-medium text-muted-foreground">Loading meetings...</h3>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!selectedTeamId) {
+    return (
+      <div className="flex h-screen overflow-hidden bg-background">
+        <Sidebar 
+          user={user} 
+          teams={teams || []} 
+          selectedTeamId={selectedTeamId} 
+          onTeamChange={handleTeamChange}
+        />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center">
+            <Users className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
+            <h3 className="text-lg font-medium text-foreground mb-2">No Team Selected</h3>
+            <p className="text-muted-foreground">Please select a team from the sidebar to view meetings.</p>
           </div>
         </div>
       </div>
