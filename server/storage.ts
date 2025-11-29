@@ -2769,14 +2769,17 @@ export class DatabaseStorage implements IStorage {
     // Combine titles with " / " separator
     const combinedTitle = targetIssue.title + " / " + sourceIssue.title;
     
-    // Combine descriptions
-    let combinedDescription = targetIssue.description || "";
-    if (sourceIssue.description) {
-      if (combinedDescription) {
-        combinedDescription += "\n\n--- Merged from: " + sourceIssue.title + " ---\n\n" + sourceIssue.description;
-      } else {
-        combinedDescription = "--- Merged from: " + sourceIssue.title + " ---\n\n" + sourceIssue.description;
-      }
+    // Combine descriptions - target description above, source description below
+    let combinedDescription = "";
+    if (targetIssue.description && sourceIssue.description) {
+      // Both have descriptions - combine with separator
+      combinedDescription = targetIssue.description + "\n\n---\n\n" + sourceIssue.description;
+    } else if (targetIssue.description) {
+      // Only target has description
+      combinedDescription = targetIssue.description;
+    } else if (sourceIssue.description) {
+      // Only source has description
+      combinedDescription = sourceIssue.description;
     }
     
     // Update target issue with combined title and description
