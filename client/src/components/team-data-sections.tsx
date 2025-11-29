@@ -244,6 +244,9 @@ function GoalsSection({ goals, stats }: { goals: Goal[]; stats: TeamMeetingData[
 
 // Scorecard Section
 function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; teamId: string }) {
+  // State for period filter (show all or specific period)
+  const [periodFilter, setPeriodFilter] = useState<string>('all');
+  
   // State for date navigation offset per period type
   const [dateOffsets, setDateOffsets] = useState<Record<string, number>>({
     daily: 0,
@@ -412,7 +415,12 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
   }, {} as Record<string, any[]>);
 
   const periodOrder = ['daily', 'weekly', 'monthly', 'quarterly', 'annual'];
-  const sortedPeriods = periodOrder.filter(period => metricsByPeriod[period]?.length > 0);
+  const allAvailablePeriods = periodOrder.filter(period => metricsByPeriod[period]?.length > 0);
+  
+  // Apply period filter - show all or only selected period
+  const sortedPeriods = periodFilter === 'all' 
+    ? allAvailablePeriods 
+    : allAvailablePeriods.filter(period => period === periodFilter);
 
   const getPeriodDisplayName = (period: string) => {
     switch (period) {
@@ -430,11 +438,24 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
           <CardTitle className="flex items-center gap-2">
             <BarChart3 className="h-5 w-5" />
             Team Scorecard
           </CardTitle>
+          <Select value={periodFilter} onValueChange={setPeriodFilter}>
+            <SelectTrigger className="w-[140px] h-9" data-testid="select-period-filter">
+              <SelectValue placeholder="All Periods" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Periods</SelectItem>
+              <SelectItem value="daily">Daily</SelectItem>
+              <SelectItem value="weekly">Weekly</SelectItem>
+              <SelectItem value="monthly">Monthly</SelectItem>
+              <SelectItem value="quarterly">Quarterly</SelectItem>
+              <SelectItem value="annual">Annually</SelectItem>
+            </SelectContent>
+          </Select>
         </CardHeader>
         <CardContent>
           {isLoading ? (
