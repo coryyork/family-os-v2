@@ -650,6 +650,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   inboundEmailEvents: many(inboundEmailEvents),
   createdMeetings: many(meetings, { relationName: "creator" }),
   meetingAttendances: many(meetingAttendees),
+  walletPassRegistrations: many(walletPassRegistrations),
 }));
 
 export const teamsRelations = relations(teams, ({ one, many }) => ({
@@ -1541,6 +1542,22 @@ export const inboundEmailEvents = pgTable("inbound_email_events", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Apple Wallet Pass Registrations table
+export const walletPassRegistrations = pgTable("wallet_pass_registrations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  deviceLibraryIdentifier: text("device_library_identifier").notNull(),
+  pushToken: text("push_token").notNull(),
+  passTypeIdentifier: text("pass_type_identifier").notNull(),
+  serialNumber: text("serial_number").notNull(),
+  authenticationToken: text("authentication_token").notNull(),
+  lastUpdatedTag: text("last_updated_tag"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => ({
+  uniqueDevicePass: unique().on(table.deviceLibraryIdentifier, table.passTypeIdentifier, table.serialNumber),
+}));
+
 // AI Knowledge Items schema and types
 export const insertAIKnowledgeItemSchema = createInsertSchema(aiKnowledgeItems).omit({
   id: true,
@@ -1688,6 +1705,24 @@ export const insertInboundEmailEventSchema = createInsertSchema(inboundEmailEven
 
 export type InboundEmailEvent = typeof inboundEmailEvents.$inferSelect;
 export type InsertInboundEmailEvent = z.infer<typeof insertInboundEmailEventSchema>;
+
+// Wallet Pass Registrations relations
+export const walletPassRegistrationsRelations = relations(walletPassRegistrations, ({ one }) => ({
+  user: one(users, {
+    fields: [walletPassRegistrations.userId],
+    references: [users.id],
+  }),
+}));
+
+// Wallet Pass Registrations schema and types
+export const insertWalletPassRegistrationSchema = createInsertSchema(walletPassRegistrations).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type WalletPassRegistration = typeof walletPassRegistrations.$inferSelect;
+export type InsertWalletPassRegistration = z.infer<typeof insertWalletPassRegistrationSchema>;
 
 // Vision Map relations
 export const visionMapsRelations = relations(visionMaps, ({ one, many }) => ({

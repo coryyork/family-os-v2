@@ -5,7 +5,7 @@ import {
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
   inboundEmailEvents, meetingTypes, meetings, meetingSessions, meetingAttendees,
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
-  processMaps, processStages, processMapTeams,
+  processMaps, processStages, processMapTeams, walletPassRegistrations,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -57,7 +57,8 @@ import {
   type VisionQuarterly, type InsertVisionQuarterly,
   type DailyPulseReport, type InsertDailyPulseReport,
   type ProcessMap, type InsertProcessMap,
-  type ProcessStage, type InsertProcessStage
+  type ProcessStage, type InsertProcessStage,
+  type WalletPassRegistration, type InsertWalletPassRegistration
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -564,6 +565,15 @@ export interface IStorage {
   createProcessMapTeamAssociation(processMapId: string, teamId: string): Promise<void>;
   deleteProcessMapTeamAssociation(processMapId: string, teamId: string): Promise<void>;
   updateProcessMapTeams(processMapId: string, teamIds: string[], companyId: string): Promise<void>;
+  
+  // Apple Wallet Pass Registration methods
+  getWalletPassRegistration(deviceLibraryIdentifier: string, passTypeIdentifier: string, serialNumber: string): Promise<WalletPassRegistration | undefined>;
+  getWalletPassRegistrationsByUser(userId: string): Promise<WalletPassRegistration[]>;
+  getWalletPassRegistrationsBySerial(passTypeIdentifier: string, serialNumber: string): Promise<WalletPassRegistration[]>;
+  getUpdatedPassSerialNumbers(deviceLibraryIdentifier: string, passTypeIdentifier: string, passesUpdatedSince?: string): Promise<{ serialNumbers: string[]; lastUpdated: string }>;
+  createWalletPassRegistration(data: InsertWalletPassRegistration): Promise<WalletPassRegistration>;
+  deleteWalletPassRegistration(deviceLibraryIdentifier: string, passTypeIdentifier: string, serialNumber: string): Promise<void>;
+  updateWalletPassRegistrationTag(serialNumber: string, passTypeIdentifier: string, tag: string): Promise<void>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -7814,6 +7824,88 @@ export class DatabaseStorage implements IStorage {
         .insert(processMapTeams)
         .values(teamIds.map(teamId => ({ processMapId, teamId })));
     }
+  }
+
+  // Apple Wallet Pass Registration methods
+  async getWalletPassRegistration(deviceLibraryIdentifier: string, passTypeIdentifier: string, serialNumber: string): Promise<WalletPassRegistration | undefined> {
+    const [registration] = await db
+      .select()
+      .from(walletPassRegistrations)
+      .where(and(
+        eq(walletPassRegistrations.deviceLibraryIdentifier, deviceLibraryIdentifier),
+        eq(walletPassRegistrations.passTypeIdentifier, passTypeIdentifier),
+        eq(walletPassRegistrations.serialNumber, serialNumber)
+      ));
+    return registration;
+  }
+
+  async getWalletPassRegistrationsByUser(userId: string): Promise<WalletPassRegistration[]> {
+    return await db
+      .select()
+      .from(walletPassRegistrations)
+      .where(eq(walletPassRegistrations.userId, userId));
+  }
+
+  async getWalletPassRegistrationsBySerial(passTypeIdentifier: string, serialNumber: string): Promise<WalletPassRegistration[]> {
+    return await db
+      .select()
+      .from(walletPassRegistrations)
+      .where(and(
+        eq(walletPassRegistrations.passTypeIdentifier, passTypeIdentifier),
+        eq(walletPassRegistrations.serialNumber, serialNumber)
+      ));
+  }
+
+  async getUpdatedPassSerialNumbers(deviceLibraryIdentifier: string, passTypeIdentifier: string, passesUpdatedSince?: string): Promise<{ serialNumbers: string[]; lastUpdated: string }> {
+    let query = db
+      .select({ serialNumber: walletPassRegistrations.serialNumber, updatedAt: walletPassRegistrations.updatedAt })
+      .from(walletPassRegistrations)
+      .where(and(
+        eq(walletPassRegistrations.deviceLibraryIdentifier, deviceLibraryIdentifier),
+        eq(walletPassRegistrations.passTypeIdentifier, passTypeIdentifier)
+      ));
+    
+    const results = await query;
+    
+    // Filter by lastUpdatedTag if provided
+    let filteredResults = results;
+    if (passesUpdatedSince) {
+      const sinceDate = new Date(parseInt(passesUpdatedSince) * 1000);
+      filteredResults = results.filter(r => r.updatedAt && r.updatedAt > sinceDate);
+    }
+    
+    const serialNumbers = filteredResults.map(r => r.serialNumber);
+    const lastUpdated = Math.floor(Date.now() / 1000).toString();
+    
+    return { serialNumbers, lastUpdated };
+  }
+
+  async createWalletPassRegistration(data: InsertWalletPassRegistration): Promise<WalletPassRegistration> {
+    const [registration] = await db
+      .insert(walletPassRegistrations)
+      .values(data)
+      .returning();
+    return registration;
+  }
+
+  async deleteWalletPassRegistration(deviceLibraryIdentifier: string, passTypeIdentifier: string, serialNumber: string): Promise<void> {
+    await db
+      .delete(walletPassRegistrations)
+      .where(and(
+        eq(walletPassRegistrations.deviceLibraryIdentifier, deviceLibraryIdentifier),
+        eq(walletPassRegistrations.passTypeIdentifier, passTypeIdentifier),
+        eq(walletPassRegistrations.serialNumber, serialNumber)
+      ));
+  }
+
+  async updateWalletPassRegistrationTag(serialNumber: string, passTypeIdentifier: string, tag: string): Promise<void> {
+    await db
+      .update(walletPassRegistrations)
+      .set({ lastUpdatedTag: tag, updatedAt: new Date() })
+      .where(and(
+        eq(walletPassRegistrations.serialNumber, serialNumber),
+        eq(walletPassRegistrations.passTypeIdentifier, passTypeIdentifier)
+      ));
   }
 }
 

@@ -27,6 +27,7 @@ Preferred communication style: Simple, everyday language.
 - **Process Mapping**: Visual tool with seat ownership, multi-team mapping, templates, and stage details.
 - **Calendar & Email Integration**: Read-only Google Calendar display and SendGrid inbound email parsing for todo creation.
 - **Time Tracking**: Apple Watch-style TimeBoxing widget on My Day Zero page with nested rings visualization and manual time entry.
+- **Apple Wallet Integration**: Day Zero pass for iPhone users with push notifications for comment mentions, todo assignments/reassignments. Requires Apple Developer Program certificates (Pass Type Certificate, APNs Key, WWDR Certificate).
 
 # External Dependencies
 

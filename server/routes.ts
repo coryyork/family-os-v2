@@ -36,6 +36,13 @@ import {
   getClientIP
 } from "./email-inbound";
 import { insertInboundEmailEventSchema } from "@shared/schema";
+import { 
+  generateWalletPass, 
+  generateUpdatedPass, 
+  isWalletPassConfigured, 
+  sendPassUpdateNotification, 
+  getPassTypeIdentifier 
+} from "./wallet-pass-service";
 
 const scryptAsync = promisify(scrypt);
 
@@ -2856,6 +2863,12 @@ export function registerRoutes(app: Express): Server {
                 );
                 console.log(`📱 Goal mention SMS notification result for ${mentionedUser.name}: ${smsSent ? 'SUCCESS' : 'FAILED'}`);
               }
+              
+              // Send Apple Wallet push notification if configured
+              if (isWalletPassConfigured()) {
+                const walletSent = await sendPassUpdateNotification(mentionedUserId);
+                console.log(`📲 Goal mention wallet notification result for ${mentionedUser.name}: ${walletSent ? 'SUCCESS' : 'FAILED'}`);
+              }
             }
           }
         }
@@ -3031,6 +3044,12 @@ export function registerRoutes(app: Express): Server {
             false, // isReassignment
             storage
           );
+          
+          // Send Apple Wallet push notification if configured
+          if (isWalletPassConfigured()) {
+            const walletSent = await sendPassUpdateNotification(todo.assigneeId);
+            console.log(`📲 Todo assignment wallet notification result: ${walletSent ? 'SUCCESS' : 'FAILED'}`);
+          }
         } catch (emailError) {
           console.error('❌ Failed to send todo assignment notification:', emailError);
           // Don't fail the todo creation if notification fails
@@ -3182,6 +3201,12 @@ export function registerRoutes(app: Express): Server {
               true, // isReassignment
               storage
             );
+            
+            // Send Apple Wallet push notification if configured
+            if (isWalletPassConfigured()) {
+              const walletSent = await sendPassUpdateNotification(todo.assigneeId);
+              console.log(`📲 Todo reassignment wallet notification result: ${walletSent ? 'SUCCESS' : 'FAILED'}`);
+            }
           } catch (emailError) {
             console.error('❌ Failed to send todo reassignment notification:', emailError);
             // Don't fail the todo update if notification fails
@@ -3338,6 +3363,12 @@ export function registerRoutes(app: Express): Server {
                     todoId
                   );
                   console.log(`📱 Todo mention SMS notification result: ${smsSent ? 'SUCCESS' : 'FAILED'} to ${mentionedUser.username}`);
+                }
+                
+                // Send Apple Wallet push notification if configured
+                if (isWalletPassConfigured()) {
+                  const walletSent = await sendPassUpdateNotification(mentionedUserId);
+                  console.log(`📲 Todo mention wallet notification result: ${walletSent ? 'SUCCESS' : 'FAILED'} to ${mentionedUser.username}`);
                 }
               }
             } catch (notifError) {
@@ -4304,6 +4335,12 @@ export function registerRoutes(app: Express): Server {
                     issueId
                   );
                   console.log(`📱 Issue mention SMS notification result: ${smsSent ? 'SUCCESS' : 'FAILED'} to ${mentionedUser.username}`);
+                }
+                
+                // Send Apple Wallet push notification if configured
+                if (isWalletPassConfigured()) {
+                  const walletSent = await sendPassUpdateNotification(mentionedUserId);
+                  console.log(`📲 Issue mention wallet notification result: ${walletSent ? 'SUCCESS' : 'FAILED'} to ${mentionedUser.username}`);
                 }
               }
             } catch (notifError) {
@@ -9614,6 +9651,213 @@ Example output:
       }
     });
   }
+
+  // ==================== APPLE WALLET PASS ENDPOINTS ====================
+  
+  // Check if Apple Wallet is configured
+  app.get("/api/wallet/status", requireAuth, (req, res) => {
+    res.json({ 
+      configured: isWalletPassConfigured(),
+      passTypeIdentifier: getPassTypeIdentifier() || null
+    });
+  });
+
+  // Generate and download wallet pass for user
+  app.get("/api/wallet/pass", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      
+      if (!isWalletPassConfigured()) {
+        return res.status(503).json({ error: "Apple Wallet integration not configured" });
+      }
+      
+      const stats = await storage.getUserStats(user.id);
+      
+      const passResult = await generateWalletPass({
+        userId: user.id,
+        userName: user.name,
+        userEmail: user.username,
+        stats: {
+          openTodos: stats.totalTodos - stats.completedTodos,
+          openIssues: stats.openIssues,
+          activeGoals: 0,
+        },
+      });
+      
+      if (!passResult) {
+        return res.status(500).json({ error: "Failed to generate wallet pass" });
+      }
+      
+      res.set({
+        'Content-Type': 'application/vnd.apple.pkpass',
+        'Content-Disposition': `attachment; filename="dayzero-pass.pkpass"`,
+      });
+      res.send(passResult.buffer);
+    } catch (error) {
+      console.error("Error generating wallet pass:", error);
+      next(error);
+    }
+  });
+
+  // Get user's wallet registrations
+  app.get("/api/wallet/registrations", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const registrations = await storage.getWalletPassRegistrationsByUser(user.id);
+      res.json(registrations);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Apple Wallet Web Service API - Device Registration
+  // POST /v1/devices/{deviceLibraryIdentifier}/registrations/{passTypeIdentifier}/{serialNumber}
+  app.post("/v1/devices/:deviceLibraryIdentifier/registrations/:passTypeIdentifier/:serialNumber", async (req, res, next) => {
+    try {
+      const { deviceLibraryIdentifier, passTypeIdentifier, serialNumber } = req.params;
+      const { pushToken } = req.body;
+      const authHeader = req.headers.authorization;
+      
+      if (!authHeader || !authHeader.startsWith('ApplePass ')) {
+        return res.status(401).send('Unauthorized');
+      }
+      
+      const authToken = authHeader.substring(10);
+      
+      // Extract user ID from serial number (format: dayzero-{userId}-{timestamp})
+      const parts = serialNumber.split('-');
+      if (parts.length < 2 || parts[0] !== 'dayzero') {
+        return res.status(401).send('Invalid serial number');
+      }
+      const userId = parts[1];
+      
+      // Check if registration already exists
+      const existing = await storage.getWalletPassRegistration(deviceLibraryIdentifier, passTypeIdentifier, serialNumber);
+      
+      if (existing) {
+        return res.status(200).send();
+      }
+      
+      // Create new registration
+      await storage.createWalletPassRegistration({
+        userId,
+        deviceLibraryIdentifier,
+        pushToken,
+        passTypeIdentifier,
+        serialNumber,
+        authenticationToken: authToken,
+      });
+      
+      console.log(`📱 [WALLET] Registered device ${deviceLibraryIdentifier} for pass ${serialNumber}`);
+      res.status(201).send();
+    } catch (error) {
+      console.error("Error registering wallet device:", error);
+      next(error);
+    }
+  });
+
+  // Apple Wallet Web Service API - Get Updatable Passes
+  // GET /v1/devices/{deviceLibraryIdentifier}/registrations/{passTypeIdentifier}
+  app.get("/v1/devices/:deviceLibraryIdentifier/registrations/:passTypeIdentifier", async (req, res, next) => {
+    try {
+      const { deviceLibraryIdentifier, passTypeIdentifier } = req.params;
+      const passesUpdatedSince = req.query.passesUpdatedSince as string | undefined;
+      
+      const result = await storage.getUpdatedPassSerialNumbers(
+        deviceLibraryIdentifier, 
+        passTypeIdentifier, 
+        passesUpdatedSince
+      );
+      
+      if (result.serialNumbers.length === 0) {
+        return res.status(204).send();
+      }
+      
+      res.json(result);
+    } catch (error) {
+      console.error("Error getting updatable passes:", error);
+      next(error);
+    }
+  });
+
+  // Apple Wallet Web Service API - Get Latest Pass
+  // GET /v1/passes/{passTypeIdentifier}/{serialNumber}
+  app.get("/v1/passes/:passTypeIdentifier/:serialNumber", async (req, res, next) => {
+    try {
+      const { passTypeIdentifier, serialNumber } = req.params;
+      const authHeader = req.headers.authorization;
+      
+      if (!authHeader || !authHeader.startsWith('ApplePass ')) {
+        return res.status(401).send('Unauthorized');
+      }
+      
+      const passBuffer = await generateUpdatedPass(serialNumber, passTypeIdentifier);
+      
+      if (!passBuffer) {
+        return res.status(404).send('Pass not found');
+      }
+      
+      res.set({
+        'Content-Type': 'application/vnd.apple.pkpass',
+        'Last-Modified': new Date().toUTCString(),
+      });
+      res.send(passBuffer);
+    } catch (error) {
+      console.error("Error getting latest pass:", error);
+      next(error);
+    }
+  });
+
+  // Apple Wallet Web Service API - Unregister Device
+  // DELETE /v1/devices/{deviceLibraryIdentifier}/registrations/{passTypeIdentifier}/{serialNumber}
+  app.delete("/v1/devices/:deviceLibraryIdentifier/registrations/:passTypeIdentifier/:serialNumber", async (req, res, next) => {
+    try {
+      const { deviceLibraryIdentifier, passTypeIdentifier, serialNumber } = req.params;
+      const authHeader = req.headers.authorization;
+      
+      if (!authHeader || !authHeader.startsWith('ApplePass ')) {
+        return res.status(401).send('Unauthorized');
+      }
+      
+      await storage.deleteWalletPassRegistration(deviceLibraryIdentifier, passTypeIdentifier, serialNumber);
+      
+      console.log(`📱 [WALLET] Unregistered device ${deviceLibraryIdentifier} for pass ${serialNumber}`);
+      res.status(200).send();
+    } catch (error) {
+      console.error("Error unregistering wallet device:", error);
+      next(error);
+    }
+  });
+
+  // Apple Wallet Web Service API - Log Errors
+  // POST /v1/log
+  app.post("/v1/log", express.text({ type: '*/*' }), (req, res) => {
+    try {
+      const logs = JSON.parse(req.body);
+      console.log("📱 [WALLET] Device logs:", logs);
+      res.status(200).send();
+    } catch (error) {
+      console.error("Error parsing wallet logs:", error);
+      res.status(200).send();
+    }
+  });
+
+  // Send test notification to user's wallet pass
+  app.post("/api/wallet/test-notification", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const success = await sendPassUpdateNotification(user.id);
+      
+      if (success) {
+        res.json({ success: true, message: "Notification sent successfully" });
+      } else {
+        res.json({ success: false, message: "No registered devices or APNs not configured" });
+      }
+    } catch (error) {
+      console.error("Error sending test notification:", error);
+      next(error);
+    }
+  });
   
   return httpServer;
 }
