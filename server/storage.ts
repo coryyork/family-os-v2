@@ -4097,6 +4097,7 @@ export class DatabaseStorage implements IStorage {
         teamName: teams.name,
         goalId: todos.goalId,
         goalTitle: sql<string | null>`${goals.title}`,
+        goalPriority: sql<string | null>`${goals.priority}`,
         recurrenceType: todos.recurrenceType,
         recurrenceInterval: todos.recurrenceInterval,
         isRecurringInstance: todos.isRecurringInstance,
