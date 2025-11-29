@@ -107,30 +107,33 @@ const UserGoals = ({ userId }: { userId: string }) => {
 // MiniRings component for team member profile cards
 const MiniRings = ({ userId }: { userId: string }) => {
   const today = new Date();
+  const dateStr = format(today, 'yyyy-MM-dd');
   
-  // Fetch time-boxing data for this user
+  // Fetch time-boxing data for this user with explicit queryFn
   const { data: timeBoxingData, isLoading: timeBoxingLoading } = useQuery<{ totalSeconds: number; companyGoalSeconds: number }>({
-    queryKey: ['/api/time-boxing', userId, format(today, 'yyyy-MM-dd')],
+    queryKey: ['/api/time-boxing', 'user', userId, dateStr],
     queryFn: async () => {
       const params = new URLSearchParams({
-        startDate: format(today, 'yyyy-MM-dd'),
-        endDate: format(today, 'yyyy-MM-dd'),
+        startDate: dateStr,
+        endDate: dateStr,
         userId: userId,
       });
-      const response = await fetch(`/api/time-boxing?${params}`);
+      const response = await fetch(`/api/time-boxing?${params}`, { credentials: 'include' });
       if (!response.ok) return { totalSeconds: 0, companyGoalSeconds: 0 };
       return response.json();
     },
+    enabled: !!userId,
   });
 
-  // Fetch todos for this user
+  // Fetch todos for this user with explicit queryFn
   const { data: userTodos = [], isLoading: todosLoading } = useQuery<Todo[]>({
     queryKey: ['/api/users', userId, 'todos'],
     queryFn: async () => {
-      const response = await fetch(`/api/users/${userId}/todos`);
+      const response = await fetch(`/api/users/${userId}/todos`, { credentials: 'include' });
       if (!response.ok) return [];
       return response.json();
     },
+    enabled: !!userId,
   });
 
   // Show loading placeholder while data is being fetched
