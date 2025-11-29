@@ -13,6 +13,7 @@ import MyAssignedIssues from "@/components/dashboard/critical-issues";
 import TeamMemberTodos from "@/components/dashboard/team-member-todos";
 import UserCalendarWidget from "@/components/dashboard/user-calendar-widget";
 import { TimeBoxing } from "@/components/dashboard/time-boxing";
+import { ActivityRingChallenge } from "@/components/dashboard/activity-ring-challenge";
 import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
@@ -122,9 +123,12 @@ export default function HomePage() {
                 <TimeBoxing />
               </div>
               <div className="order-2">
-                <MyTodos teamId="ALL" />
+                <ActivityRingChallenge />
               </div>
               <div className="order-3">
+                <MyTodos teamId="ALL" />
+              </div>
+              <div className="order-4">
                 <UserCalendarWidget />
               </div>
             </div>

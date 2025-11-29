@@ -52,6 +52,7 @@ import DailyPulsePage from "@/pages/daily-pulse-page";
 import LimitlessPage from "@/pages/limitless-page";
 import LimitlessChatsPage from "@/pages/limitless-chats-page";
 import AdminAccountsPage from "@/pages/admin-accounts-page";
+import TrophyCasePage from "@/pages/trophy-case-page";
 
 function Router() {
   const { user } = useAuth();
@@ -94,6 +95,7 @@ function Router() {
         <ProtectedRoute path="/admin/accounts" component={AdminAccountsPage} />
         <ProtectedRoute path="/settings" component={SettingsPage} />
         <ProtectedRoute path="/settings/ai" component={AISettingsPage} />
+        <ProtectedRoute path="/trophy-case" component={TrophyCasePage} />
         <ProtectedRoute path="/profile/:userId" component={ProfilePage} />
         <Route path="/install" component={InstallPage} />
         <Route path="/team-invite/:teamId" component={TeamInvitePage} />
