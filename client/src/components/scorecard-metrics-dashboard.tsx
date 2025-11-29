@@ -5,11 +5,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { BarChart3, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, ChevronLeft, ChevronRight, RotateCcw, GripVertical } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { BarChart3, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, ChevronLeft, ChevronRight, RotateCcw, GripVertical, User, Edit, ExternalLink } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
+import { Link } from "wouter";
 import type { ScorecardLineItem, ScorecardEntry } from "@shared/schema";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
@@ -22,6 +24,17 @@ interface ExtendedScorecardLineItem extends ScorecardLineItem {
     periodEnd: Date;
   };
   scorecardIds?: string[];
+  owner?: {
+    id: string;
+    name: string;
+    email: string;
+  };
+}
+
+interface CompanyUser {
+  id: string;
+  name: string;
+  email: string;
 }
 
 // Sortable wrapper component for desktop table row
@@ -122,6 +135,9 @@ export default function ScorecardMetricsDashboard() {
   // Goal editing state
   const [editingGoals, setEditingGoals] = useState<Record<string, string>>({});
 
+  // Owner popover open state
+  const [openOwnerPopover, setOpenOwnerPopover] = useState<string | null>(null);
+
   // Period count for historical data
   const [periodCount, setPeriodCount] = useState<number>(10);
 
@@ -181,6 +197,12 @@ export default function ScorecardMetricsDashboard() {
     enabled: metricIds.length > 0,
     refetchOnMount: true,
     staleTime: 0,
+  });
+
+  // Fetch company users for owner dropdown
+  const { data: companyUsers = [] } = useQuery<CompanyUser[]>({
+    queryKey: ["/api/companies/users"],
+    enabled: !!user,
   });
 
   // Update dailyData when entries are loaded, preserving dirty fields
@@ -437,6 +459,29 @@ export default function ScorecardMetricsDashboard() {
       toast({
         title: "Error",
         description: "Failed to update goal",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Mutation to update line item owner
+  const updateOwnerMutation = useMutation({
+    mutationFn: async ({ id, ownerId }: { id: string; ownerId: string }) => {
+      return await apiRequest("PATCH", `/api/scorecard-line-items/${id}`, { ownerId });
+    },
+    onSuccess: () => {
+      if (user?.id) {
+        queryClient.invalidateQueries({ queryKey: [`/api/users/${user.id}/scorecard-line-items`] });
+      }
+      toast({
+        title: "Success",
+        description: "Owner changed successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to change owner",
         variant: "destructive",
       });
     },
@@ -704,6 +749,12 @@ export default function ScorecardMetricsDashboard() {
                       <GripVertical className="h-4 w-4 text-muted-foreground mx-auto" />
                     </th>
                     <th className="text-left p-2 border-b font-medium">Measurable</th>
+                    <th className="text-center p-2 border-b font-medium min-w-[120px]">
+                      <div className="flex items-center justify-center gap-1">
+                        <User className="h-3 w-3" />
+                        Owner
+                      </div>
+                    </th>
                     <th className="text-center p-2 border-b font-medium bg-blue-50 dark:bg-blue-900/20">
                       <div>Total</div>
                       <div className="text-[10px] font-normal text-muted-foreground">Sum</div>
@@ -724,14 +775,26 @@ export default function ScorecardMetricsDashboard() {
                       {getUnitIcon(metric.unitType || 'number')}
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1 flex-wrap">
-                          <div className="font-medium text-sm" title={metric.title}>
+                          <Link 
+                            href={`/scorecards/line-items?highlight=${metric.id}`}
+                            className="font-medium text-sm hover:text-primary hover:underline cursor-pointer"
+                            title={`${metric.title} - Click to edit details`}
+                            data-testid={`link-metric-${metric.id}`}
+                          >
                             {metric.title}
-                          </div>
+                          </Link>
                           {metric.isPulse && metric.periodInterval !== 'daily' && (
                             <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded whitespace-nowrap">
                               CALC
                             </span>
                           )}
+                          <Link 
+                            href={`/scorecards/line-items?highlight=${metric.id}`}
+                            className="opacity-0 group-hover:opacity-100 transition-opacity"
+                            data-testid={`button-edit-metric-${metric.id}`}
+                          >
+                            <Edit className="h-3.5 w-3.5 text-muted-foreground hover:text-primary" />
+                          </Link>
                         </div>
                         {metric.description && (
                           <div className="text-xs text-muted-foreground line-clamp-2">
@@ -740,6 +803,48 @@ export default function ScorecardMetricsDashboard() {
                         )}
                       </div>
                     </div>
+                  </td>
+                  
+                  {/* Owner Column */}
+                  <td className="p-1 border-b">
+                    <Popover open={openOwnerPopover === metric.id} onOpenChange={(open) => setOpenOwnerPopover(open ? metric.id : null)}>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="w-full h-8 justify-start text-xs font-normal"
+                          data-testid={`button-owner-${metric.id}`}
+                        >
+                          <User className="h-3 w-3 mr-1 flex-shrink-0" />
+                          <span className="truncate">
+                            {metric.owner?.name || companyUsers.find(u => u.id === metric.ownerId)?.name || 'Unknown'}
+                          </span>
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-48 p-2" align="start">
+                        <div className="space-y-1">
+                          <p className="text-xs font-medium text-muted-foreground mb-2">Change Owner</p>
+                          {companyUsers.map((companyUser) => (
+                            <Button
+                              key={companyUser.id}
+                              variant={companyUser.id === metric.ownerId ? "secondary" : "ghost"}
+                              size="sm"
+                              className="w-full justify-start text-xs"
+                              onClick={() => {
+                                if (companyUser.id !== metric.ownerId) {
+                                  updateOwnerMutation.mutate({ id: metric.id, ownerId: companyUser.id });
+                                }
+                                setOpenOwnerPopover(null);
+                              }}
+                              disabled={updateOwnerMutation.isPending}
+                              data-testid={`button-select-owner-${metric.id}-${companyUser.id}`}
+                            >
+                              {companyUser.name}
+                            </Button>
+                          ))}
+                        </div>
+                      </PopoverContent>
+                    </Popover>
                   </td>
                   
                   {/* Total Column */}
@@ -872,14 +977,24 @@ export default function ScorecardMetricsDashboard() {
                   {getUnitIcon(metric.unitType || 'number')}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1 flex-wrap">
-                      <div className="font-medium text-sm">
+                      <Link 
+                        href={`/scorecards/line-items?highlight=${metric.id}`}
+                        className="font-medium text-sm hover:text-primary hover:underline"
+                        data-testid={`link-metric-mobile-${metric.id}`}
+                      >
                         {metric.title}
-                      </div>
+                      </Link>
                       {metric.isPulse && metric.periodInterval !== 'daily' && (
                         <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded whitespace-nowrap">
                           CALC
                         </span>
                       )}
+                      <Link 
+                        href={`/scorecards/line-items?highlight=${metric.id}`}
+                        data-testid={`button-edit-metric-mobile-${metric.id}`}
+                      >
+                        <Edit className="h-3.5 w-3.5 text-muted-foreground hover:text-primary" />
+                      </Link>
                     </div>
                     {metric.description && (
                       <div className="text-xs text-muted-foreground line-clamp-2">
@@ -887,6 +1002,46 @@ export default function ScorecardMetricsDashboard() {
                       </div>
                     )}
                   </div>
+                </div>
+
+                {/* Owner row */}
+                <div className="flex items-center gap-2">
+                  <Popover open={openOwnerPopover === `mobile-${metric.id}`} onOpenChange={(open) => setOpenOwnerPopover(open ? `mobile-${metric.id}` : null)}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs"
+                        data-testid={`button-owner-mobile-${metric.id}`}
+                      >
+                        <User className="h-3 w-3 mr-1" />
+                        {metric.owner?.name || companyUsers.find(u => u.id === metric.ownerId)?.name || 'Unknown'}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-48 p-2" align="start">
+                      <div className="space-y-1">
+                        <p className="text-xs font-medium text-muted-foreground mb-2">Change Owner</p>
+                        {companyUsers.map((companyUser) => (
+                          <Button
+                            key={companyUser.id}
+                            variant={companyUser.id === metric.ownerId ? "secondary" : "ghost"}
+                            size="sm"
+                            className="w-full justify-start text-xs"
+                            onClick={() => {
+                              if (companyUser.id !== metric.ownerId) {
+                                updateOwnerMutation.mutate({ id: metric.id, ownerId: companyUser.id });
+                              }
+                              setOpenOwnerPopover(null);
+                            }}
+                            disabled={updateOwnerMutation.isPending}
+                            data-testid={`button-select-owner-mobile-${metric.id}-${companyUser.id}`}
+                          >
+                            {companyUser.name}
+                          </Button>
+                        ))}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
                 </div>
 
                 {/* Summary stats row */}

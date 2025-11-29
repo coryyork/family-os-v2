@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,12 +13,13 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Settings, Plus, Edit, Trash2, ArrowLeft, Target, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
 import { ScorecardLineItem } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
+import { cn } from "@/lib/utils";
 
 export default function ScorecardLineItemsPage() {
   const { user } = useAuth();
@@ -28,6 +29,12 @@ export default function ScorecardLineItemsPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [editingGoals, setEditingGoals] = useState<Record<string, string>>({});
+  
+  // Get highlight parameter from URL
+  const searchString = useSearch();
+  const highlightId = new URLSearchParams(searchString).get('highlight');
+  const highlightedRef = useRef<HTMLDivElement>(null);
+  const [highlightedItemId, setHighlightedItemId] = useState<string | null>(highlightId);
   const [formData, setFormData] = useState({
     title: "",
     description: "",
@@ -59,6 +66,31 @@ export default function ScorecardLineItemsPage() {
       setPulseFormData(prev => ({ ...prev, ownerId: prev.ownerId || user.id }));
     }
   }, [user?.id]);
+
+  // Scroll to highlighted item when loaded and data is ready
+  useEffect(() => {
+    if (highlightId && lineItems.length > 0) {
+      // Check if the highlighted item exists in the loaded data
+      const itemExists = lineItems.some(item => item.id === highlightId);
+      if (itemExists) {
+        setHighlightedItemId(highlightId);
+        // Delay scroll to allow DOM to render
+        const scrollTimeout = setTimeout(() => {
+          if (highlightedRef.current) {
+            highlightedRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }, 300);
+        // Clear highlight after 3 seconds
+        const clearHighlightTimeout = setTimeout(() => {
+          setHighlightedItemId(null);
+        }, 3000);
+        return () => {
+          clearTimeout(scrollTimeout);
+          clearTimeout(clearHighlightTimeout);
+        };
+      }
+    }
+  }, [highlightId, lineItems]);
 
   const unitTypeOptions = [
     { value: "number", label: "Number" },
@@ -795,7 +827,15 @@ export default function ScorecardLineItemsPage() {
                 </div>
               ) : lineItems.length > 0 ? (
                 lineItems.map((item) => (
-                  <Card key={item.id} className="hover:shadow-md transition-shadow">
+                  <Card 
+                    key={item.id} 
+                    ref={item.id === highlightedItemId ? highlightedRef : undefined}
+                    className={cn(
+                      "hover:shadow-md transition-all duration-300",
+                      item.id === highlightedItemId && "ring-2 ring-primary ring-offset-2 bg-primary/5"
+                    )}
+                    data-testid={`card-line-item-${item.id}`}
+                  >
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                       <div>
                         <CardTitle className="text-lg font-semibold">{item.title}</CardTitle>
