@@ -4,6 +4,7 @@ import { setupVite, serveStatic, log } from "./vite";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { recurringTodoScheduler } from "./recurring-todo-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
+import { ringChallengeScheduler } from "./ring-challenge-scheduler";
 
 // Validate required environment variables before starting
 function validateEnvironment() {
@@ -68,6 +69,16 @@ async function initializeSchedulersAsync() {
     console.error('❌ Failed to initialize metric reminder scheduler:', error);
     // Don't fail the server startup for scheduler issues
   }
+
+  // Initialize and start ring challenge scheduler
+  try {
+    await new Promise(resolve => setTimeout(resolve, 100)); // Small delay between initializations
+    ringChallengeScheduler.start();
+    log('🏆 Ring challenge scheduler initialized and started successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize ring challenge scheduler:', error);
+    // Don't fail the server startup for scheduler issues
+  }
   
   log('✅ All schedulers initialized successfully');
 }
@@ -99,6 +110,7 @@ process.on('uncaughtException', (error) => {
   milestoneReminderScheduler.stop();
   recurringTodoScheduler.stop();
   metricReminderScheduler.stop();
+  ringChallengeScheduler.stop();
   process.exit(1);
 });
 
@@ -107,6 +119,7 @@ process.on('unhandledRejection', (reason, promise) => {
   milestoneReminderScheduler.stop();
   recurringTodoScheduler.stop();
   metricReminderScheduler.stop();
+  ringChallengeScheduler.stop();
   process.exit(1);
 });
 
@@ -116,6 +129,7 @@ process.on('SIGINT', () => {
   milestoneReminderScheduler.stop();
   recurringTodoScheduler.stop();
   metricReminderScheduler.stop();
+  ringChallengeScheduler.stop();
   process.exit(0);
 });
 
@@ -124,6 +138,7 @@ process.on('SIGTERM', () => {
   milestoneReminderScheduler.stop();
   recurringTodoScheduler.stop();
   metricReminderScheduler.stop();
+  ringChallengeScheduler.stop();
   process.exit(0);
 });
 
