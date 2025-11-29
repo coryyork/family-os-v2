@@ -2766,6 +2766,9 @@ export class DatabaseStorage implements IStorage {
       .delete(goalIssues)
       .where(eq(goalIssues.issueId, sourceIssueId));
     
+    // Combine titles with " / " separator
+    const combinedTitle = targetIssue.title + " / " + sourceIssue.title;
+    
     // Combine descriptions
     let combinedDescription = targetIssue.description || "";
     if (sourceIssue.description) {
@@ -2776,10 +2779,13 @@ export class DatabaseStorage implements IStorage {
       }
     }
     
-    // Update target issue with combined description
+    // Update target issue with combined title and description
     const [updatedIssue] = await db
       .update(issues)
-      .set({ description: combinedDescription })
+      .set({ 
+        title: combinedTitle,
+        description: combinedDescription 
+      })
       .where(eq(issues.id, targetIssueId))
       .returning();
     
