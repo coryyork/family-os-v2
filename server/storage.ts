@@ -8125,17 +8125,26 @@ export class DatabaseStorage implements IStorage {
     }
     
     if (accept) {
-      // Calculate start date and end date (5 business days)
+      // Calculate start date - if today is a weekend, start on Monday
       const startDate = new Date();
       startDate.setHours(0, 0, 0, 0);
       
-      // Calculate end date - skip weekends
+      // If Saturday (6), move to Monday (+2 days)
+      // If Sunday (0), move to Monday (+1 day)
+      const dayOfWeek = startDate.getDay();
+      if (dayOfWeek === 6) {
+        startDate.setDate(startDate.getDate() + 2);
+      } else if (dayOfWeek === 0) {
+        startDate.setDate(startDate.getDate() + 1);
+      }
+      
+      // Calculate end date - 5 business days from start
       let endDate = new Date(startDate);
       let businessDaysAdded = 0;
       while (businessDaysAdded < 5) {
         endDate.setDate(endDate.getDate() + 1);
-        const dayOfWeek = endDate.getDay();
-        if (dayOfWeek !== 0 && dayOfWeek !== 6) {
+        const endDayOfWeek = endDate.getDay();
+        if (endDayOfWeek !== 0 && endDayOfWeek !== 6) {
           businessDaysAdded++;
         }
       }
@@ -8152,7 +8161,7 @@ export class DatabaseStorage implements IStorage {
         .where(eq(activityRingChallenges.id, challengeId))
         .returning();
       
-      // Create the 5 challenge day records
+      // Create the 5 challenge day records (only weekdays)
       let currentDate = new Date(startDate);
       for (let day = 1; day <= 5; day++) {
         // Skip weekends
