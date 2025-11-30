@@ -99,7 +99,7 @@ export default function TrophyShelf() {
 
   if (!user) return null;
   
-  const soloWins = trophies.filter(t => t.trophyType === 'solo_win').length;
+  const soloWins = trophies.filter(t => t.trophyType === 'win').length;
   const sharedVictories = trophies.filter(t => t.trophyType === 'shared_victory').length;
 
   return (

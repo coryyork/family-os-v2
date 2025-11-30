@@ -317,7 +317,7 @@ export async function evaluateAndCompleteChallenge(challengeId: string): Promise
         challengeId,
         opponentUserId: loserId,
         opponentNameSnapshot: loser.name,
-        trophyType: 'solo_win'
+        trophyType: 'win'
       });
 
       // Notify winner

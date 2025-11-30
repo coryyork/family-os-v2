@@ -10122,7 +10122,7 @@ Example output:
         challengeId: id,
         opponentUserId: user.id,
         opponentNameSnapshot: user.name,
-        trophyType: "solo_win"
+        trophyType: "win"
       });
       
       // Send email notification if enabled

@@ -120,7 +120,7 @@ export default function TrophyCasePage() {
     );
   }
   
-  const soloWins = trophies.filter(t => t.trophyType === 'solo_win');
+  const soloWins = trophies.filter(t => t.trophyType === 'win');
   const sharedVictories = trophies.filter(t => t.trophyType === 'shared_victory');
   
   return (
