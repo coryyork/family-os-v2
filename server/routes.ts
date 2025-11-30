@@ -10224,11 +10224,13 @@ Example output:
     }
   });
 
-  // Get user's trophies
+  // Get user's trophies (filtered by active company)
   app.get("/api/activity-trophies", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as User;
-      const trophies = await storage.getUserTrophies(user.id);
+      const companyId = req.user!.companyId;
+      // Filter trophies by active company for proper multi-org isolation
+      const trophies = await storage.getUserTrophies(user.id, companyId);
       res.json(trophies);
     } catch (error) {
       console.error("Error fetching trophies:", error);

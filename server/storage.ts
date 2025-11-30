@@ -606,7 +606,7 @@ export interface IStorage {
   
   // Activity Ring Trophy methods
   createActivityRingTrophy(data: InsertActivityRingTrophy): Promise<ActivityRingTrophy>;
-  getUserTrophies(userId: string): Promise<ActivityRingTrophyWithDetails[]>;
+  getUserTrophies(userId: string, companyId?: string): Promise<ActivityRingTrophyWithDetails[]>;
   getTrophy(id: string): Promise<ActivityRingTrophyWithDetails | undefined>;
 }
 
@@ -8425,12 +8425,27 @@ export class DatabaseStorage implements IStorage {
     return trophy;
   }
 
-  async getUserTrophies(userId: string): Promise<ActivityRingTrophyWithDetails[]> {
-    const trophies = await db
-      .select()
-      .from(activityRingTrophies)
-      .where(eq(activityRingTrophies.ownerUserId, userId))
-      .orderBy(desc(activityRingTrophies.awardedAt));
+  async getUserTrophies(userId: string, companyId?: string): Promise<ActivityRingTrophyWithDetails[]> {
+    // If companyId is provided, filter trophies by company (via challenge association)
+    let trophies;
+    if (companyId) {
+      trophies = await db
+        .select({ trophy: activityRingTrophies })
+        .from(activityRingTrophies)
+        .innerJoin(activityRingChallenges, eq(activityRingTrophies.challengeId, activityRingChallenges.id))
+        .where(and(
+          eq(activityRingTrophies.ownerUserId, userId),
+          eq(activityRingChallenges.companyId, companyId)
+        ))
+        .orderBy(desc(activityRingTrophies.awardedAt));
+      trophies = trophies.map(t => t.trophy);
+    } else {
+      trophies = await db
+        .select()
+        .from(activityRingTrophies)
+        .where(eq(activityRingTrophies.ownerUserId, userId))
+        .orderBy(desc(activityRingTrophies.awardedAt));
+    }
     
     const enrichedTrophies: ActivityRingTrophyWithDetails[] = [];
     for (const trophy of trophies) {
