@@ -153,7 +153,6 @@ export default function ProfilePage() {
           />
           <div className="flex-1 flex flex-col">
             <Header 
-              onNewItem={() => {}}
               teams={teams}
               selectedTeamId={selectedTeamId}
               onTeamChange={setSelectedTeamId}
@@ -186,7 +185,6 @@ export default function ProfilePage() {
           />
           <div className="flex-1 flex flex-col">
             <Header 
-              onNewItem={() => {}}
               teams={teams}
               selectedTeamId={selectedTeamId}
               onTeamChange={setSelectedTeamId}
@@ -222,7 +220,6 @@ export default function ProfilePage() {
         />
         <div className="flex-1 flex flex-col">
           <Header 
-            onNewItem={() => {}}
             teams={teams}
             selectedTeamId={selectedTeamId}
             onTeamChange={setSelectedTeamId}

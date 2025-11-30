@@ -431,7 +431,6 @@ export default function TodosPage() {
       
       <div className="flex-1 flex flex-col min-h-0">
         <Header 
-          onNewItem={() => setShowCreateTodoDialog(true)} 
           teams={teams || []}
           selectedTeamId={selectedTeamId}
           onTeamChange={setSelectedTeamId}

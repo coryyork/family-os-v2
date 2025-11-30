@@ -1398,7 +1398,6 @@ export default function GoalDetailsPage() {
       />
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
-          onNewItem={() => setLocation(`/todos?new=1&goalId=${goalId}`)} 
           teams={[]}
           selectedTeamId=""
           onTeamChange={() => {}}

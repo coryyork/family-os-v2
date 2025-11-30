@@ -262,6 +262,8 @@ const UniversalNewItemDialog = memo(({
     onSuccess: async (todo) => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", todo.teamId, "todos"] });
       queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
       
       // If makeRecurring is checked, create the recurring schedule directly
       if (makeRecurring) {
@@ -318,6 +320,8 @@ const UniversalNewItemDialog = memo(({
     },
     onSuccess: (issue) => {
       queryClient.invalidateQueries({ queryKey: ["/api/teams", issue.teamId, "issues"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/users/assigned-issues"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
       toast({
         title: "Success",
         description: "Issue created successfully",
@@ -372,6 +376,8 @@ const UniversalNewItemDialog = memo(({
         queryClient.invalidateQueries({ queryKey: ["/api/teams", teamId, "goals"] });
       });
       queryClient.invalidateQueries({ queryKey: ["/api/users", user?.id, "goals"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/goals"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
       
       toast({
         title: "Success",

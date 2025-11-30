@@ -475,7 +475,6 @@ export default function TodoDetailsPage() {
           />
           <div className="flex-1 flex flex-col">
             <Header 
-              onNewItem={() => setShowNewItemDialog(true)}
               teams={[]}
               selectedTeamId=""
               onTeamChange={() => {}}
@@ -840,7 +839,6 @@ export default function TodoDetailsPage() {
           />
           <div className="flex-1 flex flex-col">
             <Header 
-              onNewItem={() => setShowNewItemDialog(true)}
               teams={teams}
               selectedTeamId=""
               onTeamChange={() => {}}
@@ -871,7 +869,6 @@ export default function TodoDetailsPage() {
           />
           <div className="flex-1 flex flex-col">
             <Header 
-              onNewItem={() => setShowNewItemDialog(true)}
               teams={teams}
               selectedTeamId=""
               onTeamChange={() => {}}
@@ -907,7 +904,6 @@ export default function TodoDetailsPage() {
         />
         <div className="flex-1 flex flex-col">
           <Header 
-            onNewItem={() => setShowNewItemDialog(true)}
             teams={teams}
             selectedTeamId={todo.teamId}
             onTeamChange={() => {}}

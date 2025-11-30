@@ -16,7 +16,6 @@ import { TimeBoxing } from "@/components/dashboard/time-boxing";
 import { ActivityRingChallenge } from "@/components/dashboard/activity-ring-challenge";
 import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
-import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 import ScorecardMetricsDashboard from "@/components/scorecard-metrics-dashboard";
 import TrophyShelf from "@/components/dashboard/trophy-shelf";
 import { Loader2 } from "lucide-react";
@@ -26,7 +25,6 @@ export default function HomePage() {
   const { user } = useAuth();
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
   const [showPhonePrompt, setShowPhonePrompt] = useState(false);
-  const [showNewItemDialog, setShowNewItemDialog] = useState(false);
   const queryClient = useQueryClient();
 
   const { data: currentUser } = useQuery<User>({
@@ -99,7 +97,6 @@ export default function HomePage() {
       
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
-          onNewItem={() => setShowNewItemDialog(true)} 
           teams={teams}
           selectedTeamId={selectedTeamId}
           onTeamChange={handleTeamChange}
@@ -151,27 +148,6 @@ export default function HomePage() {
       <PhoneNumberPrompt
         isOpen={showPhonePrompt}
         onClose={() => setShowPhonePrompt(false)}
-      />
-
-      {/* Universal New Item Dialog */}
-      <UniversalNewItemDialog
-        isOpen={showNewItemDialog}
-        onClose={() => setShowNewItemDialog(false)}
-        onSuccess={(type: string, item: any) => {
-          // Invalidate relevant queries based on item type
-          if (type === 'todo') {
-            queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/todos`] });
-            queryClient.invalidateQueries({ queryKey: ['/api/dashboard/team-todos'] });
-          } else if (type === 'issue') {
-            queryClient.invalidateQueries({ queryKey: ['/api/teams', 'ALL', 'issues'] });
-          } else if (type === 'headline') {
-            queryClient.invalidateQueries({ queryKey: ['/api/headlines'] });
-          }
-          
-          // Refresh dashboard stats for My Day Zero (always uses ALL)
-          queryClient.invalidateQueries({ queryKey: ['/api/dashboard/stats', 'ALL'] });
-        }}
-        selectedTeamId={selectedTeamId}
       />
 
       {/* PWA Install Prompt */}

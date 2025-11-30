@@ -99,7 +99,6 @@ export default function AdminAccountsPage() {
       
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
-          onNewItem={() => {}} 
           teams={safeTeams}
           selectedTeamId={safeSelectedTeamId}
           onTeamChange={handleTeamChange}

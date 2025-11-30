@@ -194,9 +194,6 @@ export default function AISettingsPage() {
       
       <div className="flex-1 flex flex-col">
         <Header 
-          onNewItem={() => {
-            console.log("New item clicked from AI settings page");
-          }} 
           teams={teams}
           selectedTeamId={selectedTeamId}
           onTeamChange={handleTeamChange}

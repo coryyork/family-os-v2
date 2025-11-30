@@ -10,10 +10,10 @@ import { useAI } from "@/contexts/ai-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
+import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 import type { User, Team } from "@shared/schema";
 
 interface HeaderProps {
-  onNewItem: () => void;
   teams?: Team[];
   selectedTeamId?: string;
   onTeamChange?: (teamId: string) => void;
@@ -23,12 +23,13 @@ interface HeaderProps {
   hideTitle?: boolean;
 }
 
-export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamChange, user, title, subtitle, hideTitle = false }: HeaderProps) {
+export default function Header({ teams = [], selectedTeamId, onTeamChange, user, title, subtitle, hideTitle = false }: HeaderProps) {
   const pwa = usePWAInstall();
   const { isVoiceEnabled, isVoiceConnected, setVoiceEnabled } = useAI();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [showNewItemDialog, setShowNewItemDialog] = useState(false);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -130,7 +131,7 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
             </Button>
           )}
           <Button 
-            onClick={onNewItem}
+            onClick={() => setShowNewItemDialog(true)}
             className="bg-primary text-primary-foreground hover:opacity-90"
             size="sm"
             data-testid="button-new-item"
@@ -142,6 +143,12 @@ export default function Header({ onNewItem, teams = [], selectedTeamId, onTeamCh
         </div>
       </div>
       
+      {/* Universal New Item Dialog - Always the same across all pages */}
+      <UniversalNewItemDialog
+        isOpen={showNewItemDialog}
+        onClose={() => setShowNewItemDialog(false)}
+        selectedTeamId={selectedTeamId !== "ALL" ? selectedTeamId : undefined}
+      />
 
       {/* Mobile Team Switcher - Separate row */}
       {teams && teams.length > 0 && onTeamChange && (

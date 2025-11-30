@@ -306,7 +306,6 @@ export default function LimitlessPage() {
           teams={teams} 
           selectedTeamId={selectedTeamId} 
           onTeamChange={handleTeamChange}
-          onNewItem={() => setIsCreatingTodo(true)}
         />
         <main className="flex-1 overflow-y-auto p-8">
           <div className="max-w-6xl mx-auto space-y-6">

@@ -312,7 +312,6 @@ export default function ProcessMapDetailPage() {
         
         <div className="flex-1 flex flex-col overflow-hidden">
           <Header 
-            onNewItem={() => {}} 
             teams={teams || []}
             selectedTeamId={selectedTeamId}
             onTeamChange={handleTeamChange}
@@ -339,7 +338,6 @@ export default function ProcessMapDetailPage() {
         
         <div className="flex-1 flex flex-col overflow-hidden">
           <Header 
-            onNewItem={() => {}} 
             teams={teams || []}
             selectedTeamId={selectedTeamId}
             onTeamChange={handleTeamChange}
@@ -371,7 +369,6 @@ export default function ProcessMapDetailPage() {
       
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
-          onNewItem={() => setIsAddStageDialogOpen(true)} 
           teams={teams || []}
           selectedTeamId={selectedTeamId}
           onTeamChange={handleTeamChange}

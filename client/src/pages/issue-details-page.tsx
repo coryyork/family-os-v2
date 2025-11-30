@@ -1054,7 +1054,6 @@ export default function IssueDetailsPage() {
       />
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
-          onNewItem={() => setLocation(`/todos?new=1&issueId=${issueId}`)} 
           teams={[]}
           selectedTeamId=""
           onTeamChange={() => {}}

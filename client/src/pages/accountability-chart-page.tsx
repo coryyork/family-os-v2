@@ -569,7 +569,7 @@ export default function AccountabilityChartPage() {
       />
       
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onNewItem={() => {}} />
+        <Header />
         
         <div className="px-6 py-4 border-b border-border">
           <div className="flex items-center justify-between">

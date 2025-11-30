@@ -275,7 +275,6 @@ export default function ProcessMapsPage() {
         
         <div className="flex-1 flex flex-col overflow-hidden">
           <Header 
-            onNewItem={() => {}} 
             teams={teams || []}
             selectedTeamId={selectedTeamId}
             onTeamChange={handleTeamChange}
@@ -304,7 +303,6 @@ export default function ProcessMapsPage() {
       
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header 
-          onNewItem={() => setIsCreateDialogOpen(true)} 
           teams={teams || []}
           selectedTeamId={selectedTeamId}
           onTeamChange={handleTeamChange}
