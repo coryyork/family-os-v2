@@ -685,8 +685,10 @@ export function registerRoutes(app: Express): Server {
         userId: req.user!.id,
       });
       
-      // Generate QR code for the team
-      const baseUrl = process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : 'http://localhost:5000';
+      // Generate QR code for the team - use the actual request URL to ensure it works in both dev and production
+      const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+      const host = req.get('host') || process.env.REPLIT_DEV_DOMAIN || 'localhost:5000';
+      const baseUrl = `${protocol}://${host}`;
       const qrData = `${baseUrl}/team-invite/${team.id}`;
       const qrCodeDataURL = await QRCode.toDataURL(qrData);
       
@@ -778,32 +780,29 @@ export function registerRoutes(app: Express): Server {
         return res.status(403).json({ message: "Access denied" });
       }
       
-      // Generate QR code if not exists
-      if (!team.qrCode) {
-        console.log(`Generating QR code for team: ${teamId}`);
-        const baseUrl = process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : 'http://localhost:5000';
-        const qrData = `${baseUrl}/team-invite/${team.id}`;
-        console.log(`QR data URL: ${qrData}`);
+      // Always regenerate QR code based on the current request URL
+      // This ensures the QR code always points to the correct environment (dev or production)
+      console.log(`Generating QR code for team: ${teamId}`);
+      const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+      const host = req.get('host') || process.env.REPLIT_DEV_DOMAIN || 'localhost:5000';
+      const baseUrl = `${protocol}://${host}`;
+      const qrData = `${baseUrl}/team-invite/${team.id}`;
+      console.log(`QR data URL: ${qrData}`);
+      
+      try {
+        const qrCodeDataURL = await QRCode.toDataURL(qrData);
+        console.log(`QR code generated successfully, length: ${qrCodeDataURL.length}`);
         
-        try {
-          const qrCodeDataURL = await QRCode.toDataURL(qrData);
-          console.log(`QR code generated successfully, length: ${qrCodeDataURL.length}`);
-          await storage.updateTeamQRCode(teamId, qrCodeDataURL);
-          
-          res.json({ qrCode: qrCodeDataURL });
-        } catch (qrError) {
-          const qrErrorMessage = qrError instanceof Error ? qrError.message : String(qrError);
-          console.error(`QR code generation failed for team ${teamId}:`, qrErrorMessage);
-          res.status(500).json({ 
-            message: "QR code generation failed", 
-            error: qrErrorMessage,
-            teamId,
-            qrData
-          });
-        }
-      } else {
-        console.log(`Using existing QR code for team: ${teamId}, length: ${team.qrCode.length}`);
-        res.json({ qrCode: team.qrCode });
+        res.json({ qrCode: qrCodeDataURL });
+      } catch (qrError) {
+        const qrErrorMessage = qrError instanceof Error ? qrError.message : String(qrError);
+        console.error(`QR code generation failed for team ${teamId}:`, qrErrorMessage);
+        res.status(500).json({ 
+          message: "QR code generation failed", 
+          error: qrErrorMessage,
+          teamId,
+          qrData
+        });
       }
     } catch (error) {
       console.error(`QR endpoint error for team ${req.params.teamId}:`, error);
