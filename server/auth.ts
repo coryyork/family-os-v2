@@ -121,6 +121,9 @@ export function setupAuth(app: Express) {
         password: await hashPassword(req.body.password),
       });
 
+      // Add user to company in the user_companies junction table
+      await storage.addUserToCompany(user.id, company.id, userRole, isNewCompany || isFirstUser);
+
       // Create a private team for the user named after them
       const privateTeam = await storage.createTeam({
         name: `${req.body.name}'s Private Space`,
