@@ -474,14 +474,15 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Teams
+  // Teams - filtered by user's currently active company for multi-org isolation
   app.get("/api/teams", requireAuth, async (req, res, next) => {
     try {
-      const teams = await storage.getUserTeams(req.user!.id);
+      // Pass companyId to ensure teams are filtered by user's active organization
+      const teams = await storage.getUserTeams(req.user!.id, req.user!.companyId);
       
-      // If user has no teams, create a default private team for them
+      // If user has no teams in this company, create a default private team for them
       if (teams.length === 0) {
-        console.log(`Creating default team for user ${req.user!.id} (${req.user!.name})`);
+        console.log(`Creating default team for user ${req.user!.id} (${req.user!.name}) in company ${req.user!.companyId}`);
         
         const privateTeam = await storage.createTeam({
           name: `${req.user!.name}'s Private Space`,
@@ -496,8 +497,8 @@ export function registerRoutes(app: Express): Server {
           userId: req.user!.id,
         });
         
-        // Return the newly created team
-        const updatedTeams = await storage.getUserTeams(req.user!.id);
+        // Return the newly created team - pass companyId for proper filtering
+        const updatedTeams = await storage.getUserTeams(req.user!.id, req.user!.companyId);
         res.json(updatedTeams);
       } else {
         res.json(teams);
@@ -519,9 +520,10 @@ export function registerRoutes(app: Express): Server {
 
   // Get all visible teams (member teams + public non-private company teams)
   // Used for features like headlines where users can post to any non-private team
+  // Filtered by active company for multi-org isolation
   app.get("/api/teams/visible", requireAuth, async (req, res, next) => {
     try {
-      const teams = await storage.getAllVisibleTeams(req.user!.id);
+      const teams = await storage.getAllVisibleTeams(req.user!.id, req.user!.companyId);
       res.json(teams);
     } catch (error) {
       next(error);

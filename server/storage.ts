@@ -114,8 +114,8 @@ export interface IStorage {
   // Team methods
   getTeam(id: string): Promise<Team | undefined>;
   getTeamsByCompany(companyId: string): Promise<Team[]>;
-  getUserTeams(userId: string): Promise<Team[]>;
-  getAllVisibleTeams(userId: string): Promise<Team[]>; // For teams page - shows all visible teams with access control
+  getUserTeams(userId: string, companyId?: string): Promise<Team[]>;
+  getAllVisibleTeams(userId: string, companyId?: string): Promise<Team[]>; // For teams page - shows all visible teams with access control
   createTeam(team: InsertTeam): Promise<Team>;
   addTeamMember(teamMember: InsertTeamMember): Promise<TeamMember>;
   removeTeamMember(teamId: string, userId: string): Promise<void>;
@@ -867,9 +867,24 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(teams).where(eq(teams.companyId, companyId));
   }
 
-  async getUserTeams(userId: string): Promise<Team[]> {
+  async getUserTeams(userId: string, companyId?: string): Promise<Team[]> {
     // SECURITY: Only return teams where the user is an actual member
-    // This is used for team picker and access control - users should only see teams they belong to
+    // AND that belong to the user's currently active company (if companyId is provided)
+    // This ensures proper multi-organization isolation
+    if (companyId) {
+      const memberTeams = await db
+        .select({ team: teams })
+        .from(teamMembers)
+        .innerJoin(teams, eq(teamMembers.teamId, teams.id))
+        .where(and(
+          eq(teamMembers.userId, userId),
+          eq(teams.companyId, companyId)
+        ));
+      
+      return memberTeams.map(r => r.team);
+    }
+    
+    // Fallback for backward compatibility (should not be used for team listing)
     const memberTeams = await db
       .select({ team: teams })
       .from(teamMembers)
@@ -879,30 +894,42 @@ export class DatabaseStorage implements IStorage {
     return memberTeams.map(r => r.team);
   }
 
-  async getAllVisibleTeams(userId: string): Promise<Team[]> {
-    // Get user's company ID first
-    const [user] = await db
-      .select({ companyId: users.companyId })
-      .from(users)
-      .where(eq(users.id, userId));
+  async getAllVisibleTeams(userId: string, companyId?: string): Promise<Team[]> {
+    // Use the provided companyId or fall back to user's companyId from database
+    let activeCompanyId = companyId;
     
-    if (!user) {
+    if (!activeCompanyId) {
+      const [user] = await db
+        .select({ companyId: users.companyId })
+        .from(users)
+        .where(eq(users.id, userId));
+      
+      if (!user) {
+        return [];
+      }
+      activeCompanyId = user.companyId;
+    }
+    
+    if (!activeCompanyId) {
       return [];
     }
     
-    // Get teams user is a member of (including private ones)
+    // Get teams user is a member of (including private ones) - filtered by active company
     const memberTeams = await db
       .select({ team: teams })
       .from(teamMembers)
       .innerJoin(teams, eq(teamMembers.teamId, teams.id))
-      .where(eq(teamMembers.userId, userId));
+      .where(and(
+        eq(teamMembers.userId, userId),
+        eq(teams.companyId, activeCompanyId)
+      ));
     
-    // Get public teams from user's company (that they might not be a member of)
+    // Get public teams from the active company (that they might not be a member of)
     const publicTeams = await db
       .select()
       .from(teams)
       .where(and(
-        eq(teams.companyId, user.companyId),
+        eq(teams.companyId, activeCompanyId),
         eq(teams.isPrivate, false)
       ));
     
