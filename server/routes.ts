@@ -4740,7 +4740,9 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/dashboard/teammates", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
-      const teammates = await storage.getTeammatesForUser(userId);
+      const companyId = req.user!.companyId;
+      // Filter teammates by active company for proper multi-org isolation
+      const teammates = await storage.getTeammatesForUser(userId, companyId);
       
       // Get stats for each teammate
       const teammatesWithStats = await Promise.all(

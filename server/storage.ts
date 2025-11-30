@@ -279,7 +279,7 @@ export interface IStorage {
   getDashboardPreferences(userId: string): Promise<DashboardPreferences | undefined>;
   updateDashboardPreferences(userId: string, preferences: InsertDashboardPreferences): Promise<DashboardPreferences>;
   getTodosByUsers(userIds: string[]): Promise<Todo[]>;
-  getTeammatesForUser(userId: string): Promise<User[]>;
+  getTeammatesForUser(userId: string, companyId?: string): Promise<User[]>;
   getUserStatsForDashboard(userId: string): Promise<{
     pendingTodos: number;
     openIssues: number;
@@ -3169,13 +3169,27 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(todos.dueDate));
   }
 
-  async getTeammatesForUser(userId: string): Promise<User[]> {
-    // Find all teams that this user belongs to
-    const userTeams = await db
+  async getTeammatesForUser(userId: string, companyId?: string): Promise<User[]> {
+    // Find all teams that this user belongs to, optionally filtered by company
+    let userTeamsQuery = db
       .select({ teamId: teamMembers.teamId })
       .from(teamMembers)
+      .innerJoin(teams, eq(teamMembers.teamId, teams.id))
       .where(eq(teamMembers.userId, userId));
 
+    // If companyId is provided, filter teams by company for proper multi-org isolation
+    if (companyId) {
+      userTeamsQuery = db
+        .select({ teamId: teamMembers.teamId })
+        .from(teamMembers)
+        .innerJoin(teams, eq(teamMembers.teamId, teams.id))
+        .where(and(
+          eq(teamMembers.userId, userId),
+          eq(teams.companyId, companyId)
+        ));
+    }
+
+    const userTeams = await userTeamsQuery;
     if (userTeams.length === 0) return [];
 
     const teamIds = userTeams.map(t => t.teamId);
