@@ -161,20 +161,16 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
   const closeMobileMenu = () => setIsMobileMenuOpen(false);
 
   const createAccountMutation = useMutation({
-    mutationFn: async (accountData: { name: string; description: string }) => {
-      return apiRequest("POST", "/api/companies", accountData);
+    mutationFn: async (accountData: { name: string }) => {
+      return apiRequest("POST", "/api/create-organization", accountData);
     },
-    onSuccess: (newCompany) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/user"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/teams"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/companies"] });
+    onSuccess: () => {
+      // The endpoint already switches the user to the new company
+      // So we just need to invalidate all queries to refresh the UI
+      queryClient.invalidateQueries();
       setShowCreateAccountDialog(false);
       setNewAccountName("");
       setNewAccountDescription("");
-      // Optionally switch to the new company
-      if (newCompany && typeof newCompany === 'object' && 'id' in newCompany) {
-        handleCompanySwitch((newCompany as any).id);
-      }
     },
   });
 
@@ -182,7 +178,6 @@ export default function Sidebar({ user, teams, selectedTeamId, onTeamChange, isC
     if (!newAccountName.trim()) return;
     createAccountMutation.mutate({
       name: newAccountName,
-      description: newAccountDescription,
     });
   };
 
