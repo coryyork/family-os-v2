@@ -859,10 +859,10 @@ export const aiToolFunctions: ToolFunction[] = [
             return [];
           }
         }
-        return await storage.getGoalsByUser(assigneeId);
+        return await storage.getGoalsByUser(assigneeId, context.companyId);
       }
-      // Return ALL goals accessible to the user across all their teams, not just assigned goals
-      return await storage.getGoalsByAllTeams(context.userId);
+      // Return ALL goals accessible to the user across all their teams, filtered by active company
+      return await storage.getGoalsByAllTeams(context.userId, context.companyId);
     }
   },
   
@@ -887,11 +887,11 @@ export const aiToolFunctions: ToolFunction[] = [
       }
 
       let teamId = params.teamId;
-      // Always get user's teams to ensure we use valid team IDs
-      const userTeams = await storage.getUserTeams(context.userId);
+      // Always get user's teams to ensure we use valid team IDs - filter by active company
+      const userTeams = await storage.getUserTeams(context.userId, context.companyId);
       if (!userTeams || userTeams.length === 0) {
-        console.error(`create_goal: No teams available for user ${context.userId}`);
-        throw new Error("No team available for user");
+        console.error(`create_goal: No teams available for user ${context.userId} in company ${context.companyId}`);
+        throw new Error("No team available for user in this organization");
       }
       
       // If no teamId provided or if it's a placeholder/invalid ID, try to find team by name or use user's first team
@@ -962,7 +962,8 @@ export const aiToolFunctions: ToolFunction[] = [
       properties: {}
     },
     execute: async (params, context) => {
-      const teams = await storage.getUserTeams(context.userId);
+      // Filter teams by active company for multi-org isolation
+      const teams = await storage.getUserTeams(context.userId, context.companyId);
       return teams.map(team => ({
         id: team.id,
         name: team.name,
@@ -983,9 +984,10 @@ export const aiToolFunctions: ToolFunction[] = [
       required: ["goalTitle"]
     },
     execute: async (params, context) => {
+      // Filter by active company for multi-org isolation
       const goals = params.teamId 
         ? await storage.getGoalsByTeam(params.teamId)
-        : await storage.getGoalsByAllTeams(context.userId);
+        : await storage.getGoalsByAllTeams(context.userId, context.companyId);
       
       console.log(`🔍 find_goal_by_title: Searching for "${params.goalTitle}" among ${goals.length} goals`);
       
