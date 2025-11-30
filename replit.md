@@ -20,7 +20,7 @@ Preferred communication style: Simple, everyday language.
 - "My Day Zero Page" always displays aggregated data across all teams, independent of the team selector.
 
 ## Key Features & Implementations
-- **Multi-Organization Support**: Users can create and manage multiple separate organizations with a single email/login. Uses user_companies junction table for many-to-many relationships. Organization creation and switching via sidebar company selector.
+- **Multi-Organization Support**: Users can create and manage multiple separate organizations with a single email/login. Uses user_companies junction table for many-to-many relationships. Organization creation and switching via sidebar company selector. Data isolation enforced at API layer - teams, rooms, issues, and daily pulse endpoints filter by user's active companyId. Access control helpers (checkUserAccessToTeam, checkUserAccessToMeeting) verify team.companyId before membership checks.
 - **Goal & Project Management**: Pulse metrics, dynamic meeting content, scorecard date handling, and ability to erase all scorecards and measurables.
 - **Accountability & Task Management**: Daily Pulse accountability, recurring todo scheduler, todo file attachments (25MB limit, object storage), and searchable goal/issue assignment from todo details.
 - **Communication & Collaboration**: Integrated Daily.co video conferencing (personal rooms, recording, transcription with synchronized playback), and social engagement features (likes, comments, replies) on activity feeds.
