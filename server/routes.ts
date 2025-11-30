@@ -2130,10 +2130,11 @@ export function registerRoutes(app: Express): Server {
     try {
       const { teamId } = req.params;
       const userId = req.user?.id;
+      const companyId = req.user!.companyId;
       
       if (teamId === "ALL") {
-        // For company admins requesting ALL teams' goals
-        const goals = await storage.getGoalsByAllTeams(userId!);
+        // For company admins requesting ALL teams' goals - filtered by active company
+        const goals = await storage.getGoalsByAllTeams(userId!, companyId);
         res.json(goals);
       } else {
         const goals = await storage.getGoalsByTeam(teamId);
@@ -2144,11 +2145,12 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Get goals for current user from all their teams
+  // Get goals for current user from all their teams (filtered by active company)
   app.get("/api/goals", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
-      const goals = await storage.getGoalsByAllTeams(userId);
+      const companyId = req.user!.companyId;
+      const goals = await storage.getGoalsByAllTeams(userId, companyId);
       res.json(goals);
     } catch (error) {
       next(error);
@@ -2189,11 +2191,12 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Get goals for a specific user
+  // Get goals for a specific user (filtered by active company)
   app.get("/api/users/:userId/goals", requireAuth, async (req, res, next) => {
     try {
       const { userId } = req.params;
-      const goals = await storage.getGoalsByUser(userId);
+      const companyId = req.user!.companyId;
+      const goals = await storage.getGoalsByUser(userId, companyId);
       res.json(goals);
     } catch (error) {
       next(error);
@@ -2212,16 +2215,16 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Get user's full calendar data across all teams
+  // Get user's full calendar data across all teams (filtered by active company)
   app.get("/api/users/calendar-data", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
       const companyId = req.user!.companyId;
       
-      // Fetch all calendar-related data for the user across all teams
+      // Fetch all calendar-related data for the user across all teams - filtered by company
       const [todos, goals, issues, milestones] = await Promise.all([
         storage.getUserTodos(userId),
-        storage.getGoalsByUser(userId),
+        storage.getGoalsByUser(userId, companyId),
         storage.getUserAssignedIssues(userId, companyId),
         storage.getMilestonesByUser(userId, companyId)
       ]);

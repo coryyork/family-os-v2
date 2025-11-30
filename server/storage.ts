@@ -128,8 +128,8 @@ export interface IStorage {
   // Goal methods
   getGoal(id: string): Promise<Goal | undefined>;
   getGoalsByTeam(teamId: string): Promise<Goal[]>;
-  getGoalsByUser(userId: string): Promise<Goal[]>;
-  getGoalsByAllTeams(userId: string): Promise<Goal[]>;
+  getGoalsByUser(userId: string, companyId?: string): Promise<Goal[]>;
+  getGoalsByAllTeams(userId: string, companyId?: string): Promise<Goal[]>;
   createGoal(goal: InsertGoal, teamIds: string[]): Promise<Goal>;
   updateGoal(id: string, updates: Partial<Goal>): Promise<Goal>;
   deleteGoal(id: string): Promise<void>;
@@ -1106,8 +1106,38 @@ export class DatabaseStorage implements IStorage {
     return goalsWithMilestones;
   }
 
-  async getGoalsByUser(userId: string): Promise<any[]> {
+  async getGoalsByUser(userId: string, companyId?: string): Promise<any[]> {
     // Return simple, flat goal structure like getUserTodos for AI compatibility
+    // If companyId provided, filter by company for multi-org isolation
+    if (companyId) {
+      // Get goals that belong to teams in the specified company
+      const userGoals = await db
+        .select({
+          id: goals.id,
+          title: goals.title,
+          description: goals.description,
+          status: goals.status,
+          priority: goals.priority,
+          progress: goals.progress,
+          dueDate: goals.dueDate,
+          createdAt: goals.createdAt,
+          archived: goals.archived,
+          teamId: goals.teamId,
+          assigneeId: goals.assigneeId
+        })
+        .from(goals)
+        .innerJoin(teams, eq(goals.teamId, teams.id))
+        .where(and(
+          eq(goals.assigneeId, userId), 
+          eq(goals.archived, false),
+          eq(teams.companyId, companyId)
+        ))
+        .orderBy(desc(goals.createdAt));
+      
+      return userGoals;
+    }
+    
+    // Fallback without company filter
     const userGoals = await db
       .select({
         id: goals.id,
@@ -1129,25 +1159,30 @@ export class DatabaseStorage implements IStorage {
     return userGoals;
   }
 
-  async getGoalsByAllTeams(userId: string): Promise<Goal[]> {
-    // Get the requesting user's company and their teams
-    const [requestingUser] = await db
-      .select({ companyId: users.companyId })
-      .from(users)
-      .where(eq(users.id, userId));
+  async getGoalsByAllTeams(userId: string, companyId?: string): Promise<Goal[]> {
+    // Use provided companyId for multi-org isolation, or fallback to user's default company
+    let activeCompanyId = companyId;
+    
+    if (!activeCompanyId) {
+      const [requestingUser] = await db
+        .select({ companyId: users.companyId })
+        .from(users)
+        .where(eq(users.id, userId));
 
-    if (!requestingUser) {
-      return [];
+      if (!requestingUser) {
+        return [];
+      }
+      activeCompanyId = requestingUser.companyId;
     }
 
-    // Get all teams that the user has access to within their company
+    // Get all teams that the user has access to within the active company
     const userTeams = await db
       .select({ teamId: teamMembers.teamId })
       .from(teamMembers)
       .innerJoin(teams, eq(teamMembers.teamId, teams.id))
       .where(and(
         eq(teamMembers.userId, userId),
-        eq(teams.companyId, requestingUser.companyId)
+        eq(teams.companyId, activeCompanyId)
       ));
 
     const accessibleTeamIds = userTeams.map(ut => ut.teamId);
