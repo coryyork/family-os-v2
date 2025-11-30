@@ -4975,11 +4975,12 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Scorecard Line Item Routes
+  // Scorecard Line Item Routes (filtered by active company for multi-org isolation)
   app.get("/api/users/:userId/scorecard-line-items", requireAuth, async (req, res, next) => {
     try {
       const { userId } = req.params;
-      const lineItems = await storage.getScorecardLineItemsWithLatestEntries(userId);
+      const companyId = req.user!.companyId;
+      const lineItems = await storage.getScorecardLineItemsWithLatestEntries(userId, companyId);
       res.json(lineItems);
     } catch (error) {
       next(error);
