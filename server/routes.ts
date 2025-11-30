@@ -368,7 +368,19 @@ export function registerRoutes(app: Express): Server {
 
   app.get("/api/companies", requireAuth, async (req, res, next) => {
     try {
-      const companies = await storage.getUserCompanies(req.user!.id);
+      // Get companies from user_companies junction table
+      const userCompanyLinks = await storage.getUserCompanyLinks(req.user!.id);
+      
+      // If user has no linked companies, also check their current companyId (for backward compatibility)
+      // and create the link if needed
+      if (userCompanyLinks.length === 0 && req.user!.companyId) {
+        await storage.addUserToCompany(req.user!.id, req.user!.companyId, req.user!.role || "team_member", true);
+        const updatedLinks = await storage.getUserCompanyLinks(req.user!.id);
+        const companies = updatedLinks.map(l => l.company);
+        return res.json(companies);
+      }
+      
+      const companies = userCompanyLinks.map(l => l.company);
       res.json(companies);
     } catch (error) {
       next(error);
@@ -380,20 +392,83 @@ export function registerRoutes(app: Express): Server {
       const { companyId } = req.body;
       const userId = req.user!.id;
       
-      // Verify user has access to this company
-      const companies = await storage.getUserCompanies(userId);
-      const hasAccess = companies.some(company => company.id === companyId);
+      // Verify user has access to this company via user_companies table
+      const hasAccess = await storage.isUserInCompany(userId, companyId);
       
       if (!hasAccess) {
         return res.status(403).json({ message: "Access denied to this company" });
       }
       
-      // Update user's current company
-      await storage.updateUser(userId, { companyId });
+      // Get the user's role in this company
+      const userCompanyLinks = await storage.getUserCompanyLinks(userId);
+      const companyLink = userCompanyLinks.find(l => l.company.id === companyId);
+      
+      // Update user's current company and role
+      await storage.updateUser(userId, { 
+        companyId,
+        role: companyLink?.role as "company_admin" | "team_leader" | "team_member" || "team_member"
+      });
       
       // Get updated user data
       const updatedUser = await storage.getUser(userId);
       res.json(updatedUser);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Create a new organization/account for the current user
+  app.post("/api/create-organization", requireAuth, async (req, res, next) => {
+    try {
+      const { name } = req.body;
+      const userId = req.user!.id;
+      
+      if (!name || name.trim().length === 0) {
+        return res.status(400).json({ message: "Organization name is required" });
+      }
+      
+      // Check if company with same name exists
+      const existingCompanies = await storage.getAllCompanies();
+      const exists = existingCompanies.some(c => c.name.toLowerCase() === name.toLowerCase());
+      
+      if (exists) {
+        return res.status(400).json({ message: "An organization with this name already exists" });
+      }
+      
+      // Create the new company
+      const company = await storage.createCompany({ name: name.trim() });
+      
+      // Link the current user to this new company as owner/admin
+      await storage.addUserToCompany(userId, company.id, "company_admin", true);
+      
+      // Create a private team for the user in the new organization
+      const privateTeam = await storage.createTeam({
+        name: `${req.user!.name}'s Private Space`,
+        description: `Private workspace for ${req.user!.name}`,
+        companyId: company.id,
+        leaderId: userId,
+      });
+
+      // Add the user to their private team
+      await storage.addTeamMember({
+        teamId: privateTeam.id,
+        userId: userId,
+      });
+      
+      // Switch user to the new company
+      await storage.updateUser(userId, { 
+        companyId: company.id,
+        role: "company_admin"
+      });
+      
+      // Get updated user data
+      const updatedUser = await storage.getUser(userId);
+      
+      res.status(201).json({ 
+        company, 
+        user: updatedUser,
+        message: "Organization created successfully" 
+      });
     } catch (error) {
       next(error);
     }
