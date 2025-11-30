@@ -9877,16 +9877,10 @@ Example output:
         return res.status(400).json({ error: "You cannot challenge yourself" });
       }
       
-      // Check if there's already an active challenge between these users
+      // Check if there's already an active or pending challenge between these specific users
       const hasExisting = await storage.hasActiveChallengeBetweenUsers(user.id, challengeeId);
       if (hasExisting) {
-        return res.status(400).json({ error: "There is already an active or pending challenge between these users" });
-      }
-      
-      // Check if the user already has an active challenge
-      const activeChallenge = await storage.getActiveChallengeForUser(user.id);
-      if (activeChallenge) {
-        return res.status(400).json({ error: "You already have an active challenge. Complete it first." });
+        return res.status(400).json({ error: "You already have an active or pending challenge with this person" });
       }
       
       // Verify the challengee exists and is in the same company
@@ -9963,14 +9957,14 @@ Example output:
     }
   });
 
-  // Get current user's active challenge
+  // Get current user's active challenges (supports multiple)
   app.get("/api/activity-challenges/active", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as User;
-      const challenge = await storage.getActiveChallengeForUser(user.id);
-      res.json(challenge || null);
+      const challenges = await storage.getActivityRingChallengesForUser(user.id, user.companyId, 'active');
+      res.json(challenges);
     } catch (error) {
-      console.error("Error fetching active challenge:", error);
+      console.error("Error fetching active challenges:", error);
       next(error);
     }
   });
@@ -10007,14 +10001,6 @@ Example output:
       
       if (typeof accept !== "boolean") {
         return res.status(400).json({ error: "accept must be a boolean" });
-      }
-      
-      // Check if the user already has an active challenge
-      if (accept) {
-        const activeChallenge = await storage.getActiveChallengeForUser(user.id);
-        if (activeChallenge) {
-          return res.status(400).json({ error: "You already have an active challenge. Complete it first." });
-        }
       }
       
       const challenge = await storage.respondToChallenge(id, user.id, accept);

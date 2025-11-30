@@ -467,7 +467,7 @@ export function ActivityRingChallenge() {
     refetchInterval: 30000,
   });
   
-  const { data: activeChallenge } = useQuery<Challenge | null>({
+  const { data: activeChallenges = [] } = useQuery<Challenge[]>({
     queryKey: ['/api/activity-challenges/active'],
     enabled: !!user?.id,
     refetchInterval: 30000,
@@ -491,11 +491,11 @@ export function ActivityRingChallenge() {
         <PendingChallengeBanner key={challenge.id} challenge={challenge} />
       ))}
       
-      {activeChallenge && (
-        <ActiveChallengeTracker challenge={activeChallenge} />
-      )}
+      {activeChallenges.map(challenge => (
+        <ActiveChallengeTracker key={challenge.id} challenge={challenge} />
+      ))}
       
-      {!activeChallenge && (
+      {activeChallenges.length === 0 && (
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center justify-between text-lg">
