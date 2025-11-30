@@ -1,5 +1,5 @@
 import { 
-  companies, teams, teamMembers, goals, goalTeams, todos, issues, users, dashboardPreferences, notifications,
+  companies, teams, teamMembers, userCompanies, goals, goalTeams, todos, issues, users, dashboardPreferences, notifications,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
@@ -10,6 +10,7 @@ import {
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
+  type UserCompany, type InsertUserCompany,
   type Goal, type InsertGoal,
   type GoalTeam, type InsertGoalTeam,
   type GoalComment, type InsertGoalComment,
@@ -103,6 +104,12 @@ export interface IStorage {
   createCompany(company: InsertCompany): Promise<Company>;
   getUserCompanies(userId: string): Promise<Company[]>;
   getAllCompanies(): Promise<Company[]>;
+  
+  // User-Company relationship methods
+  addUserToCompany(userId: string, companyId: string, role: string, isOwner?: boolean): Promise<void>;
+  removeUserFromCompany(userId: string, companyId: string): Promise<void>;
+  getUserCompanyLinks(userId: string): Promise<Array<{ company: Company; role: string; isOwner: boolean; joinedAt: Date | null }>>;
+  isUserInCompany(userId: string, companyId: string): Promise<boolean>;
   
   // Team methods
   getTeam(id: string): Promise<Team | undefined>;
@@ -718,6 +725,57 @@ export class DatabaseStorage implements IStorage {
 
   async getAllCompanies(): Promise<Company[]> {
     return await db.select().from(companies);
+  }
+
+  async addUserToCompany(userId: string, companyId: string, role: string, isOwner: boolean = false): Promise<void> {
+    await db.insert(userCompanies).values({
+      userId,
+      companyId,
+      role: role as "company_admin" | "team_leader" | "team_member",
+      isOwner,
+    }).onConflictDoNothing();
+  }
+
+  async removeUserFromCompany(userId: string, companyId: string): Promise<void> {
+    await db.delete(userCompanies).where(
+      and(
+        eq(userCompanies.userId, userId),
+        eq(userCompanies.companyId, companyId)
+      )
+    );
+  }
+
+  async getUserCompanyLinks(userId: string): Promise<Array<{ company: Company; role: string; isOwner: boolean; joinedAt: Date | null }>> {
+    const links = await db
+      .select({
+        company: companies,
+        role: userCompanies.role,
+        isOwner: userCompanies.isOwner,
+        joinedAt: userCompanies.joinedAt,
+      })
+      .from(userCompanies)
+      .innerJoin(companies, eq(userCompanies.companyId, companies.id))
+      .where(eq(userCompanies.userId, userId));
+    
+    return links.map(l => ({
+      company: l.company,
+      role: l.role,
+      isOwner: l.isOwner ?? false,
+      joinedAt: l.joinedAt,
+    }));
+  }
+
+  async isUserInCompany(userId: string, companyId: string): Promise<boolean> {
+    const [link] = await db
+      .select()
+      .from(userCompanies)
+      .where(
+        and(
+          eq(userCompanies.userId, userId),
+          eq(userCompanies.companyId, companyId)
+        )
+      );
+    return !!link;
   }
 
   async getUsersByCompany(companyId: string): Promise<User[]> {
