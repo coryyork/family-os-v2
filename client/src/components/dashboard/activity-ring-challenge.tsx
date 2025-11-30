@@ -224,6 +224,8 @@ function PendingChallengeBanner({ challenge }: { challenge: Challenge }) {
         description: accept ? "The challenge has begun! Good luck!" : "You've declined the challenge."
       });
       queryClient.invalidateQueries({ queryKey: ['/api/activity-challenges'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/activity-challenges/pending'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/activity-challenges/active'] });
     },
     onError: (error: any) => {
       toast({ 
@@ -275,6 +277,54 @@ function PendingChallengeBanner({ challenge }: { challenge: Challenge }) {
         </div>
       </div>
     </Alert>
+  );
+}
+
+function SentChallengeBanner({ challenge }: { challenge: Challenge }) {
+  const { toast } = useToast();
+  
+  const cancelMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest("POST", `/api/activity-challenges/${challenge.id}/forfeit`, {});
+    },
+    onSuccess: () => {
+      toast({ 
+        title: "Challenge cancelled",
+        description: "Your challenge request has been cancelled."
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/activity-challenges'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/activity-challenges/sent'] });
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "Error", 
+        description: error.message || "An error occurred",
+        variant: "destructive"
+      });
+    }
+  });
+  
+  return (
+    <div className="flex items-center justify-between p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800" data-testid="sent-challenge-banner">
+      <div className="flex items-center gap-3">
+        <div className="h-8 w-8 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center">
+          <Swords className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+        </div>
+        <div>
+          <p className="font-medium text-sm">Challenge sent to {challenge.challengee.name}</p>
+          <p className="text-xs text-muted-foreground">Waiting for acceptance...</p>
+        </div>
+      </div>
+      <Button 
+        size="sm" 
+        variant="ghost"
+        onClick={() => cancelMutation.mutate()}
+        disabled={cancelMutation.isPending}
+        data-testid="cancel-sent-challenge"
+      >
+        <X className="h-4 w-4" />
+      </Button>
+    </div>
   );
 }
 
@@ -467,6 +517,12 @@ export function ActivityRingChallenge() {
     refetchInterval: 30000,
   });
   
+  const { data: sentChallenges = [] } = useQuery<Challenge[]>({
+    queryKey: ['/api/activity-challenges/sent'],
+    enabled: !!user?.id,
+    refetchInterval: 30000,
+  });
+  
   const { data: activeChallenges = [] } = useQuery<Challenge[]>({
     queryKey: ['/api/activity-challenges/active'],
     enabled: !!user?.id,
@@ -484,6 +540,7 @@ export function ActivityRingChallenge() {
   });
   
   const completedChallenges = allChallenges.filter(c => c.status === 'completed').slice(0, 3);
+  const hasAnyChallengeActivity = activeChallenges.length > 0 || sentChallenges.length > 0;
   
   return (
     <div className="space-y-4" data-testid="activity-ring-challenge-section">
@@ -495,7 +552,54 @@ export function ActivityRingChallenge() {
         <ActiveChallengeTracker key={challenge.id} challenge={challenge} />
       ))}
       
-      {activeChallenges.length === 0 && (
+      {hasAnyChallengeActivity && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center justify-between text-lg">
+              <div className="flex items-center gap-2">
+                <Trophy className="h-5 w-5 text-yellow-500" />
+                Ring Challenges
+              </div>
+              <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+                <DialogTrigger asChild>
+                  <Button size="sm" data-testid="start-challenge-button">
+                    <Swords className="h-4 w-4 mr-1" />
+                    New Challenge
+                  </Button>
+                </DialogTrigger>
+                <CreateChallengeDialog onClose={() => setShowCreateDialog(false)} />
+              </Dialog>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {sentChallenges.length > 0 && (
+              <div className="space-y-2">
+                {sentChallenges.map(challenge => (
+                  <SentChallengeBanner key={challenge.id} challenge={challenge} />
+                ))}
+              </div>
+            )}
+            
+            {trophies.length > 0 && (
+              <div className="flex items-center gap-2 pt-2">
+                <Trophy className="h-5 w-5 text-yellow-500" />
+                <span className="font-medium">{trophies.length} Trophies</span>
+                <Button 
+                  variant="ghost" 
+                  size="sm" 
+                  className="ml-auto"
+                  onClick={() => setLocation('/trophy-case')}
+                  data-testid="view-trophies"
+                >
+                  View All <ChevronRight className="h-4 w-4 ml-1" />
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+      
+      {!hasAnyChallengeActivity && (
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center justify-between text-lg">

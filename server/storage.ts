@@ -585,6 +585,7 @@ export interface IStorage {
   getActivityRingChallenge(id: string): Promise<ActivityRingChallengeWithUsers | undefined>;
   getActivityRingChallengesForUser(userId: string, companyId: string, status?: string): Promise<ActivityRingChallengeWithUsers[]>;
   getPendingChallengesForUser(userId: string): Promise<ActivityRingChallengeWithUsers[]>;
+  getSentPendingChallenges(userId: string): Promise<ActivityRingChallengeWithUsers[]>;
   getActiveChallengeForUser(userId: string): Promise<ActivityRingChallengeWithUsers | undefined>;
   hasActiveChallengeBetweenUsers(userId1: string, userId2: string): Promise<boolean>;
   respondToChallenge(challengeId: string, userId: string, accept: boolean): Promise<ActivityRingChallenge>;
@@ -8029,6 +8030,27 @@ export class DatabaseStorage implements IStorage {
       .from(activityRingChallenges)
       .where(and(
         eq(activityRingChallenges.challengeeId, userId),
+        sql`${activityRingChallenges.status}::text = 'pending'`
+      ))
+      .orderBy(desc(activityRingChallenges.createdAt));
+    
+    const enrichedChallenges: ActivityRingChallengeWithUsers[] = [];
+    for (const challenge of challenges) {
+      const enriched = await this.getActivityRingChallenge(challenge.id);
+      if (enriched) {
+        enrichedChallenges.push(enriched);
+      }
+    }
+    
+    return enrichedChallenges;
+  }
+
+  async getSentPendingChallenges(userId: string): Promise<ActivityRingChallengeWithUsers[]> {
+    const challenges = await db
+      .select()
+      .from(activityRingChallenges)
+      .where(and(
+        eq(activityRingChallenges.challengerId, userId),
         sql`${activityRingChallenges.status}::text = 'pending'`
       ))
       .orderBy(desc(activityRingChallenges.createdAt));

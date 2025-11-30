@@ -9957,6 +9957,18 @@ Example output:
     }
   });
 
+  // Get sent challenges waiting for acceptance (where user is the challenger)
+  app.get("/api/activity-challenges/sent", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const challenges = await storage.getSentPendingChallenges(user.id);
+      res.json(challenges);
+    } catch (error) {
+      console.error("Error fetching sent challenges:", error);
+      next(error);
+    }
+  });
+
   // Get current user's active challenges (supports multiple)
   app.get("/api/activity-challenges/active", requireAuth, async (req, res, next) => {
     try {
