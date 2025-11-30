@@ -18,6 +18,7 @@ import { PhoneNumberPrompt } from "@/components/phone-number-prompt";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 import ScorecardMetricsDashboard from "@/components/scorecard-metrics-dashboard";
+import TrophyShelf from "@/components/dashboard/trophy-shelf";
 import { Loader2 } from "lucide-react";
 import { Team, User } from "@shared/schema";
 
@@ -107,6 +108,8 @@ export default function HomePage() {
         
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
           <WorldClocks />
+          
+          <TrophyShelf />
           
           <ActiveTimers />
           
