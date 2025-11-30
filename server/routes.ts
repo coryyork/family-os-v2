@@ -1603,13 +1603,14 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Rooms - Daily.co video conference rooms
+  // Rooms - Daily.co video conference rooms (filtered by active company)
   app.get("/api/rooms", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
+      const companyId = req.user!.companyId;
       
-      // Get all rooms for teams the user belongs to
-      const userTeams = await storage.getUserTeams(userId);
+      // Get all rooms for teams the user belongs to - filtered by active company
+      const userTeams = await storage.getUserTeams(userId, companyId);
       const teamIds = userTeams.map(team => team.id);
       
       if (teamIds.length === 0) {
@@ -1637,10 +1638,11 @@ export function registerRoutes(app: Express): Server {
   app.post("/api/rooms", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
+      const companyId = req.user!.companyId;
       const validatedData = insertRoomSchema.parse(req.body);
       
-      // Verify user has access to the team
-      const userTeams = await storage.getUserTeams(userId);
+      // Verify user has access to the team - filtered by active company
+      const userTeams = await storage.getUserTeams(userId, companyId);
       const hasAccess = userTeams.some(team => team.id === validatedData.teamId);
       
       if (!hasAccess) {
@@ -2151,14 +2153,14 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Get issues from all teams the current user is a member of
+  // Get issues from all teams the current user is a member of (filtered by active company)
   app.get("/api/issues", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
       const companyId = req.user!.companyId;
       
-      // Get user's teams
-      const userTeams = await storage.getUserTeams(userId);
+      // Get user's teams - filtered by active company for multi-org isolation
+      const userTeams = await storage.getUserTeams(userId, companyId);
       const userTeamIds = userTeams.map(team => team.id);
 
       if (userTeamIds.length === 0) {
@@ -2336,7 +2338,7 @@ export function registerRoutes(app: Express): Server {
     }
   });
   
-  // Get user's team memberships
+  // Get user's team memberships (filtered by requesting user's active company)
   app.get("/api/users/:userId/teams", requireAuth, async (req, res, next) => {
     try {
       const { userId } = req.params;
@@ -2351,7 +2353,8 @@ export function registerRoutes(app: Express): Server {
         return res.status(403).json({ error: "Access denied" });
       }
       
-      const teams = await storage.getUserTeams(userId);
+      // Filter by requesting user's active company for multi-org isolation
+      const teams = await storage.getUserTeams(userId, req.user!.companyId);
       res.json(teams);
     } catch (error) {
       next(error);
@@ -4583,10 +4586,10 @@ export function registerRoutes(app: Express): Server {
       
       const { reportDate, accomplishmentsYesterday, accomplishmentGoalId, goalsToday, goalsTodayGoalId, isBlocked, blockingIssueId } = req.body;
       
-      // Automatically use the user's first team
-      const userTeams = await storage.getUserTeams(userId);
+      // Automatically use the user's first team from the active company
+      const userTeams = await storage.getUserTeams(userId, userCompanyId);
       if (userTeams.length === 0) {
-        return res.status(400).json({ error: "User has no teams" });
+        return res.status(400).json({ error: "User has no teams in this organization" });
       }
       
       const teamId = userTeams[0].id;
