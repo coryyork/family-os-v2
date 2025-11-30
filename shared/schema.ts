@@ -68,6 +68,20 @@ export const users = pgTable("users", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// User Companies junction table - enables users to belong to multiple companies
+export const userCompanies = pgTable("user_companies", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  companyId: varchar("company_id").references(() => companies.id, { onDelete: "cascade" }).notNull(),
+  role: userRoleEnum("role").default("team_member").notNull(),
+  isOwner: boolean("is_owner").default(false), // Whether user created/owns this company
+  joinedAt: timestamp("joined_at").defaultNow(),
+}, (table) => ({
+  uniqueUserCompany: unique().on(table.userId, table.companyId),
+  userIdIdx: sql`CREATE INDEX IF NOT EXISTS "user_companies_user_id_idx" ON "user_companies" ("user_id")`,
+  companyIdIdx: sql`CREATE INDEX IF NOT EXISTS "user_companies_company_id_idx" ON "user_companies" ("company_id")`,
+}));
+
 // Teams table
 export const teams = pgTable("teams", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -994,6 +1008,12 @@ export const insertTeamMemberSchema = createInsertSchema(teamMembers).omit({
   joinedAt: true,
 });
 
+// User Companies schema and types
+export const insertUserCompanySchema = createInsertSchema(userCompanies).omit({
+  id: true,
+  joinedAt: true,
+});
+
 // Goal Teams schema and types
 export const insertGoalTeamSchema = createInsertSchema(goalTeams).omit({
   id: true,
@@ -1076,6 +1096,8 @@ export type Team = typeof teams.$inferSelect;
 export type InsertTeam = z.infer<typeof insertTeamSchema>;
 export type TeamMember = typeof teamMembers.$inferSelect;
 export type InsertTeamMember = z.infer<typeof insertTeamMemberSchema>;
+export type UserCompany = typeof userCompanies.$inferSelect;
+export type InsertUserCompany = z.infer<typeof insertUserCompanySchema>;
 export type Goal = typeof goals.$inferSelect;
 export type InsertGoal = z.infer<typeof insertGoalSchema>;
 export type GoalTeam = typeof goalTeams.$inferSelect;
