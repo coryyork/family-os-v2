@@ -619,3 +619,131 @@ DayZero.TEAM`;
     html,
   });
 }
+
+// Activity Ring Challenge email notifications
+export async function sendRingChallengeEmail(
+  recipientEmail: string,
+  recipientName: string,
+  challengerName: string,
+  type: 'new_challenge' | 'accepted' | 'declined' | 'forfeited' | 'won' | 'lost' | 'shared_victory',
+  message?: string
+): Promise<boolean> {
+  const primaryDomain = process.env.REPLIT_DOMAINS 
+    ? process.env.REPLIT_DOMAINS.split(',')[0].trim() 
+    : 'your-app.replit.app';
+  
+  const baseUrl = process.env.REPLIT_DOMAINS 
+    ? `https://${primaryDomain}` 
+    : 'http://localhost:5000';
+
+  const dashboardUrl = `${baseUrl}/dashboard`;
+  const trophyCaseUrl = `${baseUrl}/trophy-case`;
+
+  let subject = '';
+  let heading = '';
+  let bodyText = '';
+  let ctaText = '';
+  let ctaUrl = dashboardUrl;
+  let gradientColors = 'linear-gradient(90deg, #f97316 0%, #eab308 100%)'; // Orange-yellow for challenges
+
+  switch (type) {
+    case 'new_challenge':
+      subject = `⚔️ ${challengerName} has challenged you to an Activity Ring Challenge!`;
+      heading = 'New Challenge Incoming!';
+      bodyText = `${challengerName} has challenged you to a 5-day Activity Ring Challenge! Compete to see who can close their activity rings more often.${message ? `\n\nTheir message: "${message}"` : ''}`;
+      ctaText = 'View Challenge';
+      break;
+    case 'accepted':
+      subject = `✅ ${challengerName} accepted your Activity Ring Challenge!`;
+      heading = 'Challenge Accepted!';
+      bodyText = `${challengerName} has accepted your Activity Ring Challenge! The competition begins now. May the best ring-closer win!`;
+      ctaText = 'View Challenge';
+      gradientColors = 'linear-gradient(90deg, #10b981 0%, #06b6d4 100%)';
+      break;
+    case 'declined':
+      subject = `${challengerName} declined your Activity Ring Challenge`;
+      heading = 'Challenge Declined';
+      bodyText = `${challengerName} has declined your Activity Ring Challenge. No worries - you can challenge someone else!`;
+      ctaText = 'Start New Challenge';
+      gradientColors = 'linear-gradient(90deg, #6b7280 0%, #9ca3af 100%)';
+      break;
+    case 'forfeited':
+      subject = `🏆 You won! ${challengerName} forfeited the Activity Ring Challenge`;
+      heading = 'You Won by Forfeit!';
+      bodyText = `${challengerName} has forfeited the Activity Ring Challenge. Congratulations - you win! A trophy has been added to your Trophy Case.`;
+      ctaText = 'View Trophy Case';
+      ctaUrl = trophyCaseUrl;
+      gradientColors = 'linear-gradient(90deg, #eab308 0%, #f59e0b 100%)';
+      break;
+    case 'won':
+      subject = `🏆 Congratulations! You won the Activity Ring Challenge!`;
+      heading = 'Victory!';
+      bodyText = `You defeated ${challengerName} in the Activity Ring Challenge! Your dedication to closing your rings paid off. A trophy has been added to your Trophy Case.`;
+      ctaText = 'View Trophy Case';
+      ctaUrl = trophyCaseUrl;
+      gradientColors = 'linear-gradient(90deg, #eab308 0%, #f59e0b 100%)';
+      break;
+    case 'lost':
+      subject = `Activity Ring Challenge Complete - ${challengerName} wins`;
+      heading = 'Challenge Complete';
+      bodyText = `Your Activity Ring Challenge against ${challengerName} has ended. They closed more rings this time. Keep pushing - you'll get them next time!`;
+      ctaText = 'Start New Challenge';
+      gradientColors = 'linear-gradient(90deg, #6b7280 0%, #9ca3af 100%)';
+      break;
+    case 'shared_victory':
+      subject = `🏆 Shared Victory! You both won the Activity Ring Challenge!`;
+      heading = 'Shared Victory!';
+      bodyText = `Amazing! Both you and ${challengerName} completed all your rings every day! You both earn trophies for this incredible achievement.`;
+      ctaText = 'View Trophy Case';
+      ctaUrl = trophyCaseUrl;
+      gradientColors = 'linear-gradient(90deg, #8b5cf6 0%, #ec4899 100%)';
+      break;
+  }
+
+  const text = `Hi ${recipientName},
+
+${bodyText}
+
+${ctaText}: ${ctaUrl}
+
+Best regards,
+DayZero.TEAM`;
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: white; border-radius: 12px; overflow: hidden;">
+      <div style="background: ${gradientColors}; padding: 20px; text-align: center;">
+        <h1 style="margin: 0; font-size: 24px; color: white;">DayZero.TEAM</h1>
+        <p style="margin: 10px 0 0 0; color: rgba(255,255,255,0.9);">Activity Ring Challenge</p>
+      </div>
+      
+      <div style="padding: 30px;">
+        <div style="text-align: center; margin-bottom: 20px;">
+          <span style="font-size: 48px;">⚔️</span>
+        </div>
+        
+        <h2 style="color: #f97316; margin-top: 0; text-align: center;">${heading}</h2>
+        
+        <p style="color: #e2e8f0; font-size: 16px;">Hi ${recipientName},</p>
+        
+        <p style="color: #e2e8f0; line-height: 1.6;">${bodyText.replace(/\n/g, '<br>')}</p>
+        
+        <div style="text-align: center; margin: 30px 0;">
+          <a href="${ctaUrl}" style="display: inline-block; background: ${gradientColors}; color: white; text-decoration: none; padding: 14px 28px; border-radius: 8px; font-weight: bold; font-size: 16px; box-shadow: 0 4px 6px rgba(0,0,0,0.2);">
+            ${ctaText}
+          </a>
+        </div>
+        
+        <div style="border-top: 1px solid #374151; margin-top: 30px; padding-top: 20px; text-align: center; color: #64748b; font-size: 12px;">
+          <p style="margin: 0;">This is an Activity Ring Challenge notification from DayZero.TEAM</p>
+        </div>
+      </div>
+    </div>
+  `;
+
+  return sendEmail({
+    to: recipientEmail,
+    subject,
+    text,
+    html,
+  });
+}

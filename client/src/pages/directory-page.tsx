@@ -503,14 +503,6 @@ export default function DirectoryPage() {
                   <CardDescription>
                     Select a team to get its QR code and shareable link
                   </CardDescription>
-                  {process.env.NODE_ENV === 'development' && (
-                    <div className="mt-2 p-2 bg-muted rounded-sm text-xs text-muted-foreground">
-                      Debug: QR query enabled={!!selectedQRTeamId}, data={qrCodeData ? 'loaded' : 'loading'}
-                      {qrCodeData && (
-                        <div>QR data length: {qrCodeData.qrCode?.length || 0}</div>
-                      )}
-                    </div>
-                  )}
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-4">

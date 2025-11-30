@@ -14,7 +14,7 @@ import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
-import { sendInvitationEmail } from "./email";
+import { sendInvitationEmail, sendRingChallengeEmail } from "./email";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
@@ -9913,6 +9913,17 @@ Example output:
         isRead: false
       });
       
+      // Send email notification if enabled
+      if (challengee.emailNotificationsEnabled && challengee.username?.includes('@')) {
+        sendRingChallengeEmail(
+          challengee.username,
+          challengee.name,
+          user.name,
+          'new_challenge',
+          message || undefined
+        ).catch(err => console.error('Failed to send challenge email:', err));
+      }
+      
       const enrichedChallenge = await storage.getActivityRingChallenge(challenge.id);
       res.status(201).json(enrichedChallenge);
     } catch (error) {
@@ -10019,6 +10030,17 @@ Example output:
         isRead: false
       });
       
+      // Send email notification if enabled
+      const challenger = await storage.getUser(challenge.challengerId);
+      if (challenger?.emailNotificationsEnabled && challenger.username?.includes('@')) {
+        sendRingChallengeEmail(
+          challenger.username,
+          challenger.name,
+          user.name,
+          accept ? 'accepted' : 'declined'
+        ).catch(err => console.error('Failed to send challenge response email:', err));
+      }
+      
       const enrichedChallenge = await storage.getActivityRingChallenge(challenge.id);
       res.json(enrichedChallenge);
     } catch (error: any) {
@@ -10072,6 +10094,16 @@ Example output:
         opponentNameSnapshot: user.name,
         trophyType: "solo_win"
       });
+      
+      // Send email notification if enabled
+      if (opponent?.emailNotificationsEnabled && opponent.username?.includes('@')) {
+        sendRingChallengeEmail(
+          opponent.username,
+          opponent.name,
+          user.name,
+          'forfeited'
+        ).catch(err => console.error('Failed to send forfeit email:', err));
+      }
       
       const enrichedChallenge = await storage.getActivityRingChallenge(updated.id);
       res.json(enrichedChallenge);
