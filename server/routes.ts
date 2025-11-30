@@ -10050,7 +10050,7 @@ Example output:
     }
   });
 
-  // Forfeit a challenge
+  // Forfeit a challenge (or cancel by super admin)
   app.post("/api/activity-challenges/:id/forfeit", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as User;
@@ -10061,8 +10061,12 @@ Example output:
         return res.status(404).json({ error: "Challenge not found" });
       }
       
-      // Verify user is part of this challenge
-      if (challenge.challengerId !== user.id && challenge.challengeeId !== user.id) {
+      // Check if user is a super admin
+      const isSuperAdmin = user.username === "cory@webware.io";
+      const isParticipant = challenge.challengerId === user.id || challenge.challengeeId === user.id;
+      
+      // Verify user is part of this challenge OR is a super admin
+      if (!isParticipant && !isSuperAdmin) {
         return res.status(403).json({ error: "You are not part of this challenge" });
       }
       
@@ -10070,6 +10074,34 @@ Example output:
         return res.status(400).json({ error: "Cannot forfeit this challenge" });
       }
       
+      // If super admin is canceling (not a participant), just cancel without awarding trophy
+      if (isSuperAdmin && !isParticipant) {
+        const updated = await storage.cancelChallenge(id);
+        
+        // Notify both participants
+        await storage.createNotification({
+          userId: challenge.challengerId,
+          type: "ring_challenge",
+          title: "Challenge Cancelled",
+          message: "Your Activity Ring Challenge has been cancelled by an administrator.",
+          link: "/my-day-zero",
+          isRead: false
+        });
+        
+        await storage.createNotification({
+          userId: challenge.challengeeId,
+          type: "ring_challenge",
+          title: "Challenge Cancelled",
+          message: "Your Activity Ring Challenge has been cancelled by an administrator.",
+          link: "/my-day-zero",
+          isRead: false
+        });
+        
+        const enrichedChallenge = await storage.getActivityRingChallenge(updated.id);
+        return res.json(enrichedChallenge);
+      }
+      
+      // Regular forfeit by participant
       const updated = await storage.forfeitChallenge(id, user.id);
       
       // Notify the opponent

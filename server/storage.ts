@@ -594,6 +594,7 @@ export interface IStorage {
   getChallengeDays(challengeId: string): Promise<ActivityRingChallengeDay[]>;
   updateChallenge(challengeId: string, updates: Partial<ActivityRingChallenge>): Promise<ActivityRingChallenge>;
   forfeitChallenge(challengeId: string, forfeitingUserId: string): Promise<ActivityRingChallenge>;
+  cancelChallenge(challengeId: string): Promise<ActivityRingChallenge>;
   completeChallenge(challengeId: string): Promise<ActivityRingChallenge>;
   
   // Activity Ring Trophy methods
@@ -8254,6 +8255,23 @@ export class DatabaseStorage implements IStorage {
       })
       .where(eq(activityRingChallenges.id, challengeId))
       .returning();
+    
+    return updated;
+  }
+
+  async cancelChallenge(challengeId: string): Promise<ActivityRingChallenge> {
+    const [updated] = await db
+      .update(activityRingChallenges)
+      .set({
+        status: "cancelled",
+        updatedAt: new Date()
+      })
+      .where(eq(activityRingChallenges.id, challengeId))
+      .returning();
+    
+    if (!updated) {
+      throw new Error("Challenge not found");
+    }
     
     return updated;
   }
