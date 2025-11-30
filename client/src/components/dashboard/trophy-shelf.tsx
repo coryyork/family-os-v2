@@ -30,7 +30,7 @@ interface TrophyData {
   ownerUserId: string;
   challengeId: string;
   opponentUserId: string;
-  opponentNameSnapshot: string;
+  opponentName: string;
   trophyType: string;
   awardedAt: string;
   opponent: User;
@@ -66,7 +66,7 @@ function MiniTrophyCard({ trophy }: { trophy: TrophyData }) {
       
       <div className="text-center">
         <p className="text-xs font-medium truncate">
-          vs {trophy.opponentNameSnapshot.split(' ')[0]}
+          vs {trophy.opponentName?.split(' ')[0] || 'Unknown'}
         </p>
         <p className="text-[10px] text-muted-foreground">
           {format(new Date(trophy.awardedAt), 'MMM d')}
