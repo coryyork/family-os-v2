@@ -41,6 +41,7 @@ const STORAGE_KEY = "trophy-shelf-expanded";
 
 function MiniTrophyCard({ trophy }: { trophy: TrophyData }) {
   const isSharedVictory = trophy.trophyType === 'shared_victory';
+  const opponentFirstName = trophy.opponentName ? trophy.opponentName.split(' ')[0] : 'Unknown';
   
   return (
     <div 
@@ -66,7 +67,7 @@ function MiniTrophyCard({ trophy }: { trophy: TrophyData }) {
       
       <div className="text-center">
         <p className="text-xs font-medium truncate">
-          vs {trophy.opponentName?.split(' ')[0] || 'Unknown'}
+          vs {opponentFirstName}
         </p>
         <p className="text-[10px] text-muted-foreground">
           {format(new Date(trophy.awardedAt), 'MMM d')}
