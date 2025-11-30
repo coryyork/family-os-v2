@@ -6813,6 +6813,7 @@ export function registerRoutes(app: Express): Server {
         filters.scope = "team";
       } else if (scope === "private") {
         filters.userId = userId;
+        filters.companyId = companyId;  // Also filter by company for multi-org isolation
         filters.scope = "private";
       } else {
         // Return all accessible items
@@ -6860,6 +6861,7 @@ export function registerRoutes(app: Express): Server {
         validatedItem.companyId = companyId;
       } else if (validatedItem.scope === "private") {
         validatedItem.userId = userId;
+        validatedItem.companyId = companyId;  // Also store companyId for multi-org isolation
       } else if (validatedItem.scope === "team") {
         // For team scope, companyId should also be set for filtering
         validatedItem.companyId = companyId;
