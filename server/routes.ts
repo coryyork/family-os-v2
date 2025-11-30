@@ -1010,8 +1010,10 @@ export function registerRoutes(app: Express): Server {
   app.get("/api/user/activities", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
+      const companyId = req.user!.companyId;
       const limit = req.query.limit ? parseInt(req.query.limit as string) : 20;
-      const activities = await storage.getUserTeamActivities(userId, limit);
+      // Filter activities by active company for proper multi-org isolation
+      const activities = await storage.getUserTeamActivities(userId, limit, companyId);
       res.json(activities);
     } catch (error) {
       next(error);

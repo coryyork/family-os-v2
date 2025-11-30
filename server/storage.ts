@@ -313,7 +313,7 @@ export interface IStorage {
   // Team Activity methods
   getTeamActivities(teamId: string, limit?: number): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'>; likesCount?: number; commentsCount?: number })[]>;
   createTeamActivity(activity: InsertTeamActivity): Promise<TeamActivity>;
-  getUserTeamActivities(userId: string, limit?: number): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'>; team?: Pick<Team, 'id' | 'name'>; likesCount?: number; commentsCount?: number })[]>;
+  getUserTeamActivities(userId: string, limit?: number, companyId?: string): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'>; team?: Pick<Team, 'id' | 'name'>; likesCount?: number; commentsCount?: number })[]>;
   getActivityById(activityId: string): Promise<TeamActivity | undefined>;
 
   // Activity Likes methods
@@ -3342,13 +3342,26 @@ export class DatabaseStorage implements IStorage {
     return result;
   }
 
-  async getUserTeamActivities(userId: string, limit: number = 20): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'>; team?: Pick<Team, 'id' | 'name'>; likesCount?: number; commentsCount?: number })[]> {
-    // Get user's teams first
-    const userTeams = await db
-      .select({ teamId: teamMembers.teamId })
-      .from(teamMembers)
-      .where(eq(teamMembers.userId, userId));
+  async getUserTeamActivities(userId: string, limit: number = 20, companyId?: string): Promise<(TeamActivity & { user: Pick<User, 'id' | 'name'>; team?: Pick<Team, 'id' | 'name'>; likesCount?: number; commentsCount?: number })[]> {
+    // Get user's teams first, optionally filtered by company for multi-org isolation
+    let userTeamsQuery;
+    if (companyId) {
+      userTeamsQuery = db
+        .select({ teamId: teamMembers.teamId })
+        .from(teamMembers)
+        .innerJoin(teams, eq(teamMembers.teamId, teams.id))
+        .where(and(
+          eq(teamMembers.userId, userId),
+          eq(teams.companyId, companyId)
+        ));
+    } else {
+      userTeamsQuery = db
+        .select({ teamId: teamMembers.teamId })
+        .from(teamMembers)
+        .where(eq(teamMembers.userId, userId));
+    }
 
+    const userTeams = await userTeamsQuery;
     if (userTeams.length === 0) return [];
 
     const teamIds = userTeams.map(t => t.teamId);
