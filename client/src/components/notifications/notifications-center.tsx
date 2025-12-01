@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Bell, BellRing, X, Check, Clock } from "lucide-react";
+import { Bell, BellRing, X, Check, Clock, ArrowRight, BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -199,9 +199,9 @@ interface NotificationItemProps {
 
 // Helper function to generate navigation URLs based on notification type and related entity
 const getNotificationUrl = (notification: Notification): string | null => {
-  // For scorecard/metric reminders, go to the dashboard where users can update metrics
+  // For scorecard/metric reminders, go directly to the scorecard section on the dashboard
   if (notification.type === 'metric_reminder') {
-    return '/dashboard';
+    return '/dashboard#scorecard';
   }
   
   if (!notification.relatedEntityId || !notification.relatedEntityType) {
@@ -233,6 +233,20 @@ function NotificationItem({ notification, onMarkAsRead, isMarking }: Notificatio
       if (!notification.read) {
         onMarkAsRead(notification.id);
       }
+      
+      // For hash navigation, we need to handle it specially
+      // because wouter's setLocation doesn't trigger hashchange events
+      if (navigationUrl.includes('#')) {
+        const [path, hash] = navigationUrl.split('#');
+        const currentPath = window.location.pathname;
+        
+        if (currentPath === path) {
+          // Already on the page, directly set the hash to trigger hashchange event
+          window.location.hash = hash;
+          return;
+        }
+      }
+      
       // Navigate to the related content
       setLocation(navigationUrl);
     }
@@ -261,6 +275,13 @@ function NotificationItem({ notification, onMarkAsRead, isMarking }: Notificatio
           <p className="text-gray-300 text-xs leading-relaxed mb-2">
             {notification.message}
           </p>
+          {notification.type === 'metric_reminder' && (
+            <div className="flex items-center gap-1.5 text-xs text-cyan-400 hover:text-cyan-300 mb-2 font-medium">
+              <BarChart3 className="h-3 w-3" />
+              <span>Go to Scorecard</span>
+              <ArrowRight className="h-3 w-3" />
+            </div>
+          )}
           <div className="flex items-center gap-2 text-xs text-gray-500">
             <Clock className="h-3 w-3" />
             <span>{timeAgo}</span>

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTeam } from "@/contexts/team-context";
+import { useLocation } from "wouter";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import WorldClocks from "@/components/dashboard/world-clocks";
@@ -26,6 +27,7 @@ export default function HomePage() {
   const { selectedTeamId, teams, teamsLoading, handleTeamChange } = useTeam();
   const [showPhonePrompt, setShowPhonePrompt] = useState(false);
   const queryClient = useQueryClient();
+  const [location] = useLocation();
 
   const { data: currentUser } = useQuery<User>({
     queryKey: ["/api/user"],
@@ -61,6 +63,40 @@ export default function HomePage() {
       });
     }
   }, [user?.id, queryClient]);
+
+  // Handle hash navigation (e.g., #scorecard from notifications)
+  // React to both initial load and navigation while on the page
+  const scrollToHash = (hash: string) => {
+    if (hash) {
+      const timer = setTimeout(() => {
+        const element = document.querySelector(hash);
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          // Clear the hash after scrolling to prevent re-scrolling on re-renders
+          if (window.history.replaceState) {
+            window.history.replaceState(null, '', window.location.pathname);
+          }
+        }
+      }, 150);
+      return timer;
+    }
+    return null;
+  };
+
+  // Handle initial load and route changes
+  useEffect(() => {
+    const timer = scrollToHash(window.location.hash);
+    return () => { if (timer) clearTimeout(timer); };
+  }, [location]);
+
+  // Listen for hash changes (when already on /dashboard and clicking notification)
+  useEffect(() => {
+    const handleHashChange = () => {
+      scrollToHash(window.location.hash);
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
 
 
   // ALL HOOKS MUST BE CALLED BEFORE ANY CONDITIONAL RETURNS
@@ -135,7 +171,9 @@ export default function HomePage() {
           </div>
 
           {/* Full-width 4-column scorecard */}
-          <ScorecardMetricsDashboard />
+          <div id="scorecard" className="scroll-mt-4">
+            <ScorecardMetricsDashboard />
+          </div>
           
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <RecentGoals teamId="ALL" />
