@@ -59,6 +59,12 @@ export default function ScorecardLineItemsPage() {
     goalValue: "",
   });
 
+  // Fetch line items for the current user - must be declared before effects that use it
+  const { data: lineItems = [], isLoading } = useQuery<Array<ScorecardLineItem & { owner?: { id: string; name: string; email: string } }>>({
+    queryKey: [`/api/users/${user?.id}/scorecard-line-items`],
+    enabled: !!user?.id,
+  });
+
   // Set default owner when user is loaded
   useEffect(() => {
     if (user?.id) {
@@ -142,12 +148,6 @@ export default function ScorecardLineItemsPage() {
       showGoal: true,
     });
   };
-
-  // Fetch line items for the current user
-  const { data: lineItems = [], isLoading } = useQuery<Array<ScorecardLineItem & { owner?: { id: string; name: string; email: string } }>>({
-    queryKey: [`/api/users/${user?.id}/scorecard-line-items`],
-    enabled: !!user?.id,
-  });
 
   // Fetch company users for owner dropdown
   const { data: companyUsers = [] } = useQuery<Array<{ id: string; name: string; email: string }>>({
