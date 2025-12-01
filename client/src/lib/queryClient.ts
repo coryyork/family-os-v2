@@ -87,28 +87,14 @@ export const queryClient = new QueryClient({
       queryFn: getQueryFn({ on401: "returnNull" }),
       refetchInterval: false,
       refetchOnWindowFocus: false,
-      staleTime: 30000, // 30 seconds - cache data to reduce API calls
-      gcTime: 5 * 60 * 1000, // 5 minutes garbage collection
-      retry: (failureCount, error: any) => {
-        // Retry on 429 (rate limit) with exponential backoff
-        if (error?.status === 429 && failureCount < 3) {
-          return true;
-        }
-        return false;
-      },
-      retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 10000),
+      staleTime: 60000, // 60 seconds - longer cache to reduce API calls
+      gcTime: 10 * 60 * 1000, // 10 minutes garbage collection
+      retry: false, // Don't retry - rate limits need time to reset
       // Don't throw errors to avoid unhandled rejections
       throwOnError: false,
     },
     mutations: {
-      retry: (failureCount, error: any) => {
-        // Retry on 429 (rate limit)
-        if (error?.status === 429 && failureCount < 2) {
-          return true;
-        }
-        return false;
-      },
-      retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 5000),
+      retry: false, // Don't retry mutations
       // Don't throw errors to avoid unhandled rejections
       throwOnError: false,
     },

@@ -50,6 +50,7 @@ const UserGoals = ({ userId }: { userId: string }) => {
   const { data: userGoals, isLoading } = useQuery({
     queryKey: [`/api/users/${userId}/goals`],
     enabled: !!userId,
+    staleTime: 5 * 60 * 1000, // Cache for 5 minutes to reduce API calls
   });
 
   if (isLoading) {
@@ -123,6 +124,7 @@ const MiniRings = ({ userId }: { userId: string }) => {
       return response.json();
     },
     enabled: !!userId,
+    staleTime: 2 * 60 * 1000, // Cache for 2 minutes to reduce API calls
   });
 
   // Fetch todos for this user with explicit queryFn
@@ -134,6 +136,7 @@ const MiniRings = ({ userId }: { userId: string }) => {
       return response.json();
     },
     enabled: !!userId,
+    staleTime: 2 * 60 * 1000, // Cache for 2 minutes to reduce API calls
   });
 
   // Show loading placeholder while data is being fetched
@@ -321,16 +324,19 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   // Get dashboard preferences
   const { data: preferences } = useQuery<DashboardPreferences>({
     queryKey: ["/api/dashboard/preferences"],
+    staleTime: 5 * 60 * 1000, // Cache for 5 minutes
   });
 
   // Get all teammates (users who share any team with current user)
   const { data: teamMembers } = useQuery<TeammateWithStats[]>({
     queryKey: ["/api/dashboard/teammates"],
+    staleTime: 2 * 60 * 1000, // Cache for 2 minutes
   });
 
   // Get current user's teams for smart defaults
   const { data: userTeams, isLoading: userTeamsLoading } = useQuery({
     queryKey: ["/api/teams"],
+    staleTime: 5 * 60 * 1000, // Cache for 5 minutes
   });
 
   // Get todos for selected team members
@@ -351,6 +357,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
       return response.json();
     },
     enabled: selectedMemberIds.length > 0,
+    staleTime: 60000, // Cache for 1 minute to reduce API calls
   });
 
   // Update preferences mutation

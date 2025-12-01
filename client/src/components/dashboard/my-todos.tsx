@@ -113,12 +113,14 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const { data: userTodos, isLoading } = useQuery<Todo[]>({
     queryKey: [`/api/users/${user?.id}/todos`],
     enabled: !!user?.id,
+    staleTime: 60000, // Cache for 1 minute to reduce API calls
   });
 
   // Fetch user's teams for team picker
   const { data: userTeams } = useQuery<any[]>({
     queryKey: ["/api/teams"],
     enabled: !!user?.id,
+    staleTime: 5 * 60 * 1000, // Cache for 5 minutes
   });
 
   // Set default team to user's private team when teams are loaded
