@@ -7919,6 +7919,22 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
         });
       }
 
+      // Auto-select primary calendar after successful connection
+      try {
+        const calendars = await googleCalendarService.listCalendars(userId);
+        const primaryCalendar = calendars.find(c => c.primary) || calendars[0];
+        if (primaryCalendar) {
+          await storage.updateGoogleCalendarConnection(userId, {
+            selectedCalendarId: primaryCalendar.id,
+            selectedCalendarName: primaryCalendar.summary
+          });
+          console.log(`📅 Auto-selected primary calendar: ${primaryCalendar.summary} for user ${userId}`);
+        }
+      } catch (calendarError) {
+        // Non-fatal error - user can still select calendar manually
+        console.error("Failed to auto-select calendar:", calendarError);
+      }
+
       // Redirect back to settings page with success message
       res.redirect('/settings?google_calendar=connected');
     } catch (error) {
@@ -7932,7 +7948,11 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
     try {
       const userId = req.user!.id;
       const calendars = await googleCalendarService.listCalendars(userId);
-      res.json(calendars);
+      // Filter to only calendars the user can read from (owner, writer, reader roles)
+      const readableCalendars = calendars.filter(c => 
+        c.accessRole === 'owner' || c.accessRole === 'writer' || c.accessRole === 'reader'
+      );
+      res.json(readableCalendars);
     } catch (error) {
       next(error);
     }
@@ -7986,6 +8006,9 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
         return res.status(401).json({ message: "Google Calendar not connected" });
       }
 
+      // Use selected calendar or default to 'primary'
+      const calendarId = tokenData.selectedCalendarId || 'primary';
+
       // Create OAuth2 client with stored credentials like the working implementation
       const oauth2Client = new google.auth.OAuth2(
         process.env.GOOGLE_CLIENT_ID,
@@ -8002,9 +8025,9 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
       // Create calendar API instance
       const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
       
-      // Fetch events from Google Calendar API using primary calendar
+      // Fetch events from Google Calendar API using selected calendar
       const response = await calendar.events.list({
-        calendarId: 'primary',
+        calendarId,
         timeMin,
         timeMax,
         maxResults: parseInt(maxResults as string, 10),

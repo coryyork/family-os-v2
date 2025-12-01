@@ -9,13 +9,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Camera, User, Loader2, Bot, Calendar, Info, Copy, Check, Mic } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Camera, User, Loader2, Bot, Calendar, Info, Copy, Check, Mic, RefreshCw } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { Team } from "@shared/schema";
 import EmailToTodoSettings from "@/components/email-to-todo-settings";
 import NotificationPreferences from "@/components/notification-preferences";
 import AppleWalletSettings from "@/components/apple-wallet-settings";
+import { apiRequest } from "@/lib/queryClient";
 
 interface User {
   id: string;
@@ -28,6 +30,14 @@ interface GoogleCalendarConnection {
   connected: boolean;
   selectedCalendarId?: string;
   selectedCalendarName?: string;
+}
+
+interface GoogleCalendarItem {
+  id: string;
+  summary: string;
+  description?: string;
+  primary?: boolean;
+  accessRole?: string;
 }
 
 export default function SettingsPage() {
@@ -174,6 +184,7 @@ export default function SettingsPage() {
     },
     onSuccess: () => {
       refetchGoogleCalendar();
+      queryClient.invalidateQueries({ queryKey: ["/api/google-calendar/calendars"] });
       toast({
         title: "Google Calendar Disconnected",
         description: "Your Google Calendar has been disconnected.",
@@ -187,6 +198,49 @@ export default function SettingsPage() {
       });
     },
   });
+
+  // Google Calendar list - fetch available calendars when connected
+  const { data: googleCalendars, isLoading: calendarsLoading, refetch: refetchCalendars } = useQuery<GoogleCalendarItem[]>({
+    queryKey: ["/api/google-calendar/calendars"],
+    enabled: !!googleCalendarConnection?.connected,
+  });
+
+  // Google Calendar select mutation
+  const selectGoogleCalendar = useMutation({
+    mutationFn: async ({ calendarId, calendarName }: { calendarId: string; calendarName: string }) => {
+      const response = await apiRequest("POST", "/api/google-calendar/select", {
+        calendarId,
+        calendarName,
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      refetchGoogleCalendar();
+      queryClient.invalidateQueries({ queryKey: ["/api/google-calendar/events"] });
+      toast({
+        title: "Calendar Selected",
+        description: "Your calendar selection has been saved.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to select calendar",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Handle calendar selection change
+  const handleCalendarSelect = (calendarId: string) => {
+    const calendar = googleCalendars?.find(c => c.id === calendarId);
+    if (calendar) {
+      selectGoogleCalendar.mutate({
+        calendarId: calendar.id,
+        calendarName: calendar.summary,
+      });
+    }
+  };
 
   // Limitless save API key mutation
   const saveLimitlessApiKey = useMutation({
@@ -530,16 +584,76 @@ export default function SettingsPage() {
         <CardContent>
           <div className="space-y-4">
             {googleCalendarConnection?.connected ? (
-              <div className="space-y-3">
+              <div className="space-y-4">
                 <div className="flex items-center gap-2">
                   <div className="h-2 w-2 bg-green-500 rounded-full"></div>
                   <span className="text-sm font-medium text-green-400">Connected to Google Calendar</span>
                 </div>
-                {googleCalendarConnection.selectedCalendarName && (
-                  <p className="text-sm text-muted-foreground">
-                    Selected calendar: {googleCalendarConnection.selectedCalendarName}
-                  </p>
-                )}
+                
+                {/* Calendar Selection */}
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium">Select Calendar to Display</Label>
+                  <div className="flex items-center gap-2">
+                    {calendarsLoading ? (
+                      <div className="flex-1 h-10 bg-slate-800/50 border border-slate-600 rounded-md flex items-center px-3">
+                        <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                        <span className="text-sm text-muted-foreground">Loading calendars...</span>
+                      </div>
+                    ) : (
+                      <Select
+                        value={googleCalendarConnection.selectedCalendarId || ""}
+                        onValueChange={handleCalendarSelect}
+                        disabled={selectGoogleCalendar.isPending || !googleCalendars?.length}
+                      >
+                        <SelectTrigger 
+                          className="w-full bg-slate-800/50 border-slate-600"
+                          data-testid="select-google-calendar"
+                        >
+                          <SelectValue placeholder={!googleCalendars?.length ? "No calendars available" : "Select a calendar"} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {googleCalendars?.map((calendar) => (
+                            <SelectItem 
+                              key={calendar.id} 
+                              value={calendar.id}
+                              data-testid={`calendar-option-${calendar.id}`}
+                            >
+                              {calendar.summary} {calendar.primary && "(Primary)"}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      onClick={() => refetchCalendars()}
+                      disabled={calendarsLoading}
+                      className="shrink-0"
+                      title="Refresh calendars"
+                      data-testid="button-refresh-calendars"
+                    >
+                      <RefreshCw className={`h-4 w-4 ${calendarsLoading ? 'animate-spin' : ''}`} />
+                    </Button>
+                  </div>
+                  {googleCalendarConnection.selectedCalendarName && (
+                    <p className="text-xs text-muted-foreground">
+                      Currently showing: {googleCalendarConnection.selectedCalendarName}
+                    </p>
+                  )}
+                  {!googleCalendarConnection.selectedCalendarId && !calendarsLoading && googleCalendars?.length && (
+                    <p className="text-xs text-yellow-400">
+                      Please select a calendar to display events
+                    </p>
+                  )}
+                  {selectGoogleCalendar.isPending && (
+                    <p className="text-xs text-blue-400 flex items-center gap-1">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      Saving selection...
+                    </p>
+                  )}
+                </div>
+
                 <Button 
                   variant="outline" 
                   onClick={() => disconnectGoogleCalendar.mutate()}
