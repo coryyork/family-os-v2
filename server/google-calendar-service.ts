@@ -51,12 +51,7 @@ export class GoogleCalendarService {
    * Create a fresh OAuth2 client for each request to prevent credential mixing
    */
   private createOAuth2Client() {
-    // Construct redirect URI based on environment
-    // Ignore the placeholder value and use computed redirect URI if env var is not properly set
-    const envRedirectUri = process.env.GOOGLE_REDIRECT_URI;
-    const redirectUri = (envRedirectUri && envRedirectUri !== 'GOOGLE_REDIRECT_URI') 
-      ? envRedirectUri 
-      : this.getDefaultRedirectUri();
+    const redirectUri = this.getSmartRedirectUri();
     
     const clientId = process.env.GOOGLE_CLIENT_ID;
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
@@ -83,6 +78,32 @@ export class GoogleCalendarService {
   }
 
   /**
+   * Get smart redirect URI that automatically uses the correct domain for each environment.
+   * In development (NODE_ENV=development), always uses the current Replit domain.
+   * In production, uses GOOGLE_REDIRECT_URI if set, otherwise computes from domain.
+   */
+  private getSmartRedirectUri(): string {
+    const isDevelopment = process.env.NODE_ENV === 'development';
+    const envRedirectUri = process.env.GOOGLE_REDIRECT_URI;
+    
+    // In development mode, ALWAYS use the current Replit domain to avoid redirect_uri_mismatch
+    if (isDevelopment && process.env.REPLIT_DOMAINS) {
+      const domains = process.env.REPLIT_DOMAINS.split(',');
+      const devRedirectUri = `https://${domains[0]}/api/google-calendar/callback`;
+      console.log('🔧 Development mode: using current domain for redirect URI:', devRedirectUri);
+      return devRedirectUri;
+    }
+    
+    // In production or when REPLIT_DOMAINS not available, use env var if set
+    if (envRedirectUri && envRedirectUri !== 'GOOGLE_REDIRECT_URI') {
+      return envRedirectUri;
+    }
+    
+    // Fallback: compute from REPLIT_DOMAINS or use localhost
+    return this.getDefaultRedirectUri();
+  }
+
+  /**
    * Get default redirect URI based on current environment
    */
   private getDefaultRedirectUri(): string {
@@ -100,10 +121,7 @@ export class GoogleCalendarService {
    * Get the current redirect URI for setup information
    */
   public getCurrentRedirectUri(): string {
-    const envRedirectUri = process.env.GOOGLE_REDIRECT_URI;
-    return (envRedirectUri && envRedirectUri !== 'GOOGLE_REDIRECT_URI') 
-      ? envRedirectUri 
-      : this.getDefaultRedirectUri();
+    return this.getSmartRedirectUri();
   }
 
   /**
@@ -112,25 +130,14 @@ export class GoogleCalendarService {
   generateAuthUrl(state?: string): string {
     try {
       const oauth2Client = this.createOAuth2Client();
+      const redirectUri = this.getSmartRedirectUri();
       
-      // Get the redirect URI for debugging
-      // Use the same logic as createOAuth2Client to avoid placeholder values
-      const envRedirectUri = process.env.GOOGLE_REDIRECT_URI;
-      const redirectUri = (envRedirectUri && envRedirectUri !== 'GOOGLE_REDIRECT_URI') 
-        ? envRedirectUri 
-        : this.getDefaultRedirectUri();
       console.log('🔗 Using redirect URI for Google OAuth:', redirectUri);
       console.log('🌍 Environment Details:', {
+        NODE_ENV: process.env.NODE_ENV,
         REPLIT_DOMAINS: process.env.REPLIT_DOMAINS,
         GOOGLE_REDIRECT_URI: process.env.GOOGLE_REDIRECT_URI,
-        computedRedirectUri: redirectUri
-      });
-      
-      // Log the actual OAuth2 client configuration
-      console.log('📋 OAuth2 Client Config:', {
-        clientId: oauth2Client._clientId ? oauth2Client._clientId.substring(0, 20) + '...' : 'NOT SET',
-        clientSecret: oauth2Client._clientSecret ? 'SET' : 'NOT SET',
-        redirectUri: redirectUri
+        actualRedirectUri: redirectUri
       });
       
       const authUrl = oauth2Client.generateAuthUrl({
@@ -141,7 +148,6 @@ export class GoogleCalendarService {
       });
       
       console.log('🚀 Generated Google OAuth URL (first 500 chars):', authUrl.substring(0, 500));
-      console.log('🔍 Full OAuth URL:', authUrl);
       
       return authUrl;
     } catch (error) {
