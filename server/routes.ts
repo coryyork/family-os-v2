@@ -2221,6 +2221,8 @@ export function registerRoutes(app: Express): Server {
       const userId = req.user!.id;
       const companyId = req.user!.companyId;
       
+      console.log('📅 Calendar data request:', { userId, companyId });
+      
       // Fetch all calendar-related data for the user across all teams - filtered by company
       const [todos, goals, issues, milestones] = await Promise.all([
         storage.getUserTodos(userId),
@@ -2228,6 +2230,13 @@ export function registerRoutes(app: Express): Server {
         storage.getUserAssignedIssues(userId, companyId),
         storage.getMilestonesByUser(userId, companyId)
       ]);
+
+      console.log('📅 Calendar data fetched:', { 
+        todoCount: todos.length, 
+        goalCount: goals.length, 
+        issueCount: issues.length, 
+        milestoneCount: milestones.length 
+      });
 
       res.json({
         todos,
@@ -8062,23 +8071,36 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
   app.get("/api/google-calendar/connection", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
+      console.log(`🔗 Checking Google Calendar connection for user ${userId}`);
+      
       const connection = await storage.getGoogleCalendarConnection(userId);
       
       if (!connection) {
+        console.log(`🔗 No connection record found for user ${userId}`);
         return res.json({ connected: false });
       }
 
+      console.log(`🔗 Connection record found for user ${userId}:`, { 
+        isConnected: connection.isConnected,
+        hasAccessToken: !!connection.accessToken,
+        hasRefreshToken: !!connection.refreshToken,
+        tokenExpiresAt: connection.tokenExpiresAt
+      });
+
       // Test connection to ensure it's still valid
       const isValid = await googleCalendarService.testConnection(userId);
+      console.log(`🔗 Google Calendar test connection result: ${isValid}`);
       
       if (!isValid) {
         // Mark as disconnected if test fails
+        console.log(`🔗 Connection test failed, marking as disconnected`);
         await storage.updateGoogleCalendarConnection(userId, { isConnected: false });
         return res.json({ connected: false });
       }
 
       // If test passed but isConnected is false (e.g., after token refresh), update it
       if (!connection.isConnected) {
+        console.log(`🔗 Test passed, updating isConnected to true`);
         await storage.updateGoogleCalendarConnection(userId, { isConnected: true });
       }
 
@@ -8088,6 +8110,7 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
         selectedCalendarName: connection.selectedCalendarName
       });
     } catch (error) {
+      console.error(`🔗 Error checking Google Calendar connection:`, error);
       next(error);
     }
   });
