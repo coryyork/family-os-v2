@@ -26,9 +26,24 @@ export default function ScorecardLineItemsPage() {
   const { selectedTeamId, teams, handleTeamChange } = useTeam();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showPulseDialog, setShowPulseDialog] = useState(false);
+  const [showEditDialog, setShowEditDialog] = useState(false);
+  const [editingItem, setEditingItem] = useState<ScorecardLineItem | null>(null);
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [editingGoals, setEditingGoals] = useState<Record<string, string>>({});
+  const [editFormData, setEditFormData] = useState({
+    title: "",
+    description: "",
+    teamId: "",
+    ownerId: "",
+    unitType: "number",
+    periodInterval: "weekly",
+    orientationRule: "greater_than_or_equal",
+    goalValue: "",
+    showTotal: true,
+    showAverage: true,
+    showGoal: true,
+  });
   
   // Get highlight parameter from URL
   const searchString = useSearch();
@@ -261,6 +276,69 @@ export default function ScorecardLineItemsPage() {
       });
     },
   });
+
+  // Update line item mutation (comprehensive edit)
+  const updateLineItemMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: any }) => {
+      return await apiRequest("PATCH", `/api/scorecard-line-items/${id}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      toast({
+        title: "Success",
+        description: "Measurable updated successfully",
+      });
+      setShowEditDialog(false);
+      setEditingItem(null);
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update measurable",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Handler to open edit dialog with item data
+  const handleEditItem = (item: ScorecardLineItem) => {
+    setEditingItem(item);
+    setEditFormData({
+      title: item.title || "",
+      description: item.description || "",
+      teamId: item.teamId || "",
+      ownerId: item.ownerId || "",
+      unitType: item.unitType || "number",
+      periodInterval: item.periodInterval || "weekly",
+      orientationRule: item.orientationRule || "greater_than_or_equal",
+      goalValue: item.goalValue || "",
+      showTotal: item.showTotal !== false,
+      showAverage: item.showAverage !== false,
+      showGoal: item.showGoal !== false,
+    });
+    setShowEditDialog(true);
+  };
+
+  // Handler to save edit
+  const handleSaveEdit = () => {
+    if (!editingItem) return;
+    updateLineItemMutation.mutate({
+      id: editingItem.id,
+      data: {
+        title: editFormData.title,
+        description: editFormData.description || null,
+        teamId: editFormData.teamId || null,
+        ownerId: editFormData.ownerId,
+        unitType: editFormData.unitType,
+        periodInterval: editFormData.periodInterval,
+        orientationRule: editFormData.orientationRule,
+        goalValue: editFormData.goalValue || null,
+        showTotal: editFormData.showTotal,
+        showAverage: editFormData.showAverage,
+        showGoal: editFormData.showGoal,
+      },
+    });
+  };
 
   // Create pulse metric mutation
   const createPulseMetricMutation = useMutation({
@@ -772,6 +850,219 @@ export default function ScorecardLineItemsPage() {
                 </DialogContent>
               </Dialog>
               
+              {/* Edit Measurable Dialog */}
+              <Dialog open={showEditDialog} onOpenChange={(open) => {
+                setShowEditDialog(open);
+                if (!open) setEditingItem(null);
+              }}>
+                <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col">
+                  <DialogHeader>
+                    <DialogTitle>Edit Measurable</DialogTitle>
+                    <DialogDescription>
+                      Update the details of this measurable line item.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-6 overflow-y-auto flex-1 pr-2">
+                    {/* Title */}
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-title">Title</Label>
+                      <Input
+                        id="edit-title"
+                        placeholder="Enter measurable title..."
+                        value={editFormData.title}
+                        onChange={(e) => setEditFormData({ ...editFormData, title: e.target.value })}
+                        data-testid="input-edit-line-item-title"
+                      />
+                    </div>
+
+                    {/* Description */}
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-description">Description (Optional)</Label>
+                      <Textarea
+                        id="edit-description"
+                        placeholder="Add a description..."
+                        value={editFormData.description}
+                        onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
+                        data-testid="textarea-edit-line-item-description"
+                        rows={3}
+                      />
+                    </div>
+
+                    {/* Team */}
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-teamId">Team (Optional)</Label>
+                      <Select value={editFormData.teamId || "none"} onValueChange={(value) => setEditFormData({ ...editFormData, teamId: value === "none" ? "" : value })}>
+                        <SelectTrigger data-testid="select-edit-line-item-team">
+                          <SelectValue placeholder="Select a team..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">No team</SelectItem>
+                          {teams?.map(team => (
+                            <SelectItem key={team.id} value={team.id}>
+                              {team.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Owner */}
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-ownerId">Owner</Label>
+                      <Select value={editFormData.ownerId} onValueChange={(value) => setEditFormData({ ...editFormData, ownerId: value })}>
+                        <SelectTrigger data-testid="select-edit-line-item-owner">
+                          <SelectValue placeholder="Select an owner..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {companyUsers.map(user => (
+                            <SelectItem key={user.id} value={user.id}>
+                              {user.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Unit Type */}
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-unitType">Unit</Label>
+                      <Select value={editFormData.unitType} onValueChange={(value) => setEditFormData({ ...editFormData, unitType: value })}>
+                        <SelectTrigger data-testid="select-edit-line-item-unit-type">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {unitTypeOptions.map(option => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Period Interval */}
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-periodInterval">Period</Label>
+                      <Select value={editFormData.periodInterval} onValueChange={(value) => setEditFormData({ ...editFormData, periodInterval: value })}>
+                        <SelectTrigger data-testid="select-edit-line-item-period-interval">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {periodIntervalOptions.map(option => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Orientation Rule */}
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-orientationRule">Orientation Rule</Label>
+                      <Select value={editFormData.orientationRule} onValueChange={(value) => setEditFormData({ ...editFormData, orientationRule: value })}>
+                        <SelectTrigger data-testid="select-edit-line-item-orientation-rule">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {orientationRuleOptions.map(option => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Goal Value */}
+                    <div className="space-y-2">
+                      <Label htmlFor="edit-goalValue">Goal Value</Label>
+                      <Input
+                        id="edit-goalValue"
+                        placeholder="Enter goal value..."
+                        value={editFormData.goalValue}
+                        onChange={(e) => setEditFormData({ ...editFormData, goalValue: e.target.value })}
+                        data-testid="input-edit-line-item-goal-value"
+                      />
+                    </div>
+
+                    {/* Columns Configuration */}
+                    <div className="space-y-4">
+                      <Label>Columns</Label>
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div className="space-y-0.5">
+                            <Label htmlFor="edit-showTotal" className="text-sm font-medium">
+                              Show Total
+                            </Label>
+                            <p className="text-xs text-muted-foreground">
+                              This column shows the sum total of all the data points in this row.
+                            </p>
+                          </div>
+                          <Switch
+                            id="edit-showTotal"
+                            checked={editFormData.showTotal}
+                            onCheckedChange={(checked) => setEditFormData({ ...editFormData, showTotal: checked })}
+                            data-testid="switch-edit-line-item-show-total"
+                          />
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <div className="space-y-0.5">
+                            <Label htmlFor="edit-showAverage" className="text-sm font-medium">
+                              Show Average
+                            </Label>
+                            <p className="text-xs text-muted-foreground">
+                              This column shows the average of all the data points in this row.
+                            </p>
+                          </div>
+                          <Switch
+                            id="edit-showAverage"
+                            checked={editFormData.showAverage}
+                            onCheckedChange={(checked) => setEditFormData({ ...editFormData, showAverage: checked })}
+                            data-testid="switch-edit-line-item-show-average"
+                          />
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <div className="space-y-0.5">
+                            <Label htmlFor="edit-showGoal" className="text-sm font-medium">
+                              Show Goal
+                            </Label>
+                            <p className="text-xs text-muted-foreground">
+                              This column shows the intended goal of this measurable.
+                            </p>
+                          </div>
+                          <Switch
+                            id="edit-showGoal"
+                            checked={editFormData.showGoal}
+                            onCheckedChange={(checked) => setEditFormData({ ...editFormData, showGoal: checked })}
+                            data-testid="switch-edit-line-item-show-goal"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex justify-end space-x-2 pt-4 border-t mt-4">
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setShowEditDialog(false);
+                        setEditingItem(null);
+                      }}
+                      data-testid="button-cancel-edit-line-item"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      onClick={handleSaveEdit}
+                      disabled={!editFormData.title.trim() || updateLineItemMutation.isPending}
+                      data-testid="button-save-edit-line-item"
+                    >
+                      {updateLineItemMutation.isPending ? "Saving..." : "Save Changes"}
+                    </Button>
+                  </div>
+                </DialogContent>
+              </Dialog>
+              
               {/* Company Admin only Erase All button */}
               {user?.role === 'company_admin' && (
                 <AlertDialog>
@@ -859,7 +1150,7 @@ export default function ScorecardLineItemsPage() {
                         <Button
                           variant="outline"
                           size="sm"
-                          disabled
+                          onClick={() => handleEditItem(item)}
                           data-testid={`button-edit-line-item-${item.id}`}
                         >
                           <Edit className="h-4 w-4" />
