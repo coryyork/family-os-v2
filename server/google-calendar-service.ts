@@ -238,11 +238,14 @@ export class GoogleCalendarService {
 
   /**
    * Get user's Google Calendar connection with valid tokens and authenticated OAuth client
+   * This checks for valid tokens (not just isConnected flag) to support connection recovery
    */
   private async getValidConnection(userId: string): Promise<{ oauth2Client: any; connection: GoogleCalendarConnection }> {
     const connection = await storage.getGoogleCalendarConnection(userId);
     
-    if (!connection || !connection.isConnected) {
+    // Check if we have valid tokens (accessToken AND refreshToken are required)
+    // Don't rely solely on isConnected flag - tokens might still work even if flag is false
+    if (!connection || !connection.accessToken || !connection.refreshToken) {
       throw new Error('No Google Calendar connection found');
     }
 
