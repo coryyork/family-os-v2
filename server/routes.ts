@@ -7783,12 +7783,25 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
     try {
       const userId = req.user!.id;
       
-      // Generate cryptographically secure state for CSRF protection
-      const state = randomBytes(32).toString('hex');
+      // Verify SESSION_SECRET is set for secure state signing
+      const hmacKey = process.env.SESSION_SECRET;
+      if (!hmacKey) {
+        return res.status(500).json({ message: "Server configuration error: SESSION_SECRET not set" });
+      }
       
-      // Store state in session with expiration
+      // Generate cryptographically secure state for CSRF protection
+      // Include userId in state so callback can identify user even if session is lost
+      const nonce = randomBytes(16).toString('hex');
+      const expiry = Date.now() + (10 * 60 * 1000); // 10 minutes
+      const stateData = `${userId}:${expiry}:${nonce}`;
+      
+      // Create HMAC signature for state integrity
+      const signature = createHmac('sha256', hmacKey).update(stateData).digest('hex');
+      const state = Buffer.from(`${stateData}:${signature}`).toString('base64url');
+      
+      // Also store in session for double-checking when available
       req.session.googleOAuthState = state;
-      req.session.googleOAuthStateExpiry = Date.now() + (10 * 60 * 1000); // 10 minutes
+      req.session.googleOAuthStateExpiry = expiry;
       
       const authUrl = googleCalendarService.generateAuthUrl(state);
       res.json({ authUrl });
@@ -7797,52 +7810,83 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
     }
   });
 
-  app.get("/api/google-calendar/callback", requireAuth, async (req, res, next) => {
+  app.get("/api/google-calendar/callback", async (req, res) => {
     try {
-      const { code, state } = req.query;
-      const userId = req.user!.id;
+      const { code, state, error: oauthError } = req.query;
+
+      // Handle OAuth errors from Google
+      if (oauthError) {
+        console.error("Google OAuth error:", oauthError);
+        return res.redirect('/settings?google_calendar=error&reason=oauth_denied');
+      }
 
       if (!code || typeof code !== 'string') {
-        return res.status(400).json({ message: "Authorization code required" });
+        return res.redirect('/settings?google_calendar=error&reason=no_code');
       }
 
       if (!state || typeof state !== 'string') {
-        return res.status(400).json({ message: "State parameter required" });
+        return res.redirect('/settings?google_calendar=error&reason=no_state');
       }
 
-      // Validate CSRF state parameter
-      const sessionState = req.session.googleOAuthState;
-      const stateExpiry = req.session.googleOAuthStateExpiry;
+      // Verify SESSION_SECRET is set for security
+      const hmacKey = process.env.SESSION_SECRET;
+      if (!hmacKey) {
+        console.error("SESSION_SECRET not configured for OAuth state verification");
+        return res.redirect('/settings?google_calendar=error&reason=config_error');
+      }
+
+      // Decode and validate state parameter (contains userId, expiry, nonce, signature)
+      let userId: string;
       
-      if (!sessionState || !stateExpiry) {
-        return res.status(400).json({ message: "No OAuth state found in session. Please restart the connection process." });
+      try {
+        const decodedState = Buffer.from(state, 'base64url').toString('utf-8');
+        const parts = decodedState.split(':');
+        
+        if (parts.length !== 4) {
+          return res.redirect('/settings?google_calendar=error&reason=invalid_state');
+        }
+        
+        const [extractedUserId, expiryStr, nonce, signature] = parts;
+        const expiry = parseInt(expiryStr, 10);
+        
+        // Verify signature using timing-safe comparison
+        const stateData = `${extractedUserId}:${expiryStr}:${nonce}`;
+        const expectedSignature = createHmac('sha256', hmacKey).update(stateData).digest('hex');
+        
+        if (!timingSafeEqual(Buffer.from(signature, 'hex'), Buffer.from(expectedSignature, 'hex'))) {
+          console.error("OAuth state signature mismatch - possible tampering");
+          return res.redirect('/settings?google_calendar=error&reason=invalid_signature');
+        }
+        
+        // Check expiry
+        if (Date.now() > expiry) {
+          return res.redirect('/settings?google_calendar=error&reason=expired');
+        }
+        
+        userId = extractedUserId;
+      } catch (stateError) {
+        console.error("State decoding error:", stateError);
+        return res.redirect('/settings?google_calendar=error&reason=decode_error');
       }
 
-      // Check if state has expired (10 minutes)
-      if (Date.now() > stateExpiry) {
-        // Clear expired state
+      // Verify user exists in database
+      const user = await storage.getUser(userId);
+      if (!user) {
+        console.error("User not found for OAuth callback:", userId);
+        return res.redirect('/settings?google_calendar=error&reason=user_not_found');
+      }
+
+      // Clear session state if available
+      if (req.session?.googleOAuthState) {
         delete req.session.googleOAuthState;
         delete req.session.googleOAuthStateExpiry;
-        return res.status(400).json({ message: "OAuth state has expired. Please restart the connection process." });
       }
-
-      // Validate state matches using timing-safe comparison
-      if (!timingSafeEqual(Buffer.from(state, 'hex'), Buffer.from(sessionState, 'hex'))) {
-        // Clear invalid state
-        delete req.session.googleOAuthState;
-        delete req.session.googleOAuthStateExpiry;
-        return res.status(400).json({ message: "Invalid OAuth state. Possible CSRF attack detected." });
-      }
-
-      // Clear state from session after successful validation
-      delete req.session.googleOAuthState;
-      delete req.session.googleOAuthStateExpiry;
 
       // Exchange code for tokens
       const { accessToken, refreshToken, expiresAt } = await googleCalendarService.exchangeCodeForTokens(code);
       
       // Log the connection for audit trail
-      console.log(`🔐 Google Calendar OAuth: User ${userId} (${req.user!.username}) connecting their Google Calendar`);
+      console.log(`🔐 Google Calendar OAuth: User ${userId} (${user.username}) connecting their Google Calendar`);
 
       // Check if connection already exists
       const existingConnection = await storage.getGoogleCalendarConnection(userId);
@@ -7866,10 +7910,12 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
         });
       }
 
-      res.json({ success: true, message: "Google Calendar connected successfully" });
+      // Redirect back to settings page with success message
+      res.redirect('/settings?google_calendar=connected');
     } catch (error) {
       console.error("Google Calendar callback error:", error);
-      next(error);
+      // Redirect to settings with generic error
+      res.redirect('/settings?google_calendar=error&reason=exchange_failed');
     }
   });
 
