@@ -217,14 +217,27 @@ function CreateChallengeDialog({ onClose }: { onClose: () => void }) {
 function PendingChallengeBanner({ challenge }: { challenge: Challenge }) {
   const { toast } = useToast();
   
+  // Calculate when the challenge will start (mirrors backend logic)
+  const getStartDateMessage = () => {
+    const now = new Date();
+    const dayOfWeek = now.getDay();
+    if (dayOfWeek === 6) {
+      return "Starting Monday (weekends are skipped)";
+    } else if (dayOfWeek === 0) {
+      return "Starting Monday (weekends are skipped)";
+    }
+    return "Starting today!";
+  };
+  
   const respondMutation = useMutation({
     mutationFn: async (accept: boolean) => {
       return await apiRequest("POST", `/api/activity-challenges/${challenge.id}/respond`, { accept });
     },
     onSuccess: (_, accept) => {
+      const startMessage = getStartDateMessage();
       toast({ 
         title: accept ? "Challenge accepted!" : "Challenge declined",
-        description: accept ? "The challenge has begun! Good luck!" : "You've declined the challenge."
+        description: accept ? startMessage + " Good luck!" : "You've declined the challenge."
       });
       queryClient.invalidateQueries({ queryKey: ['/api/activity-challenges'] });
       queryClient.invalidateQueries({ queryKey: ['/api/activity-challenges/pending'] });
@@ -238,6 +251,12 @@ function PendingChallengeBanner({ challenge }: { challenge: Challenge }) {
       });
     }
   });
+  
+  // Check if today is a weekend to show note
+  const isWeekend = () => {
+    const dayOfWeek = new Date().getDay();
+    return dayOfWeek === 0 || dayOfWeek === 6;
+  };
   
   return (
     <Alert className="border-orange-500 bg-orange-50 dark:bg-orange-950/30" data-testid="pending-challenge-banner">
@@ -254,6 +273,9 @@ function PendingChallengeBanner({ challenge }: { challenge: Challenge }) {
             </AlertDescription>
             {challenge.message && (
               <p className="text-sm text-muted-foreground mt-1">"{challenge.message}"</p>
+            )}
+            {isWeekend() && (
+              <p className="text-xs text-orange-600 dark:text-orange-400 mt-1">Challenge will start Monday (weekends are skipped)</p>
             )}
           </div>
         </div>
