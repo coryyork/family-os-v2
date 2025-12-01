@@ -158,6 +158,7 @@ export default function SettingsPage() {
       });
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/google-calendar/calendars"] });
       toast({
         title: "Google Calendar Connected",
         description: "Your Google Calendar has been successfully connected.",
