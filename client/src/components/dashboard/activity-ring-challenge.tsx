@@ -139,6 +139,9 @@ function CreateChallengeDialog({ onClose }: { onClose: () => void }) {
     onSuccess: () => {
       toast({ title: "Challenge sent!", description: "Your opponent will be notified." });
       queryClient.invalidateQueries({ queryKey: ['/api/activity-challenges'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/activity-challenges/sent'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/activity-challenges/pending'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/activity-challenges/active'] });
       onClose();
     },
     onError: (error: any) => {
