@@ -8039,11 +8039,14 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
           
           const { credentials } = await oauth2Client.refreshAccessToken();
           
-          // Update stored token
+          // Update stored token AND ensure isConnected stays true
           await storage.updateGoogleCalendarConnection(req.user!.id, {
             accessToken: credentials.access_token!,
-            tokenExpiresAt: credentials.expiry_date ? new Date(credentials.expiry_date) : undefined
+            tokenExpiresAt: credentials.expiry_date ? new Date(credentials.expiry_date) : undefined,
+            isConnected: true  // Keep connection marked as connected after successful refresh
           });
+          
+          console.log(`✅ Google Calendar token refreshed for user ${req.user!.id} in events endpoint`);
           
           return res.status(401).json({ 
             message: "Token refreshed, please try again",
@@ -8074,8 +8077,13 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
         return res.json({ connected: false });
       }
 
+      // If test passed but isConnected is false (e.g., after token refresh), update it
+      if (!connection.isConnected) {
+        await storage.updateGoogleCalendarConnection(userId, { isConnected: true });
+      }
+
       res.json({
-        connected: connection.isConnected,
+        connected: true,  // Test passed, so connection is valid
         selectedCalendarId: connection.selectedCalendarId,
         selectedCalendarName: connection.selectedCalendarName
       });

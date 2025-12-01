@@ -207,11 +207,14 @@ export class GoogleCalendarService {
         const credentials = oauth2Client.credentials;
         const newExpiresAt = new Date(credentials.expiry_date || Date.now() + 3600000);
 
-        // Update connection in database with new access token
+        // Update connection in database with new access token AND ensure isConnected is true
         const updatedConnection = await storage.updateGoogleCalendarConnection(connection.userId, {
           accessToken: token,
-          tokenExpiresAt: newExpiresAt
+          tokenExpiresAt: newExpiresAt,
+          isConnected: true  // Ensure connection stays marked as connected after successful refresh
         });
+        
+        console.log(`✅ Google Calendar token refreshed successfully for user ${connection.userId}`);
 
         return { oauth2Client, connection: updatedConnection };
       } catch (error) {
