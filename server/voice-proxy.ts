@@ -29,14 +29,16 @@ async function prepareKnowledgeBaseContext(companyId: string, userId: string): P
       userGoals,
       userIssues,
       userTeams,
-      user
+      user,
+      scorecardMetrics
     ] = await Promise.all([
       storage.getCompany(companyId),
       storage.getUserTodos(userId),
       storage.getGoalsByUser(userId),
       storage.getUserAssignedIssues(userId, companyId),
       storage.getUserTeams(userId),
-      storage.getUser(userId)
+      storage.getUser(userId),
+      storage.getScorecardLineItemsWithLatestEntries(userId, companyId)
     ]);
     
     // Fetch knowledge items from all accessible scopes in parallel for efficiency
@@ -176,6 +178,17 @@ CONTENT: ${item.content}
       .map(team => `- ${team.name}`)
       .join('\n');
     
+    // Format scorecard metrics with their latest values
+    const scorecardContext = scorecardMetrics
+      .map(metric => {
+        const latestValue = metric.latestEntry?.value || 'No data';
+        const goalValue = metric.goalValue ? ` (Goal: ${metric.goalValue})` : '';
+        const periodInfo = metric.periodInterval ? ` [${metric.periodInterval}]` : '';
+        const unitSuffix = metric.unitType === 'currency' ? '$' : (metric.unitType === 'percentage' ? '%' : '');
+        return `- ${metric.title}: ${unitSuffix}${latestValue}${goalValue}${periodInfo}`;
+      })
+      .join('\n');
+    
     return `
 ORGANIZATION: ${company?.name || 'Unknown'}
 
@@ -191,6 +204,9 @@ ${goalsContext || 'No goals'}
 USER'S ISSUES:
 ${issuesContext || 'No issues'}
 
+USER'S SCORECARD METRICS/MEASURABLES:
+${scorecardContext || 'No scorecard metrics'}
+
 ${limitlessContext ? `RECENT LIMITLESS RECORDINGS:
 ${limitlessContext}
 
@@ -202,8 +218,9 @@ ${knowledgeContext || 'No knowledge items'}
 
 INSTRUCTIONS:
 - You have complete access to the user's current work context
-- When user asks about their todos, goals, issues, or ANY information from the KNOWLEDGE BASE, reference the data above
+- When user asks about their todos, goals, issues, scorecard metrics/measurables, or ANY information from the KNOWLEDGE BASE, reference the data above
 - The KNOWLEDGE BASE contains important company information, processes, and documentation - use it to answer questions
+- The SCORECARD METRICS section contains the user's tracked measurables with their latest values and goals - use this to answer questions about metrics, performance, and measurables
 ${limitlessContext ? '- When users ask about past conversations or meetings, use search_limitless_lifelogs to search their Limitless recordings for relevant information' : ''}
 ${limitlessContext ? '- IMPORTANT: Always access FULL TRANSCRIPTS using get_limitless_transcript when answering detailed questions about conversations' : ''}
 - Use the appropriate tool functions to create, update, or manage items
@@ -321,6 +338,12 @@ KNOWLEDGE BASE:
 - "Search knowledge" → Use search_knowledge tool
 - "What's in the knowledge base" → Use list_knowledge
 - When answering questions, ALWAYS check if the answer is in the KNOWLEDGE BASE context provided above
+
+SCORECARD METRICS/MEASURABLES:
+- "What are my metrics" → Use list_scorecard_metrics tool OR reference the SCORECARD METRICS section above
+- "What is my [metric name]" → Reference the SCORECARD METRICS section above or use get_scorecard_metric tool
+- "How am I doing on [metric name]" → Reference the SCORECARD METRICS section for current value vs goal
+- When users ask about their measurables, KPIs, or performance metrics, check the SCORECARD METRICS section first
 
 LIMITLESS RECORDINGS:
 - "What did I talk about yesterday" → Use search_limitless_lifelogs tool

@@ -2858,8 +2858,179 @@ export const aiToolFunctions: ToolFunction[] = [
         throw new Error('Failed to delete process map');
       }
     }
+  },
+
+  // Scorecard Metrics/Measurables Tools
+  {
+    name: "list_scorecard_metrics",
+    description: "LIST USER'S SCORECARD METRICS AND MEASURABLES - Get all tracked metrics/measurables for the user with their current values and goals. Use this when users ask about their metrics, KPIs, measurables, or performance data.",
+    parameters: {
+      type: "object",
+      properties: {
+        ownerName: { type: "string", description: "Optional: Name of a specific person to get metrics for. If not provided, returns the current user's metrics." }
+      }
+    },
+    execute: async (params, context) => {
+      try {
+        let targetUserId = context.userId;
+        
+        // If ownerName is provided, find that user
+        if (params.ownerName) {
+          const validatedId = await validateAssigneeId(params.ownerName, context.userId, context.companyId, storage);
+          targetUserId = validatedId;
+        }
+        
+        const metrics = await storage.getScorecardLineItemsWithLatestEntries(targetUserId, context.companyId) || [];
+        
+        if (!metrics || metrics.length === 0) {
+          return {
+            success: true,
+            metrics: [],
+            count: 0,
+            message: "No scorecard metrics found for this user."
+          };
+        }
+        
+        const formattedMetrics = metrics.map(metric => {
+          const latestValue = metric.latestEntry?.value || null;
+          const meetsGoal = latestValue && metric.goalValue ? 
+            evaluateMetricGoal(latestValue, metric.goalValue, metric.orientationRule) : null;
+          
+          return {
+            id: metric.id,
+            title: metric.title,
+            description: metric.description,
+            currentValue: latestValue,
+            goalValue: metric.goalValue,
+            unitType: metric.unitType,
+            periodInterval: metric.periodInterval,
+            meetsGoal: meetsGoal,
+            orientationRule: metric.orientationRule,
+            lastUpdated: metric.latestEntry?.periodEnd || null
+          };
+        });
+        
+        return {
+          success: true,
+          metrics: formattedMetrics,
+          count: formattedMetrics.length,
+          message: `Found ${formattedMetrics.length} scorecard metric(s).`
+        };
+      } catch (error) {
+        console.error('Error listing scorecard metrics:', error);
+        throw new Error('Failed to list scorecard metrics');
+      }
+    }
+  },
+
+  {
+    name: "get_scorecard_metric",
+    description: "GET DETAILS OF A SPECIFIC SCORECARD METRIC - Get detailed information about a specific metric/measurable including recent values and trend. Use when user asks about a specific metric by name.",
+    parameters: {
+      type: "object",
+      properties: {
+        metricName: { type: "string", description: "The name/title of the metric to look up (partial match supported)" }
+      },
+      required: ["metricName"]
+    },
+    execute: async (params, context) => {
+      try {
+        const metrics = await storage.getScorecardLineItemsWithLatestEntries(context.userId, context.companyId) || [];
+        
+        if (!metrics || metrics.length === 0) {
+          return {
+            success: false,
+            error: `No scorecard metrics found for this user.`,
+            availableMetrics: 'None',
+            hint: "The user needs to create scorecard metrics first."
+          };
+        }
+        
+        // Find metric by name (case-insensitive partial match)
+        const searchTerm = params.metricName.toLowerCase();
+        const matchedMetric = metrics.find(m => 
+          m.title.toLowerCase().includes(searchTerm) ||
+          m.description?.toLowerCase().includes(searchTerm)
+        );
+        
+        if (!matchedMetric) {
+          // Return list of available metrics to help user
+          const availableMetrics = metrics.map(m => m.title).join(', ');
+          return {
+            success: false,
+            error: `Metric "${params.metricName}" not found.`,
+            availableMetrics: availableMetrics || 'No metrics available',
+            hint: "Try using one of the available metric names listed above."
+          };
+        }
+        
+        // Get recent entries for this metric
+        const endDate = new Date();
+        const startDate = new Date();
+        startDate.setDate(startDate.getDate() - 30); // Last 30 days
+        
+        const recentEntries = await storage.getEntriesByLineItem(matchedMetric.id, startDate, endDate);
+        
+        const latestValue = matchedMetric.latestEntry?.value || null;
+        const meetsGoal = latestValue && matchedMetric.goalValue ? 
+          evaluateMetricGoal(latestValue, matchedMetric.goalValue, matchedMetric.orientationRule) : null;
+        
+        return {
+          success: true,
+          metric: {
+            id: matchedMetric.id,
+            title: matchedMetric.title,
+            description: matchedMetric.description,
+            currentValue: latestValue,
+            goalValue: matchedMetric.goalValue,
+            unitType: matchedMetric.unitType,
+            periodInterval: matchedMetric.periodInterval,
+            meetsGoal: meetsGoal,
+            orientationRule: matchedMetric.orientationRule,
+            lastUpdated: matchedMetric.latestEntry?.periodEnd || null
+          },
+          recentEntries: recentEntries.slice(0, 10).map(e => ({
+            value: e.value,
+            periodStart: e.periodStart,
+            periodEnd: e.periodEnd,
+            notes: e.notes
+          })),
+          message: meetsGoal === true 
+            ? `${matchedMetric.title} is at ${latestValue} and meeting the goal of ${matchedMetric.goalValue}!`
+            : meetsGoal === false
+            ? `${matchedMetric.title} is at ${latestValue}, which is ${matchedMetric.orientationRule === 'greater_than_or_equal' ? 'below' : 'above'} the goal of ${matchedMetric.goalValue}.`
+            : `${matchedMetric.title} is currently at ${latestValue || 'no data'}.`
+        };
+      } catch (error) {
+        console.error('Error getting scorecard metric:', error);
+        throw new Error('Failed to get scorecard metric');
+      }
+    }
   }
 ];
+
+// Helper function to evaluate if a metric meets its goal
+function evaluateMetricGoal(currentValue: string, goalValue: string, orientationRule: string | null): boolean | null {
+  try {
+    const current = parseFloat(currentValue.replace(/[^0-9.-]/g, ''));
+    const goal = parseFloat(goalValue.replace(/[^0-9.-]/g, ''));
+    
+    if (isNaN(current) || isNaN(goal)) return null;
+    
+    switch (orientationRule) {
+      case 'greater_than_or_equal':
+        return current >= goal;
+      case 'less_than_or_equal':
+        return current <= goal;
+      case 'equal_to':
+        return current === goal;
+      default:
+        return current >= goal; // Default to greater than or equal
+    }
+  } catch {
+    return null;
+  }
+}
 
 // Helper function to get tool definitions for OpenAI Chat Completions API
 export function getToolDefinitions() {

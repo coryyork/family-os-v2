@@ -7081,6 +7081,18 @@ export function registerRoutes(app: Express): Server {
       const settings = await storage.getAISettings(userId);
       const fullUser = await storage.getUser(userId);
       
+      // Fetch scorecard metrics for context
+      const scorecardMetrics = await storage.getScorecardLineItemsWithLatestEntries(userId, user.companyId);
+      const scorecardContext = scorecardMetrics
+        .map(metric => {
+          const latestValue = metric.latestEntry?.value || 'No data';
+          const goalValue = metric.goalValue ? ` (Goal: ${metric.goalValue})` : '';
+          const periodInfo = metric.periodInterval ? ` [${metric.periodInterval}]` : '';
+          const unitSuffix = metric.unitType === 'currency' ? '$' : (metric.unitType === 'percentage' ? '%' : '');
+          return `- ${metric.title}: ${unitSuffix}${latestValue}${goalValue}${periodInfo}`;
+        })
+        .join('\n');
+      
       // Create personalized system prompt
       const userName = fullUser?.name || user.name || "there";
       const aiName = settings?.customName || "Zero";
@@ -7125,7 +7137,17 @@ LIMITLESS AI RECORDINGS: If user has connected their Limitless AI pendant, you c
 - IMPORTANT: search_limitless_lifelogs now returns FULL TRANSCRIPTS with complete conversation details, not just summaries
 - For specific recordings, use get_limitless_transcript with the recording ID to get the complete word-for-word transcript
 - The transcripts include speaker names and exact dialogue - use this detailed information to provide accurate answers
-- Always prefer analyzing the full transcript data over summaries when answering questions about conversations`;
+- Always prefer analyzing the full transcript data over summaries when answering questions about conversations
+
+SCORECARD METRICS/MEASURABLES:
+${scorecardContext ? `The user has the following tracked metrics and measurables:
+${scorecardContext}
+
+When users ask about their metrics, KPIs, measurables, or performance data:
+- First check if the answer is in the metrics listed above
+- Use list_scorecard_metrics tool to get the full list with detailed information
+- Use get_scorecard_metric tool to get details about a specific metric by name
+- You can answer questions like "What is my [metric name]?", "How am I doing on [metric]?", "Am I meeting my goals?"` : 'No scorecard metrics configured for this user.'}`;
       
       // Get conversation
       let conversation = conversationId ? await storage.getConversation(conversationId) : null;
