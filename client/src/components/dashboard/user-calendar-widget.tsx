@@ -80,28 +80,40 @@ export default function UserCalendarWidget() {
   });
 
   // Fetch Google Calendar connection status
-  const { data: googleCalendarConnection } = useQuery<GoogleCalendarConnection>({
+  const { data: googleCalendarConnection, isLoading: connectionLoading, error: connectionError } = useQuery<GoogleCalendarConnection>({
     queryKey: ["/api/google-calendar/connection", user?.id],
     enabled: !!user?.id,
   });
 
+  // Debug: Log connection status changes
+  useEffect(() => {
+    console.log('🔗 Google Calendar Connection Status:', {
+      loading: connectionLoading,
+      connected: googleCalendarConnection?.connected,
+      error: connectionError?.message,
+      fullData: googleCalendarConnection
+    });
+  }, [googleCalendarConnection, connectionLoading, connectionError]);
+
   // Fetch Google Calendar events for the month
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(currentDate);
-  const { data: googleCalendarEventsData } = useQuery<{events: GoogleCalendarEvent[]}>({
+  const { data: googleCalendarEventsData, isLoading: eventsLoading, error: eventsError } = useQuery<{events: GoogleCalendarEvent[]}>({
     queryKey: ["/api/google-calendar/events", user?.id, monthStart.toISOString(), monthEnd.toISOString()],
     queryFn: async () => {
+      console.log('📅 Fetching Google Calendar events...');
       const params = new URLSearchParams({
         startDate: monthStart.toISOString(),
         endDate: monthEnd.toISOString()
       });
       const response = await fetch(`/api/google-calendar/events?${params}`);
       if (!response.ok) {
+        const errorText = await response.text();
+        console.error('❌ Google Calendar events fetch failed:', response.status, errorText);
         throw new Error(`Failed to fetch Google Calendar events: ${response.status}`);
       }
       const result = await response.json();
-      console.log('📅 Processing Google Calendar events:', {
-        showGoogleCalendar: !!googleCalendarConnection?.connected,
+      console.log('📅 Google Calendar events received:', {
         hasEvents: result.events && result.events.length > 0,
         eventCount: result.events?.length || 0,
         eventsArray: result.events || []
@@ -110,6 +122,18 @@ export default function UserCalendarWidget() {
     },
     enabled: !!user?.id && !!googleCalendarConnection?.connected,
   });
+
+  // Debug: Log when events query is enabled/disabled
+  useEffect(() => {
+    console.log('📅 Google Calendar Events Query Status:', {
+      queryEnabled: !!user?.id && !!googleCalendarConnection?.connected,
+      userId: user?.id,
+      connectionConnected: googleCalendarConnection?.connected,
+      eventsLoading,
+      eventsError: eventsError?.message,
+      eventsCount: googleCalendarEventsData?.events?.length || 0
+    });
+  }, [user?.id, googleCalendarConnection?.connected, eventsLoading, eventsError, googleCalendarEventsData]);
 
   // Extract events array from the response
   const googleCalendarEvents = googleCalendarEventsData?.events || [];
