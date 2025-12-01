@@ -760,6 +760,38 @@ export default function IssueDetailsPage() {
     },
   });
 
+  // Update issue description mutation
+  const updateIssueDescriptionMutation = useMutation({
+    mutationFn: async ({ description }: { description: string }) => {
+      const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { description });
+      return await res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "issues"] });
+      setIsEditingDescription(false);
+      setEditedDescription(data.description || "");
+      toast({
+        title: "Success",
+        description: "Issue description updated successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update issue description",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Sync editedDescription when issue data changes (e.g. after refetch)
+  useEffect(() => {
+    if (issue?.description !== undefined && !isEditingDescription) {
+      setEditedDescription(issue.description || "");
+    }
+  }, [issue?.description, isEditingDescription]);
+
   // Todo form schema
   const todoFormSchema = insertTodoSchema.extend({
     teamId: z.string().min(1, "Team is required"),
@@ -1082,11 +1114,88 @@ export default function IssueDetailsPage() {
                     {issue.title}
                   </h1>
                 </div>
-                {issue.description && (
-                  <p className="text-gray-600 dark:text-gray-400 text-lg leading-relaxed ml-11">
-                    {issue.description}
-                  </p>
-                )}
+                <div className="ml-11">
+                  {isEditingDescription ? (
+                    <div className="space-y-3">
+                      <Textarea
+                        value={editedDescription}
+                        onChange={(e) => setEditedDescription(e.target.value)}
+                        placeholder="Add a description..."
+                        className="w-full min-h-[100px] text-lg"
+                        rows={3}
+                        autoFocus
+                        data-testid="textarea-issue-description"
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            const trimmedDescription = editedDescription.trim();
+                            const existingDescription = (issue.description || "").trim();
+                            
+                            if (trimmedDescription === existingDescription) {
+                              setIsEditingDescription(false);
+                              return;
+                            }
+                            
+                            if (trimmedDescription.length === 0 && existingDescription.length > 0) {
+                              toast({
+                                title: "Cannot save empty description",
+                                description: "Please provide a description or cancel to keep the existing one.",
+                                variant: "destructive",
+                              });
+                              return;
+                            }
+                            
+                            updateIssueDescriptionMutation.mutate({ description: trimmedDescription });
+                          }}
+                          disabled={updateIssueDescriptionMutation.isPending}
+                          data-testid="button-save-description"
+                        >
+                          {updateIssueDescriptionMutation.isPending ? (
+                            <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                          ) : (
+                            <Save className="h-4 w-4 mr-2" />
+                          )}
+                          Save
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setIsEditingDescription(false);
+                            setEditedDescription(issue.description || "");
+                          }}
+                          disabled={updateIssueDescriptionMutation.isPending}
+                          data-testid="button-cancel-description"
+                        >
+                          <X className="h-4 w-4 mr-2" />
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div 
+                      className="group flex items-start gap-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 rounded-lg p-2 -ml-2 transition-colors"
+                      onClick={() => {
+                        setEditedDescription(issue.description || "");
+                        setIsEditingDescription(true);
+                      }}
+                      data-testid="div-issue-description"
+                    >
+                      {issue.description ? (
+                        <p className="text-gray-600 dark:text-gray-400 text-lg leading-relaxed flex-1">
+                          {issue.description}
+                        </p>
+                      ) : (
+                        <p className="text-gray-400 dark:text-gray-500 text-lg italic flex-1">
+                          No description provided. Click to add one.
+                        </p>
+                      )}
+                      <Edit className="h-4 w-4 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity mt-1.5 flex-shrink-0" />
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-4 ml-11">
