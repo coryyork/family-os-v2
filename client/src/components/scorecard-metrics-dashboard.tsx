@@ -196,7 +196,7 @@ export default function ScorecardMetricsDashboard() {
     },
     enabled: metricIds.length > 0,
     refetchOnMount: true,
-    staleTime: 0,
+    staleTime: 30000, // Cache for 30 seconds to reduce API calls
   });
 
   // Fetch company users for owner dropdown

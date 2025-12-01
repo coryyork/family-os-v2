@@ -514,19 +514,22 @@ export function ActivityRingChallenge() {
   const { data: pendingChallenges = [] } = useQuery<Challenge[]>({
     queryKey: ['/api/activity-challenges/pending'],
     enabled: !!user?.id,
-    refetchInterval: 30000,
+    staleTime: 60000, // Cache for 1 minute
+    refetchInterval: 60000, // Reduce to 1 minute
   });
   
   const { data: sentChallenges = [] } = useQuery<Challenge[]>({
     queryKey: ['/api/activity-challenges/sent'],
     enabled: !!user?.id,
-    refetchInterval: 30000,
+    staleTime: 60000,
+    refetchInterval: 60000,
   });
   
   const { data: activeChallenges = [] } = useQuery<Challenge[]>({
     queryKey: ['/api/activity-challenges/active'],
     enabled: !!user?.id,
-    refetchInterval: 30000,
+    staleTime: 60000,
+    refetchInterval: 60000,
   });
   
   const { data: allChallenges = [] } = useQuery<Challenge[]>({

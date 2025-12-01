@@ -726,7 +726,7 @@ export default function ScorecardsPage() {
       return Object.assign({}, ...results);
     },
     enabled: !!scorecards?.length,
-    staleTime: 0, // Always consider data stale to ensure fresh fetches
+    staleTime: 30000, // Cache for 30 seconds to reduce API calls
   });
 
   // Get entries for all scorecards
@@ -747,7 +747,7 @@ export default function ScorecardsPage() {
       return results.flat();
     },
     enabled: !!scorecards?.length,
-    staleTime: 0,
+    staleTime: 30000, // Cache for 30 seconds to reduce API calls
   });
   
   // Update dailyData when entries are loaded, preserving dirty fields
