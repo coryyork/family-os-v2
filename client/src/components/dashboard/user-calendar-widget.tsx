@@ -73,6 +73,14 @@ export default function UserCalendarWidget() {
   const [draggedEvent, setDraggedEvent] = useState<CalendarEvent | null>(null);
   const [dropTargetTime, setDropTargetTime] = useState<number | null>(null);
 
+  // Clear old cached query keys on mount (migration from old key format)
+  useEffect(() => {
+    if (user?.id) {
+      queryClient.removeQueries({ queryKey: ["/api/google-calendar/connection", user.id] });
+      queryClient.removeQueries({ queryKey: ["/api/google-calendar/calendars", user.id] });
+    }
+  }, [user?.id]);
+
   // Fetch user's full calendar data across all teams
   const { data: calendarData, isLoading, error } = useQuery<UserCalendarData>({
     queryKey: ["/api/users/calendar-data"],
@@ -83,6 +91,7 @@ export default function UserCalendarWidget() {
   const { data: googleCalendarConnection, isLoading: connectionLoading, error: connectionError } = useQuery<GoogleCalendarConnection>({
     queryKey: ["/api/google-calendar/connection"],
     enabled: !!user?.id,
+    staleTime: 0, // Always refetch on mount
   });
 
   // Debug: Log connection status changes

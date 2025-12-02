@@ -491,14 +491,23 @@ export default function CalendarPage() {
     enabled: !!selectedTeamId
   });
 
+  // Clear old cached query keys on mount (migration from old key format)
+  useEffect(() => {
+    if (user?.id) {
+      queryClient.removeQueries({ queryKey: ["/api/google-calendar/connection", user.id] });
+      queryClient.removeQueries({ queryKey: ["/api/google-calendar/calendars", user.id] });
+    }
+  }, [user?.id]);
+
   // Check Google Calendar connection status
-  const { data: googleCalendarConnection, isLoading: googleConnectionLoading } = useQuery<{
+  const { data: googleCalendarConnection, isLoading: googleConnectionLoading, refetch: refetchConnection } = useQuery<{
     connected: boolean;
     selectedCalendarId?: string;
     selectedCalendarName?: string;
   }>({
     queryKey: ["/api/google-calendar/connection"],
-    enabled: !!user
+    enabled: !!user,
+    staleTime: 0, // Always refetch on mount
   });
 
   // Fetch available calendars when connected but no calendar selected for auto-selection
