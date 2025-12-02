@@ -1883,8 +1883,8 @@ export default function CalendarPage() {
     const timedEvents = dayEvents.filter(event => !event.allDay && event.startTime && event.endTime);
 
     // Helper function to calculate event position and height
-    const getEventStyle = (event: any) => {
-      if (!event.startTime || !event.endTime) return { top: 0, height: 60 };
+    const getEventStyle = (event: any, column: number = 0, totalColumns: number = 1) => {
+      if (!event.startTime || !event.endTime) return { top: 0, height: 60, left: '0%', width: '100%' };
       
       const eventStart = new Date(event.startTime);
       const eventEnd = new Date(event.endTime);
@@ -1898,11 +1898,72 @@ export default function CalendarPage() {
       const duration = Math.max(0.5, endDecimal - startDecimal); // Minimum 30 minutes
       const heightPercent = (duration / totalHours) * 100;
       
+      // Calculate horizontal position for overlapping events
+      const columnWidth = 100 / totalColumns;
+      const leftPercent = column * columnWidth;
+      
       return {
         top: `${topPercent}%`,
-        height: `${Math.min(heightPercent, 100 - topPercent)}%`
+        height: `${Math.min(heightPercent, 100 - topPercent)}%`,
+        left: `${leftPercent}%`,
+        width: `${columnWidth - 1}%` // Small gap between columns
       };
     };
+
+    // Calculate overlapping events and assign columns
+    const getEventColumns = (events: typeof timedEvents) => {
+      if (!events.length) return new Map();
+      
+      // Sort events by start time
+      const sortedEvents = [...events].sort((a, b) => {
+        const aStart = a.startTime ? new Date(a.startTime).getTime() : 0;
+        const bStart = b.startTime ? new Date(b.startTime).getTime() : 0;
+        return aStart - bStart;
+      });
+      
+      // Track which column each event is in and how many columns are needed
+      const eventColumns = new Map<string, { column: number; totalColumns: number }>();
+      
+      // Group overlapping events
+      const groups: typeof timedEvents[] = [];
+      let currentGroup: typeof timedEvents = [];
+      let currentGroupEnd = 0;
+      
+      sortedEvents.forEach(event => {
+        const eventStart = event.startTime ? new Date(event.startTime).getTime() : 0;
+        const eventEnd = event.endTime ? new Date(event.endTime).getTime() : eventStart + 3600000;
+        
+        if (currentGroup.length === 0 || eventStart < currentGroupEnd) {
+          // Event overlaps with current group
+          currentGroup.push(event);
+          currentGroupEnd = Math.max(currentGroupEnd, eventEnd);
+        } else {
+          // No overlap, start new group
+          if (currentGroup.length > 0) {
+            groups.push(currentGroup);
+          }
+          currentGroup = [event];
+          currentGroupEnd = eventEnd;
+        }
+      });
+      
+      if (currentGroup.length > 0) {
+        groups.push(currentGroup);
+      }
+      
+      // Assign columns within each group
+      groups.forEach(group => {
+        const totalColumns = group.length;
+        group.forEach((event, index) => {
+          eventColumns.set(event.id, { column: index, totalColumns });
+        });
+      });
+      
+      return eventColumns;
+    };
+
+    // Pre-calculate columns for all timed events
+    const eventColumns = getEventColumns(timedEvents);
 
     return (
       <div className="flex-1 flex flex-col bg-white dark:bg-card rounded-lg border max-w-full md:max-w-md mx-auto relative">
@@ -2040,7 +2101,9 @@ export default function CalendarPage() {
                   };
                 }
                 
-                const style = getEventStyle(eventToRender);
+                // Get column info for overlapping events
+                const columnInfo = eventColumns.get(event.id) || { column: 0, totalColumns: 1 };
+                const style = getEventStyle(eventToRender, columnInfo.column, columnInfo.totalColumns);
                 let bgColor = "";
                 
                 // DayZero brand colors
@@ -2065,14 +2128,16 @@ export default function CalendarPage() {
                 }
 
                 const isDraggable = event.type === 'todo';
+                const isNarrow = columnInfo.totalColumns > 1;
 
                 return (
                   <div
                     key={event.id}
                     className={cn(
-                      "absolute left-0 right-0 rounded-lg p-3 text-white font-medium shadow-md transition-all border-l-4 border-white/40",
+                      "absolute rounded-lg text-white font-medium shadow-md transition-all border-l-4 border-white/40 overflow-hidden",
                       bgColor,
-                      isDraggable ? "cursor-move hover:shadow-lg touch-manipulation" : "cursor-pointer hover:shadow-lg touch-manipulation"
+                      isDraggable ? "cursor-move hover:shadow-lg touch-manipulation" : "cursor-pointer hover:shadow-lg touch-manipulation",
+                      isNarrow ? "p-1.5" : "p-3"
                     )}
                     style={style}
                     draggable={isDraggable}
@@ -2084,23 +2149,26 @@ export default function CalendarPage() {
                     onClick={() => !dayDragState.isDragging && !touchState.isDragging ? handleEventClick(event) : undefined}
                     data-testid={`day-event-${event.id}`}
                   >
-                    <div className="flex items-start justify-between gap-2 h-full">
-                      <div className="flex-1 min-w-0">
-                        <div className="font-semibold text-sm leading-tight mb-1">
-                          {event.title}
+                    <div className="flex flex-col h-full">
+                      <div className={cn(
+                        "font-semibold leading-tight",
+                        isNarrow ? "text-xs line-clamp-2" : "text-sm mb-1"
+                      )}>
+                        {event.title}
+                      </div>
+                      {!isNarrow && event.description && (
+                        <div className="text-xs opacity-90 line-clamp-2">
+                          {event.description}
                         </div>
-                        {event.description && (
-                          <div className="text-xs opacity-90 line-clamp-2">
-                            {event.description}
-                          </div>
-                        )}
+                      )}
+                      {!isNarrow && (
                         <div className="text-xs opacity-90 mt-1">
                           {event.startTime && event.endTime ? `${format(event.startTime, "HH:mm")} - ${format(event.endTime, "HH:mm")}` : 'All day'}
                         </div>
-                      </div>
-                      {getEventIcon(event.type, event.subtype) && (
-                        <div className="flex-shrink-0 opacity-80">
-                          {getEventIcon(event.type, event.subtype)}
+                      )}
+                      {isNarrow && (
+                        <div className="text-[10px] opacity-90">
+                          {event.startTime ? format(event.startTime, "HH:mm") : ''}
                         </div>
                       )}
                     </div>
