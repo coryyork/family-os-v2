@@ -1107,11 +1107,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getGoalsByUser(userId: string, companyId?: string): Promise<any[]> {
-    // Return simple, flat goal structure like getUserTodos for AI compatibility
-    // If companyId provided, filter by company for multi-org isolation
+    // Return goals where user is directly assigned, with milestones and team info
+    // Handles both legacy direct teamId and multi-team goals via goalTeams junction
+    
     if (companyId) {
-      // Get goals that belong to teams in the specified company
-      const userGoals = await db
+      // Get goals with direct teamId that belong to teams in the specified company
+      const directTeamGoals = await db
         .select({
           id: goals.id,
           title: goals.title,
@@ -1134,7 +1135,81 @@ export class DatabaseStorage implements IStorage {
         ))
         .orderBy(desc(goals.createdAt));
       
-      return userGoals;
+      // Also get multi-team goals (where teamId might be null) through goalTeams junction
+      const multiTeamGoals = await db
+        .select({
+          id: goals.id,
+          title: goals.title,
+          description: goals.description,
+          status: goals.status,
+          priority: goals.priority,
+          progress: goals.progress,
+          dueDate: goals.dueDate,
+          createdAt: goals.createdAt,
+          archived: goals.archived,
+          teamId: goals.teamId,
+          assigneeId: goals.assigneeId
+        })
+        .from(goals)
+        .innerJoin(goalTeams, eq(goals.id, goalTeams.goalId))
+        .innerJoin(teams, eq(goalTeams.teamId, teams.id))
+        .where(and(
+          eq(goals.assigneeId, userId), 
+          eq(goals.archived, false),
+          eq(teams.companyId, companyId)
+        ))
+        .orderBy(desc(goals.createdAt));
+      
+      // Combine and deduplicate goals
+      const allGoalsMap = new Map<string, any>();
+      directTeamGoals.forEach(goal => allGoalsMap.set(goal.id, goal));
+      multiTeamGoals.forEach(goal => {
+        if (!allGoalsMap.has(goal.id)) {
+          allGoalsMap.set(goal.id, goal);
+        }
+      });
+      
+      const uniqueGoals = Array.from(allGoalsMap.values());
+      
+      // Enrich goals with milestones and team info
+      const goalsWithDetails = await Promise.all(
+        uniqueGoals.map(async (goal) => {
+          // Get milestones
+          const milestones = await db
+            .select()
+            .from(goalMilestones)
+            .where(eq(goalMilestones.goalId, goal.id))
+            .orderBy(goalMilestones.dueDate, goalMilestones.createdAt);
+          
+          // Get associated teams through junction table
+          const associatedTeams = await db
+            .select({ team: teams })
+            .from(goalTeams)
+            .innerJoin(teams, eq(goalTeams.teamId, teams.id))
+            .where(eq(goalTeams.goalId, goal.id));
+          
+          // Also include direct team if exists and not already in list
+          let allTeams = associatedTeams.map(at => at.team);
+          if (goal.teamId) {
+            const [directTeam] = await db
+              .select()
+              .from(teams)
+              .where(eq(teams.id, goal.teamId));
+            if (directTeam && !allTeams.find(t => t.id === directTeam.id)) {
+              allTeams.push(directTeam);
+            }
+          }
+          
+          return {
+            ...goal,
+            milestones,
+            teams: allTeams,
+            team: allTeams[0] || null // For backward compatibility
+          };
+        })
+      );
+      
+      return goalsWithDetails;
     }
     
     // Fallback without company filter
