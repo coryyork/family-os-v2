@@ -348,7 +348,7 @@ export interface IStorage {
   getActiveTimersForTodo(todoId: string): Promise<(TimeEntry & { user: User })[]>;
   getTotalTimeForTodo(todoId: string): Promise<number>; // Total duration in seconds
   getTotalTimeForGoal(goalId: string): Promise<number>; // Total duration in seconds for all goal-related todos
-  getTimeBoxingData(userId: string, startDate: string, endDate: string): Promise<{
+  getTimeBoxingData(userId: string, startDate: string, endDate: string, timezoneOffsetMinutes?: number): Promise<{
     totalSeconds: number;
     companyGoalSeconds: number;
     goalBreakdown: Array<{
@@ -4049,7 +4049,7 @@ export class DatabaseStorage implements IStorage {
     return Math.floor(results[0]?.totalDuration || 0);
   }
 
-  async getTimeBoxingData(userId: string, startDate: string, endDate: string): Promise<{
+  async getTimeBoxingData(userId: string, startDate: string, endDate: string, timezoneOffsetMinutes: number = 0): Promise<{
     totalSeconds: number;
     companyGoalSeconds: number;
     goalBreakdown: Array<{
@@ -4095,8 +4095,13 @@ export class DatabaseStorage implements IStorage {
       
       totalSeconds += duration;
 
-      // Group by date (YYYY-MM-DD format)
-      const entryDate = new Date(entry.timeEntry.startTime).toISOString().split('T')[0];
+      // Group by date (YYYY-MM-DD format) - adjust for user's timezone
+      // timezoneOffsetMinutes is the client's getTimezoneOffset() value (e.g., 300 for EST = UTC-5)
+      // We need to subtract the offset to get the local time (getTimezoneOffset returns minutes to ADD to get UTC)
+      const entryTimestamp = new Date(entry.timeEntry.startTime).getTime();
+      const localTimestamp = entryTimestamp - (timezoneOffsetMinutes * 60 * 1000);
+      const localDate = new Date(localTimestamp);
+      const entryDate = `${localDate.getUTCFullYear()}-${String(localDate.getUTCMonth() + 1).padStart(2, '0')}-${String(localDate.getUTCDate()).padStart(2, '0')}`;
       if (!dailyMap.has(entryDate)) {
         dailyMap.set(entryDate, { totalSeconds: 0, companyGoalSeconds: 0 });
       }

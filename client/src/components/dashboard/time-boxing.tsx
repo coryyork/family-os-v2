@@ -277,12 +277,18 @@ export function TimeBoxing() {
     },
   };
 
+  // Get the user's timezone offset (in minutes)
+  // getTimezoneOffset returns the difference between UTC and local time
+  // e.g., EST (UTC-5) returns 300, meaning local time + 300 minutes = UTC
+  const timezoneOffset = new Date().getTimezoneOffset();
+
   const { data: timeBoxingData, isLoading } = useQuery<TimeBoxingData>({
-    queryKey: ['/api/time-boxing', view, dateRange[view].start, dateRange[view].end],
+    queryKey: ['/api/time-boxing', view, dateRange[view].start, dateRange[view].end, timezoneOffset],
     queryFn: async () => {
       const params = new URLSearchParams({
         startDate: dateRange[view].start,
         endDate: dateRange[view].end,
+        timezoneOffset: String(timezoneOffset),
       });
       const response = await fetch(`/api/time-boxing?${params}`);
       if (!response.ok) throw new Error('Failed to fetch time boxing data');

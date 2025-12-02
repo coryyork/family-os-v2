@@ -3901,7 +3901,7 @@ export function registerRoutes(app: Express): Server {
   // Get time boxing data with goal breakdown (supports querying for teammates)
   app.get("/api/time-boxing", requireAuth, async (req, res, next) => {
     try {
-      const { startDate, endDate, userId: queryUserId } = req.query;
+      const { startDate, endDate, userId: queryUserId, timezoneOffset } = req.query;
       
       if (!startDate || !endDate) {
         return res.status(400).json({ error: "startDate and endDate are required" });
@@ -3919,10 +3919,14 @@ export function registerRoutes(app: Express): Server {
         targetUserId = queryUserId as string;
       }
       
+      // Parse timezone offset (in minutes, e.g., -300 for EST)
+      const tzOffset = timezoneOffset ? parseInt(timezoneOffset as string, 10) : 0;
+      
       const timeBoxingData = await storage.getTimeBoxingData(
         targetUserId, 
         startDate as string, 
-        endDate as string
+        endDate as string,
+        tzOffset
       );
       
       res.json(timeBoxingData);
