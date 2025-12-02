@@ -383,22 +383,22 @@ function IceIdeaCard({ idea, onUpdate, onDelete, getInitials }: IceIdeaCardProps
   const totalScore = localImpact + localConfidence + localEase;
 
   return (
-    <div className="p-3 rounded-lg bg-background border border-border/50 space-y-3 group" data-testid={`ice-idea-${idea.id}`}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-start gap-2 flex-1 min-w-0">
-          <Avatar className="h-6 w-6 flex-shrink-0">
+    <div className="p-4 rounded-lg bg-background border border-border/50 space-y-4 group" data-testid={`ice-idea-${idea.id}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3 flex-1 min-w-0">
+          <Avatar className="h-8 w-8 flex-shrink-0">
             <AvatarImage src={idea.author?.profilePhotoPath || undefined} />
-            <AvatarFallback className="text-[10px]">{getInitials(idea.author?.name || '')}</AvatarFallback>
+            <AvatarFallback className="text-xs">{getInitials(idea.author?.name || '')}</AvatarFallback>
           </Avatar>
           <div className="flex-1 min-w-0">
-            <p className="text-sm break-words">{idea.content}</p>
+            <p className="text-sm font-medium break-words">{idea.content}</p>
             <p className="text-xs text-muted-foreground mt-1">{idea.author?.name}</p>
           </div>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           <Badge 
             variant="secondary" 
-            className="bg-yellow-500/20 text-yellow-700 dark:text-yellow-400 font-bold"
+            className="bg-yellow-500/20 text-yellow-700 dark:text-yellow-400 font-bold text-sm px-3 py-1"
             data-testid={`ice-score-${idea.id}`}
           >
             {totalScore}/30
@@ -406,21 +406,23 @@ function IceIdeaCard({ idea, onUpdate, onDelete, getInitials }: IceIdeaCardProps
           <Button
             variant="ghost"
             size="icon"
-            className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity text-destructive"
+            className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity text-destructive"
             onClick={onDelete}
             data-testid={`button-delete-idea-${idea.id}`}
           >
-            <Trash2 className="h-3 w-3" />
+            <Trash2 className="h-4 w-4" />
           </Button>
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
-        <div className="space-y-1">
-          <div className="flex items-center gap-1">
-            <Target className="h-3 w-3 text-blue-500" />
-            <Label className="text-[10px] text-muted-foreground">Impact</Label>
-            <span className="text-xs font-medium ml-auto">{localImpact}</span>
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Target className="h-4 w-4 text-blue-500" />
+              <Label className="text-xs font-medium">Impact</Label>
+            </div>
+            <span className="text-sm font-bold text-blue-500">{localImpact}</span>
           </div>
           <Slider
             value={[localImpact]}
@@ -434,11 +436,13 @@ function IceIdeaCard({ idea, onUpdate, onDelete, getInitials }: IceIdeaCardProps
           />
         </div>
 
-        <div className="space-y-1">
-          <div className="flex items-center gap-1">
-            <Shield className="h-3 w-3 text-green-500" />
-            <Label className="text-[10px] text-muted-foreground">Confidence</Label>
-            <span className="text-xs font-medium ml-auto">{localConfidence}</span>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Shield className="h-4 w-4 text-green-500" />
+              <Label className="text-xs font-medium">Confidence</Label>
+            </div>
+            <span className="text-sm font-bold text-green-500">{localConfidence}</span>
           </div>
           <Slider
             value={[localConfidence]}
@@ -452,11 +456,13 @@ function IceIdeaCard({ idea, onUpdate, onDelete, getInitials }: IceIdeaCardProps
           />
         </div>
 
-        <div className="space-y-1">
-          <div className="flex items-center gap-1">
-            <Zap className="h-3 w-3 text-purple-500" />
-            <Label className="text-[10px] text-muted-foreground">Ease</Label>
-            <span className="text-xs font-medium ml-auto">{localEase}</span>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Zap className="h-4 w-4 text-purple-500" />
+              <Label className="text-xs font-medium">Ease</Label>
+            </div>
+            <span className="text-sm font-bold text-purple-500">{localEase}</span>
           </div>
           <Slider
             value={[localEase]}
