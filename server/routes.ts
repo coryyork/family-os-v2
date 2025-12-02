@@ -10573,12 +10573,6 @@ Example output:
         ease: ease ?? 5,
       });
       
-      // Broadcast to all connected clients for real-time updates
-      broadcast({
-        type: 'ice_idea_created',
-        payload: { assignmentId, idea }
-      });
-      
       res.json(idea);
     } catch (error) {
       console.error("Error creating ICE idea:", error);
@@ -10600,12 +10594,6 @@ Example output:
       
       const idea = await storage.updateIceIdea(ideaId, updates);
       
-      // Broadcast update for real-time sync
-      broadcast({
-        type: 'ice_idea_updated',
-        payload: { assignmentId: idea.assignmentId, idea }
-      });
-      
       res.json(idea);
     } catch (error) {
       console.error("Error updating ICE idea:", error);
@@ -10618,19 +10606,7 @@ Example output:
     try {
       const { ideaId } = req.params;
       
-      // Get the idea first to know which assignment to broadcast to
-      const ideas = await db.select().from(todoIceIdeas).where(eq(todoIceIdeas.id, ideaId));
-      const assignmentId = ideas[0]?.assignmentId;
-      
       await storage.deleteIceIdea(ideaId);
-      
-      // Broadcast deletion for real-time sync
-      if (assignmentId) {
-        broadcast({
-          type: 'ice_idea_deleted',
-          payload: { assignmentId, ideaId }
-        });
-      }
       
       res.json({ success: true });
     } catch (error) {
