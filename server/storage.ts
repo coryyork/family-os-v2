@@ -7,7 +7,7 @@ import {
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
   processMaps, processStages, processMapTeams, walletPassRegistrations,
   activityRingChallenges, activityRingChallengeDays, activityRingTrophies,
-  todoTemplates, todoTemplateAssignments, todoIceIdeas,
+  todoTemplates, todoTemplateAssignments, todoIceIdeas, todoAiResearchQueries,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -69,7 +69,8 @@ import {
   type TodoTemplate, type InsertTodoTemplate,
   type TodoTemplateAssignment, type InsertTodoTemplateAssignment,
   type TodoTemplateAssignmentWithTemplate,
-  type TodoIceIdea, type InsertTodoIceIdea, type TodoIceIdeaWithAuthor
+  type TodoIceIdea, type InsertTodoIceIdea, type TodoIceIdeaWithAuthor,
+  type TodoAiResearchQuery, type InsertTodoAiResearchQuery, type TodoAiResearchQueryWithAuthor
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -627,6 +628,13 @@ export interface IStorage {
   createIceIdea(data: InsertTodoIceIdea): Promise<TodoIceIdeaWithAuthor>;
   updateIceIdea(ideaId: string, updates: { content?: string; impact?: number; confidence?: number; ease?: number }): Promise<TodoIceIdeaWithAuthor>;
   deleteIceIdea(ideaId: string): Promise<void>;
+  
+  // AI Research Agent methods
+  getAiResearchQueries(assignmentId: string): Promise<TodoAiResearchQueryWithAuthor[]>;
+  createAiResearchQuery(data: InsertTodoAiResearchQuery): Promise<TodoAiResearchQuery>;
+  updateAiResearchQuery(queryId: string, updates: Partial<TodoAiResearchQuery>): Promise<TodoAiResearchQuery>;
+  getAiResearchQuery(queryId: string): Promise<TodoAiResearchQuery | undefined>;
+  getTodoFilesForAttachmentContext(todoId: string): Promise<TodoFile[]>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -8880,6 +8888,86 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(todoIceIdeas)
       .where(eq(todoIceIdeas.id, ideaId));
+  }
+
+  // AI Research Agent methods
+  async getAiResearchQueries(assignmentId: string): Promise<TodoAiResearchQueryWithAuthor[]> {
+    const queries = await db
+      .select({
+        id: todoAiResearchQueries.id,
+        assignmentId: todoAiResearchQueries.assignmentId,
+        prompt: todoAiResearchQueries.prompt,
+        includeAttachments: todoAiResearchQueries.includeAttachments,
+        attachmentContext: todoAiResearchQueries.attachmentContext,
+        responseContent: todoAiResearchQueries.responseContent,
+        citations: todoAiResearchQueries.citations,
+        status: todoAiResearchQueries.status,
+        errorMessage: todoAiResearchQueries.errorMessage,
+        requestedBy: todoAiResearchQueries.requestedBy,
+        followUpToQueryId: todoAiResearchQueries.followUpToQueryId,
+        createdAt: todoAiResearchQueries.createdAt,
+        completedAt: todoAiResearchQueries.completedAt,
+        userName: users.name,
+        userProfilePhoto: users.profilePhotoPath,
+      })
+      .from(todoAiResearchQueries)
+      .leftJoin(users, eq(todoAiResearchQueries.requestedBy, users.id))
+      .where(eq(todoAiResearchQueries.assignmentId, assignmentId))
+      .orderBy(desc(todoAiResearchQueries.createdAt));
+
+    return queries.map(q => ({
+      id: q.id,
+      assignmentId: q.assignmentId,
+      prompt: q.prompt,
+      includeAttachments: q.includeAttachments,
+      attachmentContext: q.attachmentContext,
+      responseContent: q.responseContent,
+      citations: q.citations,
+      status: q.status,
+      errorMessage: q.errorMessage,
+      requestedBy: q.requestedBy,
+      followUpToQueryId: q.followUpToQueryId,
+      createdAt: q.createdAt,
+      completedAt: q.completedAt,
+      requestedByUser: {
+        id: q.requestedBy,
+        name: q.userName || 'Unknown',
+        profilePhotoPath: q.userProfilePhoto,
+      },
+    }));
+  }
+
+  async createAiResearchQuery(data: InsertTodoAiResearchQuery): Promise<TodoAiResearchQuery> {
+    const [query] = await db
+      .insert(todoAiResearchQueries)
+      .values(data)
+      .returning();
+    return query;
+  }
+
+  async updateAiResearchQuery(queryId: string, updates: Partial<TodoAiResearchQuery>): Promise<TodoAiResearchQuery> {
+    const [query] = await db
+      .update(todoAiResearchQueries)
+      .set(updates)
+      .where(eq(todoAiResearchQueries.id, queryId))
+      .returning();
+    return query;
+  }
+
+  async getAiResearchQuery(queryId: string): Promise<TodoAiResearchQuery | undefined> {
+    const [query] = await db
+      .select()
+      .from(todoAiResearchQueries)
+      .where(eq(todoAiResearchQueries.id, queryId));
+    return query;
+  }
+
+  async getTodoFilesForAttachmentContext(todoId: string): Promise<TodoFile[]> {
+    return await db
+      .select()
+      .from(todoFiles)
+      .where(eq(todoFiles.todoId, todoId))
+      .orderBy(desc(todoFiles.createdAt));
   }
 }
 

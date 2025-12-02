@@ -2245,3 +2245,51 @@ export type TodoIceIdeaWithAuthor = TodoIceIdea & {
   author: Pick<User, 'id' | 'name' | 'profilePhotoPath'>;
   totalScore: number;
 };
+
+// AI Research Agent - stores research queries and responses with Perplexity
+export const todoAiResearchQueries = pgTable("todo_ai_research_queries", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  assignmentId: varchar("assignment_id").references(() => todoTemplateAssignments.id, { onDelete: "cascade" }).notNull(),
+  prompt: text("prompt").notNull(),
+  includeAttachments: boolean("include_attachments").default(false),
+  attachmentContext: text("attachment_context"), // Extracted text from attachments for context
+  responseContent: text("response_content"), // The AI response
+  citations: json("citations").$type<string[]>(), // URLs from Perplexity
+  status: text("status").default("pending").notNull(), // pending, processing, completed, error
+  errorMessage: text("error_message"),
+  requestedBy: varchar("requested_by").references(() => users.id).notNull(),
+  followUpToQueryId: varchar("follow_up_to_query_id"), // For threaded follow-up questions
+  createdAt: timestamp("created_at").defaultNow(),
+  completedAt: timestamp("completed_at"),
+});
+
+// AI Research Queries Relations
+export const todoAiResearchQueriesRelations = relations(todoAiResearchQueries, ({ one }) => ({
+  assignment: one(todoTemplateAssignments, {
+    fields: [todoAiResearchQueries.assignmentId],
+    references: [todoTemplateAssignments.id],
+  }),
+  requestedByUser: one(users, {
+    fields: [todoAiResearchQueries.requestedBy],
+    references: [users.id],
+  }),
+  followUpTo: one(todoAiResearchQueries, {
+    fields: [todoAiResearchQueries.followUpToQueryId],
+    references: [todoAiResearchQueries.id],
+  }),
+}));
+
+// AI Research Query Schemas and Types
+export const insertTodoAiResearchQuerySchema = createInsertSchema(todoAiResearchQueries).omit({
+  id: true,
+  createdAt: true,
+  completedAt: true,
+});
+
+export type TodoAiResearchQuery = typeof todoAiResearchQueries.$inferSelect;
+export type InsertTodoAiResearchQuery = z.infer<typeof insertTodoAiResearchQuerySchema>;
+
+// Extended type for AI research queries with author info
+export type TodoAiResearchQueryWithAuthor = TodoAiResearchQuery & {
+  requestedByUser: Pick<User, 'id' | 'name' | 'profilePhotoPath'>;
+};

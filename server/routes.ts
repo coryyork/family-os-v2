@@ -10614,6 +10614,113 @@ Example output:
       next(error);
     }
   });
+
+  // ==========================================
+  // AI Research Agent API Endpoints
+  // ==========================================
+
+  // Get all research queries for an assignment
+  app.get("/api/todo-template-assignments/:assignmentId/ai-research", requireAuth, async (req, res, next) => {
+    try {
+      const { assignmentId } = req.params;
+      const queries = await storage.getAiResearchQueries(assignmentId);
+      res.json(queries);
+    } catch (error) {
+      console.error("Error fetching AI research queries:", error);
+      next(error);
+    }
+  });
+
+  // Get todo attachments for context preview
+  app.get("/api/todos/:todoId/attachments-context", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId } = req.params;
+      const files = await storage.getTodoFilesForAttachmentContext(todoId);
+      res.json(files);
+    } catch (error) {
+      console.error("Error fetching todo attachments:", error);
+      next(error);
+    }
+  });
+
+  // Create a new AI research query and process it
+  app.post("/api/todo-template-assignments/:assignmentId/ai-research", requireAuth, async (req, res, next) => {
+    try {
+      const { queryPerplexity } = await import("./perplexity");
+      const user = req.user as User;
+      const { assignmentId } = req.params;
+      const { prompt, includeAttachments, todoId, followUpToQueryId } = req.body;
+      
+      if (!prompt || prompt.trim() === '') {
+        return res.status(400).json({ error: "Research query is required" });
+      }
+
+      // Create the query record first with pending status
+      const query = await storage.createAiResearchQuery({
+        assignmentId,
+        prompt: prompt.trim(),
+        includeAttachments: includeAttachments ?? false,
+        requestedBy: user.id,
+        followUpToQueryId: followUpToQueryId || null,
+        status: 'processing',
+      });
+
+      // Get attachment context if requested
+      let attachmentContext: string | undefined;
+      if (includeAttachments && todoId) {
+        const files = await storage.getTodoFilesForAttachmentContext(todoId);
+        if (files.length > 0) {
+          // Create a summary of attached files (we can't read file contents directly, 
+          // but we can provide metadata that helps the AI understand the context)
+          attachmentContext = files.map(f => 
+            `Attached file: "${f.originalFileName}" (${f.mimeType}, ${Math.round(f.fileSize / 1024)}KB)`
+          ).join('\n');
+        }
+      }
+
+      // Process asynchronously - send response immediately
+      res.json(query);
+
+      // Now process the query in the background
+      try {
+        const result = await queryPerplexity(prompt.trim(), attachmentContext);
+        
+        await storage.updateAiResearchQuery(query.id, {
+          responseContent: result.content,
+          citations: result.citations,
+          attachmentContext: attachmentContext || null,
+          status: 'completed',
+          completedAt: new Date(),
+        });
+      } catch (error: any) {
+        console.error("Error processing AI research query:", error);
+        await storage.updateAiResearchQuery(query.id, {
+          status: 'error',
+          errorMessage: error.message || 'Failed to process research query',
+        });
+      }
+    } catch (error) {
+      console.error("Error creating AI research query:", error);
+      next(error);
+    }
+  });
+
+  // Get a single research query (for polling status)
+  app.get("/api/ai-research/:queryId", requireAuth, async (req, res, next) => {
+    try {
+      const { queryId } = req.params;
+      const query = await storage.getAiResearchQuery(queryId);
+      
+      if (!query) {
+        return res.status(404).json({ error: "Query not found" });
+      }
+      
+      res.json(query);
+    } catch (error) {
+      console.error("Error fetching AI research query:", error);
+      next(error);
+    }
+  });
   
   return httpServer;
 }

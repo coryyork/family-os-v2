@@ -18,9 +18,10 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { 
   CheckSquare, Users, TrendingUp, Sparkles, Plus, X, Trash2, 
   Library, Loader2, GripVertical, Edit2, Save, ChevronDown, ChevronUp,
-  Lightbulb, ArrowUpDown, Target, Zap, Shield
+  Lightbulb, ArrowUpDown, Target, Zap, Shield, Globe, Send, ExternalLink, 
+  Paperclip, RefreshCw, AlertCircle
 } from "lucide-react";
-import type { TodoTemplate, TodoTemplateAssignmentWithTemplate, TodoIceIdeaWithAuthor } from "@shared/schema";
+import type { TodoTemplate, TodoTemplateAssignmentWithTemplate, TodoIceIdeaWithAuthor, TodoAiResearchQueryWithAuthor, TodoFile } from "@shared/schema";
 
 interface TemplateLibraryDialogProps {
   todoId: string;
@@ -35,6 +36,7 @@ const iconMap: Record<string, any> = {
   TrendingUp,
   Sparkles,
   Lightbulb,
+  Globe,
 };
 
 const categoryColors: Record<string, string> = {
@@ -822,6 +824,273 @@ export function AIAssistantTemplate({ assignment, onUpdate, onRemove }: AIAssist
   );
 }
 
+// AI Research Agent Template - Uses Perplexity for web research with attachment context
+interface AiResearchAgentTemplateProps {
+  assignment: TodoTemplateAssignmentWithTemplate;
+  todoId: string;
+  onRemove: () => void;
+}
+
+export function AiResearchAgentTemplate({ assignment, todoId, onRemove }: AiResearchAgentTemplateProps) {
+  const { toast } = useToast();
+  const [isExpanded, setIsExpanded] = useState(true);
+  const [query, setQuery] = useState("");
+  const [includeAttachments, setIncludeAttachments] = useState(true);
+  const [pollingQueryId, setPollingQueryId] = useState<string | null>(null);
+
+  // Fetch research history
+  const { data: queries = [], isLoading, refetch } = useQuery<TodoAiResearchQueryWithAuthor[]>({
+    queryKey: ["/api/todo-template-assignments", assignment.id, "ai-research"],
+    refetchInterval: pollingQueryId ? 2000 : false, // Poll while waiting for response
+  });
+
+  // Fetch attachments
+  const { data: attachments = [] } = useQuery<TodoFile[]>({
+    queryKey: ["/api/todos", todoId, "attachments-context"],
+  });
+
+  // Check if any query is still processing
+  useEffect(() => {
+    const processingQuery = queries.find(q => q.status === 'processing');
+    if (processingQuery) {
+      setPollingQueryId(processingQuery.id);
+    } else {
+      setPollingQueryId(null);
+    }
+  }, [queries]);
+
+  const submitQueryMutation = useMutation({
+    mutationFn: async (prompt: string) => {
+      const res = await apiRequest("POST", `/api/todo-template-assignments/${assignment.id}/ai-research`, {
+        prompt,
+        includeAttachments,
+        todoId,
+      });
+      return await res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todo-template-assignments", assignment.id, "ai-research"] });
+      setQuery("");
+      setPollingQueryId(data.id);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to submit research query",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleSubmit = () => {
+    if (!query.trim()) return;
+    submitQueryMutation.mutate(query.trim());
+  };
+
+  const getInitials = (name: string) => {
+    return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  };
+
+  return (
+    <Card className="border-blue-500/30 bg-blue-500/5">
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Globe className="h-4 w-4 text-blue-500" />
+            <CardTitle className="text-sm font-medium">AI Research Agent</CardTitle>
+            {pollingQueryId && (
+              <Badge variant="secondary" className="bg-blue-500/20 text-blue-600 text-xs animate-pulse">
+                <RefreshCw className="h-3 w-3 mr-1 animate-spin" />
+                Researching...
+              </Badge>
+            )}
+          </div>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              onClick={() => setIsExpanded(!isExpanded)}
+            >
+              {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-destructive hover:text-destructive"
+              onClick={onRemove}
+              data-testid="button-remove-ai-research"
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+        <CardDescription className="text-xs">
+          Search the web and get AI-powered research with citations
+        </CardDescription>
+      </CardHeader>
+      
+      {isExpanded && (
+        <CardContent className="space-y-4">
+          {/* Query Input */}
+          <div className="space-y-3">
+            <div className="flex gap-2">
+              <Textarea
+                placeholder="Ask a research question... (e.g., 'What are the best practices for project management?')"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="min-h-[60px] text-sm resize-none"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSubmit();
+                  }
+                }}
+                data-testid="textarea-research-query"
+              />
+            </div>
+            
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="include-attachments"
+                  checked={includeAttachments}
+                  onCheckedChange={(checked) => setIncludeAttachments(checked === true)}
+                  data-testid="checkbox-include-attachments"
+                />
+                <label htmlFor="include-attachments" className="text-xs text-muted-foreground cursor-pointer flex items-center gap-1">
+                  <Paperclip className="h-3 w-3" />
+                  Include attachments as context
+                  {attachments.length > 0 && (
+                    <Badge variant="outline" className="text-[10px] ml-1">
+                      {attachments.length} file{attachments.length !== 1 ? 's' : ''}
+                    </Badge>
+                  )}
+                </label>
+              </div>
+              
+              <Button 
+                size="sm" 
+                onClick={handleSubmit} 
+                disabled={!query.trim() || submitQueryMutation.isPending}
+                className="gap-1"
+                data-testid="button-submit-research"
+              >
+                {submitQueryMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+                Research
+              </Button>
+            </div>
+          </div>
+
+          {/* Attachments Preview */}
+          {includeAttachments && attachments.length > 0 && (
+            <div className="p-2 bg-muted/50 rounded-md">
+              <p className="text-xs text-muted-foreground mb-1">Attached files for context:</p>
+              <div className="flex flex-wrap gap-1">
+                {attachments.map((file) => (
+                  <Badge key={file.id} variant="secondary" className="text-[10px]">
+                    {file.originalFileName}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <Separator />
+
+          {/* Research History */}
+          <div className="space-y-3">
+            <Label className="text-xs text-muted-foreground">Research History</Label>
+            
+            {isLoading ? (
+              <div className="flex items-center justify-center p-4">
+                <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+              </div>
+            ) : queries.length > 0 ? (
+              <ScrollArea className="h-[300px]">
+                <div className="space-y-4 pr-4">
+                  {queries.map((q) => (
+                    <div key={q.id} className="space-y-2">
+                      {/* Query */}
+                      <div className="flex items-start gap-2">
+                        <Avatar className="h-6 w-6 flex-shrink-0">
+                          <AvatarImage src={q.requestedByUser?.profilePhotoPath || undefined} />
+                          <AvatarFallback className="text-[10px]">
+                            {getInitials(q.requestedByUser?.name || 'U')}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium">{q.prompt}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {q.createdAt ? new Date(q.createdAt).toLocaleString() : ''}
+                            {q.includeAttachments && (
+                              <span className="ml-2 text-blue-500">
+                                <Paperclip className="h-3 w-3 inline" /> with attachments
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                      
+                      {/* Response */}
+                      <div className="ml-8 p-3 bg-background rounded-lg border">
+                        {q.status === 'processing' ? (
+                          <div className="flex items-center gap-2 text-muted-foreground">
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            <span className="text-sm">Researching...</span>
+                          </div>
+                        ) : q.status === 'error' ? (
+                          <div className="flex items-center gap-2 text-destructive">
+                            <AlertCircle className="h-4 w-4" />
+                            <span className="text-sm">{q.errorMessage || 'Research failed'}</span>
+                          </div>
+                        ) : (
+                          <>
+                            <p className="text-sm whitespace-pre-wrap">{q.responseContent}</p>
+                            
+                            {/* Citations */}
+                            {q.citations && Array.isArray(q.citations) && q.citations.length > 0 && (
+                              <div className="mt-3 pt-2 border-t">
+                                <p className="text-xs text-muted-foreground mb-1">Sources:</p>
+                                <div className="flex flex-wrap gap-1">
+                                  {q.citations.map((citation, idx) => (
+                                    <a
+                                      key={idx}
+                                      href={citation}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 text-xs text-blue-500 hover:underline"
+                                    >
+                                      <ExternalLink className="h-3 w-3" />
+                                      {new URL(citation).hostname}
+                                    </a>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </ScrollArea>
+            ) : (
+              <p className="text-xs text-muted-foreground italic text-center py-4">
+                No research queries yet. Ask a question to get started!
+              </p>
+            )}
+          </div>
+        </CardContent>
+      )}
+    </Card>
+  );
+}
+
 interface AppliedTemplatesPanelProps {
   todoId: string;
   assignments: TodoTemplateAssignmentWithTemplate[];
@@ -914,6 +1183,15 @@ export function AppliedTemplatesPanel({ todoId, assignments }: AppliedTemplatesP
                 key={assignment.id}
                 assignment={assignment}
                 onUpdate={handleUpdate}
+                onRemove={handleRemove}
+              />
+            );
+          case 'ai-research-agent':
+            return (
+              <AiResearchAgentTemplate
+                key={assignment.id}
+                assignment={assignment}
+                todoId={todoId}
                 onRemove={handleRemove}
               />
             );
