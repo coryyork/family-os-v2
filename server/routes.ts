@@ -10188,7 +10188,8 @@ Example output:
   app.get("/api/activity-challenges/active", requireAuth, async (req, res, next) => {
     try {
       const user = req.user as User;
-      const challenges = await storage.getActivityRingChallengesForUser(user.id, user.companyId, 'active');
+      const timezoneOffset = parseInt(req.query.timezoneOffset as string) || 0;
+      const challenges = await storage.getActivityRingChallengesForUser(user.id, user.companyId, 'active', timezoneOffset);
       res.json(challenges);
     } catch (error) {
       console.error("Error fetching active challenges:", error);

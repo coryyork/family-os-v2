@@ -536,6 +536,9 @@ export function ActivityRingChallenge() {
   const [, setLocation] = useLocation();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   
+  // Get user's timezone offset for accurate currentDay calculation
+  const timezoneOffset = new Date().getTimezoneOffset();
+  
   const { data: pendingChallenges = [] } = useQuery<Challenge[]>({
     queryKey: ['/api/activity-challenges/pending'],
     enabled: !!user?.id,
@@ -551,7 +554,12 @@ export function ActivityRingChallenge() {
   });
   
   const { data: activeChallenges = [] } = useQuery<Challenge[]>({
-    queryKey: ['/api/activity-challenges/active'],
+    queryKey: ['/api/activity-challenges/active', timezoneOffset],
+    queryFn: async () => {
+      const response = await fetch(`/api/activity-challenges/active?timezoneOffset=${timezoneOffset}`);
+      if (!response.ok) throw new Error('Failed to fetch active challenges');
+      return response.json();
+    },
     enabled: !!user?.id,
     staleTime: 60000,
     refetchInterval: 60000,

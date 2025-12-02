@@ -589,8 +589,8 @@ export interface IStorage {
   
   // Activity Ring Challenge methods
   createActivityRingChallenge(data: InsertActivityRingChallenge): Promise<ActivityRingChallenge>;
-  getActivityRingChallenge(id: string): Promise<ActivityRingChallengeWithUsers | undefined>;
-  getActivityRingChallengesForUser(userId: string, companyId: string, status?: string): Promise<ActivityRingChallengeWithUsers[]>;
+  getActivityRingChallenge(id: string, timezoneOffsetMinutes?: number): Promise<ActivityRingChallengeWithUsers | undefined>;
+  getActivityRingChallengesForUser(userId: string, companyId: string, status?: string, timezoneOffsetMinutes?: number): Promise<ActivityRingChallengeWithUsers[]>;
   getPendingChallengesForUser(userId: string): Promise<ActivityRingChallengeWithUsers[]>;
   getSentPendingChallenges(userId: string): Promise<ActivityRingChallengeWithUsers[]>;
   getActiveChallengeForUser(userId: string): Promise<ActivityRingChallengeWithUsers | undefined>;
@@ -8123,7 +8123,7 @@ export class DatabaseStorage implements IStorage {
     return challenge;
   }
 
-  async getActivityRingChallenge(id: string): Promise<ActivityRingChallengeWithUsers | undefined> {
+  async getActivityRingChallenge(id: string, timezoneOffsetMinutes: number = 0): Promise<ActivityRingChallengeWithUsers | undefined> {
     const [challenge] = await db
       .select()
       .from(activityRingChallenges)
@@ -8161,8 +8161,55 @@ export class DatabaseStorage implements IStorage {
       .where(eq(activityRingChallengeDays.challengeId, id))
       .orderBy(asc(activityRingChallengeDays.dayNumber));
     
+    // Dynamically calculate currentDay based on today's date matching challenge day dates
+    // This ensures the "current day" is accurate regardless of when the API is called
+    // timezoneOffsetMinutes is from client's getTimezoneOffset() (e.g., 300 for EST = UTC-5)
+    let computedCurrentDay = challenge.currentDay || 1;
+    if (challenge.status === 'active' && days.length > 0) {
+      // Calculate user's local "today" by adjusting for timezone
+      const nowUtc = new Date();
+      const userLocalTime = new Date(nowUtc.getTime() - (timezoneOffsetMinutes * 60 * 1000));
+      // Get user's local date as YYYY-MM-DD
+      const userLocalDateStr = `${userLocalTime.getUTCFullYear()}-${String(userLocalTime.getUTCMonth() + 1).padStart(2, '0')}-${String(userLocalTime.getUTCDate()).padStart(2, '0')}`;
+      
+      // Find which day number matches today's date (in user's local timezone)
+      for (const day of days) {
+        if (day.challengeDate) {
+          // Challenge dates are stored at midnight UTC, so extract just the date portion
+          const challengeDate = new Date(day.challengeDate);
+          const challengeDateStr = `${challengeDate.getUTCFullYear()}-${String(challengeDate.getUTCMonth() + 1).padStart(2, '0')}-${String(challengeDate.getUTCDate()).padStart(2, '0')}`;
+          
+          if (challengeDateStr === userLocalDateStr) {
+            computedCurrentDay = day.dayNumber;
+            break;
+          }
+        }
+      }
+      
+      // If no day matches today, find the first pending day or show the last day
+      // This handles viewing on weekends or after challenge completion
+      const matchedDay = days.find(d => {
+        if (!d.challengeDate) return false;
+        const challengeDate = new Date(d.challengeDate);
+        const challengeDateStr = `${challengeDate.getUTCFullYear()}-${String(challengeDate.getUTCMonth() + 1).padStart(2, '0')}-${String(challengeDate.getUTCDate()).padStart(2, '0')}`;
+        return challengeDateStr === userLocalDateStr;
+      });
+      
+      if (!matchedDay) {
+        // Find the first non-evaluated day
+        const firstPendingDay = days.find(d => !d.isEvaluated);
+        if (firstPendingDay) {
+          computedCurrentDay = firstPendingDay.dayNumber;
+        } else {
+          // All days evaluated, show the last day
+          computedCurrentDay = days[days.length - 1]?.dayNumber || 1;
+        }
+      }
+    }
+    
     return {
       ...challenge,
+      currentDay: computedCurrentDay,
       challenger,
       challengee,
       winner,
@@ -8170,7 +8217,7 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
-  async getActivityRingChallengesForUser(userId: string, companyId: string, status?: string): Promise<ActivityRingChallengeWithUsers[]> {
+  async getActivityRingChallengesForUser(userId: string, companyId: string, status?: string, timezoneOffsetMinutes: number = 0): Promise<ActivityRingChallengeWithUsers[]> {
     let whereClause = and(
       eq(activityRingChallenges.companyId, companyId),
       or(
@@ -8192,10 +8239,10 @@ export class DatabaseStorage implements IStorage {
       .where(whereClause!)
       .orderBy(desc(activityRingChallenges.createdAt));
     
-    // Enrich with user info
+    // Enrich with user info, passing timezone offset for accurate currentDay calculation
     const enrichedChallenges: ActivityRingChallengeWithUsers[] = [];
     for (const challenge of challenges) {
-      const enriched = await this.getActivityRingChallenge(challenge.id);
+      const enriched = await this.getActivityRingChallenge(challenge.id, timezoneOffsetMinutes);
       if (enriched) {
         enrichedChallenges.push(enriched);
       }
