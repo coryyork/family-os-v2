@@ -429,28 +429,8 @@ function ActiveChallengeTracker({ challenge }: { challenge: Challenge }) {
           </div>
         </div>
         
-        <div className="grid grid-cols-5 gap-2">
+        <div className="grid grid-cols-5 gap-1.5">
           {challenge.days.map((day) => {
-            const myRings = isChallenger ? {
-              outer: day.challengerOuterRingPct || 0,
-              middle: day.challengerMiddleRingPct || 0,
-              inner: day.challengerInnerRingPct || 0
-            } : {
-              outer: day.challengeeOuterRingPct || 0,
-              middle: day.challengeeMiddleRingPct || 0,
-              inner: day.challengeeInnerRingPct || 0
-            };
-            
-            const opponentRings = isChallenger ? {
-              outer: day.challengeeOuterRingPct || 0,
-              middle: day.challengeeMiddleRingPct || 0,
-              inner: day.challengeeInnerRingPct || 0
-            } : {
-              outer: day.challengerOuterRingPct || 0,
-              middle: day.challengerMiddleRingPct || 0,
-              inner: day.challengerInnerRingPct || 0
-            };
-            
             const isCurrentDay = day.dayNumber === challenge.currentDay;
             const didIWin = day.dayWinnerUserId === user?.id;
             const didOpponentWin = day.dayWinnerUserId === opponent.id;
@@ -458,35 +438,56 @@ function ActiveChallengeTracker({ challenge }: { challenge: Challenge }) {
             return (
               <div 
                 key={day.id} 
-                className={`p-2 rounded-lg border text-center ${isCurrentDay ? 'border-orange-500 bg-orange-50 dark:bg-orange-950/30' : ''}`}
+                className={`p-1.5 rounded-lg border text-center min-h-[70px] flex flex-col justify-between ${
+                  isCurrentDay 
+                    ? 'border-orange-500 bg-orange-50 dark:bg-orange-950/30' 
+                    : day.isEvaluated 
+                      ? didIWin 
+                        ? 'border-green-300 bg-green-50 dark:bg-green-950/20' 
+                        : didOpponentWin 
+                          ? 'border-red-200 bg-red-50/50 dark:bg-red-950/20' 
+                          : 'border-gray-300 bg-gray-50 dark:bg-gray-800/20'
+                      : ''
+                }`}
                 data-testid={`challenge-day-${day.dayNumber}`}
               >
-                <div className="text-xs text-muted-foreground mb-1">Day {day.dayNumber}</div>
-                {day.challengeDate && (
-                  <div className="text-xs text-muted-foreground">
-                    {format(new Date(day.challengeDate), 'MMM d')}
-                  </div>
-                )}
-                {day.isEvaluated ? (
-                  <div className="flex flex-col items-center gap-1 mt-2">
-                    <div className="flex items-center justify-center gap-1">
-                      <MiniRings outerPct={myRings.outer} middlePct={myRings.middle} innerPct={myRings.inner} size={24} />
-                      <span className="text-xs">vs</span>
-                      <MiniRings outerPct={opponentRings.outer} middlePct={opponentRings.middle} innerPct={opponentRings.inner} size={24} />
+                <div>
+                  <div className="text-[10px] font-medium text-muted-foreground">Day {day.dayNumber}</div>
+                  {day.challengeDate && (
+                    <div className="text-[10px] text-muted-foreground">
+                      {format(new Date(day.challengeDate), 'MMM d')}
                     </div>
-                    {didIWin && <Crown className="h-4 w-4 text-yellow-500" />}
-                    {didOpponentWin && <span className="text-xs text-muted-foreground">Lost</span>}
-                    {day.isTie && <Users className="h-4 w-4 text-gray-500" />}
-                  </div>
-                ) : (
-                  <div className="h-10 flex items-center justify-center">
-                    {isCurrentDay ? (
-                      <span className="text-xs font-medium text-orange-600">In Progress</span>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">Pending</span>
-                    )}
-                  </div>
-                )}
+                  )}
+                </div>
+                <div className="flex-1 flex items-center justify-center">
+                  {day.isEvaluated ? (
+                    <div className="flex flex-col items-center">
+                      {didIWin && (
+                        <div className="flex items-center gap-0.5">
+                          <Crown className="h-4 w-4 text-yellow-500" />
+                          <span className="text-[10px] font-semibold text-green-600">Won</span>
+                        </div>
+                      )}
+                      {didOpponentWin && (
+                        <span className="text-[10px] font-medium text-red-500">Lost</span>
+                      )}
+                      {day.isTie && (
+                        <div className="flex items-center gap-0.5">
+                          <Users className="h-3 w-3 text-gray-500" />
+                          <span className="text-[10px] font-medium text-gray-500">Tie</span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center">
+                      {isCurrentDay ? (
+                        <span className="text-[10px] font-medium text-orange-600">Active</span>
+                      ) : (
+                        <span className="text-[10px] text-muted-foreground">Pending</span>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             );
           })}
