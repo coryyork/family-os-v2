@@ -462,13 +462,19 @@ export default function KnowledgeBasePage() {
                 <div className="space-y-2">
                   <Label>Select Team</Label>
                   <Select
-                    value={knowledgeTeamId}
-                    onValueChange={setKnowledgeTeamId}
+                    value={knowledgeTeamId || "all"}
+                    onValueChange={(value) => setKnowledgeTeamId(value === "all" ? "" : value)}
                   >
                     <SelectTrigger data-testid="select-team">
                       <SelectValue placeholder="Choose a team" />
                     </SelectTrigger>
                     <SelectContent>
+                      <SelectItem value="all">
+                        <div className="flex items-center gap-2">
+                          <Users className="h-4 w-4" />
+                          All Teams
+                        </div>
+                      </SelectItem>
                       {teams && teams.map((team: any) => (
                         <SelectItem key={team.id} value={team.id}>
                           {team.name}
@@ -479,9 +485,9 @@ export default function KnowledgeBasePage() {
                 </div>
               ) : null}
               <p className="text-sm text-muted-foreground">
-                Knowledge shared within a specific team
+                {knowledgeTeamId ? "Knowledge shared within a specific team" : "Knowledge shared across all teams"}
               </p>
-              {knowledgeTeamId && renderKnowledgeItems("team")}
+              {renderKnowledgeItems("team")}
             </TabsContent>
             
             <TabsContent value="private" className="space-y-4">

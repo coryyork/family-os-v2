@@ -6829,8 +6829,12 @@ export function registerRoutes(app: Express): Server {
       if (scope === "company") {
         filters.companyId = companyId;
         filters.scope = "company";
-      } else if (scope === "team" && teamId) {
-        filters.teamId = teamId as string;
+      } else if (scope === "team") {
+        // If teamId is provided, filter by specific team; otherwise show all team-scoped items
+        if (teamId) {
+          filters.teamId = teamId as string;
+        }
+        filters.companyId = companyId;
         filters.scope = "team";
       } else if (scope === "private") {
         filters.userId = userId;
