@@ -132,9 +132,6 @@ export default function ScorecardMetricsDashboard() {
   // Debounced save timeouts - using ref to track multiple timeouts per field
   const saveTimeoutsRef = useRef<{[key: string]: NodeJS.Timeout}>({});
 
-  // Goal editing state
-  const [editingGoals, setEditingGoals] = useState<Record<string, string>>({});
-
   // Owner popover open state
   const [openOwnerPopover, setOpenOwnerPopover] = useState<string | null>(null);
 
@@ -437,28 +434,6 @@ export default function ScorecardMetricsDashboard() {
       toast({
         title: "Error",
         description: "Failed to save entry",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const updateGoalMutation = useMutation({
-    mutationFn: async ({ id, goalValue }: { id: string; goalValue: string }) => {
-      return await apiRequest("PATCH", `/api/scorecard-line-items/${id}`, { goalValue });
-    },
-    onSuccess: () => {
-      if (user?.id) {
-        queryClient.invalidateQueries({ queryKey: [`/api/users/${user.id}/scorecard-line-items`] });
-      }
-      toast({
-        title: "Success",
-        description: "Goal updated successfully",
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to update goal",
         variant: "destructive",
       });
     },
@@ -873,28 +848,11 @@ export default function ScorecardMetricsDashboard() {
                     </div>
                   </td>
                   
-                  {/* Goal Column - Editable */}
-                  <td className="p-1 border-b bg-yellow-50 dark:bg-yellow-900/20">
-                    <Input
-                      type="text"
-                      value={editingGoals[metric.id] ?? metric.goalValue ?? ''}
-                      onChange={(e) => {
-                        setEditingGoals(prev => ({ ...prev, [metric.id]: e.target.value }));
-                      }}
-                      onBlur={(e) => {
-                        const newGoal = e.target.value;
-                        updateGoalMutation.mutate({ id: metric.id, goalValue: newGoal });
-                        setEditingGoals(prev => {
-                          const updated = { ...prev };
-                          delete updated[metric.id];
-                          return updated;
-                        });
-                      }}
-                      disabled={updateGoalMutation.isPending}
-                      placeholder="—"
-                      className="w-full h-8 text-center text-sm font-semibold bg-transparent border-transparent focus:border-yellow-500 dark:focus:border-yellow-600 text-yellow-700 dark:text-yellow-300"
-                      data-testid={`input-goal-${metric.id}`}
-                    />
+                  {/* Goal Column - Read Only (edit from Metrics Settings) */}
+                  <td className="p-2 border-b bg-yellow-50 dark:bg-yellow-900/20">
+                    <div className="text-center text-sm font-semibold text-yellow-700 dark:text-yellow-300" data-testid={`text-goal-${metric.id}`}>
+                      {metric.goalValue || '—'}
+                    </div>
                   </td>
                   
                   {periods.map((period) => {
