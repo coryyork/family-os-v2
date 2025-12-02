@@ -7,7 +7,7 @@ import {
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
   processMaps, processStages, processMapTeams, walletPassRegistrations,
   activityRingChallenges, activityRingChallengeDays, activityRingTrophies,
-  todoTemplates, todoTemplateAssignments,
+  todoTemplates, todoTemplateAssignments, todoIceIdeas,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -68,7 +68,8 @@ import {
   type ActivityRingChallengeWithUsers, type ActivityRingTrophyWithDetails,
   type TodoTemplate, type InsertTodoTemplate,
   type TodoTemplateAssignment, type InsertTodoTemplateAssignment,
-  type TodoTemplateAssignmentWithTemplate
+  type TodoTemplateAssignmentWithTemplate,
+  type TodoIceIdea, type InsertTodoIceIdea, type TodoIceIdeaWithAuthor
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -620,6 +621,12 @@ export interface IStorage {
   applyTemplateToTodo(todoId: string, templateId: string, userId: string, config?: any): Promise<TodoTemplateAssignment>;
   removeTemplateFromTodo(todoId: string, templateId: string): Promise<void>;
   updateTemplateConfig(assignmentId: string, config: any): Promise<TodoTemplateAssignment>;
+  
+  // ICE Framework methods
+  getIceIdeas(assignmentId: string): Promise<TodoIceIdeaWithAuthor[]>;
+  createIceIdea(data: InsertTodoIceIdea): Promise<TodoIceIdeaWithAuthor>;
+  updateIceIdea(ideaId: string, updates: { content?: string; impact?: number; confidence?: number; ease?: number }): Promise<TodoIceIdeaWithAuthor>;
+  deleteIceIdea(ideaId: string): Promise<void>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -8784,6 +8791,95 @@ export class DatabaseStorage implements IStorage {
       .where(eq(todoTemplateAssignments.id, assignmentId))
       .returning();
     return updated;
+  }
+
+  // ICE Framework methods
+  async getIceIdeas(assignmentId: string): Promise<TodoIceIdeaWithAuthor[]> {
+    const ideas = await db
+      .select({
+        id: todoIceIdeas.id,
+        assignmentId: todoIceIdeas.assignmentId,
+        authorId: todoIceIdeas.authorId,
+        content: todoIceIdeas.content,
+        impact: todoIceIdeas.impact,
+        confidence: todoIceIdeas.confidence,
+        ease: todoIceIdeas.ease,
+        createdAt: todoIceIdeas.createdAt,
+        authorName: users.name,
+        authorProfilePhoto: users.profilePhotoPath,
+      })
+      .from(todoIceIdeas)
+      .leftJoin(users, eq(todoIceIdeas.authorId, users.id))
+      .where(eq(todoIceIdeas.assignmentId, assignmentId))
+      .orderBy(desc(todoIceIdeas.createdAt));
+
+    return ideas.map(idea => ({
+      id: idea.id,
+      assignmentId: idea.assignmentId,
+      authorId: idea.authorId,
+      content: idea.content,
+      impact: idea.impact,
+      confidence: idea.confidence,
+      ease: idea.ease,
+      createdAt: idea.createdAt,
+      author: {
+        id: idea.authorId,
+        name: idea.authorName || 'Unknown',
+        profilePhotoPath: idea.authorProfilePhoto,
+      },
+      totalScore: idea.impact + idea.confidence + idea.ease,
+    }));
+  }
+
+  async createIceIdea(data: InsertTodoIceIdea): Promise<TodoIceIdeaWithAuthor> {
+    const [idea] = await db
+      .insert(todoIceIdeas)
+      .values(data)
+      .returning();
+    
+    const [author] = await db
+      .select({ name: users.name, profilePhotoPath: users.profilePhotoPath })
+      .from(users)
+      .where(eq(users.id, idea.authorId));
+
+    return {
+      ...idea,
+      author: {
+        id: idea.authorId,
+        name: author?.name || 'Unknown',
+        profilePhotoPath: author?.profilePhotoPath,
+      },
+      totalScore: idea.impact + idea.confidence + idea.ease,
+    };
+  }
+
+  async updateIceIdea(ideaId: string, updates: { content?: string; impact?: number; confidence?: number; ease?: number }): Promise<TodoIceIdeaWithAuthor> {
+    const [idea] = await db
+      .update(todoIceIdeas)
+      .set(updates)
+      .where(eq(todoIceIdeas.id, ideaId))
+      .returning();
+    
+    const [author] = await db
+      .select({ name: users.name, profilePhotoPath: users.profilePhotoPath })
+      .from(users)
+      .where(eq(users.id, idea.authorId));
+
+    return {
+      ...idea,
+      author: {
+        id: idea.authorId,
+        name: author?.name || 'Unknown',
+        profilePhotoPath: author?.profilePhotoPath,
+      },
+      totalScore: idea.impact + idea.confidence + idea.ease,
+    };
+  }
+
+  async deleteIceIdea(ideaId: string): Promise<void> {
+    await db
+      .delete(todoIceIdeas)
+      .where(eq(todoIceIdeas.id, ideaId));
   }
 }
 
