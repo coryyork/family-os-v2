@@ -2177,8 +2177,8 @@ export default function CalendarPage() {
     const hours = Array.from({ length: totalHours }, (_, i) => i + startHour);
 
     // Helper function to calculate event style for weekly view
-    const getWeekEventStyle = (event: any) => {
-      if (!event.startTime || !event.endTime) return { top: 0, height: 40 };
+    const getWeekEventStyle = (event: any, allDayEvents: any[] = []) => {
+      if (!event.startTime || !event.endTime) return { top: 0, height: 40, left: '4px', width: 'calc(100% - 8px)' };
       
       const eventStart = new Date(event.startTime);
       const eventEnd = new Date(event.endTime);
@@ -2192,9 +2192,36 @@ export default function CalendarPage() {
       const duration = Math.max(0.5, endDecimal - startDecimal); // Minimum 30 minutes
       const heightPercent = (duration / totalHours) * 100;
       
+      // Calculate column positioning for overlapping events
+      const overlappingEvents = allDayEvents.filter(e => {
+        if (!e.startTime || !e.endTime) return false;
+        const eStart = new Date(e.startTime);
+        const eEnd = new Date(e.endTime);
+        // Check if events overlap in time
+        return eStart < eventEnd && eEnd > eventStart;
+      });
+      
+      // Sort overlapping events by start time, then by id for consistent ordering
+      overlappingEvents.sort((a, b) => {
+        const timeCompare = new Date(a.startTime).getTime() - new Date(b.startTime).getTime();
+        if (timeCompare !== 0) return timeCompare;
+        return a.id.localeCompare(b.id);
+      });
+      
+      const columnIndex = overlappingEvents.findIndex(e => e.id === event.id);
+      const totalColumns = overlappingEvents.length;
+      
+      // Calculate width and left position with gap
+      const gap = 2; // 2px gap between events
+      const availableWidth = 100; // percentage
+      const columnWidth = totalColumns > 1 ? (availableWidth - (gap * (totalColumns - 1))) / totalColumns : availableWidth;
+      const leftPosition = totalColumns > 1 ? columnIndex * (columnWidth + gap) : 0;
+      
       return {
         top: `${topPercent}%`,
-        height: `${Math.min(heightPercent, 100 - topPercent)}%`
+        height: `${Math.min(heightPercent, 100 - topPercent)}%`,
+        left: totalColumns > 1 ? `calc(${leftPosition}% + 4px)` : '4px',
+        width: totalColumns > 1 ? `calc(${columnWidth}% - 4px)` : 'calc(100% - 8px)'
       };
     };
 
@@ -2586,7 +2613,8 @@ export default function CalendarPage() {
                         };
                       }
                       
-                      const style = getWeekEventStyle(eventToRender);
+                      // Pass all timed events for column calculation
+                      const style = getWeekEventStyle(eventToRender, timedEvents);
                       let bgColor = "";
                       
                       // DayZero brand colors
@@ -2617,7 +2645,7 @@ export default function CalendarPage() {
                         <div
                           key={event.id}
                           className={cn(
-                            "absolute left-1 right-1 rounded p-1 text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-md transition-all border-l-2 border-white/40 group touch-manipulation z-20",
+                            "absolute rounded p-1 text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-md transition-all border-l-2 border-white/40 group touch-manipulation z-20",
                             bgColor,
                             isDraggable && !resizeState.isResizing && "cursor-move"
                           )}
