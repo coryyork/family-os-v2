@@ -422,7 +422,7 @@ export default function KnowledgeBasePage() {
                       !formData.title || 
                       !formData.content || 
                       saveKnowledgeItemMutation.isPending ||
-                      (activeTab === "team" && formData.teamIds.length === 0)
+                      ((editingItem?.scope === "team" || (!editingItem && activeTab === "team")) && formData.teamIds.length === 0)
                     }
                     data-testid="button-save-knowledge"
                   >
