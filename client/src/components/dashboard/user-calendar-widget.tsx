@@ -81,7 +81,7 @@ export default function UserCalendarWidget() {
 
   // Fetch Google Calendar connection status
   const { data: googleCalendarConnection, isLoading: connectionLoading, error: connectionError } = useQuery<GoogleCalendarConnection>({
-    queryKey: ["/api/google-calendar/connection", user?.id],
+    queryKey: ["/api/google-calendar/connection"],
     enabled: !!user?.id,
   });
 

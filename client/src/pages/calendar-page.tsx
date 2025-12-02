@@ -497,7 +497,7 @@ export default function CalendarPage() {
     selectedCalendarId?: string;
     selectedCalendarName?: string;
   }>({
-    queryKey: ["/api/google-calendar/connection", user?.id],
+    queryKey: ["/api/google-calendar/connection"],
     enabled: !!user
   });
 
@@ -508,7 +508,7 @@ export default function CalendarPage() {
     primary?: boolean;
     accessRole?: string;
   }[]>({
-    queryKey: ["/api/google-calendar/calendars", user?.id],
+    queryKey: ["/api/google-calendar/calendars"],
     enabled: !!user && !!googleCalendarConnection?.connected && !googleCalendarConnection?.selectedCalendarId
   });
 
@@ -527,7 +527,7 @@ export default function CalendarPage() {
     },
     onSuccess: () => {
       // Invalidate connection query to refetch with new selection
-      queryClient.invalidateQueries({ queryKey: ["/api/google-calendar/connection", user?.id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/google-calendar/connection"] });
     }
   });
 
