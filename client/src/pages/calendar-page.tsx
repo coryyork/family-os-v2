@@ -2578,24 +2578,33 @@ export default function CalendarPage() {
                       }
                     }}
                   >
-                    {/* Invisible hour overlays for click-to-create */}
+                    {/* Invisible hour overlays for visual feedback only - pointer-events: none so they don't block event clicks */}
                     {hours.map((hour, hourIndex) => (
                       <div
                         key={`hour-overlay-${hour}`}
-                        className="absolute left-0 right-0 cursor-pointer hover:bg-amber-50/20 dark:hover:bg-amber-950/10 transition-colors duration-150 z-10"
+                        className="absolute left-0 right-0 hover:bg-amber-50/20 dark:hover:bg-amber-950/10 transition-colors duration-150 pointer-events-none"
                         style={{
                           top: `${hourIndex * 60}px`,
                           height: "60px"
                         }}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          console.log('Time slot clicked:', format(day, "yyyy-MM-dd"), 'hour:', hour);
-                          handleTimeSlotClick(day, hour);
-                        }}
-                        data-testid={`time-slot-${format(day, "yyyy-MM-dd")}-${hour}`}
+                        data-testid={`time-slot-visual-${format(day, "yyyy-MM-dd")}-${hour}`}
                       />
                     ))}
+                    
+                    {/* Clickable background for creating new todos - behind events */}
+                    <div 
+                      className="absolute inset-0 cursor-pointer z-0"
+                      onClick={(e) => {
+                        // Calculate which hour was clicked based on Y position
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const relativeY = e.clientY - rect.top;
+                        const hourIndex = Math.floor(relativeY / 60);
+                        const hour = hours[Math.min(hourIndex, hours.length - 1)];
+                        console.log('Time slot clicked:', format(day, "yyyy-MM-dd"), 'hour:', hour);
+                        handleTimeSlotClick(day, hour);
+                      }}
+                      data-testid={`time-slot-${format(day, "yyyy-MM-dd")}`}
+                    />
                   
                     {/* Timed events with resize preview */}
                     {timedEvents.map((event) => {
@@ -2645,7 +2654,7 @@ export default function CalendarPage() {
                         <div
                           key={event.id}
                           className={cn(
-                            "absolute rounded p-1 text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-md transition-all border-l-2 border-white/40 group touch-manipulation z-20",
+                            "absolute rounded p-1 text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-md transition-all border-l-2 border-white/40 group touch-manipulation z-20 pointer-events-auto",
                             bgColor,
                             isDraggable && !resizeState.isResizing && "cursor-move"
                           )}
