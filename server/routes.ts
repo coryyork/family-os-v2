@@ -17,6 +17,8 @@ import * as QRCode from "qrcode";
 import { sendInvitationEmail, sendRingChallengeEmail } from "./email";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
+import { ringChallengeScheduler } from "./ring-challenge-scheduler";
+import { evaluateChallengeDay } from "./ring-challenge-evaluator";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { ObjectPermission } from "./objectAcl";
 import OpenAI from "openai";
@@ -10355,6 +10357,58 @@ Example output:
       res.json(enrichedChallenge);
     } catch (error) {
       console.error("Error forfeiting challenge:", error);
+      next(error);
+    }
+  });
+
+  // Manually trigger evaluation for a challenge (catch-up for missed days)
+  app.post("/api/activity-challenges/:id/evaluate", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { id } = req.params;
+      
+      const challenge = await storage.getActivityRingChallenge(id);
+      if (!challenge) {
+        return res.status(404).json({ error: "Challenge not found" });
+      }
+      
+      // Verify user is part of this challenge
+      if (challenge.challengerId !== user.id && challenge.challengeeId !== user.id) {
+        return res.status(403).json({ error: "You are not part of this challenge" });
+      }
+      
+      if (challenge.status !== "active") {
+        return res.status(400).json({ error: "Challenge is not active" });
+      }
+      
+      // Evaluate all past days that haven't been evaluated yet
+      const days = await storage.getChallengeDays(id);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      
+      let evaluatedCount = 0;
+      for (const day of days) {
+        if (!day.challengeDate || day.isEvaluated) continue;
+        
+        const challengeDate = new Date(day.challengeDate);
+        challengeDate.setHours(0, 0, 0, 0);
+        
+        // Evaluate days that are in the past or today
+        if (challengeDate <= today) {
+          console.log(`📊 Manually evaluating challenge ${id} day ${day.dayNumber}`);
+          await evaluateChallengeDay(id, day.dayNumber);
+          evaluatedCount++;
+        }
+      }
+      
+      // Get updated challenge data
+      const updatedChallenge = await storage.getActivityRingChallenge(id);
+      res.json({ 
+        message: `Evaluated ${evaluatedCount} day(s)`,
+        challenge: updatedChallenge 
+      });
+    } catch (error) {
+      console.error("Error evaluating challenge:", error);
       next(error);
     }
   });

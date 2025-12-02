@@ -75,6 +75,17 @@ async function initializeSchedulersAsync() {
     await new Promise(resolve => setTimeout(resolve, 100)); // Small delay between initializations
     ringChallengeScheduler.start();
     log('🏆 Ring challenge scheduler initialized and started successfully');
+    
+    // Run catch-up evaluation to process any missed days
+    setTimeout(async () => {
+      try {
+        log('🔄 Running catch-up ring challenge evaluation...');
+        await ringChallengeScheduler.triggerManualEvaluation();
+        log('✅ Catch-up ring challenge evaluation completed');
+      } catch (err) {
+        console.error('❌ Catch-up ring challenge evaluation failed:', err);
+      }
+    }, 5000); // Wait 5 seconds after startup to allow other systems to initialize
   } catch (error) {
     console.error('❌ Failed to initialize ring challenge scheduler:', error);
     // Don't fail the server startup for scheduler issues

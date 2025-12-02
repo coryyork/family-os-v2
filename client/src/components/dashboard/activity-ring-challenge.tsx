@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Trophy, Swords, Check, X, ChevronRight, Crown, Users, Flag } from "lucide-react";
+import { Trophy, Swords, Check, X, ChevronRight, Crown, Users, Flag, RefreshCw } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -372,6 +372,29 @@ function ActiveChallengeTracker({ challenge }: { challenge: Challenge }) {
     }
   });
   
+  const evaluateMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest("POST", `/api/activity-challenges/${challenge.id}/evaluate`, {});
+    },
+    onSuccess: (data: any) => {
+      toast({ title: "Evaluation complete", description: data.message || "Challenge days have been evaluated." });
+      queryClient.invalidateQueries({ queryKey: ['/api/activity-challenges'] });
+    },
+    onError: () => {
+      toast({ title: "Evaluation failed", description: "Could not evaluate challenge days.", variant: "destructive" });
+    }
+  });
+  
+  // Check if there are any past days that haven't been evaluated
+  const hasPastUnevaluatedDays = challenge.days.some(day => {
+    if (!day.challengeDate || day.isEvaluated) return false;
+    const challengeDate = new Date(day.challengeDate);
+    challengeDate.setHours(0, 0, 0, 0);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return challengeDate < today;
+  });
+  
   return (
     <Card data-testid="active-challenge-tracker">
       <CardHeader className="pb-2">
@@ -469,7 +492,20 @@ function ActiveChallengeTracker({ challenge }: { challenge: Challenge }) {
           })}
         </div>
         
-        <div className="flex justify-end">
+        <div className="flex justify-between items-center">
+          {hasPastUnevaluatedDays && (
+            <Button 
+              variant="outline" 
+              size="sm"
+              onClick={() => evaluateMutation.mutate()}
+              disabled={evaluateMutation.isPending}
+              data-testid="evaluate-challenge"
+            >
+              <RefreshCw className={`h-4 w-4 mr-1 ${evaluateMutation.isPending ? 'animate-spin' : ''}`} />
+              {evaluateMutation.isPending ? 'Updating...' : 'Update Results'}
+            </Button>
+          )}
+          <div className="flex-1" />
           <Button 
             variant="ghost" 
             size="sm" 
