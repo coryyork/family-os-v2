@@ -93,6 +93,13 @@ export default function KnowledgeBasePage() {
         description: editingItem ? "Knowledge item has been updated." : "New knowledge item has been added.",
       });
     },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to save knowledge item. Please try again.",
+        variant: "destructive",
+      });
+    },
   });
   
   // Delete knowledge item mutation
@@ -411,7 +418,12 @@ export default function KnowledgeBasePage() {
                 <DialogFooter>
                   <Button
                     onClick={handleSaveKnowledgeItem}
-                    disabled={!formData.title || !formData.content || saveKnowledgeItemMutation.isPending}
+                    disabled={
+                      !formData.title || 
+                      !formData.content || 
+                      saveKnowledgeItemMutation.isPending ||
+                      (activeTab === "team" && formData.teamIds.length === 0)
+                    }
                     data-testid="button-save-knowledge"
                   >
                     {saveKnowledgeItemMutation.isPending ? "Saving..." : (editingItem ? "Update" : "Add")}
