@@ -292,26 +292,21 @@ export default function CalendarPage() {
     const isCurrentWeek = now >= currentWeekStart && now <= currentWeekEnd;
     const shouldShowCurrentTime = (currentView === 'day' && isToday) || (currentView === 'week' && isCurrentWeek);
     
-    // Define business hours (8 AM to 6 PM)
-    const businessStartHour = 8;
-    const businessEndHour = 18;
-    const isBusinessHours = currentHour >= businessStartHour && currentHour <= businessEndHour;
-    
     // Use the actual rendered hour range from TIME_SLOTS (8 AM to 11 PM)
     const startHour = 8;
     const endHour = 23;
     const totalHours = endHour - startHour + 1;
     
-    // Determine which time to scroll to:
-    // 1. If viewing current day/week AND current time is in business hours, scroll to current time
-    // 2. Otherwise, scroll to start of business hours (8 AM)
+    // Always scroll to current time when viewing today or current week
+    // For other dates, scroll to 8 AM (start of business hours)
     let targetTimeDecimal;
-    if (shouldShowCurrentTime && isBusinessHours) {
-      // Show current time during business hours when viewing current day/week
-      targetTimeDecimal = currentHour + currentMinute / 60;
+    if (shouldShowCurrentTime) {
+      // Always show current time when viewing current day/week
+      // Clamp to visible range (8 AM - 11 PM)
+      targetTimeDecimal = Math.max(startHour, Math.min(currentHour + currentMinute / 60, endHour));
     } else {
-      // Default to 8 AM for all other cases (other dates, early morning, late evening)
-      targetTimeDecimal = businessStartHour;
+      // Default to 8 AM for other dates
+      targetTimeDecimal = startHour;
     }
     
     // Calculate position relative to rendered hour range (8 AM to 11 PM)
@@ -322,16 +317,8 @@ export default function CalendarPage() {
     const containerHeight = scrollContainer.clientHeight;
     const maxScrollTop = scrollHeight - containerHeight;
     
-    // Calculate scroll position
-    let targetScrollTop;
-    if (shouldShowCurrentTime && isBusinessHours) {
-      // Center current time in view when showing it
-      targetScrollTop = (positionPercent * scrollHeight) - (containerHeight / 2);
-    } else {
-      // Position business start (8 AM) near the top for better "start of day" feel
-      targetScrollTop = positionPercent * maxScrollTop * 0.1; // Show 8 AM in top 10% of view
-    }
-    
+    // Center current time in view
+    const targetScrollTop = (positionPercent * scrollHeight) - (containerHeight / 2);
     const clampedScrollTop = Math.max(0, Math.min(targetScrollTop, maxScrollTop));
     
     // Smooth scroll to the position
