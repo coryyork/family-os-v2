@@ -7,7 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, Calendar, CalendarDays } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, Calendar, CalendarDays, MapPin, ExternalLink, FileText } from "lucide-react";
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, isSameDay, isSameMonth, addMonths, subMonths, startOfDay, endOfDay, getHours, getMinutes, subDays } from "date-fns";
 import { cn } from "@/lib/utils";
 import { Link, useLocation } from "wouter";
@@ -72,6 +73,7 @@ export default function UserCalendarWidget() {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [draggedEvent, setDraggedEvent] = useState<CalendarEvent | null>(null);
   const [dropTargetTime, setDropTargetTime] = useState<number | null>(null);
+  const [selectedGoogleEvent, setSelectedGoogleEvent] = useState<CalendarEvent | null>(null);
 
   // Clear old cached query keys on mount (migration from old key format)
   useEffect(() => {
@@ -606,8 +608,19 @@ export default function UserCalendarWidget() {
   // Drag and drop handlers
   // Navigate to event detail page when clicked
   const handleEventClick = (event: CalendarEvent, e: React.MouseEvent) => {
-    // Don't navigate if it's a read-only event or if we're in the middle of dragging
-    if (event.isReadOnly || draggedEvent) {
+    // Don't navigate if we're in the middle of dragging
+    if (draggedEvent) {
+      return;
+    }
+    
+    // Handle Google Calendar events - show details dialog
+    if (event.type === 'google-calendar') {
+      setSelectedGoogleEvent(event);
+      return;
+    }
+    
+    // Don't navigate if it's a read-only event (non-Google)
+    if (event.isReadOnly) {
       return;
     }
     
@@ -999,7 +1012,7 @@ export default function UserCalendarWidget() {
                         const position = getEventPosition(event);
                         const layout = eventLayout.get(event.id) || { column: 0, totalColumns: 1 };
                         const isDraggable = event.type === 'todo' && !event.isUndated && !!event.dueDate;
-                        const isClickable = !event.isReadOnly && (event.type === 'todo' || event.type === 'goal' || event.type === 'issue');
+                        const isClickable = event.type === 'google-calendar' || (!event.isReadOnly && (event.type === 'todo' || event.type === 'goal' || event.type === 'issue'));
                         
                         // Calculate width and left position based on column layout
                         const gap = 2; // 2px gap between columns
@@ -1101,6 +1114,78 @@ export default function UserCalendarWidget() {
           </div>
         )}
       </CardContent>
+
+      {/* Google Calendar Event Details Dialog */}
+      <Dialog open={!!selectedGoogleEvent} onOpenChange={(open) => !open && setSelectedGoogleEvent(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <div className="w-3 h-3 bg-blue-500 rounded-full" />
+              {selectedGoogleEvent?.title}
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              Google Calendar event details
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            {/* Time */}
+            {selectedGoogleEvent?.startTime && (
+              <div className="flex items-start gap-3">
+                <Clock className="h-4 w-4 text-muted-foreground mt-0.5" />
+                <div>
+                  <div className="font-medium text-sm">
+                    {selectedGoogleEvent.allDay 
+                      ? format(selectedGoogleEvent.startTime, 'EEEE, MMMM d, yyyy')
+                      : format(selectedGoogleEvent.startTime, 'EEEE, MMMM d, yyyy')}
+                  </div>
+                  {!selectedGoogleEvent.allDay && selectedGoogleEvent.endTime && (
+                    <div className="text-sm text-muted-foreground">
+                      {format(selectedGoogleEvent.startTime, 'h:mm a')} - {format(selectedGoogleEvent.endTime, 'h:mm a')}
+                    </div>
+                  )}
+                  {selectedGoogleEvent.allDay && (
+                    <div className="text-sm text-muted-foreground">All day</div>
+                  )}
+                </div>
+              </div>
+            )}
+            
+            {/* Location */}
+            {selectedGoogleEvent?.location && (
+              <div className="flex items-start gap-3">
+                <MapPin className="h-4 w-4 text-muted-foreground mt-0.5" />
+                <div className="text-sm">{selectedGoogleEvent.location}</div>
+              </div>
+            )}
+            
+            {/* Description */}
+            {selectedGoogleEvent?.description && (
+              <div className="flex items-start gap-3">
+                <FileText className="h-4 w-4 text-muted-foreground mt-0.5" />
+                <div className="text-sm whitespace-pre-wrap max-h-32 overflow-y-auto">
+                  {selectedGoogleEvent.description}
+                </div>
+              </div>
+            )}
+            
+            {/* Open in Google Calendar button */}
+            {selectedGoogleEvent?.htmlLink && (
+              <div className="pt-2 border-t">
+                <a
+                  href={selectedGoogleEvent.htmlLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 text-sm text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  Open in Google Calendar
+                </a>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { 
@@ -24,7 +25,10 @@ import {
   Milestone,
   Clock,
   MoreHorizontal,
-  Plus
+  Plus,
+  MapPin,
+  ExternalLink,
+  FileText
 } from "lucide-react";
 import { 
   format, 
@@ -114,6 +118,9 @@ export default function CalendarPage() {
   
   // Mobile state
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  
+  // Google Calendar event details dialog
+  const [selectedGoogleEvent, setSelectedGoogleEvent] = useState<CalendarEvent | null>(null);
   
   // Touch support for mobile drag and drop
   const [touchState, setTouchState] = useState<{
@@ -575,6 +582,12 @@ export default function CalendarPage() {
 
   // Navigate to event detail page
   const handleEventClick = (event: CalendarEvent) => {
+    // Handle Google Calendar events - show details dialog
+    if (event.type === "google-calendar") {
+      setSelectedGoogleEvent(event);
+      return;
+    }
+    
     const originalId = event.id.replace(/-start$|-due$/, ''); // Remove subtype suffixes
     
     switch (event.type) {
@@ -3296,6 +3309,76 @@ export default function CalendarPage() {
           </div>
         </div>
       )}
+
+      {/* Google Calendar Event Details Dialog */}
+      <Dialog open={!!selectedGoogleEvent} onOpenChange={(open) => !open && setSelectedGoogleEvent(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <div className="w-3 h-3 bg-blue-500 rounded-full" />
+              {selectedGoogleEvent?.title}
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              Google Calendar event details
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            {/* Time */}
+            {selectedGoogleEvent?.startTime && (
+              <div className="flex items-start gap-3">
+                <Clock className="h-4 w-4 text-muted-foreground mt-0.5" />
+                <div>
+                  <div className="font-medium text-sm">
+                    {format(selectedGoogleEvent.startTime, 'EEEE, MMMM d, yyyy')}
+                  </div>
+                  {!selectedGoogleEvent.allDay && selectedGoogleEvent.endTime && (
+                    <div className="text-sm text-muted-foreground">
+                      {format(selectedGoogleEvent.startTime, 'h:mm a')} - {format(selectedGoogleEvent.endTime, 'h:mm a')}
+                    </div>
+                  )}
+                  {selectedGoogleEvent.allDay && (
+                    <div className="text-sm text-muted-foreground">All day</div>
+                  )}
+                </div>
+              </div>
+            )}
+            
+            {/* Location */}
+            {selectedGoogleEvent?.location && (
+              <div className="flex items-start gap-3">
+                <MapPin className="h-4 w-4 text-muted-foreground mt-0.5" />
+                <div className="text-sm">{selectedGoogleEvent.location}</div>
+              </div>
+            )}
+            
+            {/* Description */}
+            {selectedGoogleEvent?.description && (
+              <div className="flex items-start gap-3">
+                <FileText className="h-4 w-4 text-muted-foreground mt-0.5" />
+                <div className="text-sm whitespace-pre-wrap max-h-32 overflow-y-auto">
+                  {selectedGoogleEvent.description}
+                </div>
+              </div>
+            )}
+            
+            {/* Open in Google Calendar button */}
+            {selectedGoogleEvent?.htmlLink && (
+              <div className="pt-2 border-t">
+                <a
+                  href={selectedGoogleEvent.htmlLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 text-sm text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  Open in Google Calendar
+                </a>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
