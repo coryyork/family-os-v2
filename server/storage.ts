@@ -8969,6 +8969,165 @@ export class DatabaseStorage implements IStorage {
       .where(eq(todoFiles.todoId, todoId))
       .orderBy(desc(todoFiles.createdAt));
   }
+
+  // Daily Pulse Context methods
+  async getUserTimeSummaryForDate(userId: string, date: Date): Promise<{
+    totalSeconds: number;
+    goalBreakdown: Array<{
+      goalId: string | null;
+      goalTitle: string | null;
+      seconds: number;
+      todos: Array<{
+        todoId: string;
+        todoTitle: string;
+        seconds: number;
+      }>;
+    }>;
+  }> {
+    // Get start and end of the specified date using UTC for consistency
+    const startOfDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 0, 0, 0, 0));
+    const endOfDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 23, 59, 59, 999));
+
+    // Get all time entries for the user on this date
+    const entries = await db
+      .select({
+        timeEntry: timeEntries,
+        todo: {
+          id: todos.id,
+          title: todos.title,
+          goalId: todos.goalId,
+        },
+        goal: {
+          id: goals.id,
+          title: goals.title,
+        }
+      })
+      .from(timeEntries)
+      .leftJoin(todos, eq(timeEntries.todoId, todos.id))
+      .leftJoin(goals, eq(todos.goalId, goals.id))
+      .where(
+        and(
+          eq(timeEntries.userId, userId),
+          gte(timeEntries.startTime, startOfDay),
+          lte(timeEntries.startTime, endOfDay)
+        )
+      );
+
+    // Group by goal
+    const goalMap = new Map<string | null, {
+      goalId: string | null;
+      goalTitle: string | null;
+      seconds: number;
+      todoMap: Map<string, { todoId: string; todoTitle: string; seconds: number }>;
+    }>();
+
+    let totalSeconds = 0;
+
+    for (const entry of entries) {
+      const duration = entry.timeEntry.duration || 0;
+      totalSeconds += duration;
+
+      const goalKey = entry.goal?.id || null;
+      
+      if (!goalMap.has(goalKey)) {
+        goalMap.set(goalKey, {
+          goalId: entry.goal?.id || null,
+          goalTitle: entry.goal?.title || null,
+          seconds: 0,
+          todoMap: new Map(),
+        });
+      }
+
+      const goalData = goalMap.get(goalKey)!;
+      goalData.seconds += duration;
+
+      if (entry.todo?.id) {
+        if (!goalData.todoMap.has(entry.todo.id)) {
+          goalData.todoMap.set(entry.todo.id, {
+            todoId: entry.todo.id,
+            todoTitle: entry.todo.title || 'Untitled Task',
+            seconds: 0,
+          });
+        }
+        goalData.todoMap.get(entry.todo.id)!.seconds += duration;
+      }
+    }
+
+    // Convert to array format
+    const goalBreakdown = Array.from(goalMap.values())
+      .map(g => ({
+        goalId: g.goalId,
+        goalTitle: g.goalTitle,
+        seconds: g.seconds,
+        todos: Array.from(g.todoMap.values()).sort((a, b) => b.seconds - a.seconds),
+      }))
+      .sort((a, b) => b.seconds - a.seconds);
+
+    return {
+      totalSeconds,
+      goalBreakdown,
+    };
+  }
+
+  async getUserPendingDailyMetrics(userId: string): Promise<Array<{
+    lineItem: ScorecardLineItem;
+    lastEntry: ScorecardEntry | null;
+    needsUpdate: boolean;
+  }>> {
+    // Get all daily scorecard line items owned by this user
+    const lineItems = await db
+      .select()
+      .from(scorecardLineItems)
+      .where(
+        and(
+          eq(scorecardLineItems.ownerId, userId),
+          eq(scorecardLineItems.periodInterval, 'daily'),
+          eq(scorecardLineItems.isActive, true)
+        )
+      )
+      .orderBy(scorecardLineItems.sortOrder, scorecardLineItems.title);
+
+    if (lineItems.length === 0) {
+      return [];
+    }
+
+    // For each line item, check if there's an entry for today using UTC for consistency
+    const now = new Date();
+    const todayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
+    const todayEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0));
+
+    const results = await Promise.all(lineItems.map(async (lineItem) => {
+      // Get the most recent entry for this line item
+      const [lastEntry] = await db
+        .select()
+        .from(scorecardEntries)
+        .where(eq(scorecardEntries.lineItemId, lineItem.id))
+        .orderBy(desc(scorecardEntries.periodStart))
+        .limit(1);
+
+      // Check if there's an entry for today
+      const [todayEntry] = await db
+        .select()
+        .from(scorecardEntries)
+        .where(
+          and(
+            eq(scorecardEntries.lineItemId, lineItem.id),
+            gte(scorecardEntries.periodStart, todayStart),
+            lte(scorecardEntries.periodStart, todayEnd)
+          )
+        )
+        .limit(1);
+
+      return {
+        lineItem,
+        lastEntry: lastEntry || null,
+        needsUpdate: !todayEntry,
+      };
+    }));
+
+    // Return only items that need updating
+    return results.filter(r => r.needsUpdate);
+  }
 }
 
 export const storage = new DatabaseStorage();

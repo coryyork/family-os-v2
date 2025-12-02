@@ -6,21 +6,66 @@ import { z } from "zod";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Badge } from "@/components/ui/badge";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useToast } from "@/hooks/use-toast";
-import { X } from "lucide-react";
+import { X, ChevronDown, ChevronRight, BarChart3, CheckCircle2, Loader2 } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { formatDistanceToNow } from "date-fns";
+import { formatDistanceToNow, format } from "date-fns";
 import { Clock, Target, AlertCircle, Users } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeam } from "@/contexts/team-context";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
+import type { ScorecardLineItem, ScorecardEntry } from "@shared/schema";
+
+// Types for Daily Pulse context
+interface TimeSummary {
+  totalSeconds: number;
+  goalBreakdown: Array<{
+    goalId: string | null;
+    goalTitle: string | null;
+    seconds: number;
+    todos: Array<{
+      todoId: string;
+      todoTitle: string;
+      seconds: number;
+    }>;
+  }>;
+}
+
+interface PendingMetric {
+  lineItem: ScorecardLineItem;
+  lastEntry: ScorecardEntry | null;
+  needsUpdate: boolean;
+}
+
+interface DailyPulseContext {
+  yesterdayDate: string;
+  todayStart: string;
+  todayEnd: string;
+  timeSummary: TimeSummary;
+  pendingMetrics: PendingMetric[];
+}
+
+// Helper to format seconds as "Xh Ym"
+function formatDuration(seconds: number): string {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours === 0) {
+    return `${minutes}m`;
+  }
+  if (minutes === 0) {
+    return `${hours}h`;
+  }
+  return `${hours}h ${minutes}m`;
+}
 
 const dailyPulseSchema = z.object({
   accomplishmentsYesterday: z.string().min(1, "Please describe what you accomplished yesterday"),
@@ -54,6 +99,80 @@ export default function DailyPulsePage() {
   const { data: yesterdayData } = useQuery({
     queryKey: ["/api/daily-pulse/yesterday-hours"],
   });
+
+  // Fetch Daily Pulse context (yesterday's work breakdown + pending metrics)
+  const { data: pulseContext, isLoading: contextLoading } = useQuery<DailyPulseContext>({
+    queryKey: ["/api/daily-pulse/context"],
+  });
+
+  // State for metric input values
+  const [metricValues, setMetricValues] = useState<Record<string, string>>({});
+  const [savingMetrics, setSavingMetrics] = useState<Record<string, boolean>>({});
+  const [expandedGoals, setExpandedGoals] = useState<Record<string, boolean>>({});
+
+  // Mutation to save a metric entry - uses server-provided date boundaries for consistency
+  const saveMetricMutation = useMutation({
+    mutationFn: async ({ lineItemId, value, periodStart, periodEnd }: { 
+      lineItemId: string; 
+      value: string; 
+      periodStart: string;
+      periodEnd: string;
+    }) => {
+      return apiRequest("POST", `/api/scorecard-entries`, {
+        lineItemId,
+        periodStart,
+        periodEnd,
+        value,
+      });
+    },
+    onSuccess: (_, variables) => {
+      toast({
+        title: "Metric saved",
+        description: "Your metric has been updated successfully.",
+      });
+      // Clear the input value and saving state
+      setMetricValues(prev => ({ ...prev, [variables.lineItemId]: '' }));
+      setSavingMetrics(prev => ({ ...prev, [variables.lineItemId]: false }));
+      // Refresh context to update pending metrics
+      queryClient.invalidateQueries({ queryKey: ["/api/daily-pulse/context"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/scorecard-line-items"] });
+    },
+    onError: (_, variables) => {
+      setSavingMetrics(prev => ({ ...prev, [variables.lineItemId]: false }));
+      toast({
+        title: "Error",
+        description: "Failed to save metric. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleSaveMetric = (lineItemId: string) => {
+    const value = metricValues[lineItemId];
+    if (!value || value.trim() === '') {
+      toast({
+        title: "Enter a value",
+        description: "Please enter a value for this metric.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!pulseContext?.todayStart || !pulseContext?.todayEnd) {
+      toast({
+        title: "Error",
+        description: "Unable to save metric. Please refresh the page.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setSavingMetrics(prev => ({ ...prev, [lineItemId]: true }));
+    saveMetricMutation.mutate({ 
+      lineItemId, 
+      value: value.trim(),
+      periodStart: pulseContext.todayStart,
+      periodEnd: pulseContext.todayEnd
+    });
+  };
 
   // Fetch user's reports
   const { data: userReports = [] } = useQuery({
@@ -144,6 +263,159 @@ export default function DailyPulsePage() {
         </TabsList>
 
         <TabsContent value="submit">
+          {/* Loading State for Context */}
+          {contextLoading && (
+            <Card className="mb-4">
+              <CardHeader className="pb-3">
+                <div className="flex items-center gap-2">
+                  <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                  <span className="text-muted-foreground">Loading your context...</span>
+                </div>
+              </CardHeader>
+            </Card>
+          )}
+
+          {/* Yesterday's Work Summary Section */}
+          {!contextLoading && pulseContext && pulseContext.timeSummary.totalSeconds > 0 && (
+            <Card className="mb-4">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Clock className="h-5 w-5 text-amber-500" />
+                    <CardTitle className="text-lg" data-testid="title-yesterday-summary">Yesterday's Work Summary</CardTitle>
+                  </div>
+                  <Badge variant="secondary" className="text-base font-semibold" data-testid="badge-total-time">
+                    {formatDuration(pulseContext.timeSummary.totalSeconds)}
+                  </Badge>
+                </div>
+                <CardDescription>
+                  {format(new Date(pulseContext.yesterdayDate), "EEEE, MMMM d")} - Here's what you worked on
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-0">
+                <div className="space-y-2">
+                  {pulseContext.timeSummary.goalBreakdown.map((goal, idx) => (
+                    <Collapsible 
+                      key={goal.goalId || `no-goal-${idx}`}
+                      open={expandedGoals[goal.goalId || `no-goal-${idx}`]}
+                      onOpenChange={(open) => setExpandedGoals(prev => ({
+                        ...prev,
+                        [goal.goalId || `no-goal-${idx}`]: open
+                      }))}
+                    >
+                      <CollapsibleTrigger asChild>
+                        <div 
+                          className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted cursor-pointer transition-colors"
+                          data-testid={`goal-row-${goal.goalId || 'unassigned'}`}
+                        >
+                          <div className="flex items-center gap-2">
+                            {expandedGoals[goal.goalId || `no-goal-${idx}`] ? (
+                              <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                            ) : (
+                              <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                            )}
+                            <Target className="h-4 w-4 text-orange-500" />
+                            <span className="font-medium">
+                              {goal.goalTitle || 'Tasks without a goal'}
+                            </span>
+                          </div>
+                          <Badge variant="outline" className="font-mono">
+                            {formatDuration(goal.seconds)}
+                          </Badge>
+                        </div>
+                      </CollapsibleTrigger>
+                      <CollapsibleContent>
+                        <div className="ml-10 mt-1 space-y-1">
+                          {goal.todos.map((todo) => (
+                            <div 
+                              key={todo.todoId}
+                              className="flex items-center justify-between py-2 px-3 text-sm border-l-2 border-muted-foreground/20"
+                              data-testid={`todo-row-${todo.todoId}`}
+                            >
+                              <span className="text-muted-foreground">{todo.todoTitle}</span>
+                              <span className="font-mono text-xs text-muted-foreground">
+                                {formatDuration(todo.seconds)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </CollapsibleContent>
+                    </Collapsible>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Pending Metrics Section */}
+          {!contextLoading && pulseContext && pulseContext.pendingMetrics.length > 0 && (
+            <Card className="mb-4">
+              <CardHeader className="pb-3">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="h-5 w-5 text-blue-500" />
+                  <CardTitle className="text-lg" data-testid="title-pending-metrics">Update Your Daily Metrics</CardTitle>
+                </div>
+                <CardDescription>
+                  You have {pulseContext.pendingMetrics.length} metric{pulseContext.pendingMetrics.length !== 1 ? 's' : ''} that need updating today
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-0">
+                <div className="space-y-3">
+                  {pulseContext.pendingMetrics.map((metric) => (
+                    <div 
+                      key={metric.lineItem.id}
+                      className="flex items-center gap-3 p-3 rounded-lg border bg-card"
+                      data-testid={`metric-row-${metric.lineItem.id}`}
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="font-medium truncate">{metric.lineItem.title}</div>
+                        {metric.lineItem.description && (
+                          <div className="text-sm text-muted-foreground truncate">{metric.lineItem.description}</div>
+                        )}
+                        {metric.lastEntry && (
+                          <div className="text-xs text-muted-foreground mt-1">
+                            Last: {metric.lastEntry.value} on {format(new Date(metric.lastEntry.periodStart), "MMM d")}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          type="text"
+                          placeholder={metric.lineItem.goalValue || "Value"}
+                          className="w-24 text-center"
+                          value={metricValues[metric.lineItem.id] || ''}
+                          onChange={(e) => setMetricValues(prev => ({
+                            ...prev,
+                            [metric.lineItem.id]: e.target.value
+                          }))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleSaveMetric(metric.lineItem.id);
+                            }
+                          }}
+                          data-testid={`input-metric-${metric.lineItem.id}`}
+                        />
+                        <Button
+                          size="sm"
+                          onClick={() => handleSaveMetric(metric.lineItem.id)}
+                          disabled={savingMetrics[metric.lineItem.id]}
+                          data-testid={`button-save-metric-${metric.lineItem.id}`}
+                        >
+                          {savingMetrics[metric.lineItem.id] ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="h-4 w-4" />
+                          )}
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           <Card>
             <CardHeader>
               <CardTitle data-testid="title-submit-report">Submit Daily Pulse Report</CardTitle>

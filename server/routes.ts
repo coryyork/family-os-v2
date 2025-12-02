@@ -4667,6 +4667,35 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Daily Pulse context - combines yesterday's work summary and pending metrics
+  app.get("/api/daily-pulse/context", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Get yesterday's date and today's boundaries using UTC for consistency
+      const now = new Date();
+      const yesterday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1));
+      const todayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
+      const todayEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0));
+      
+      // Fetch both datasets in parallel
+      const [timeSummary, pendingMetrics] = await Promise.all([
+        storage.getUserTimeSummaryForDate(userId, yesterday),
+        storage.getUserPendingDailyMetrics(userId)
+      ]);
+      
+      res.json({
+        yesterdayDate: yesterday.toISOString().split('T')[0],
+        todayStart: todayStart.toISOString(),
+        todayEnd: todayEnd.toISOString(),
+        timeSummary,
+        pendingMetrics
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Dashboard preferences
   app.get("/api/dashboard/preferences", requireAuth, async (req, res, next) => {
     try {
