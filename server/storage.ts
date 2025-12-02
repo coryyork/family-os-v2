@@ -7,6 +7,7 @@ import {
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
   processMaps, processStages, processMapTeams, walletPassRegistrations,
   activityRingChallenges, activityRingChallengeDays, activityRingTrophies,
+  todoTemplates, todoTemplateAssignments,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -64,7 +65,10 @@ import {
   type ActivityRingChallenge, type InsertActivityRingChallenge,
   type ActivityRingChallengeDay, type InsertActivityRingChallengeDay,
   type ActivityRingTrophy, type InsertActivityRingTrophy,
-  type ActivityRingChallengeWithUsers, type ActivityRingTrophyWithDetails
+  type ActivityRingChallengeWithUsers, type ActivityRingTrophyWithDetails,
+  type TodoTemplate, type InsertTodoTemplate,
+  type TodoTemplateAssignment, type InsertTodoTemplateAssignment,
+  type TodoTemplateAssignmentWithTemplate
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -608,6 +612,14 @@ export interface IStorage {
   createActivityRingTrophy(data: InsertActivityRingTrophy): Promise<ActivityRingTrophy>;
   getUserTrophies(userId: string, companyId?: string): Promise<ActivityRingTrophyWithDetails[]>;
   getTrophy(id: string): Promise<ActivityRingTrophyWithDetails | undefined>;
+  
+  // Todo Template methods
+  getTodoTemplates(): Promise<TodoTemplate[]>;
+  getTodoTemplateBySlug(slug: string): Promise<TodoTemplate | undefined>;
+  getTodoTemplateAssignments(todoId: string): Promise<TodoTemplateAssignmentWithTemplate[]>;
+  applyTemplateToTodo(todoId: string, templateId: string, userId: string, config?: any): Promise<TodoTemplateAssignment>;
+  removeTemplateFromTodo(todoId: string, templateId: string): Promise<void>;
+  updateTemplateConfig(assignmentId: string, config: any): Promise<TodoTemplateAssignment>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -8696,6 +8708,82 @@ export class DatabaseStorage implements IStorage {
       opponent,
       challenge
     };
+  }
+
+  // Todo Template methods
+  async getTodoTemplates(): Promise<TodoTemplate[]> {
+    return await db
+      .select()
+      .from(todoTemplates)
+      .where(eq(todoTemplates.isActive, true))
+      .orderBy(asc(todoTemplates.sortOrder));
+  }
+
+  async getTodoTemplateBySlug(slug: string): Promise<TodoTemplate | undefined> {
+    const [template] = await db
+      .select()
+      .from(todoTemplates)
+      .where(eq(todoTemplates.slug, slug));
+    return template;
+  }
+
+  async getTodoTemplateAssignments(todoId: string): Promise<TodoTemplateAssignmentWithTemplate[]> {
+    const assignments = await db
+      .select()
+      .from(todoTemplateAssignments)
+      .where(eq(todoTemplateAssignments.todoId, todoId));
+    
+    const result: TodoTemplateAssignmentWithTemplate[] = [];
+    for (const assignment of assignments) {
+      const [template] = await db
+        .select()
+        .from(todoTemplates)
+        .where(eq(todoTemplates.id, assignment.templateId));
+      
+      if (template) {
+        result.push({
+          ...assignment,
+          template
+        });
+      }
+    }
+    
+    return result;
+  }
+
+  async applyTemplateToTodo(todoId: string, templateId: string, userId: string, config?: any): Promise<TodoTemplateAssignment> {
+    const [assignment] = await db
+      .insert(todoTemplateAssignments)
+      .values({
+        todoId,
+        templateId,
+        appliedBy: userId,
+        config: config || this.getDefaultConfigForTemplate(templateId)
+      })
+      .returning();
+    return assignment;
+  }
+
+  private getDefaultConfigForTemplate(templateId: string): any {
+    return {};
+  }
+
+  async removeTemplateFromTodo(todoId: string, templateId: string): Promise<void> {
+    await db
+      .delete(todoTemplateAssignments)
+      .where(and(
+        eq(todoTemplateAssignments.todoId, todoId),
+        eq(todoTemplateAssignments.templateId, templateId)
+      ));
+  }
+
+  async updateTemplateConfig(assignmentId: string, config: any): Promise<TodoTemplateAssignment> {
+    const [updated] = await db
+      .update(todoTemplateAssignments)
+      .set({ config, updatedAt: new Date() })
+      .where(eq(todoTemplateAssignments.id, assignmentId))
+      .returning();
+    return updated;
   }
 }
 

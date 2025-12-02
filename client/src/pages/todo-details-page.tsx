@@ -12,11 +12,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
-import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2, Save, X, Upload, File, Download, X as XIcon, Loader2 } from "lucide-react";
+import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2, Save, X, Upload, File, Download, X as XIcon, Loader2, Library } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { apiRequest } from "@/lib/queryClient";
-import type { Todo, Team, User as UserType } from "@shared/schema";
+import type { Todo, Team, User as UserType, TodoTemplateAssignmentWithTemplate } from "@shared/schema";
 import Sidebar from "@/components/layout/sidebar";
 import Header from "@/components/layout/header";
 import { useAuth } from "@/hooks/use-auth";
@@ -24,6 +24,7 @@ import TodoActivityFeed from "@/components/todo-activity-feed";
 import { TimeTrackingModal } from "@/components/time-tracking-modal";
 import { useToast } from "@/hooks/use-toast";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
+import { TemplateLibraryDialog, AppliedTemplatesPanel } from "@/components/todo-templates";
 
 // Isolated Todo Title Component - Shows edit button when clicked, then edit mode when edit button is clicked
 const IsolatedTodoTitle = memo(({ 
@@ -432,6 +433,9 @@ export default function TodoDetailsPage() {
   // New Item Dialog state
   const [showNewItemDialog, setShowNewItemDialog] = useState(false);
   
+  // Template Library Dialog state
+  const [showTemplateLibrary, setShowTemplateLibrary] = useState(false);
+  
   // Description editing state
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [editedDescription, setEditedDescription] = useState("");
@@ -507,6 +511,12 @@ export default function TodoDetailsPage() {
   const { data: todo, isLoading, error } = useQuery<Todo>({
     queryKey: ["/api/todos", todoId],
     queryFn: () => fetch(`/api/todos/${todoId}`).then(res => res.json()),
+    enabled: !!todoId,
+  });
+
+  // Fetch applied templates for this todo
+  const { data: appliedTemplates = [] } = useQuery<TodoTemplateAssignmentWithTemplate[]>({
+    queryKey: ["/api/todos", todoId, "templates"],
     enabled: !!todoId,
   });
 
@@ -1537,6 +1547,19 @@ export default function TodoDetailsPage() {
 
                   {/* Description */}
                   <div className="space-y-4 mt-8">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-medium text-muted-foreground">Description</h3>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowTemplateLibrary(true)}
+                        className="gap-2"
+                        data-testid="button-open-template-library"
+                      >
+                        <Library className="h-4 w-4" />
+                        Templates
+                      </Button>
+                    </div>
                     {isEditingDescription ? (
                       <div className="space-y-3">
                         <Textarea
@@ -1579,6 +1602,13 @@ export default function TodoDetailsPage() {
                       </div>
                     )}
                   </div>
+
+                  {/* Applied Templates */}
+                  {appliedTemplates.length > 0 && (
+                    <div className="mt-6">
+                      <AppliedTemplatesPanel todoId={todoId} assignments={appliedTemplates} />
+                    </div>
+                  )}
 
                   {/* File Attachments */}
                   <TodoFileAttachments todoId={todoId} userId={user!.id} />
@@ -1629,6 +1659,14 @@ export default function TodoDetailsPage() {
           queryClient.invalidateQueries({ queryKey: ["/api/todos"] });
         }}
         selectedTeamId={todo?.teamId}
+      />
+
+      {/* Template Library Dialog */}
+      <TemplateLibraryDialog
+        todoId={todoId}
+        isOpen={showTemplateLibrary}
+        onClose={() => setShowTemplateLibrary(false)}
+        appliedTemplates={appliedTemplates}
       />
     </div>
   );

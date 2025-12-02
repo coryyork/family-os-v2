@@ -10453,6 +10453,89 @@ Example output:
       next(error);
     }
   });
+
+  // ==========================================
+  // Todo Templates API Endpoints
+  // ==========================================
+
+  // Get all available templates
+  app.get("/api/todo-templates", requireAuth, async (req, res, next) => {
+    try {
+      const templates = await storage.getTodoTemplates();
+      res.json(templates);
+    } catch (error) {
+      console.error("Error fetching todo templates:", error);
+      next(error);
+    }
+  });
+
+  // Get templates applied to a specific todo
+  app.get("/api/todos/:todoId/templates", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId } = req.params;
+      const assignments = await storage.getTodoTemplateAssignments(todoId);
+      res.json(assignments);
+    } catch (error) {
+      console.error("Error fetching todo template assignments:", error);
+      next(error);
+    }
+  });
+
+  // Apply a template to a todo
+  app.post("/api/todos/:todoId/templates/:templateId", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { todoId, templateId } = req.params;
+      const { config } = req.body;
+      
+      // Verify todo exists and user has access
+      const todo = await storage.getTodo(todoId);
+      if (!todo) {
+        return res.status(404).json({ error: "Todo not found" });
+      }
+      
+      const assignment = await storage.applyTemplateToTodo(todoId, templateId, user.id, config);
+      
+      // Fetch the full assignment with template info
+      const assignments = await storage.getTodoTemplateAssignments(todoId);
+      const fullAssignment = assignments.find(a => a.id === assignment.id);
+      
+      res.json(fullAssignment || assignment);
+    } catch (error: any) {
+      if (error.code === '23505') {
+        return res.status(400).json({ error: "This template is already applied to this todo" });
+      }
+      console.error("Error applying template to todo:", error);
+      next(error);
+    }
+  });
+
+  // Remove a template from a todo
+  app.delete("/api/todos/:todoId/templates/:templateId", requireAuth, async (req, res, next) => {
+    try {
+      const { todoId, templateId } = req.params;
+      
+      await storage.removeTemplateFromTodo(todoId, templateId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error removing template from todo:", error);
+      next(error);
+    }
+  });
+
+  // Update template config for a todo
+  app.patch("/api/todo-template-assignments/:assignmentId", requireAuth, async (req, res, next) => {
+    try {
+      const { assignmentId } = req.params;
+      const { config } = req.body;
+      
+      const updated = await storage.updateTemplateConfig(assignmentId, config);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating template config:", error);
+      next(error);
+    }
+  });
   
   return httpServer;
 }

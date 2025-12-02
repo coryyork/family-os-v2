@@ -2135,3 +2135,76 @@ export type ActivityRingTrophyWithDetails = ActivityRingTrophy & {
   opponent: Pick<User, 'id' | 'name' | 'profilePhotoPath'>;
   challenge?: ActivityRingChallenge;
 };
+
+// ==========================================
+// Todo Templates System
+// ==========================================
+
+// Todo Templates catalog - defines available template types
+export const todoTemplates = pgTable("todo_templates", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  slug: text("slug").notNull().unique(), // Unique identifier like "checklist", "meeting-notes"
+  name: text("name").notNull(),
+  description: text("description"),
+  icon: text("icon").notNull(), // Lucide icon name
+  category: text("category").default("productivity"), // Category for grouping
+  configSchema: json("config_schema"), // JSON schema for template-specific configuration
+  isActive: boolean("is_active").default(true), // Whether template is available
+  sortOrder: integer("sort_order").default(0), // Display order
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Todo Template Assignments - tracks which templates are applied to which todos
+export const todoTemplateAssignments = pgTable("todo_template_assignments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  todoId: varchar("todo_id").references(() => todos.id, { onDelete: "cascade" }).notNull(),
+  templateId: varchar("template_id").references(() => todoTemplates.id, { onDelete: "cascade" }).notNull(),
+  config: json("config"), // Template-specific data (checklist items, meeting notes, etc.)
+  appliedBy: varchar("applied_by").references(() => users.id).notNull(),
+  appliedAt: timestamp("applied_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => ({
+  uniqueTodoTemplate: unique().on(table.todoId, table.templateId), // Each template can only be applied once per todo
+}));
+
+// Todo Template Relations
+export const todoTemplatesRelations = relations(todoTemplates, ({ many }) => ({
+  assignments: many(todoTemplateAssignments),
+}));
+
+export const todoTemplateAssignmentsRelations = relations(todoTemplateAssignments, ({ one }) => ({
+  todo: one(todos, {
+    fields: [todoTemplateAssignments.todoId],
+    references: [todos.id],
+  }),
+  template: one(todoTemplates, {
+    fields: [todoTemplateAssignments.templateId],
+    references: [todoTemplates.id],
+  }),
+  appliedByUser: one(users, {
+    fields: [todoTemplateAssignments.appliedBy],
+    references: [users.id],
+  }),
+}));
+
+// Todo Template Schemas and Types
+export const insertTodoTemplateSchema = createInsertSchema(todoTemplates).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertTodoTemplateAssignmentSchema = createInsertSchema(todoTemplateAssignments).omit({
+  id: true,
+  appliedAt: true,
+  updatedAt: true,
+});
+
+export type TodoTemplate = typeof todoTemplates.$inferSelect;
+export type InsertTodoTemplate = z.infer<typeof insertTodoTemplateSchema>;
+export type TodoTemplateAssignment = typeof todoTemplateAssignments.$inferSelect;
+export type InsertTodoTemplateAssignment = z.infer<typeof insertTodoTemplateAssignmentSchema>;
+
+// Extended type for assignments with template info
+export type TodoTemplateAssignmentWithTemplate = TodoTemplateAssignment & {
+  template: TodoTemplate;
+};
