@@ -489,6 +489,87 @@ export default function UserCalendarWidget() {
     };
   };
 
+  // Calculate overlapping events and assign column positions
+  const getEventLayout = (events: CalendarEvent[]) => {
+    const timedEvents = events.filter(e => !isAllDayEvent(e));
+    const layout: Map<string, { column: number; totalColumns: number }> = new Map();
+    
+    // Get event time range for overlap detection
+    const getEventTimeRange = (event: CalendarEvent) => {
+      const pos = getEventPosition(event);
+      return { start: pos.top, end: pos.top + pos.height };
+    };
+    
+    // Check if two events overlap
+    const eventsOverlap = (a: CalendarEvent, b: CalendarEvent) => {
+      const rangeA = getEventTimeRange(a);
+      const rangeB = getEventTimeRange(b);
+      return rangeA.start < rangeB.end && rangeA.end > rangeB.start;
+    };
+    
+    // Group overlapping events
+    const groups: CalendarEvent[][] = [];
+    const assigned = new Set<string>();
+    
+    timedEvents.forEach(event => {
+      if (assigned.has(event.id)) return;
+      
+      // Find all events that overlap with this one (directly or transitively)
+      const group: CalendarEvent[] = [event];
+      assigned.add(event.id);
+      
+      let changed = true;
+      while (changed) {
+        changed = false;
+        timedEvents.forEach(other => {
+          if (assigned.has(other.id)) return;
+          // Check if other overlaps with any event in the group
+          if (group.some(e => eventsOverlap(e, other))) {
+            group.push(other);
+            assigned.add(other.id);
+            changed = true;
+          }
+        });
+      }
+      
+      groups.push(group);
+    });
+    
+    // Assign columns within each group
+    groups.forEach(group => {
+      // Sort by start time
+      group.sort((a, b) => getEventTimeRange(a).start - getEventTimeRange(b).start);
+      
+      const columns: CalendarEvent[][] = [];
+      
+      group.forEach(event => {
+        // Find the first column where this event fits
+        let placed = false;
+        for (let col = 0; col < columns.length; col++) {
+          const lastInColumn = columns[col][columns[col].length - 1];
+          if (!eventsOverlap(lastInColumn, event)) {
+            columns[col].push(event);
+            placed = true;
+            break;
+          }
+        }
+        if (!placed) {
+          columns.push([event]);
+        }
+      });
+      
+      // Assign column index and total columns to each event
+      const totalColumns = columns.length;
+      columns.forEach((col, colIndex) => {
+        col.forEach(event => {
+          layout.set(event.id, { column: colIndex, totalColumns });
+        });
+      });
+    });
+    
+    return layout;
+  };
+
   const isAllDayEvent = (event: CalendarEvent) => {
     // Check if the original date strings lack time information
     const dueDateIsDateOnly = event.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(event.dueDate);
@@ -910,40 +991,53 @@ export default function UserCalendarWidget() {
                     ))}
                     
                     {/* Timed Events */}
-                    {dayEvents.filter(event => !isAllDayEvent(event)).map((event) => {
-                      const position = getEventPosition(event);
-                      const isDraggable = event.type === 'todo' && !event.isUndated && !!event.dueDate;
-                      const isClickable = !event.isReadOnly && (event.type === 'todo' || event.type === 'goal' || event.type === 'issue');
+                    {(() => {
+                      const timedEvents = dayEvents.filter(event => !isAllDayEvent(event));
+                      const eventLayout = getEventLayout(dayEvents);
                       
-                      return (
-                        <div
-                          key={event.id}
-                          className={cn(
-                            "absolute left-1 right-1 rounded-md p-2 text-xs font-medium text-white border border-white/20",
-                            getEventTypeColor(event.type),
-                            isDraggable ? "cursor-move hover:opacity-80" : isClickable ? "cursor-pointer hover:opacity-80" : "cursor-default"
-                          )}
-                          style={{
-                            top: `${position.top}px`,
-                            height: `${position.height}px`,
-                            minHeight: '30px'
-                          }}
-                          draggable={isDraggable}
-                          onDragStart={(e) => isDraggable && handleDragStart(e, event)}
-                          onDragEnd={handleDragEnd}
-                          onClick={(e) => isClickable && handleEventClick(event, e)}
-                          data-testid={`day-event-${event.id}`}
-                          title={isDraggable ? "Drag to reschedule" : isClickable ? "Click to view details" : "Cannot reschedule this item"}
-                        >
-                          <div className="truncate font-medium">{event.title}</div>
-                          {event.dueDate && (
-                            <div className="text-xs opacity-90">
-                              {format(new Date(event.dueDate), 'h:mm a')}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                      return timedEvents.map((event) => {
+                        const position = getEventPosition(event);
+                        const layout = eventLayout.get(event.id) || { column: 0, totalColumns: 1 };
+                        const isDraggable = event.type === 'todo' && !event.isUndated && !!event.dueDate;
+                        const isClickable = !event.isReadOnly && (event.type === 'todo' || event.type === 'goal' || event.type === 'issue');
+                        
+                        // Calculate width and left position based on column layout
+                        const gap = 2; // 2px gap between columns
+                        const widthPercent = (100 - (layout.totalColumns - 1) * gap) / layout.totalColumns;
+                        const leftPercent = layout.column * (widthPercent + gap);
+                        
+                        return (
+                          <div
+                            key={event.id}
+                            className={cn(
+                              "absolute rounded-md p-1.5 text-xs font-medium text-white border border-white/20 shadow-sm",
+                              getEventTypeColor(event.type),
+                              isDraggable ? "cursor-move hover:opacity-80" : isClickable ? "cursor-pointer hover:opacity-80" : "cursor-default"
+                            )}
+                            style={{
+                              top: `${position.top}px`,
+                              height: `${position.height}px`,
+                              minHeight: '28px',
+                              left: `calc(${leftPercent}% + 4px)`,
+                              width: `calc(${widthPercent}% - 8px)`,
+                            }}
+                            draggable={isDraggable}
+                            onDragStart={(e) => isDraggable && handleDragStart(e, event)}
+                            onDragEnd={handleDragEnd}
+                            onClick={(e) => isClickable && handleEventClick(event, e)}
+                            data-testid={`day-event-${event.id}`}
+                            title={isDraggable ? "Drag to reschedule" : isClickable ? "Click to view details" : "Cannot reschedule this item"}
+                          >
+                            <div className="truncate font-medium text-[11px] leading-tight">{event.title}</div>
+                            {event.dueDate && position.height >= 40 && (
+                              <div className="text-[10px] opacity-90 mt-0.5">
+                                {format(new Date(event.dueDate), 'h:mm a')}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      });
+                    })()}
                     
                     {/* Current time indicator (if viewing today) - Google Calendar style */}
                     {isSameDay(currentDate, new Date()) && (() => {
