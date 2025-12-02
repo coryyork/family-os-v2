@@ -2187,6 +2187,30 @@ export const todoTemplateAssignmentsRelations = relations(todoTemplateAssignment
   }),
 }));
 
+// ICE Framework Ideas - stores individual brainstorming ideas with Impact/Confidence/Ease scores
+export const todoIceIdeas = pgTable("todo_ice_ideas", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  assignmentId: varchar("assignment_id").references(() => todoTemplateAssignments.id, { onDelete: "cascade" }).notNull(),
+  authorId: varchar("author_id").references(() => users.id).notNull(),
+  content: text("content").notNull(),
+  impact: integer("impact").default(5).notNull(), // 1-10 scale
+  confidence: integer("confidence").default(5).notNull(), // 1-10 scale
+  ease: integer("ease").default(5).notNull(), // 1-10 scale
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// ICE Ideas Relations
+export const todoIceIdeasRelations = relations(todoIceIdeas, ({ one }) => ({
+  assignment: one(todoTemplateAssignments, {
+    fields: [todoIceIdeas.assignmentId],
+    references: [todoTemplateAssignments.id],
+  }),
+  author: one(users, {
+    fields: [todoIceIdeas.authorId],
+    references: [users.id],
+  }),
+}));
+
 // Todo Template Schemas and Types
 export const insertTodoTemplateSchema = createInsertSchema(todoTemplates).omit({
   id: true,
@@ -2199,12 +2223,25 @@ export const insertTodoTemplateAssignmentSchema = createInsertSchema(todoTemplat
   updatedAt: true,
 });
 
+export const insertTodoIceIdeaSchema = createInsertSchema(todoIceIdeas).omit({
+  id: true,
+  createdAt: true,
+});
+
 export type TodoTemplate = typeof todoTemplates.$inferSelect;
 export type InsertTodoTemplate = z.infer<typeof insertTodoTemplateSchema>;
 export type TodoTemplateAssignment = typeof todoTemplateAssignments.$inferSelect;
 export type InsertTodoTemplateAssignment = z.infer<typeof insertTodoTemplateAssignmentSchema>;
+export type TodoIceIdea = typeof todoIceIdeas.$inferSelect;
+export type InsertTodoIceIdea = z.infer<typeof insertTodoIceIdeaSchema>;
 
 // Extended type for assignments with template info
 export type TodoTemplateAssignmentWithTemplate = TodoTemplateAssignment & {
   template: TodoTemplate;
+};
+
+// Extended type for ICE ideas with author info
+export type TodoIceIdeaWithAuthor = TodoIceIdea & {
+  author: Pick<User, 'id' | 'name' | 'profilePhotoPath'>;
+  totalScore: number;
 };
