@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -11,13 +11,16 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Slider } from "@/components/ui/slider";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { 
   CheckSquare, Users, TrendingUp, Sparkles, Plus, X, Trash2, 
-  Library, Loader2, GripVertical, Edit2, Save, ChevronDown, ChevronUp
+  Library, Loader2, GripVertical, Edit2, Save, ChevronDown, ChevronUp,
+  Lightbulb, ArrowUpDown, Target, Zap, Shield
 } from "lucide-react";
-import type { TodoTemplate, TodoTemplateAssignmentWithTemplate } from "@shared/schema";
+import type { TodoTemplate, TodoTemplateAssignmentWithTemplate, TodoIceIdeaWithAuthor } from "@shared/schema";
 
 interface TemplateLibraryDialogProps {
   todoId: string;
@@ -31,6 +34,7 @@ const iconMap: Record<string, any> = {
   Users,
   TrendingUp,
   Sparkles,
+  Lightbulb,
 };
 
 const categoryColors: Record<string, string> = {
@@ -156,62 +160,120 @@ export function TemplateLibraryDialog({ todoId, isOpen, onClose, appliedTemplate
   );
 }
 
-interface ChecklistItem {
-  id: string;
-  text: string;
-  completed: boolean;
-}
-
-interface ChecklistTemplateProps {
+interface IceFrameworkTemplateProps {
   assignment: TodoTemplateAssignmentWithTemplate;
-  onUpdate: (config: any) => void;
   onRemove: () => void;
 }
 
-export function ChecklistTemplate({ assignment, onUpdate, onRemove }: ChecklistTemplateProps) {
-  const [newItemText, setNewItemText] = useState("");
+export function IceFrameworkTemplate({ assignment, onRemove }: IceFrameworkTemplateProps) {
+  const { toast } = useToast();
   const [isExpanded, setIsExpanded] = useState(true);
-  
-  const config = assignment.config as { items?: ChecklistItem[] } || { items: [] };
-  const items = config.items || [];
-  
-  const completedCount = items.filter(i => i.completed).length;
-  const progress = items.length > 0 ? (completedCount / items.length) * 100 : 0;
+  const [newIdeaText, setNewIdeaText] = useState("");
+  const [sortByScore, setSortByScore] = useState(false);
 
-  const addItem = () => {
-    if (!newItemText.trim()) return;
-    const newItem: ChecklistItem = {
-      id: crypto.randomUUID(),
-      text: newItemText.trim(),
-      completed: false,
-    };
-    onUpdate({ items: [...items, newItem] });
-    setNewItemText("");
+  const { data: ideas = [], isLoading, refetch } = useQuery<TodoIceIdeaWithAuthor[]>({
+    queryKey: ["/api/todo-template-assignments", assignment.id, "ice-ideas"],
+    refetchInterval: 5000,
+  });
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      refetch();
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [refetch]);
+
+  const createIdeaMutation = useMutation({
+    mutationFn: async (content: string) => {
+      const res = await apiRequest("POST", `/api/todo-template-assignments/${assignment.id}/ice-ideas`, { content });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todo-template-assignments", assignment.id, "ice-ideas"] });
+      setNewIdeaText("");
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to add idea",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateIdeaMutation = useMutation({
+    mutationFn: async ({ ideaId, updates }: { ideaId: string; updates: any }) => {
+      const res = await apiRequest("PATCH", `/api/ice-ideas/${ideaId}`, updates);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todo-template-assignments", assignment.id, "ice-ideas"] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to update idea",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteIdeaMutation = useMutation({
+    mutationFn: async (ideaId: string) => {
+      const res = await apiRequest("DELETE", `/api/ice-ideas/${ideaId}`);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todo-template-assignments", assignment.id, "ice-ideas"] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to delete idea",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const addIdea = () => {
+    if (!newIdeaText.trim()) return;
+    createIdeaMutation.mutate(newIdeaText.trim());
   };
 
-  const toggleItem = (id: string) => {
-    const updatedItems = items.map(item =>
-      item.id === id ? { ...item, completed: !item.completed } : item
-    );
-    onUpdate({ items: updatedItems });
-  };
+  const displayIdeas = useMemo(() => {
+    const ideasList = ideas || [];
+    if (sortByScore) {
+      return [...ideasList].sort((a, b) => b.totalScore - a.totalScore);
+    }
+    return ideasList;
+  }, [ideas, sortByScore]);
 
-  const removeItem = (id: string) => {
-    onUpdate({ items: items.filter(item => item.id !== id) });
+  const getInitials = (name: string) => {
+    return name?.split(' ').map(n => n[0]).join('').toUpperCase() || '?';
   };
 
   return (
-    <Card className="border-blue-500/30 bg-blue-500/5">
+    <Card className="border-yellow-500/30 bg-yellow-500/5">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <CheckSquare className="h-4 w-4 text-blue-500" />
-            <CardTitle className="text-sm font-medium">Subtasks Checklist</CardTitle>
+            <Lightbulb className="h-4 w-4 text-yellow-500" />
+            <CardTitle className="text-sm font-medium">ICE Framework</CardTitle>
             <Badge variant="secondary" className="text-xs">
-              {completedCount}/{items.length}
+              {ideas?.length || 0} ideas
             </Badge>
           </div>
           <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              onClick={() => setSortByScore(!sortByScore)}
+              title={sortByScore ? "Show by date" : "Sort by score"}
+              data-testid="button-sort-ice-ideas"
+            >
+              <ArrowUpDown className={`h-4 w-4 ${sortByScore ? 'text-yellow-500' : ''}`} />
+            </Button>
             <Button
               variant="ghost"
               size="icon"
@@ -225,58 +287,190 @@ export function ChecklistTemplate({ assignment, onUpdate, onRemove }: ChecklistT
               size="icon"
               className="h-7 w-7 text-destructive hover:text-destructive"
               onClick={onRemove}
-              data-testid="button-remove-checklist"
+              data-testid="button-remove-ice-framework"
             >
               <Trash2 className="h-4 w-4" />
             </Button>
           </div>
         </div>
-        {items.length > 0 && (
-          <Progress value={progress} className="h-1 mt-2" />
-        )}
+        <p className="text-xs text-muted-foreground mt-1">
+          Add ideas and score them on Impact, Confidence & Ease to prioritize
+        </p>
       </CardHeader>
       
       {isExpanded && (
-        <CardContent className="space-y-3">
-          <div className="space-y-2">
-            {items.map((item) => (
-              <div key={item.id} className="flex items-center gap-2 group">
-                <Checkbox
-                  checked={item.completed}
-                  onCheckedChange={() => toggleItem(item.id)}
-                  data-testid={`checkbox-item-${item.id}`}
-                />
-                <span className={`flex-1 text-sm ${item.completed ? 'line-through text-muted-foreground' : ''}`}>
-                  {item.text}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-                  onClick={() => removeItem(item.id)}
-                >
-                  <X className="h-3 w-3" />
-                </Button>
-              </div>
-            ))}
-          </div>
-          
+        <CardContent className="space-y-4">
           <div className="flex gap-2">
             <Input
-              placeholder="Add a subtask..."
-              value={newItemText}
-              onChange={(e) => setNewItemText(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && addItem()}
-              className="h-8 text-sm"
-              data-testid="input-new-checklist-item"
+              placeholder="Add a new idea..."
+              value={newIdeaText}
+              onChange={(e) => setNewIdeaText(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && !createIdeaMutation.isPending && addIdea()}
+              className="h-9 text-sm"
+              data-testid="input-new-ice-idea"
             />
-            <Button size="sm" onClick={addItem} className="h-8" data-testid="button-add-checklist-item">
-              <Plus className="h-4 w-4" />
+            <Button 
+              size="sm" 
+              onClick={addIdea} 
+              className="h-9" 
+              disabled={createIdeaMutation.isPending || !newIdeaText.trim()}
+              data-testid="button-add-ice-idea"
+            >
+              {createIdeaMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4" />
+              )}
             </Button>
           </div>
+
+          {isLoading ? (
+            <div className="flex items-center justify-center py-4">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : displayIdeas.length === 0 ? (
+            <p className="text-sm text-muted-foreground italic text-center py-4">
+              No ideas yet. Add your first idea above!
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {displayIdeas.map((idea) => (
+                <IceIdeaCard
+                  key={idea.id}
+                  idea={idea}
+                  onUpdate={(updates) => updateIdeaMutation.mutate({ ideaId: idea.id, updates })}
+                  onDelete={() => deleteIdeaMutation.mutate(idea.id)}
+                  getInitials={getInitials}
+                />
+              ))}
+            </div>
+          )}
         </CardContent>
       )}
     </Card>
+  );
+}
+
+interface IceIdeaCardProps {
+  idea: TodoIceIdeaWithAuthor;
+  onUpdate: (updates: { impact?: number; confidence?: number; ease?: number }) => void;
+  onDelete: () => void;
+  getInitials: (name: string) => string;
+}
+
+function IceIdeaCard({ idea, onUpdate, onDelete, getInitials }: IceIdeaCardProps) {
+  const [localImpact, setLocalImpact] = useState(idea.impact);
+  const [localConfidence, setLocalConfidence] = useState(idea.confidence);
+  const [localEase, setLocalEase] = useState(idea.ease);
+
+  useEffect(() => {
+    setLocalImpact(idea.impact);
+    setLocalConfidence(idea.confidence);
+    setLocalEase(idea.ease);
+  }, [idea.impact, idea.confidence, idea.ease]);
+
+  const handleSliderChange = useCallback((field: 'impact' | 'confidence' | 'ease', value: number[]) => {
+    const newValue = value[0];
+    if (field === 'impact') setLocalImpact(newValue);
+    if (field === 'confidence') setLocalConfidence(newValue);
+    if (field === 'ease') setLocalEase(newValue);
+  }, []);
+
+  const handleSliderCommit = useCallback((field: 'impact' | 'confidence' | 'ease', value: number[]) => {
+    onUpdate({ [field]: value[0] });
+  }, [onUpdate]);
+
+  const totalScore = localImpact + localConfidence + localEase;
+
+  return (
+    <div className="p-3 rounded-lg bg-background border border-border/50 space-y-3 group" data-testid={`ice-idea-${idea.id}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start gap-2 flex-1 min-w-0">
+          <Avatar className="h-6 w-6 flex-shrink-0">
+            <AvatarImage src={idea.author?.profilePhotoPath || undefined} />
+            <AvatarFallback className="text-[10px]">{getInitials(idea.author?.name || '')}</AvatarFallback>
+          </Avatar>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm break-words">{idea.content}</p>
+            <p className="text-xs text-muted-foreground mt-1">{idea.author?.name}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <Badge 
+            variant="secondary" 
+            className="bg-yellow-500/20 text-yellow-700 dark:text-yellow-400 font-bold"
+            data-testid={`ice-score-${idea.id}`}
+          >
+            {totalScore}/30
+          </Badge>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity text-destructive"
+            onClick={onDelete}
+            data-testid={`button-delete-idea-${idea.id}`}
+          >
+            <Trash2 className="h-3 w-3" />
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-3">
+        <div className="space-y-1">
+          <div className="flex items-center gap-1">
+            <Target className="h-3 w-3 text-blue-500" />
+            <Label className="text-[10px] text-muted-foreground">Impact</Label>
+            <span className="text-xs font-medium ml-auto">{localImpact}</span>
+          </div>
+          <Slider
+            value={[localImpact]}
+            onValueChange={(v) => handleSliderChange('impact', v)}
+            onValueCommit={(v) => handleSliderCommit('impact', v)}
+            min={1}
+            max={10}
+            step={1}
+            className="h-2"
+            data-testid={`slider-impact-${idea.id}`}
+          />
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex items-center gap-1">
+            <Shield className="h-3 w-3 text-green-500" />
+            <Label className="text-[10px] text-muted-foreground">Confidence</Label>
+            <span className="text-xs font-medium ml-auto">{localConfidence}</span>
+          </div>
+          <Slider
+            value={[localConfidence]}
+            onValueChange={(v) => handleSliderChange('confidence', v)}
+            onValueCommit={(v) => handleSliderCommit('confidence', v)}
+            min={1}
+            max={10}
+            step={1}
+            className="h-2"
+            data-testid={`slider-confidence-${idea.id}`}
+          />
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex items-center gap-1">
+            <Zap className="h-3 w-3 text-purple-500" />
+            <Label className="text-[10px] text-muted-foreground">Ease</Label>
+            <span className="text-xs font-medium ml-auto">{localEase}</span>
+          </div>
+          <Slider
+            value={[localEase]}
+            onValueChange={(v) => handleSliderChange('ease', v)}
+            onValueCommit={(v) => handleSliderCommit('ease', v)}
+            min={1}
+            max={10}
+            step={1}
+            className="h-2"
+            data-testid={`slider-ease-${idea.id}`}
+          />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -682,12 +876,11 @@ export function AppliedTemplatesPanel({ todoId, assignments }: AppliedTemplatesP
         };
 
         switch (assignment.template.slug) {
-          case 'checklist':
+          case 'ice-framework':
             return (
-              <ChecklistTemplate
+              <IceFrameworkTemplate
                 key={assignment.id}
                 assignment={assignment}
-                onUpdate={handleUpdate}
                 onRemove={handleRemove}
               />
             );
