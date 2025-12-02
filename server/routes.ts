@@ -8,7 +8,7 @@ import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, inArray, ne, desc } from "drizzle-orm";
-import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings } from "@shared/schema";
+import { insertTeamSchema, insertGoalSchema, insertTodoSchema, insertIssueSchema, delegateIssueSchema, sendBackIssueSchema, insertCompanySchema, insertUserSchema, insertDashboardPreferencesSchema, insertUserWorldClockSchema, insertTimeEntrySchema, insertScorecardSchema, insertScorecardLineItemSchema, insertScorecardEntrySchema, insertHeadlineSchema, insertGoalFileSchema, insertIssueFileSchema, insertOrgChartSeatSchema, insertOrgChartRoleSchema, updateOrgChartSeatSchema, updateOrgChartRoleSchema, insertAIKnowledgeItemSchema, insertAIKnowledgeFileSchema, insertAISettingsSchema, insertAIConversationSchema, insertMeetingTypeSchema, insertMeetingSchema, insertMeetingSessionSchema, insertMeetingAttendeeSchema, insertVisionMapSchema, visionMaps, visionAnnuals, visionQuarterlies, visionAnnualGoalSlots, visionQuarterlyGoalSlots, insertProcessMapSchema, insertProcessStageSchema, insertRoomSchema, insertRecordingSchema, User, issues, teams, meetings, meetingAttendees, meetingSessions, todos, todoComments, todoActivities, goals, goalTeams, goalMilestones, dailyPulseReports, scorecardEntries, scorecardLineItems, timeEntries, processMaps, processStages, teamMembers, aiKnowledgeItems, dashboardPreferences, aiSettings, users, companies, rooms, recordings, todoIceIdeas } from "@shared/schema";
 import { createDailyRoom, deleteDailyRoom, getDailyRoom, testDailyApiKey, DailyAPIError, startRecording, stopRecording, getRecording } from "./daily";
 import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
@@ -10533,6 +10533,108 @@ Example output:
       res.json(updated);
     } catch (error) {
       console.error("Error updating template config:", error);
+      next(error);
+    }
+  });
+
+  // ==========================================
+  // ICE Framework API Endpoints
+  // ==========================================
+
+  // Get all ideas for an ICE framework assignment
+  app.get("/api/todo-template-assignments/:assignmentId/ice-ideas", requireAuth, async (req, res, next) => {
+    try {
+      const { assignmentId } = req.params;
+      const ideas = await storage.getIceIdeas(assignmentId);
+      res.json(ideas);
+    } catch (error) {
+      console.error("Error fetching ICE ideas:", error);
+      next(error);
+    }
+  });
+
+  // Create a new ICE idea
+  app.post("/api/todo-template-assignments/:assignmentId/ice-ideas", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { assignmentId } = req.params;
+      const { content, impact, confidence, ease } = req.body;
+      
+      if (!content || content.trim() === '') {
+        return res.status(400).json({ error: "Idea content is required" });
+      }
+      
+      const idea = await storage.createIceIdea({
+        assignmentId,
+        authorId: user.id,
+        content: content.trim(),
+        impact: impact ?? 5,
+        confidence: confidence ?? 5,
+        ease: ease ?? 5,
+      });
+      
+      // Broadcast to all connected clients for real-time updates
+      broadcast({
+        type: 'ice_idea_created',
+        payload: { assignmentId, idea }
+      });
+      
+      res.json(idea);
+    } catch (error) {
+      console.error("Error creating ICE idea:", error);
+      next(error);
+    }
+  });
+
+  // Update an ICE idea (scores or content)
+  app.patch("/api/ice-ideas/:ideaId", requireAuth, async (req, res, next) => {
+    try {
+      const { ideaId } = req.params;
+      const { content, impact, confidence, ease } = req.body;
+      
+      const updates: { content?: string; impact?: number; confidence?: number; ease?: number } = {};
+      if (content !== undefined) updates.content = content;
+      if (impact !== undefined) updates.impact = Math.min(10, Math.max(1, impact));
+      if (confidence !== undefined) updates.confidence = Math.min(10, Math.max(1, confidence));
+      if (ease !== undefined) updates.ease = Math.min(10, Math.max(1, ease));
+      
+      const idea = await storage.updateIceIdea(ideaId, updates);
+      
+      // Broadcast update for real-time sync
+      broadcast({
+        type: 'ice_idea_updated',
+        payload: { assignmentId: idea.assignmentId, idea }
+      });
+      
+      res.json(idea);
+    } catch (error) {
+      console.error("Error updating ICE idea:", error);
+      next(error);
+    }
+  });
+
+  // Delete an ICE idea
+  app.delete("/api/ice-ideas/:ideaId", requireAuth, async (req, res, next) => {
+    try {
+      const { ideaId } = req.params;
+      
+      // Get the idea first to know which assignment to broadcast to
+      const ideas = await db.select().from(todoIceIdeas).where(eq(todoIceIdeas.id, ideaId));
+      const assignmentId = ideas[0]?.assignmentId;
+      
+      await storage.deleteIceIdea(ideaId);
+      
+      // Broadcast deletion for real-time sync
+      if (assignmentId) {
+        broadcast({
+          type: 'ice_idea_deleted',
+          payload: { assignmentId, ideaId }
+        });
+      }
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting ICE idea:", error);
       next(error);
     }
   });
