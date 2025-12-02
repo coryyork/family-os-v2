@@ -99,7 +99,7 @@ export default function UserCalendarWidget() {
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(currentDate);
   const { data: googleCalendarEventsData, isLoading: eventsLoading, error: eventsError } = useQuery<{events: GoogleCalendarEvent[]}>({
-    queryKey: ["/api/google-calendar/events", user?.id, monthStart.toISOString(), monthEnd.toISOString()],
+    queryKey: ["/api/google-calendar/events", monthStart.toISOString(), monthEnd.toISOString()],
     queryFn: async () => {
       console.log('📅 Fetching Google Calendar events...');
       const params = new URLSearchParams({
