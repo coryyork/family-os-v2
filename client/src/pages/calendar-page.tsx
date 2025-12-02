@@ -2266,17 +2266,30 @@ export default function CalendarPage() {
       const columnIndex = overlappingEvents.findIndex(e => e.id === event.id);
       const totalColumns = overlappingEvents.length;
       
-      // Calculate width and left position with gap
-      const gap = 2; // 2px gap between events
-      const availableWidth = 100; // percentage
-      const columnWidth = totalColumns > 1 ? (availableWidth - (gap * (totalColumns - 1))) / totalColumns : availableWidth;
-      const leftPosition = totalColumns > 1 ? columnIndex * (columnWidth + gap) : 0;
+      // Calculate width and left position with improved spacing
+      const outerPadding = 3; // px padding from edge
+      const gapBetweenEvents = 4; // px gap between overlapping events
+      
+      if (totalColumns === 1) {
+        return {
+          top: `${topPercent}%`,
+          height: `${Math.min(heightPercent, 100 - topPercent)}%`,
+          left: `${outerPadding}px`,
+          width: `calc(100% - ${outerPadding * 2}px)`
+        };
+      }
+      
+      // For multiple columns, calculate based on available space
+      // Each event gets: (100% - outer padding - gaps between events) / totalColumns
+      const totalGapSpace = gapBetweenEvents * (totalColumns - 1);
+      const columnWidthPercent = (100 - totalGapSpace) / totalColumns;
+      const leftPercent = columnIndex * (columnWidthPercent + gapBetweenEvents);
       
       return {
         top: `${topPercent}%`,
         height: `${Math.min(heightPercent, 100 - topPercent)}%`,
-        left: totalColumns > 1 ? `calc(${leftPosition}% + 4px)` : '4px',
-        width: totalColumns > 1 ? `calc(${columnWidth}% - 4px)` : 'calc(100% - 8px)'
+        left: `calc(${leftPercent}% + ${outerPadding}px)`,
+        width: `calc(${columnWidthPercent}% - ${outerPadding}px)`
       };
     };
 
@@ -2709,7 +2722,7 @@ export default function CalendarPage() {
                         <div
                           key={event.id}
                           className={cn(
-                            "absolute rounded p-1 text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-md transition-all border-l-2 border-white/40 group touch-manipulation z-20 pointer-events-auto",
+                            "absolute rounded-md px-1.5 py-1 text-white text-xs font-medium shadow-sm cursor-pointer hover:shadow-lg transition-all border-l-[3px] border-white/50 group touch-manipulation z-20 pointer-events-auto overflow-hidden",
                             bgColor,
                             isDraggable && !resizeState.isResizing && "cursor-move"
                           )}
@@ -2767,16 +2780,13 @@ export default function CalendarPage() {
                           }}
                           data-testid={`week-event-${event.id}`}
                         >
-                          <div className="truncate font-semibold leading-tight">
-                            {event.title}
-                          </div>
-                          {event.description && (
-                            <div className="text-xs opacity-90 truncate">
-                              {event.description}
+                          <div className="flex flex-col h-full min-h-0">
+                            <div className="truncate font-semibold leading-tight text-[11px]">
+                              {event.title}
                             </div>
-                          )}
-                          <div className="text-xs opacity-90">
-                            {event.startTime ? format(event.startTime, "HH:mm") : 'All day'}
+                            <div className="text-[10px] opacity-80 mt-0.5">
+                              {event.startTime ? format(event.startTime, "HH:mm") : 'All day'}
+                            </div>
                           </div>
 
                           {/* Resize handles for todos only */}
