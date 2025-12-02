@@ -80,7 +80,7 @@ export default function NotificationPreferences() {
           Notification Preferences
         </CardTitle>
         <CardDescription>
-          Control how you receive notifications for mentions and task assignments
+          Control how you receive notifications for daily metric reminders, mentions, and task assignments
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -95,7 +95,7 @@ export default function NotificationPreferences() {
                 </Label>
               </div>
               <p className="text-xs text-muted-foreground">
-                Receive email alerts when you're mentioned or assigned tasks
+                Daily metric reminders at 7 AM UTC, task assignments, and @mentions
               </p>
             </div>
             <Switch
