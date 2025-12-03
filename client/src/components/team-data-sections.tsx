@@ -31,7 +31,7 @@ import {
   RotateCcw,
   Merge
 } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { CombineIssuesDialog } from "@/components/combine-issues-dialog";
 import { format, formatDistanceToNow, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from "date-fns";
@@ -818,9 +818,14 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
                                         <div className="font-medium text-sm text-foreground leading-tight">
                                           {metric.title}
                                         </div>
-                                        {metric.owner?.name && (
-                                          <div className="flex items-center gap-1 mt-0.5">
-                                            <User className="h-3 w-3 text-muted-foreground" />
+                                        {metric.owner && (
+                                          <div className="flex items-center gap-1.5 mt-1">
+                                            <Avatar className="h-5 w-5">
+                                              <AvatarImage src={`/api/avatar/${metric.owner.id}`} alt={metric.owner.name || ''} />
+                                              <AvatarFallback className="text-[10px] bg-primary/10 text-primary">
+                                                {metric.owner.name?.charAt(0).toUpperCase() || '?'}
+                                              </AvatarFallback>
+                                            </Avatar>
                                             <span className="text-xs text-muted-foreground">{metric.owner.name}</span>
                                           </div>
                                         )}
