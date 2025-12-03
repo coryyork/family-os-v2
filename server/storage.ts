@@ -2331,7 +2331,23 @@ export class DatabaseStorage implements IStorage {
     
     if (teamIds.length === 0) return [];
 
-    // Get reports from all team members with relations
+    // Get all users who share any team with the current user (excluding the current user)
+    const sharedTeamMembers = await db
+      .select({ memberId: teamMembers.userId })
+      .from(teamMembers)
+      .where(
+        and(
+          inArray(teamMembers.teamId, teamIds),
+          ne(teamMembers.userId, userId)
+        )
+      );
+    
+    // Get unique user IDs
+    const sharedUserIds = [...new Set(sharedTeamMembers.map(m => m.memberId))];
+    
+    if (sharedUserIds.length === 0) return [];
+
+    // Get reports from all users who share a team with the current user (any of their reports)
     const reportsData = await db
       .select({
         report: dailyPulseReports,
@@ -2343,7 +2359,7 @@ export class DatabaseStorage implements IStorage {
       .leftJoin(users, eq(dailyPulseReports.userId, users.id))
       .leftJoin(teams, eq(dailyPulseReports.teamId, teams.id))
       .leftJoin(issues, eq(dailyPulseReports.blockingIssueId, issues.id))
-      .where(inArray(dailyPulseReports.teamId, teamIds))
+      .where(inArray(dailyPulseReports.userId, sharedUserIds))
       .orderBy(desc(dailyPulseReports.reportDate));
 
     // Collect all unique goal IDs and todo IDs from all reports

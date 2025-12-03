@@ -1365,7 +1365,7 @@ export default function DailyPulsePage() {
           <Card>
             <CardHeader>
               <CardTitle data-testid="title-team-reports">Team Reports</CardTitle>
-              <CardDescription>Daily Pulse from your team members</CardDescription>
+              <CardDescription>Daily Pulse from all colleagues who share a team with you</CardDescription>
             </CardHeader>
             <CardContent>
               {teamReports.length === 0 ? (
