@@ -5020,11 +5020,13 @@ export function registerRoutes(app: Express): Server {
   });
 
   // Scorecard Line Item Routes (filtered by active company for multi-org isolation)
+  // This endpoint returns ALL company line items, not just those owned by the user
+  // This allows users to see and manage all measurables in their company
   app.get("/api/users/:userId/scorecard-line-items", requireAuth, async (req, res, next) => {
     try {
-      const { userId } = req.params;
       const companyId = req.user!.companyId;
-      const lineItems = await storage.getScorecardLineItemsWithLatestEntries(userId, companyId);
+      // Get all company line items instead of just user-owned ones
+      const lineItems = await storage.getCompanyScorecardLineItemsWithLatestEntries(companyId);
       res.json(lineItems);
     } catch (error) {
       next(error);

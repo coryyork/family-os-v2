@@ -389,6 +389,7 @@ export interface IStorage {
   getScorecardLineItemsByTeam(teamId: string): Promise<(ScorecardLineItem & { owner?: { id: string; name: string | null } })[]>;
   getScorecardLineItemById(id: string): Promise<ScorecardLineItem | undefined>;
   getScorecardLineItemsWithLatestEntries(ownerId: string, companyId?: string): Promise<(ScorecardLineItem & { latestEntry?: ScorecardEntry; scorecardIds?: string[] })[]>;
+  getCompanyScorecardLineItemsWithLatestEntries(companyId: string): Promise<(ScorecardLineItem & { latestEntry?: ScorecardEntry; owner?: { id: string; name: string; email: string }; scorecardIds?: string[] })[]>;
   createScorecardLineItem(lineItem: InsertScorecardLineItem, ownerId: string): Promise<ScorecardLineItem>;
   updateScorecardLineItem(id: string, updates: Partial<ScorecardLineItem>): Promise<ScorecardLineItem>;
   deleteScorecardLineItem(id: string): Promise<void>;
@@ -4674,6 +4675,81 @@ export class DatabaseStorage implements IStorage {
         .where(eq(scorecardLineItems.ownerId, ownerId))
         .orderBy(desc(scorecardLineItems.createdAt));
     }
+    
+    // For each line item, get the latest entry and scorecard assignments
+    const lineItemsWithEntries = await Promise.all(
+      lineItemsWithOwner.map(async ({ lineItem, owner }) => {
+        const latestEntry = await db
+          .select()
+          .from(scorecardEntries)
+          .where(eq(scorecardEntries.lineItemId, lineItem.id))
+          .orderBy(desc(scorecardEntries.createdAt))
+          .limit(1)
+          .then(entries => entries[0] || null);
+        
+        // Get all scorecard assignments for this line item
+        const assignments = await db
+          .select({ scorecardId: scorecardLineItemAssignments.scorecardId })
+          .from(scorecardLineItemAssignments)
+          .where(eq(scorecardLineItemAssignments.lineItemId, lineItem.id));
+        
+        return {
+          ...lineItem,
+          latestEntry: latestEntry || undefined,
+          owner: owner || undefined,
+          scorecardIds: assignments.map(a => a.scorecardId),
+        };
+      })
+    );
+    
+    return lineItemsWithEntries;
+  }
+
+  async getCompanyScorecardLineItemsWithLatestEntries(companyId: string): Promise<(ScorecardLineItem & { latestEntry?: ScorecardEntry; owner?: { id: string; name: string; email: string }; scorecardIds?: string[] })[]> {
+    // Get all line items for company - include items where teamId is null OR team belongs to the company
+    // Also include items owned by users in the company (via user_companies junction)
+    const companyTeamIds = await db
+      .select({ id: teams.id })
+      .from(teams)
+      .where(eq(teams.companyId, companyId));
+    
+    const teamIds = companyTeamIds.map(t => t.id);
+    
+    // Get users in this company
+    const companyUserIds = await db
+      .select({ userId: userCompanies.userId })
+      .from(userCompanies)
+      .where(eq(userCompanies.companyId, companyId));
+    
+    const userIds = companyUserIds.map(u => u.userId);
+    
+    // If no teams and no users found, return empty array
+    if (teamIds.length === 0 && userIds.length === 0) {
+      return [];
+    }
+    
+    // Build conditions for line items that belong to this company
+    const conditions = [];
+    if (teamIds.length > 0) {
+      conditions.push(inArray(scorecardLineItems.teamId, teamIds));
+    }
+    if (userIds.length > 0) {
+      conditions.push(inArray(scorecardLineItems.ownerId, userIds));
+    }
+    
+    const lineItemsWithOwner = await db
+      .select({
+        lineItem: scorecardLineItems,
+        owner: {
+          id: users.id,
+          name: users.name,
+          email: users.username,
+        },
+      })
+      .from(scorecardLineItems)
+      .leftJoin(users, eq(scorecardLineItems.ownerId, users.id))
+      .where(or(...conditions))
+      .orderBy(desc(scorecardLineItems.createdAt));
     
     // For each line item, get the latest entry and scorecard assignments
     const lineItemsWithEntries = await Promise.all(
