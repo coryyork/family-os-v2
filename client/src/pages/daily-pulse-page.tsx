@@ -227,32 +227,40 @@ interface TimeBoxingData {
 function TeamMemberTimeBreakdown({ userId, reportDate }: { userId: string; reportDate: string }) {
   const timezoneOffset = new Date().getTimezoneOffset();
   
+  // Build query URL with parameters - full URL in queryKey for default fetcher
+  const queryParams = new URLSearchParams({
+    startDate: reportDate,
+    endDate: reportDate,
+    userId: userId,
+    timezoneOffset: String(timezoneOffset),
+  });
+  
+  // Use the default fetcher by putting full URL in queryKey
   const { data: timeData, isLoading } = useQuery<TimeBoxingData>({
-    queryKey: ['/api/time-boxing', 'team-report', userId, reportDate],
-    queryFn: async () => {
-      const params = new URLSearchParams({
-        startDate: reportDate,
-        endDate: reportDate,
-        userId: userId,
-        timezoneOffset: String(timezoneOffset),
-      });
-      const response = await fetch(`/api/time-boxing?${params}`);
-      if (!response.ok) throw new Error('Failed to fetch time data');
-      return response.json();
-    },
+    queryKey: [`/api/time-boxing?${queryParams}`],
     staleTime: 5 * 60 * 1000, // Cache for 5 minutes
   });
   
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-4">
-        <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+      <div className="border-t pt-4 mt-4">
+        <div className="flex items-center justify-center py-4">
+          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+        </div>
       </div>
     );
   }
   
+  // Show empty state message instead of hiding completely
   if (!timeData || timeData.totalSeconds === 0) {
-    return null; // Don't show anything if no time tracked
+    return (
+      <div className="border-t pt-4 mt-4">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Clock className="h-4 w-4" />
+          <span>No time tracked for this day</span>
+        </div>
+      </div>
+    );
   }
   
   const goalBreakdown = timeData.goalBreakdown || [];
