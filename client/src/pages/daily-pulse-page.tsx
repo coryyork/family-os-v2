@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -473,6 +473,149 @@ export default function DailyPulsePage() {
       blockingIssueId: undefined,
     },
   });
+
+  // Track pre-fill state with the date it was applied for
+  const [preFilledForDate, setPreFilledForDate] = useState<string | null>(null);
+
+  // Generate accomplishments summary from yesterday's activity data
+  const generateAccomplishmentsSummary = (context: DailyPulseContext): string => {
+    const lines: string[] = [];
+    const { timeSummary, completedTodos } = context;
+    
+    // Activity ring summary - total time logged
+    if (timeSummary.totalSeconds > 0) {
+      const goalSeconds = timeSummary.goalBreakdown
+        .filter(g => g.goalTitle)
+        .reduce((sum, g) => sum + g.seconds, 0);
+      
+      lines.push(`Logged ${formatDuration(timeSummary.totalSeconds)} of focused work (${formatDuration(goalSeconds)} on goals)`);
+    }
+    
+    // Goals worked on with time breakdown
+    const goalsWorkedOn = timeSummary.goalBreakdown
+      .filter(g => g.goalTitle && g.seconds > 0)
+      .sort((a, b) => b.seconds - a.seconds);
+    
+    if (goalsWorkedOn.length > 0) {
+      lines.push('');
+      lines.push('Goals worked on:');
+      goalsWorkedOn.forEach(goal => {
+        lines.push(`• ${goal.goalTitle} - ${formatDuration(goal.seconds)}`);
+      });
+    }
+    
+    // Completed todos with count
+    if (completedTodos.length > 0) {
+      lines.push('');
+      lines.push(`Tasks completed (${completedTodos.length}):`);
+      completedTodos.forEach(todo => {
+        const goalSuffix = todo.goalTitle ? ` → ${todo.goalTitle}` : '';
+        lines.push(`• ${todo.title}${goalSuffix}`);
+      });
+    }
+    
+    // Unassigned work
+    const unassignedWork = timeSummary.goalBreakdown.find(g => !g.goalTitle && g.seconds > 0);
+    if (unassignedWork && unassignedWork.todos.length > 0) {
+      lines.push('');
+      lines.push('Other work:');
+      unassignedWork.todos.forEach(todo => {
+        lines.push(`• ${todo.todoTitle} - ${formatDuration(todo.seconds)}`);
+      });
+    }
+    
+    return lines.join('\n').trim();
+  };
+
+  // Generate goals for today summary based on pending metrics and context
+  const generateGoalsTodaySummary = (context: DailyPulseContext): string => {
+    const lines: string[] = [];
+    const { timeSummary, pendingMetrics, completedTodos } = context;
+    
+    // Pending metrics that need attention
+    const metricsNeedingUpdate = pendingMetrics.filter(m => m.needsUpdate);
+    if (metricsNeedingUpdate.length > 0) {
+      lines.push('Update daily metrics:');
+      metricsNeedingUpdate.forEach(metric => {
+        lines.push(`• ${metric.lineItem.fullName || metric.lineItem.name}`);
+      });
+    }
+    
+    // Focus areas based on yesterday's activity
+    const goalsWorkedOn = timeSummary.goalBreakdown
+      .filter(g => g.goalTitle && g.seconds > 0)
+      .sort((a, b) => b.seconds - a.seconds);
+    
+    if (goalsWorkedOn.length > 0) {
+      if (lines.length > 0) lines.push('');
+      lines.push('Continue focus on:');
+      goalsWorkedOn.forEach(goal => {
+        lines.push(`• ${goal.goalTitle}`);
+      });
+    }
+    
+    // Add note about task momentum
+    if (completedTodos.length > 0) {
+      if (lines.length > 0) lines.push('');
+      lines.push(`Build on yesterday's momentum (${completedTodos.length} tasks completed)`);
+    }
+    
+    return lines.join('\n').trim();
+  };
+
+  // Pre-fill form when context data loads (runs once per unique date)
+  useEffect(() => {
+    if (!pulseContext || contextLoading) return;
+    
+    // Only pre-fill if this is a new date we haven't pre-filled for
+    const currentDate = pulseContext.yesterdayDate;
+    if (preFilledForDate === currentDate) return;
+    
+    // Check if user has already started editing - don't overwrite their work
+    const currentAccomplishments = form.getValues('accomplishmentsYesterday');
+    const currentGoals = form.getValues('goalsToday');
+    const currentTodoIds = form.getValues('completedTodoIds');
+    
+    // Only pre-fill text fields if they're empty
+    if (!currentAccomplishments) {
+      const accomplishmentsSummary = generateAccomplishmentsSummary(pulseContext);
+      if (accomplishmentsSummary) {
+        form.setValue('accomplishmentsYesterday', accomplishmentsSummary, { shouldDirty: false });
+      }
+    }
+    
+    if (!currentGoals) {
+      const goalsSummary = generateGoalsTodaySummary(pulseContext);
+      if (goalsSummary) {
+        form.setValue('goalsToday', goalsSummary, { shouldDirty: false });
+      }
+    }
+    
+    // Only auto-select goals and todos if none are currently selected
+    const uniqueGoalIds = [...new Set(
+      pulseContext.timeSummary.goalBreakdown
+        .filter(g => g.goalId && g.seconds > 0)
+        .map(g => g.goalId as string)
+    )];
+    
+    const currentAccomplishmentGoalIds = form.getValues('accomplishmentGoalIds');
+    const currentGoalsTodayGoalIds = form.getValues('goalsTodayGoalIds');
+    
+    if ((!currentAccomplishmentGoalIds || currentAccomplishmentGoalIds.length === 0) && uniqueGoalIds.length > 0) {
+      form.setValue('accomplishmentGoalIds', uniqueGoalIds, { shouldDirty: false });
+    }
+    
+    if ((!currentGoalsTodayGoalIds || currentGoalsTodayGoalIds.length === 0) && uniqueGoalIds.length > 0) {
+      form.setValue('goalsTodayGoalIds', uniqueGoalIds, { shouldDirty: false });
+    }
+    
+    // Only auto-select completed todos if none selected
+    if ((!currentTodoIds || currentTodoIds.length === 0) && pulseContext.completedTodos.length > 0) {
+      form.setValue('completedTodoIds', pulseContext.completedTodos.map(t => t.id), { shouldDirty: false });
+    }
+    
+    setPreFilledForDate(currentDate);
+  }, [pulseContext, contextLoading, preFilledForDate]);
 
   const createReportMutation = useMutation({
     mutationFn: async (data: DailyPulseForm) => {
