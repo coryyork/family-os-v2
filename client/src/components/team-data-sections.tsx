@@ -13,8 +13,11 @@ import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { 
   Target, 
   CheckCircle, 
+  CheckCircle2,
+  Circle,
   Clock, 
   User,
+  Users,
   BarChart3,
   TrendingUp,
   TrendingDown,
@@ -24,27 +27,35 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   RotateCcw,
   Merge
 } from "lucide-react";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { CombineIssuesDialog } from "@/components/combine-issues-dialog";
 import { format, formatDistanceToNow, subDays, subWeeks, subMonths, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from "date-fns";
 import { DollarSign, Hash, Percent } from "lucide-react";
 import { apiRequest, queryClient as globalQueryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { Goal, Todo, Scorecard, Headline, Meeting, Issue } from "@shared/schema";
+import type { Goal, Todo, Scorecard, Headline, Meeting, Issue, User as UserType, GoalMilestone } from "@shared/schema";
 
 interface TeamDataSectionsProps {
   meeting: Meeting;
   section: "goals" | "scorecard" | "headlines" | "todos" | "issues";
 }
 
+interface GoalWithMilestones extends Goal {
+  milestones?: GoalMilestone[];
+}
+
 interface TeamMeetingData {
-  goals: Goal[];
+  goals: GoalWithMilestones[];
   todos: Todo[];
   scorecards: Scorecard[];
   headlines: Headline[];
   issues: Issue[];
+  teamMembers: UserType[];
   stats: {
     totalGoals: number;
     completedGoals: number;
@@ -83,7 +94,7 @@ export function TeamDataSections({ meeting, section }: TeamDataSectionsProps) {
   // Render the appropriate section based on the section prop
   switch (section) {
     case "goals":
-      return <GoalsSection goals={teamData.goals} stats={teamData.stats} />;
+      return <GoalsSection goals={teamData.goals} stats={teamData.stats} teamMembers={teamData.teamMembers || []} teamId={meeting.teamId} />;
     case "scorecard":
       return <ScorecardSection scorecards={teamData.scorecards} teamId={meeting.teamId} />;
     case "headlines":
@@ -97,8 +108,81 @@ export function TeamDataSections({ meeting, section }: TeamDataSectionsProps) {
   }
 }
 
+// Goal Status Options
+const GOAL_STATUS_OPTIONS = [
+  { value: 'on_track', label: 'On Track', color: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300' },
+  { value: 'off_track', label: 'Off Track', color: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300' },
+  { value: 'completed', label: 'Completed', color: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300' },
+  { value: 'failed', label: 'Failed', color: 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300' },
+  { value: 'cancelled', label: 'Cancelled', color: 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300' },
+];
+
+// Compact Milestone Tracker Component
+function CompactMilestoneTracker({ milestones }: { milestones: GoalMilestone[] }) {
+  if (!milestones || milestones.length === 0) {
+    return null;
+  }
+
+  const completedCount = milestones.filter(m => m.completed).length;
+  const sortedMilestones = [...milestones].sort((a, b) => {
+    if (!a.dueDate && !b.dueDate) return 0;
+    if (!a.dueDate) return 1;
+    if (!b.dueDate) return -1;
+    return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+  });
+
+  return (
+    <div className="mt-3 p-3 bg-gradient-to-r from-purple-50/50 to-cyan-50/50 dark:from-purple-950/20 dark:to-cyan-950/20 rounded-lg border border-purple-100 dark:border-purple-900/30">
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-xs font-medium text-purple-700 dark:text-purple-300">
+          Milestones: {completedCount} of {milestones.length}
+        </span>
+        <span className="text-xs text-muted-foreground">
+          {Math.round((completedCount / milestones.length) * 100)}% complete
+        </span>
+      </div>
+      <div className="flex items-center gap-1">
+        {sortedMilestones.map((milestone, index) => (
+          <div key={milestone.id} className="flex items-center">
+            <div 
+              className={`w-5 h-5 rounded-full flex items-center justify-center transition-all ${
+                milestone.completed 
+                  ? 'bg-green-500 text-white' 
+                  : 'bg-gray-200 dark:bg-gray-700 text-gray-400'
+              }`}
+              title={milestone.title}
+            >
+              {milestone.completed ? (
+                <CheckCircle2 className="h-3 w-3" />
+              ) : (
+                <Circle className="h-2.5 w-2.5" />
+              )}
+            </div>
+            {index < sortedMilestones.length - 1 && (
+              <div className={`w-4 h-0.5 mx-0.5 ${
+                milestone.completed 
+                  ? 'bg-gradient-to-r from-green-400 to-purple-400' 
+                  : 'bg-gray-200 dark:bg-gray-700'
+              }`} />
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // Goals Review Section
-function GoalsSection({ goals, stats }: { goals: Goal[]; stats: TeamMeetingData['stats'] }) {
+function GoalsSection({ goals, stats, teamMembers, teamId }: { 
+  goals: GoalWithMilestones[]; 
+  stats: TeamMeetingData['stats'];
+  teamMembers: UserType[];
+  teamId: string;
+}) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const [expandedMembers, setExpandedMembers] = useState<Set<string>>(new Set(['unassigned']));
+
   // DEFENSIVE: Ensure stats object has all required properties
   const safeStats = {
     totalGoals: stats?.totalGoals ?? 0,
@@ -109,23 +193,68 @@ function GoalsSection({ goals, stats }: { goals: Goal[]; stats: TeamMeetingData[
     completedIssues: stats?.completedIssues ?? 0,
   };
 
-  const getGoalStatusColor = (status: string) => {
-    switch (status) {
-      case "completed": return "text-green-600 dark:text-green-400";
-      case "in_progress": return "text-blue-600 dark:text-blue-400";
-      case "on_hold": return "text-yellow-600 dark:text-yellow-400";
-      default: return "text-gray-600 dark:text-gray-400";
-    }
+  // Mutation for updating goal status
+  const updateGoalStatusMutation = useMutation({
+    mutationFn: async ({ goalId, status }: { goalId: string; status: string }) => {
+      const res = await apiRequest('PATCH', `/api/goals/${goalId}`, { status });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/teams/${teamId}/meeting-data`] });
+      toast({ title: "Goal status updated" });
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "Failed to update status", 
+        description: error.message || "Please try again",
+        variant: "destructive" 
+      });
+    },
+  });
+
+  const getStatusBadgeStyle = (status: string) => {
+    const option = GOAL_STATUS_OPTIONS.find(o => o.value === status);
+    return option?.color || 'bg-gray-100 text-gray-800';
   };
 
-  const getGoalStatusBadge = (status: string) => {
-    switch (status) {
-      case "completed": return <Badge variant="default" className="bg-green-100 text-green-800">Completed</Badge>;
-      case "in_progress": return <Badge variant="default" className="bg-blue-100 text-blue-800">In Progress</Badge>;
-      case "on_hold": return <Badge variant="secondary">On Hold</Badge>;
-      default: return <Badge variant="outline">Not Started</Badge>;
-    }
+  const getStatusLabel = (status: string) => {
+    const option = GOAL_STATUS_OPTIONS.find(o => o.value === status);
+    return option?.label || 'Not Set';
   };
+
+  const getUserInitials = (name: string | null | undefined) => {
+    if (!name) return '?';
+    return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  };
+
+  const toggleMemberExpanded = (memberId: string) => {
+    setExpandedMembers(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(memberId)) {
+        newSet.delete(memberId);
+      } else {
+        newSet.add(memberId);
+      }
+      return newSet;
+    });
+  };
+
+  // Group goals by assignee
+  const goalsByMember = goals.reduce((acc, goal) => {
+    const memberId = goal.assigneeId || 'unassigned';
+    if (!acc[memberId]) {
+      acc[memberId] = [];
+    }
+    acc[memberId].push(goal);
+    return acc;
+  }, {} as Record<string, GoalWithMilestones[]>);
+
+  // Build ordered list of members who have goals
+  const membersWithGoals = teamMembers
+    .filter(member => goalsByMember[member.id]?.length > 0)
+    .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+  const hasUnassignedGoals = goalsByMember['unassigned']?.length > 0;
 
   return (
     <div className="space-y-6">
@@ -176,63 +305,197 @@ function GoalsSection({ goals, stats }: { goals: Goal[]; stats: TeamMeetingData[
         </Card>
       </div>
 
-      {/* Goals List */}
+      {/* Goals by Team Member */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Target className="h-5 w-5" />
-            Team Goals
+            <Users className="h-5 w-5" />
+            Goals by Team Member
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <ScrollArea className="h-[400px]">
+          <ScrollArea className="h-[500px]">
             <div className="space-y-4">
               {goals.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
                   No goals found for this team
                 </div>
               ) : (
-                goals.map((goal) => (
-                  <div key={goal.id} className="border rounded-lg p-4" data-testid={`goal-${goal.id}`}>
-                    <div className="flex items-start justify-between mb-3">
-                      <div className="flex-1">
-                        <h4 className="font-medium text-foreground mb-1">{goal.title}</h4>
-                        {goal.description && (
-                          <p className="text-sm text-muted-foreground line-clamp-2">
-                            {goal.description}
-                          </p>
-                        )}
-                      </div>
-                      {getGoalStatusBadge(goal.status || 'not_started')}
-                    </div>
+                <>
+                  {/* Team members with goals */}
+                  {membersWithGoals.map((member) => {
+                    const memberGoals = goalsByMember[member.id] || [];
+                    const isExpanded = expandedMembers.has(member.id);
                     
-                    <div className="flex items-center justify-between text-sm">
-                      <div className="flex items-center gap-4">
-                        {goal.assigneeId && (
-                          <div className="flex items-center gap-2">
-                            <User className="h-4 w-4 text-muted-foreground" />
-                            <span className="text-muted-foreground">Assigned</span>
+                    return (
+                      <Collapsible 
+                        key={member.id} 
+                        open={isExpanded} 
+                        onOpenChange={() => toggleMemberExpanded(member.id)}
+                      >
+                        <CollapsibleTrigger className="w-full">
+                          <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg hover:bg-muted transition-colors">
+                            <div className="flex items-center gap-3">
+                              <Avatar className="h-8 w-8">
+                                <AvatarFallback className="text-xs bg-primary/10 text-primary">
+                                  {getUserInitials(member.name)}
+                                </AvatarFallback>
+                              </Avatar>
+                              <div className="text-left">
+                                <div className="font-medium">{member.name || 'Unknown'}</div>
+                                <div className="text-xs text-muted-foreground">
+                                  {memberGoals.length} goal{memberGoals.length !== 1 ? 's' : ''}
+                                </div>
+                              </div>
+                            </div>
+                            <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                           </div>
-                        )}
-                        {goal.dueDate && (
-                          <div className="flex items-center gap-2">
-                            <Calendar className="h-4 w-4 text-muted-foreground" />
-                            <span className="text-muted-foreground">
-                              Due {format(new Date(goal.dueDate), 'MMM d, yyyy')}
-                            </span>
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                          <div className="pl-11 pt-2 space-y-3">
+                            {memberGoals.map((goal) => (
+                              <div key={goal.id} className="border rounded-lg p-4" data-testid={`goal-${goal.id}`}>
+                                <div className="flex items-start justify-between mb-2">
+                                  <div className="flex-1 pr-4">
+                                    <h4 className="font-medium text-foreground">{goal.title}</h4>
+                                    {goal.description && (
+                                      <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
+                                        {goal.description}
+                                      </p>
+                                    )}
+                                  </div>
+                                  <Select
+                                    value={goal.status || 'on_track'}
+                                    onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
+                                    disabled={updateGoalStatusMutation.isPending}
+                                  >
+                                    <SelectTrigger 
+                                      className={`w-[130px] h-8 text-xs font-medium ${getStatusBadgeStyle(goal.status || 'on_track')}`}
+                                      data-testid={`select-goal-status-${goal.id}`}
+                                    >
+                                      <SelectValue>{getStatusLabel(goal.status || 'on_track')}</SelectValue>
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {GOAL_STATUS_OPTIONS.map((option) => (
+                                        <SelectItem key={option.value} value={option.value}>
+                                          <div className="flex items-center gap-2">
+                                            <div className={`w-2 h-2 rounded-full ${option.color.split(' ')[0]}`} />
+                                            {option.label}
+                                          </div>
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+                                
+                                <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                                  {goal.dueDate && (
+                                    <div className="flex items-center gap-1">
+                                      <Calendar className="h-3.5 w-3.5" />
+                                      <span className="text-xs">Due {format(new Date(goal.dueDate), 'MMM d')}</span>
+                                    </div>
+                                  )}
+                                  {goal.priority && (
+                                    <Badge variant="outline" className="text-xs h-5">
+                                      {goal.priority}
+                                    </Badge>
+                                  )}
+                                </div>
+
+                                {/* Milestone Tracker */}
+                                <CompactMilestoneTracker milestones={goal.milestones || []} />
+                              </div>
+                            ))}
                           </div>
-                        )}
-                      </div>
-                      <div className="text-muted-foreground">
-                        {goal.priority && (
-                          <Badge variant="outline" className="text-xs">
-                            Priority {goal.priority}
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))
+                        </CollapsibleContent>
+                      </Collapsible>
+                    );
+                  })}
+
+                  {/* Unassigned goals */}
+                  {hasUnassignedGoals && (
+                    <Collapsible 
+                      open={expandedMembers.has('unassigned')} 
+                      onOpenChange={() => toggleMemberExpanded('unassigned')}
+                    >
+                      <CollapsibleTrigger className="w-full">
+                        <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg hover:bg-muted transition-colors">
+                          <div className="flex items-center gap-3">
+                            <Avatar className="h-8 w-8">
+                              <AvatarFallback className="text-xs bg-gray-200 dark:bg-gray-700 text-gray-500">
+                                ?
+                              </AvatarFallback>
+                            </Avatar>
+                            <div className="text-left">
+                              <div className="font-medium text-muted-foreground">Unassigned</div>
+                              <div className="text-xs text-muted-foreground">
+                                {goalsByMember['unassigned'].length} goal{goalsByMember['unassigned'].length !== 1 ? 's' : ''}
+                              </div>
+                            </div>
+                          </div>
+                          <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform ${expandedMembers.has('unassigned') ? 'rotate-180' : ''}`} />
+                        </div>
+                      </CollapsibleTrigger>
+                      <CollapsibleContent>
+                        <div className="pl-11 pt-2 space-y-3">
+                          {goalsByMember['unassigned'].map((goal) => (
+                            <div key={goal.id} className="border rounded-lg p-4" data-testid={`goal-${goal.id}`}>
+                              <div className="flex items-start justify-between mb-2">
+                                <div className="flex-1 pr-4">
+                                  <h4 className="font-medium text-foreground">{goal.title}</h4>
+                                  {goal.description && (
+                                    <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
+                                      {goal.description}
+                                    </p>
+                                  )}
+                                </div>
+                                <Select
+                                  value={goal.status || 'on_track'}
+                                  onValueChange={(value) => updateGoalStatusMutation.mutate({ goalId: goal.id, status: value })}
+                                  disabled={updateGoalStatusMutation.isPending}
+                                >
+                                  <SelectTrigger 
+                                    className={`w-[130px] h-8 text-xs font-medium ${getStatusBadgeStyle(goal.status || 'on_track')}`}
+                                    data-testid={`select-goal-status-${goal.id}`}
+                                  >
+                                    <SelectValue>{getStatusLabel(goal.status || 'on_track')}</SelectValue>
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {GOAL_STATUS_OPTIONS.map((option) => (
+                                      <SelectItem key={option.value} value={option.value}>
+                                        <div className="flex items-center gap-2">
+                                          <div className={`w-2 h-2 rounded-full ${option.color.split(' ')[0]}`} />
+                                          {option.label}
+                                        </div>
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                              
+                              <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                                {goal.dueDate && (
+                                  <div className="flex items-center gap-1">
+                                    <Calendar className="h-3.5 w-3.5" />
+                                    <span className="text-xs">Due {format(new Date(goal.dueDate), 'MMM d')}</span>
+                                  </div>
+                                )}
+                                {goal.priority && (
+                                  <Badge variant="outline" className="text-xs h-5">
+                                    {goal.priority}
+                                  </Badge>
+                                )}
+                              </div>
+
+                              {/* Milestone Tracker */}
+                              <CompactMilestoneTracker milestones={goal.milestones || []} />
+                            </div>
+                          ))}
+                        </div>
+                      </CollapsibleContent>
+                    </Collapsible>
+                  )}
+                </>
               )}
             </div>
           </ScrollArea>

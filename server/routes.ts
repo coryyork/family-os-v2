@@ -8994,13 +8994,14 @@ When users ask about their metrics, KPIs, measurables, or performance data:
       const { teamId } = req.params;
       
       // Fetch comprehensive team data for meeting context
-      const [goals, todos, scorecards, headlines, issues, teamStats] = await Promise.all([
+      const [goals, todos, scorecards, headlines, issues, teamStats, teamMembers] = await Promise.all([
         storage.getGoalsByTeam(teamId),
         storage.getTodosByTeam(teamId),
         storage.getScorecardsByTeam(teamId),
         storage.getHeadlines([teamId]),
         storage.getIssuesByTeam(teamId),
-        storage.getDashboardStats(teamId)
+        storage.getDashboardStats(teamId),
+        storage.getTeamMembers(teamId)
       ]);
       
       
@@ -9010,7 +9011,8 @@ When users ask about their metrics, KPIs, measurables, or performance data:
         scorecards,
         headlines,
         issues,
-        stats: teamStats
+        stats: teamStats,
+        teamMembers
       });
     } catch (error) {
       next(error);
