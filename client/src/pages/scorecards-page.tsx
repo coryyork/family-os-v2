@@ -600,8 +600,19 @@ export default function ScorecardsPage() {
   };
 
   const getOwnerInfo = (ownerId: string) => {
-    const owner = teamMembers.find(member => member.id === ownerId);
-    return owner || null;
+    // Look up owner from all company users (any user in org can own a metric)
+    const owner = companyUsers.find(u => u.id === ownerId);
+    if (owner) {
+      return {
+        id: owner.id,
+        name: owner.name,
+        username: owner.username,
+        profilePhotoPath: owner.profilePhotoPath,
+      };
+    }
+    // Fallback to team members if not found in company users
+    const teamMember = teamMembers.find(member => member.id === ownerId);
+    return teamMember || null;
   };
   
   // New measurable form state
@@ -798,10 +809,10 @@ export default function ScorecardsPage() {
     enabled: !!selectedTeamId,
   });
   
-  // Get all company users for owner assignment (use team members for now)
-  const { data: companyUsers = [] } = useQuery<any[]>({
-    queryKey: [`/api/teams/${selectedTeamId}/members`],
-    enabled: !!selectedTeamId,
+  // Get all company users for owner display (any user in org can own a metric)
+  const { data: companyUsers = [] } = useQuery<{ id: string; name: string | null; username: string | null; profilePhotoPath: string | null }[]>({
+    queryKey: ["/api/companies/users"],
+    enabled: !!user,
   });
 
   const createScorecardMutation = useMutation({
