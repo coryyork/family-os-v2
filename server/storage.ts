@@ -386,7 +386,7 @@ export interface IStorage {
   
   // Scorecard Line Item methods
   getScorecardLineItemsByOwner(ownerId: string): Promise<ScorecardLineItem[]>;
-  getScorecardLineItemsByTeam(teamId: string): Promise<ScorecardLineItem[]>;
+  getScorecardLineItemsByTeam(teamId: string): Promise<(ScorecardLineItem & { owner?: { id: string; name: string | null } })[]>;
   getScorecardLineItemById(id: string): Promise<ScorecardLineItem | undefined>;
   getScorecardLineItemsWithLatestEntries(ownerId: string, companyId?: string): Promise<(ScorecardLineItem & { latestEntry?: ScorecardEntry; scorecardIds?: string[] })[]>;
   createScorecardLineItem(lineItem: InsertScorecardLineItem, ownerId: string): Promise<ScorecardLineItem>;
@@ -4603,12 +4603,24 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(scorecardLineItems.createdAt));
   }
 
-  async getScorecardLineItemsByTeam(teamId: string): Promise<ScorecardLineItem[]> {
-    return await db
-      .select()
+  async getScorecardLineItemsByTeam(teamId: string): Promise<(ScorecardLineItem & { owner?: { id: string; name: string | null } })[]> {
+    const results = await db
+      .select({
+        lineItem: scorecardLineItems,
+        owner: {
+          id: users.id,
+          name: users.name,
+        },
+      })
       .from(scorecardLineItems)
+      .leftJoin(users, eq(scorecardLineItems.ownerId, users.id))
       .where(eq(scorecardLineItems.teamId, teamId))
       .orderBy(desc(scorecardLineItems.createdAt));
+    
+    return results.map(r => ({
+      ...r.lineItem,
+      owner: r.owner || undefined,
+    }));
   }
 
   async getScorecardLineItemById(id: string): Promise<ScorecardLineItem | undefined> {

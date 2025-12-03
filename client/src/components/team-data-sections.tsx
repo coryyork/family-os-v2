@@ -789,7 +789,7 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
                         <table className="w-full border-collapse text-sm">
                           <thead>
                             <tr>
-                              <th className="text-left p-2 border-b font-semibold text-foreground sticky left-0 bg-background z-10 min-w-[150px]">Measurable</th>
+                              <th className="text-left p-2 border-b font-semibold text-foreground sticky left-0 bg-background z-10 min-w-[200px]">Measurable</th>
                               <th className="text-center p-2 border-b font-semibold text-foreground bg-blue-50 dark:bg-blue-900/20 min-w-[70px]">
                                 <div>Total</div>
                               </th>
@@ -811,13 +811,19 @@ function ScorecardSection({ scorecards, teamId }: { scorecards: Scorecard[]; tea
                               
                               return (
                                 <tr key={metric.id} className="group hover:bg-muted/50">
-                                  <td className="p-2 border-b sticky left-0 bg-background z-10">
+                                  <td className="p-2 border-b sticky left-0 bg-background z-10 min-w-[200px]">
                                     <div className="flex items-center gap-2">
                                       {getUnitIcon(metric.unitType || 'number')}
-                                      <div className="flex-1 min-w-0">
-                                        <div className="font-medium text-xs truncate" title={metric.title}>
+                                      <div className="flex-1">
+                                        <div className="font-medium text-sm text-foreground leading-tight">
                                           {metric.title}
                                         </div>
+                                        {metric.owner?.name && (
+                                          <div className="flex items-center gap-1 mt-0.5">
+                                            <User className="h-3 w-3 text-muted-foreground" />
+                                            <span className="text-xs text-muted-foreground">{metric.owner.name}</span>
+                                          </div>
+                                        )}
                                       </div>
                                     </div>
                                   </td>
