@@ -67,6 +67,264 @@ function formatDuration(seconds: number): string {
   return `${hours}h ${minutes}m`;
 }
 
+// Activity ring progress color helpers
+function getProgressColor(value: number, max: number): string {
+  const percentage = (value / max) * 100;
+  if (percentage >= 100) return '#FF6B35'; // Orange - exceeded
+  if (percentage >= 87.5) return '#7ED321'; // Green - close to goal
+  if (percentage >= 50) return '#FFD23F'; // Yellow - halfway
+  return '#D0021B'; // Red - far from goal
+}
+
+function getTodoProgressColor(completed: number, total: number): string {
+  if (total === 0) return '#7ED321'; // Green - no todos = all done
+  const percentage = (completed / total) * 100;
+  if (percentage >= 100) return '#7ED321'; // Green - all complete
+  if (percentage >= 75) return '#34D399'; // Light green - mostly done
+  if (percentage >= 50) return '#FFD23F'; // Yellow - halfway
+  return '#D0021B'; // Red - far from goal
+}
+
+// Compact activity rings for team member reports
+interface MiniActivityRingsProps {
+  totalSeconds: number;
+  companyGoalSeconds: number;
+  totalGoalSeconds?: number;
+  companyGoalMax?: number;
+  todosCompleted?: number;
+  todosDueToday?: number;
+  size?: number;
+}
+
+function MiniActivityRings({ 
+  totalSeconds, 
+  companyGoalSeconds, 
+  totalGoalSeconds = 8 * 3600, // 8 hours default
+  companyGoalMax = 4 * 3600, // 4 hours default
+  todosCompleted = 0,
+  todosDueToday = 0,
+  size = 80 
+}: MiniActivityRingsProps) {
+  const centerX = size / 2;
+  const centerY = size / 2;
+  
+  // Outer ring (Total Time) - Orange/Amber
+  const outerStrokeWidth = 6;
+  const outerRadius = (size / 2) - (outerStrokeWidth / 2) - 4;
+  const outerCircumference = 2 * Math.PI * outerRadius;
+  const outerPercentage = Math.min((totalSeconds / totalGoalSeconds) * 100, 100);
+  const outerOffset = outerCircumference - (outerPercentage / 100) * outerCircumference;
+  
+  // Middle ring (Company Goals) - Red/Pink
+  const middleStrokeWidth = 6;
+  const middleRadius = outerRadius - outerStrokeWidth - 3;
+  const middleCircumference = 2 * Math.PI * middleRadius;
+  const middlePercentage = Math.min((companyGoalSeconds / companyGoalMax) * 100, 100);
+  const middleOffset = middleCircumference - (middlePercentage / 100) * middleCircumference;
+  
+  // Inner ring (Todos) - Green
+  const innerStrokeWidth = 6;
+  const innerRadius = middleRadius - middleStrokeWidth - 3;
+  const innerCircumference = 2 * Math.PI * innerRadius;
+  const rawPercentage = todosDueToday === 0 ? 100 : (todosCompleted / todosDueToday) * 100;
+  const innerPercentage = rawPercentage >= 100 ? 100 : Math.floor(rawPercentage / 25) * 25;
+  const innerOffset = innerCircumference - (innerPercentage / 100) * innerCircumference;
+  
+  const outerColor = getProgressColor(totalSeconds, totalGoalSeconds);
+  const middleColor = getProgressColor(companyGoalSeconds, companyGoalMax);
+  const innerColor = todosDueToday === 0 ? '#7ED321' : getTodoProgressColor(todosCompleted, todosDueToday);
+
+  return (
+    <svg width={size} height={size} className="transform -rotate-90">
+      {/* Outer ring background */}
+      <circle
+        cx={centerX}
+        cy={centerY}
+        r={outerRadius}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={outerStrokeWidth}
+        className="text-muted opacity-20"
+      />
+      {/* Outer ring progress */}
+      <circle
+        cx={centerX}
+        cy={centerY}
+        r={outerRadius}
+        fill="none"
+        stroke={outerColor}
+        strokeWidth={outerStrokeWidth}
+        strokeDasharray={outerCircumference}
+        strokeDashoffset={outerOffset}
+        strokeLinecap="round"
+        className="transition-all duration-500"
+      />
+      
+      {/* Middle ring background */}
+      <circle
+        cx={centerX}
+        cy={centerY}
+        r={middleRadius}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={middleStrokeWidth}
+        className="text-muted opacity-20"
+      />
+      {/* Middle ring progress */}
+      <circle
+        cx={centerX}
+        cy={centerY}
+        r={middleRadius}
+        fill="none"
+        stroke={middleColor}
+        strokeWidth={middleStrokeWidth}
+        strokeDasharray={middleCircumference}
+        strokeDashoffset={middleOffset}
+        strokeLinecap="round"
+        className="transition-all duration-500"
+      />
+      
+      {/* Inner ring background */}
+      <circle
+        cx={centerX}
+        cy={centerY}
+        r={innerRadius}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={innerStrokeWidth}
+        className="text-muted opacity-20"
+      />
+      {/* Inner ring progress */}
+      <circle
+        cx={centerX}
+        cy={centerY}
+        r={innerRadius}
+        fill="none"
+        stroke={innerColor}
+        strokeWidth={innerStrokeWidth}
+        strokeDasharray={innerCircumference}
+        strokeDashoffset={innerOffset}
+        strokeLinecap="round"
+        className="transition-all duration-500"
+      />
+    </svg>
+  );
+}
+
+// Time breakdown data interface
+interface TimeBoxingData {
+  totalSeconds: number;
+  companyGoalSeconds: number;
+  goalBreakdown: Array<{
+    goalId: string;
+    goalTitle: string;
+    priority: 'company' | 'team' | 'personal';
+    seconds: number;
+  }>;
+}
+
+// Component to fetch and display time breakdown for a team member
+function TeamMemberTimeBreakdown({ userId, reportDate }: { userId: string; reportDate: string }) {
+  const timezoneOffset = new Date().getTimezoneOffset();
+  
+  const { data: timeData, isLoading } = useQuery<TimeBoxingData>({
+    queryKey: ['/api/time-boxing', 'team-report', userId, reportDate],
+    queryFn: async () => {
+      const params = new URLSearchParams({
+        startDate: reportDate,
+        endDate: reportDate,
+        userId: userId,
+        timezoneOffset: String(timezoneOffset),
+      });
+      const response = await fetch(`/api/time-boxing?${params}`);
+      if (!response.ok) throw new Error('Failed to fetch time data');
+      return response.json();
+    },
+    staleTime: 5 * 60 * 1000, // Cache for 5 minutes
+  });
+  
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-4">
+        <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+  
+  if (!timeData || timeData.totalSeconds === 0) {
+    return null; // Don't show anything if no time tracked
+  }
+  
+  const goalBreakdown = timeData.goalBreakdown || [];
+  const hasGoalBreakdown = goalBreakdown.length > 0;
+  
+  return (
+    <div className="border-t pt-4 mt-4">
+      <div className="flex items-start gap-4">
+        {/* Activity Rings */}
+        <div className="flex-shrink-0">
+          <MiniActivityRings
+            totalSeconds={timeData.totalSeconds}
+            companyGoalSeconds={timeData.companyGoalSeconds}
+            size={80}
+          />
+        </div>
+        
+        {/* Time Summary and Breakdown */}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 mb-2">
+            <BarChart3 className="h-4 w-4 text-muted-foreground" />
+            <p className="font-medium text-sm">Time Tracked</p>
+          </div>
+          
+          {/* Summary stats */}
+          <div className="flex gap-4 text-xs mb-2">
+            <div className="flex items-center gap-1">
+              <div className="w-2 h-2 rounded-full" style={{ backgroundColor: getProgressColor(timeData.totalSeconds, 8 * 3600) }} />
+              <span className="text-muted-foreground">Total:</span>
+              <span className="font-medium">{formatDuration(timeData.totalSeconds)}</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <div className="w-2 h-2 rounded-full" style={{ backgroundColor: getProgressColor(timeData.companyGoalSeconds, 4 * 3600) }} />
+              <span className="text-muted-foreground">Company:</span>
+              <span className="font-medium">{formatDuration(timeData.companyGoalSeconds)}</span>
+            </div>
+          </div>
+          
+          {/* Goal breakdown */}
+          {hasGoalBreakdown && (
+            <div className="space-y-1">
+              {goalBreakdown.slice(0, 3).map((item) => (
+                <div key={item.goalId} className="flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-1 min-w-0 flex-1">
+                    <Badge 
+                      variant="outline" 
+                      className={`text-[10px] px-1 py-0 ${
+                        item.priority === 'company' ? 'border-orange-500 text-orange-600' :
+                        item.priority === 'team' ? 'border-blue-500 text-blue-600' :
+                        'border-gray-500 text-gray-600'
+                      }`}
+                    >
+                      {item.priority === 'company' ? 'Co' : item.priority === 'team' ? 'Tm' : 'P'}
+                    </Badge>
+                    <span className="truncate text-muted-foreground">{item.goalTitle}</span>
+                  </div>
+                  <span className="font-medium ml-2 flex-shrink-0">{formatDuration(item.seconds)}</span>
+                </div>
+              ))}
+              {goalBreakdown.length > 3 && (
+                <p className="text-[10px] text-muted-foreground">
+                  +{goalBreakdown.length - 3} more goals
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const dailyPulseSchema = z.object({
   accomplishmentsYesterday: z.string().min(1, "Please describe what you accomplished yesterday"),
   accomplishmentGoalIds: z.array(z.string()).default([]),
@@ -936,6 +1194,12 @@ export default function DailyPulsePage() {
                             )}
                           </div>
                         )}
+                        
+                        {/* Time breakdown with Activity Rings */}
+                        <TeamMemberTimeBreakdown 
+                          userId={report.user?.id} 
+                          reportDate={format(new Date(report.reportDate), 'yyyy-MM-dd')}
+                        />
                       </CardContent>
                     </Card>
                   ))}
