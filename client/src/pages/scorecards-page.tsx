@@ -610,9 +610,18 @@ export default function ScorecardsPage() {
         profilePhotoPath: owner.profilePhotoPath,
       };
     }
-    // Fallback to team members if not found in company users
-    const teamMember = teamMembers.find(member => member.id === ownerId);
-    return teamMember || null;
+    // Fallback to team members if not found in company users yet
+    // teamMembers has userId field and nested user object
+    const teamMember = teamMembers.find((member: any) => member.userId === ownerId);
+    if (teamMember) {
+      return {
+        id: teamMember.userId,
+        name: teamMember.user?.name || teamMember.name,
+        username: teamMember.user?.username || teamMember.username,
+        profilePhotoPath: teamMember.user?.profilePhotoPath || teamMember.profilePhotoPath,
+      };
+    }
+    return null;
   };
   
   // New measurable form state
