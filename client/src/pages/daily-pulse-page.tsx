@@ -46,12 +46,21 @@ interface PendingMetric {
   needsUpdate: boolean;
 }
 
+interface CompletedTodo {
+  id: string;
+  title: string;
+  goalId: string | null;
+  goalTitle: string | null;
+  completedAt: string;
+}
+
 interface DailyPulseContext {
   yesterdayDate: string;
   todayStart: string;
   todayEnd: string;
   timeSummary: TimeSummary;
   pendingMetrics: PendingMetric[];
+  completedTodos: CompletedTodo[];
 }
 
 // Helper to format seconds as "Xh Ym"
@@ -336,6 +345,7 @@ function TeamMemberTimeBreakdown({ userId, reportDate }: { userId: string; repor
 const dailyPulseSchema = z.object({
   accomplishmentsYesterday: z.string().min(1, "Please describe what you accomplished yesterday"),
   accomplishmentGoalIds: z.array(z.string()).default([]),
+  completedTodoIds: z.array(z.string()).default([]),
   goalsToday: z.string().min(1, "Please describe your goals for today"),
   goalsTodayGoalIds: z.array(z.string()).default([]),
   isBlocked: z.boolean(),
@@ -455,6 +465,7 @@ export default function DailyPulsePage() {
     defaultValues: {
       accomplishmentsYesterday: "",
       accomplishmentGoalIds: [],
+      completedTodoIds: [],
       goalsToday: "",
       goalsTodayGoalIds: [],
       isBlocked: false,
@@ -677,6 +688,91 @@ export default function DailyPulsePage() {
                       </div>
                     </div>
                   ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Completed Todos Section */}
+          {!contextLoading && pulseContext && pulseContext.completedTodos && pulseContext.completedTodos.length > 0 && (
+            <Card className="mb-4">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="h-5 w-5 text-green-500" />
+                    <CardTitle className="text-lg" data-testid="title-completed-todos">Completed Yesterday</CardTitle>
+                  </div>
+                  <Badge variant="secondary" className="text-base font-semibold" data-testid="badge-completed-count">
+                    {pulseContext.completedTodos.length} task{pulseContext.completedTodos.length !== 1 ? 's' : ''}
+                  </Badge>
+                </div>
+                <CardDescription>
+                  {format(new Date(pulseContext.yesterdayDate), "EEEE, MMMM d")} - Select tasks to include in your report
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-0">
+                <div className="space-y-2">
+                  {pulseContext.completedTodos.map((todo) => {
+                    const isSelected = form.watch("completedTodoIds")?.includes(todo.id);
+                    return (
+                      <div 
+                        key={todo.id}
+                        className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
+                          isSelected ? 'bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800' : 'bg-card hover:bg-muted/50'
+                        }`}
+                        onClick={() => {
+                          const currentValue = form.getValues("completedTodoIds") || [];
+                          const newValue = currentValue.includes(todo.id)
+                            ? currentValue.filter((id: string) => id !== todo.id)
+                            : [...currentValue, todo.id];
+                          form.setValue("completedTodoIds", newValue);
+                        }}
+                        data-testid={`completed-todo-row-${todo.id}`}
+                      >
+                        <Checkbox
+                          checked={isSelected}
+                          onCheckedChange={() => {}}
+                          className="pointer-events-none"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium truncate flex items-center gap-2">
+                            <CheckCircle2 className="h-4 w-4 text-green-500 flex-shrink-0" />
+                            {todo.title}
+                          </div>
+                          {todo.goalTitle && (
+                            <div className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
+                              <Target className="h-3 w-3" />
+                              {todo.goalTitle}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex gap-2 mt-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      form.setValue("completedTodoIds", pulseContext.completedTodos.map(t => t.id));
+                    }}
+                    data-testid="button-select-all-todos"
+                  >
+                    Select All
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      form.setValue("completedTodoIds", []);
+                    }}
+                    data-testid="button-deselect-all-todos"
+                  >
+                    Clear Selection
+                  </Button>
                 </div>
               </CardContent>
             </Card>

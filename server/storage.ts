@@ -9216,6 +9216,68 @@ export class DatabaseStorage implements IStorage {
     // Return only items that need updating
     return results.filter(r => r.needsUpdate);
   }
+
+  async getUserCompletedTodosForDate(userId: string, date: Date): Promise<Array<{
+    id: string;
+    title: string;
+    goalId: string | null;
+    goalTitle: string | null;
+    completedAt: Date;
+  }>> {
+    // Get start and end of the specified date using UTC for consistency
+    const startOfDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 0, 0, 0, 0));
+    const endOfDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 23, 59, 59, 999));
+
+    // Query todoActivities for 'completed' actions by this user on the given date
+    const completedActivities = await db
+      .select({
+        activity: todoActivities,
+        todo: {
+          id: todos.id,
+          title: todos.title,
+          goalId: todos.goalId,
+        },
+        goal: {
+          id: goals.id,
+          title: goals.title,
+        }
+      })
+      .from(todoActivities)
+      .innerJoin(todos, eq(todoActivities.todoId, todos.id))
+      .leftJoin(goals, eq(todos.goalId, goals.id))
+      .where(
+        and(
+          eq(todoActivities.userId, userId),
+          eq(todoActivities.action, 'completed'),
+          gte(todoActivities.createdAt, startOfDay),
+          lte(todoActivities.createdAt, endOfDay)
+        )
+      )
+      .orderBy(desc(todoActivities.createdAt));
+
+    // Deduplicate by todo ID (in case the same todo was completed multiple times)
+    const uniqueTodos = new Map<string, {
+      id: string;
+      title: string;
+      goalId: string | null;
+      goalTitle: string | null;
+      completedAt: Date;
+    }>();
+
+    for (const entry of completedActivities) {
+      if (!uniqueTodos.has(entry.todo.id)) {
+        uniqueTodos.set(entry.todo.id, {
+          id: entry.todo.id,
+          title: entry.todo.title,
+          goalId: entry.goal?.id || null,
+          goalTitle: entry.goal?.title || null,
+          completedAt: entry.activity.createdAt!,
+        });
+      }
+    }
+
+    return Array.from(uniqueTodos.values());
+  }
 }
 
 export const storage = new DatabaseStorage();

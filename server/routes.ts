@@ -4667,7 +4667,7 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
-  // Daily Pulse context - combines yesterday's work summary and pending metrics
+  // Daily Pulse context - combines yesterday's work summary, pending metrics, and completed todos
   app.get("/api/daily-pulse/context", requireAuth, async (req, res, next) => {
     try {
       const userId = req.user!.id;
@@ -4678,10 +4678,11 @@ export function registerRoutes(app: Express): Server {
       const todayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
       const todayEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0));
       
-      // Fetch both datasets in parallel
-      const [timeSummary, pendingMetrics] = await Promise.all([
+      // Fetch all datasets in parallel
+      const [timeSummary, pendingMetrics, completedTodos] = await Promise.all([
         storage.getUserTimeSummaryForDate(userId, yesterday),
-        storage.getUserPendingDailyMetrics(userId)
+        storage.getUserPendingDailyMetrics(userId),
+        storage.getUserCompletedTodosForDate(userId, yesterday)
       ]);
       
       res.json({
@@ -4689,7 +4690,8 @@ export function registerRoutes(app: Express): Server {
         todayStart: todayStart.toISOString(),
         todayEnd: todayEnd.toISOString(),
         timeSummary,
-        pendingMetrics
+        pendingMetrics,
+        completedTodos
       });
     } catch (error) {
       next(error);
