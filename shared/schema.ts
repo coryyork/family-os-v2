@@ -202,6 +202,7 @@ export const dailyPulseReports = pgTable("daily_pulse_reports", {
   reportDate: timestamp("report_date").notNull(), // Date this report is for
   accomplishmentsYesterday: text("accomplishments_yesterday"),
   accomplishmentGoalIds: text("accomplishment_goal_ids").array().default([]), // Array of goal IDs
+  completedTodoIds: text("completed_todo_ids").array().default([]), // Array of todo IDs completed yesterday
   timeLoggedYesterday: integer("time_logged_yesterday").default(0), // Time in seconds
   goalsToday: text("goals_today"),
   goalsTodayGoalIds: text("goals_today_goal_ids").array().default([]), // Array of goal IDs
