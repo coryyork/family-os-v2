@@ -181,7 +181,7 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
 }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const [expandedMembers, setExpandedMembers] = useState<Set<string>>(new Set(['unassigned']));
+  const [expandedMilestones, setExpandedMilestones] = useState<Set<string>>(new Set());
 
   // DEFENSIVE: Ensure stats object has all required properties
   const safeStats = {
@@ -227,13 +227,13 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
   };
 
-  const toggleMemberExpanded = (memberId: string) => {
-    setExpandedMembers(prev => {
+  const toggleMilestoneExpanded = (goalId: string) => {
+    setExpandedMilestones(prev => {
       const newSet = new Set(prev);
-      if (newSet.has(memberId)) {
-        newSet.delete(memberId);
+      if (newSet.has(goalId)) {
+        newSet.delete(goalId);
       } else {
-        newSet.add(memberId);
+        newSet.add(goalId);
       }
       return newSet;
     });
@@ -321,39 +321,36 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
                   No goals found for this team
                 </div>
               ) : (
-                <>
+                <div className="space-y-6">
                   {/* Team members with goals */}
                   {membersWithGoals.map((member) => {
                     const memberGoals = goalsByMember[member.id] || [];
-                    const isExpanded = expandedMembers.has(member.id);
                     
                     return (
-                      <Collapsible 
-                        key={member.id} 
-                        open={isExpanded} 
-                        onOpenChange={() => toggleMemberExpanded(member.id)}
-                      >
-                        <CollapsibleTrigger className="w-full">
-                          <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg hover:bg-muted transition-colors">
-                            <div className="flex items-center gap-3">
-                              <Avatar className="h-8 w-8">
-                                <AvatarFallback className="text-xs bg-primary/10 text-primary">
-                                  {getUserInitials(member.name)}
-                                </AvatarFallback>
-                              </Avatar>
-                              <div className="text-left">
-                                <div className="font-medium">{member.name || 'Unknown'}</div>
-                                <div className="text-xs text-muted-foreground">
-                                  {memberGoals.length} goal{memberGoals.length !== 1 ? 's' : ''}
-                                </div>
-                              </div>
+                      <div key={member.id} className="space-y-3">
+                        {/* Owner Header */}
+                        <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+                          <Avatar className="h-8 w-8">
+                            <AvatarImage src={`/api/avatar/${member.id}`} alt={member.name || ''} />
+                            <AvatarFallback className="text-xs bg-primary/10 text-primary">
+                              {getUserInitials(member.name)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div>
+                            <div className="font-medium">{member.name || 'Unknown'}</div>
+                            <div className="text-xs text-muted-foreground">
+                              {memberGoals.length} goal{memberGoals.length !== 1 ? 's' : ''}
                             </div>
-                            <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                           </div>
-                        </CollapsibleTrigger>
-                        <CollapsibleContent>
-                          <div className="pl-11 pt-2 space-y-3">
-                            {memberGoals.map((goal) => (
+                        </div>
+                        
+                        {/* Goals directly displayed */}
+                        <div className="pl-4 space-y-3">
+                          {memberGoals.map((goal) => {
+                            const hasMilestones = (goal.milestones || []).length > 0;
+                            const isMilestoneExpanded = expandedMilestones.has(goal.id);
+                            
+                            return (
                               <div key={goal.id} className="border rounded-lg p-4" data-testid={`goal-${goal.id}`}>
                                 <div className="flex items-start justify-between mb-2">
                                   <div className="flex-1 pr-4">
@@ -402,43 +399,66 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
                                   )}
                                 </div>
 
-                                {/* Milestone Tracker */}
-                                <CompactMilestoneTracker milestones={goal.milestones || []} />
+                                {/* Expandable Milestone Tracker */}
+                                {hasMilestones && (
+                                  <Collapsible 
+                                    open={isMilestoneExpanded} 
+                                    onOpenChange={() => toggleMilestoneExpanded(goal.id)}
+                                  >
+                                    <CollapsibleTrigger className="w-full mt-3">
+                                      <div className="flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground transition-colors">
+                                        <ChevronDown className={`h-4 w-4 transition-transform ${isMilestoneExpanded ? 'rotate-180' : ''}`} />
+                                        <span>{goal.milestones?.length} milestone{goal.milestones?.length !== 1 ? 's' : ''}</span>
+                                        {!isMilestoneExpanded && (
+                                          <div className="flex-1 flex items-center gap-1 ml-2">
+                                            {(goal.milestones || []).map((m, idx) => (
+                                              <div 
+                                                key={m.id} 
+                                                className={`h-1.5 flex-1 rounded-full max-w-[30px] ${m.status === 'completed' ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'}`}
+                                              />
+                                            ))}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </CollapsibleTrigger>
+                                    <CollapsibleContent>
+                                      <CompactMilestoneTracker milestones={goal.milestones || []} />
+                                    </CollapsibleContent>
+                                  </Collapsible>
+                                )}
                               </div>
-                            ))}
-                          </div>
-                        </CollapsibleContent>
-                      </Collapsible>
+                            );
+                          })}
+                        </div>
+                      </div>
                     );
                   })}
 
                   {/* Unassigned goals */}
                   {hasUnassignedGoals && (
-                    <Collapsible 
-                      open={expandedMembers.has('unassigned')} 
-                      onOpenChange={() => toggleMemberExpanded('unassigned')}
-                    >
-                      <CollapsibleTrigger className="w-full">
-                        <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg hover:bg-muted transition-colors">
-                          <div className="flex items-center gap-3">
-                            <Avatar className="h-8 w-8">
-                              <AvatarFallback className="text-xs bg-gray-200 dark:bg-gray-700 text-gray-500">
-                                ?
-                              </AvatarFallback>
-                            </Avatar>
-                            <div className="text-left">
-                              <div className="font-medium text-muted-foreground">Unassigned</div>
-                              <div className="text-xs text-muted-foreground">
-                                {goalsByMember['unassigned'].length} goal{goalsByMember['unassigned'].length !== 1 ? 's' : ''}
-                              </div>
-                            </div>
+                    <div className="space-y-3">
+                      {/* Unassigned Header */}
+                      <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+                        <Avatar className="h-8 w-8">
+                          <AvatarFallback className="text-xs bg-gray-200 dark:bg-gray-700 text-gray-500">
+                            ?
+                          </AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <div className="font-medium text-muted-foreground">Unassigned</div>
+                          <div className="text-xs text-muted-foreground">
+                            {goalsByMember['unassigned'].length} goal{goalsByMember['unassigned'].length !== 1 ? 's' : ''}
                           </div>
-                          <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform ${expandedMembers.has('unassigned') ? 'rotate-180' : ''}`} />
                         </div>
-                      </CollapsibleTrigger>
-                      <CollapsibleContent>
-                        <div className="pl-11 pt-2 space-y-3">
-                          {goalsByMember['unassigned'].map((goal) => (
+                      </div>
+                      
+                      {/* Goals directly displayed */}
+                      <div className="pl-4 space-y-3">
+                        {goalsByMember['unassigned'].map((goal) => {
+                          const hasMilestones = (goal.milestones || []).length > 0;
+                          const isMilestoneExpanded = expandedMilestones.has(goal.id);
+                          
+                          return (
                             <div key={goal.id} className="border rounded-lg p-4" data-testid={`goal-${goal.id}`}>
                               <div className="flex items-start justify-between mb-2">
                                 <div className="flex-1 pr-4">
@@ -487,15 +507,40 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
                                 )}
                               </div>
 
-                              {/* Milestone Tracker */}
-                              <CompactMilestoneTracker milestones={goal.milestones || []} />
+                              {/* Expandable Milestone Tracker */}
+                              {hasMilestones && (
+                                <Collapsible 
+                                  open={isMilestoneExpanded} 
+                                  onOpenChange={() => toggleMilestoneExpanded(goal.id)}
+                                >
+                                  <CollapsibleTrigger className="w-full mt-3">
+                                    <div className="flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground transition-colors">
+                                      <ChevronDown className={`h-4 w-4 transition-transform ${isMilestoneExpanded ? 'rotate-180' : ''}`} />
+                                      <span>{goal.milestones?.length} milestone{goal.milestones?.length !== 1 ? 's' : ''}</span>
+                                      {!isMilestoneExpanded && (
+                                        <div className="flex-1 flex items-center gap-1 ml-2">
+                                          {(goal.milestones || []).map((m, idx) => (
+                                            <div 
+                                              key={m.id} 
+                                              className={`h-1.5 flex-1 rounded-full max-w-[30px] ${m.status === 'completed' ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'}`}
+                                            />
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </CollapsibleTrigger>
+                                  <CollapsibleContent>
+                                    <CompactMilestoneTracker milestones={goal.milestones || []} />
+                                  </CollapsibleContent>
+                                </Collapsible>
+                              )}
                             </div>
-                          ))}
-                        </div>
-                      </CollapsibleContent>
-                    </Collapsible>
+                          );
+                        })}
+                      </div>
+                    </div>
                   )}
-                </>
+                </div>
               )}
             </div>
           </ScrollArea>
