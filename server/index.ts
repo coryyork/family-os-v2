@@ -5,6 +5,7 @@ import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { recurringTodoScheduler } from "./recurring-todo-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
 import { ringChallengeScheduler } from "./ring-challenge-scheduler";
+import { seedTodoTemplates } from "./seed-templates";
 
 // Validate required environment variables before starting
 function validateEnvironment() {
@@ -197,6 +198,9 @@ async function startServer() {
     log('📡 Registering routes...');
     const server = await registerRoutes(app);
     log('✓ Routes registered successfully');
+    
+    // Seed default data (templates, etc.)
+    await seedTodoTemplates();
 
     // Serve SEO files (robots.txt, sitemap.xml) from public directory
     app.get('/robots.txt', (_req, res) => {
