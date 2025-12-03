@@ -2270,11 +2270,13 @@ export class DatabaseStorage implements IStorage {
       .where(eq(dailyPulseReports.userId, userId))
       .orderBy(desc(dailyPulseReports.reportDate));
 
-    // Collect all unique goal IDs from all reports
+    // Collect all unique goal IDs and todo IDs from all reports
     const allGoalIds = new Set<string>();
+    const allTodoIds = new Set<string>();
     reportsData.forEach(row => {
       row.report.accomplishmentGoalIds?.forEach(id => allGoalIds.add(id));
       row.report.goalsTodayGoalIds?.forEach(id => allGoalIds.add(id));
+      row.report.completedTodoIds?.forEach(id => allTodoIds.add(id));
     });
 
     // Fetch all goals at once
@@ -2287,11 +2289,33 @@ export class DatabaseStorage implements IStorage {
       goalsData.forEach(goal => goalsMap.set(goal.id, goal));
     }
 
+    // Fetch all todos with their goal info
+    const todosMap = new Map<string, { id: string; title: string; goalId: string | null; goalTitle: string | null }>();
+    if (allTodoIds.size > 0) {
+      const todosData = await db
+        .select({
+          todo: { id: todos.id, title: todos.title, goalId: todos.goalId },
+          goal: { id: goals.id, title: goals.title }
+        })
+        .from(todos)
+        .leftJoin(goals, eq(todos.goalId, goals.id))
+        .where(inArray(todos.id, Array.from(allTodoIds)));
+      todosData.forEach(row => {
+        todosMap.set(row.todo.id, {
+          id: row.todo.id,
+          title: row.todo.title,
+          goalId: row.goal?.id || null,
+          goalTitle: row.goal?.title || null
+        });
+      });
+    }
+
     return reportsData.map(row => ({
       ...row.report,
       team: row.team || undefined,
       accomplishmentGoals: row.report.accomplishmentGoalIds?.map(id => goalsMap.get(id)).filter(Boolean) || [],
       goalsTodayGoals: row.report.goalsTodayGoalIds?.map(id => goalsMap.get(id)).filter(Boolean) || [],
+      completedTodos: row.report.completedTodoIds?.map(id => todosMap.get(id)).filter(Boolean) || [],
       blockingIssue: row.blockingIssue || undefined
     })) as any;
   }
@@ -2322,11 +2346,13 @@ export class DatabaseStorage implements IStorage {
       .where(inArray(dailyPulseReports.teamId, teamIds))
       .orderBy(desc(dailyPulseReports.reportDate));
 
-    // Collect all unique goal IDs from all reports
+    // Collect all unique goal IDs and todo IDs from all reports
     const allGoalIds = new Set<string>();
+    const allTodoIds = new Set<string>();
     reportsData.forEach(row => {
       row.report.accomplishmentGoalIds?.forEach(id => allGoalIds.add(id));
       row.report.goalsTodayGoalIds?.forEach(id => allGoalIds.add(id));
+      row.report.completedTodoIds?.forEach(id => allTodoIds.add(id));
     });
 
     // Fetch all goals at once
@@ -2339,6 +2365,27 @@ export class DatabaseStorage implements IStorage {
       goalsData.forEach(goal => goalsMap.set(goal.id, goal));
     }
 
+    // Fetch all todos with their goal info
+    const todosMap = new Map<string, { id: string; title: string; goalId: string | null; goalTitle: string | null }>();
+    if (allTodoIds.size > 0) {
+      const todosData = await db
+        .select({
+          todo: { id: todos.id, title: todos.title, goalId: todos.goalId },
+          goal: { id: goals.id, title: goals.title }
+        })
+        .from(todos)
+        .leftJoin(goals, eq(todos.goalId, goals.id))
+        .where(inArray(todos.id, Array.from(allTodoIds)));
+      todosData.forEach(row => {
+        todosMap.set(row.todo.id, {
+          id: row.todo.id,
+          title: row.todo.title,
+          goalId: row.goal?.id || null,
+          goalTitle: row.goal?.title || null
+        });
+      });
+    }
+
     return reportsData.map(row => ({
       ...row.report,
       user: {
@@ -2349,6 +2396,7 @@ export class DatabaseStorage implements IStorage {
       team: row.team || undefined,
       accomplishmentGoals: row.report.accomplishmentGoalIds?.map(id => goalsMap.get(id)).filter(Boolean) || [],
       goalsTodayGoals: row.report.goalsTodayGoalIds?.map(id => goalsMap.get(id)).filter(Boolean) || [],
+      completedTodos: row.report.completedTodoIds?.map(id => todosMap.get(id)).filter(Boolean) || [],
       blockingIssue: row.blockingIssue || undefined
     })) as any;
   }

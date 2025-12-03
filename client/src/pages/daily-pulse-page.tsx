@@ -1138,6 +1138,29 @@ export default function DailyPulsePage() {
                               </div>
                             </div>
                           )}
+                          {report.completedTodos && report.completedTodos.length > 0 && (
+                            <div className="mt-3 p-3 bg-green-50 dark:bg-green-950/20 rounded-lg">
+                              <div className="flex items-center gap-2 mb-2">
+                                <CheckCircle2 className="h-4 w-4 text-green-500" />
+                                <p className="font-medium text-sm text-green-700 dark:text-green-400">
+                                  Completed Tasks ({report.completedTodos.length})
+                                </p>
+                              </div>
+                              <div className="space-y-1">
+                                {report.completedTodos.map((todo: any, index: number) => (
+                                  <div key={todo.id} className="flex items-center gap-2 text-sm" data-testid={`completed-todo-${report.id}-${index}`}>
+                                    <CheckCircle2 className="h-3 w-3 text-green-500 flex-shrink-0" />
+                                    <span className="flex-1 truncate">{todo.title}</span>
+                                    {todo.goalTitle && (
+                                      <Badge variant="outline" className="text-[10px] px-1">
+                                        {todo.goalTitle}
+                                      </Badge>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                           {report.timeLoggedYesterday > 0 && (
                             <p className="text-sm text-muted-foreground mt-1" data-testid={`text-time-logged-${report.id}`}>
                               Time logged: {(report.timeLoggedYesterday / 3600).toFixed(2)} hours
@@ -1246,6 +1269,29 @@ export default function DailyPulsePage() {
                                   <Badge key={goal.id} variant="outline" className="text-xs" data-testid={`badge-team-accomplishment-goal-${report.id}-${index}`}>
                                     {goal.title}
                                   </Badge>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          {report.completedTodos && report.completedTodos.length > 0 && (
+                            <div className="mt-3 p-3 bg-green-50 dark:bg-green-950/20 rounded-lg">
+                              <div className="flex items-center gap-2 mb-2">
+                                <CheckCircle2 className="h-4 w-4 text-green-500" />
+                                <p className="font-medium text-sm text-green-700 dark:text-green-400">
+                                  Completed Tasks ({report.completedTodos.length})
+                                </p>
+                              </div>
+                              <div className="space-y-1">
+                                {report.completedTodos.map((todo: any, index: number) => (
+                                  <div key={todo.id} className="flex items-center gap-2 text-sm" data-testid={`team-completed-todo-${report.id}-${index}`}>
+                                    <CheckCircle2 className="h-3 w-3 text-green-500 flex-shrink-0" />
+                                    <span className="flex-1 truncate">{todo.title}</span>
+                                    {todo.goalTitle && (
+                                      <Badge variant="outline" className="text-[10px] px-1">
+                                        {todo.goalTitle}
+                                      </Badge>
+                                    )}
+                                  </div>
                                 ))}
                               </div>
                             </div>
