@@ -38,6 +38,10 @@ export function VoiceAssistant() {
   const isMutedRef = useRef<boolean>(false); // Ref to track mute state for audio processor callback
   const isSpeakingRef = useRef<boolean>(false); // Ref to track AI speaking state for audio processor callback
   const sessionReadyRef = useRef<boolean>(false); // Track when OpenAI session is fully configured
+  const reconnectAttemptRef = useRef<number>(0); // Track reconnection attempts
+  const maxReconnectAttempts = 3;
+  const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const sessionStartTimeRef = useRef<number>(Date.now());
   
   // Helper to update both state and ref for isSpeaking
   const updateIsSpeaking = (value: boolean) => {
@@ -80,6 +84,10 @@ export function VoiceAssistant() {
   const initializeVoiceChat = async () => {
     try {
       setError(null);
+      
+      // Reset session tracking
+      sessionStartTimeRef.current = Date.now();
+      reconnectAttemptRef.current = 0;
       
       // iOS requires AudioContext to be created from user gesture
       if (isMobileDevice) {
@@ -310,10 +318,22 @@ export function VoiceAssistant() {
       try {
         const data = JSON.parse(event.data);
         
+        // Handle heartbeat ping from server - respond with pong
+        if (data.type === 'ping') {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'pong', timestamp: data.timestamp }));
+            const sessionDuration = Math.floor((Date.now() - sessionStartTimeRef.current) / 1000);
+            console.log(`💓 Heartbeat pong sent (session: ${sessionDuration}s)`);
+          }
+          return;
+        }
+        
         if (data.type === 'session_ready') {
           // Server confirms OpenAI session is fully configured
           // Add small delay to ensure full bidirectional audio pipeline is established
           console.log('✅ Session ready - enabling audio input in 200ms...');
+          // Reset reconnection attempts on successful session
+          reconnectAttemptRef.current = 0;
           setTimeout(() => {
             sessionReadyRef.current = true;
             console.log('🎤 Audio input now enabled');
@@ -358,7 +378,8 @@ export function VoiceAssistant() {
     };
     
     ws.onclose = (event) => {
-      console.log("Voice WebSocket disconnected", event.code, event.reason);
+      const sessionDuration = Math.floor((Date.now() - sessionStartTimeRef.current) / 1000);
+      console.log(`Voice WebSocket disconnected (code: ${event.code}, reason: ${event.reason || 'none'}, duration: ${sessionDuration}s)`);
       isConnectingRef.current = false;
       sessionReadyRef.current = false; // Reset session ready flag
       setVoiceConnected(false);
@@ -379,6 +400,39 @@ export function VoiceAssistant() {
             : "Could not connect. Please refresh the page and try again.";
           setError(errorMsg);
         }
+        return;
+      }
+      
+      // Connection was established but dropped unexpectedly - attempt auto-reconnect
+      // Code 1000 = normal closure (user clicked stop), don't reconnect
+      // Code 1001 = going away (page navigation), don't reconnect
+      const isNormalClosure = event.code === 1000 || event.code === 1001;
+      
+      if (!isNormalClosure && reconnectAttemptRef.current < maxReconnectAttempts) {
+        reconnectAttemptRef.current++;
+        const delay = Math.min(1000 * reconnectAttemptRef.current, 3000); // 1s, 2s, 3s backoff
+        console.log(`🔄 Connection dropped unexpectedly. Auto-reconnecting in ${delay}ms (attempt ${reconnectAttemptRef.current}/${maxReconnectAttempts})...`);
+        
+        setError(`Reconnecting... (${reconnectAttemptRef.current}/${maxReconnectAttempts})`);
+        
+        // Clear any existing reconnect timeout
+        if (reconnectTimeoutRef.current) {
+          clearTimeout(reconnectTimeoutRef.current);
+        }
+        
+        reconnectTimeoutRef.current = setTimeout(() => {
+          // Reset connection flag and reconnect
+          wsRef.current = null;
+          sessionStartTimeRef.current = Date.now(); // Reset session start time
+          connectWebSocket();
+        }, delay);
+      } else if (!isNormalClosure) {
+        // Max reconnect attempts reached
+        console.log(`❌ Max reconnection attempts (${maxReconnectAttempts}) reached`);
+        const errorMsg = isMobileDevice
+          ? "Connection lost. Tap Stop and try again."
+          : "Connection lost after multiple attempts. Please try again.";
+        setError(errorMsg);
       }
     };
     
@@ -438,6 +492,15 @@ export function VoiceAssistant() {
   
   const cleanupSync = () => {
     console.log('🧹 Starting IMMEDIATE voice assistant cleanup...');
+    
+    // Clear any pending reconnect timeout
+    if (reconnectTimeoutRef.current) {
+      clearTimeout(reconnectTimeoutRef.current);
+      reconnectTimeoutRef.current = null;
+    }
+    
+    // Reset reconnect attempts
+    reconnectAttemptRef.current = 0;
     
     // Stop all active audio sources IMMEDIATELY
     stopAllAudio();

@@ -15,6 +15,9 @@ interface VoiceSession {
   clientWs: WebSocket;
   openaiWs: WebSocket | null;
   hasActiveResponse: boolean; // Track if AI is currently generating a response
+  heartbeatInterval: NodeJS.Timeout | null; // Heartbeat to keep connection alive
+  lastPongTime: number; // Track last pong received from client
+  sessionStartTime: number; // Track when session started for logging
 }
 
 const activeSessions = new Map<string, VoiceSession>();
@@ -257,10 +260,50 @@ export async function handleVoiceWebSocket(clientWs: WebSocket, request: any, us
     userTimezone,
     clientWs,
     openaiWs: null,
-    hasActiveResponse: false
+    hasActiveResponse: false,
+    heartbeatInterval: null,
+    lastPongTime: Date.now(),
+    sessionStartTime: Date.now()
   };
   
   activeSessions.set(sessionId, session);
+  
+  // Start heartbeat to keep connection alive (every 25 seconds to stay under typical 30s proxy timeouts)
+  const HEARTBEAT_INTERVAL_MS = 25000;
+  const HEARTBEAT_TIMEOUT_MS = 35000; // If no pong received in this time, consider connection dead
+  
+  session.heartbeatInterval = setInterval(() => {
+    const now = Date.now();
+    const sessionDuration = Math.floor((now - session.sessionStartTime) / 1000);
+    
+    // Check if client has responded to previous heartbeat
+    if (now - session.lastPongTime > HEARTBEAT_TIMEOUT_MS) {
+      console.log(`⚠️ Voice session ${sessionId}: No heartbeat response in ${HEARTBEAT_TIMEOUT_MS}ms, closing connection (session duration: ${sessionDuration}s)`);
+      cleanupSession(sessionId, session);
+      return;
+    }
+    
+    // Send heartbeat ping to client
+    if (clientWs.readyState === WebSocket.OPEN) {
+      clientWs.send(JSON.stringify({ type: 'ping', timestamp: now }));
+      console.log(`💓 Voice session ${sessionId}: Heartbeat sent (session duration: ${sessionDuration}s)`);
+    }
+  }, HEARTBEAT_INTERVAL_MS);
+  
+  // Helper function to cleanup session
+  const cleanupSession = (id: string, sess: VoiceSession) => {
+    if (sess.heartbeatInterval) {
+      clearInterval(sess.heartbeatInterval);
+      sess.heartbeatInterval = null;
+    }
+    if (sess.openaiWs?.readyState === WebSocket.OPEN) {
+      sess.openaiWs.close();
+    }
+    if (sess.clientWs.readyState === WebSocket.OPEN) {
+      sess.clientWs.close();
+    }
+    activeSessions.delete(id);
+  };
   
   try {
     const [knowledgeBaseContext, aiSettings] = await Promise.all([
@@ -543,6 +586,14 @@ CONVERSATION GUIDELINES:
       try {
         const message = JSON.parse(data.toString());
         
+        // Handle heartbeat pong from client
+        if (message.type === 'pong') {
+          session.lastPongTime = Date.now();
+          const sessionDuration = Math.floor((session.lastPongTime - session.sessionStartTime) / 1000);
+          console.log(`💓 Voice session ${sessionId}: Pong received (session duration: ${sessionDuration}s)`);
+          return; // Don't forward pong to OpenAI
+        }
+        
         if (openaiWs.readyState === WebSocket.OPEN) {
           openaiWs.send(JSON.stringify(message));
         }
@@ -551,8 +602,16 @@ CONVERSATION GUIDELINES:
       }
     });
     
-    clientWs.on('close', () => {
-      console.log(`🔌 Voice WebSocket disconnected for user ${userId}`);
+    clientWs.on('close', (code, reason) => {
+      const sessionDuration = Math.floor((Date.now() - session.sessionStartTime) / 1000);
+      console.log(`🔌 Voice WebSocket disconnected for user ${userId} (code: ${code}, reason: ${reason?.toString() || 'none'}, duration: ${sessionDuration}s)`);
+      
+      // Clean up heartbeat interval
+      if (session.heartbeatInterval) {
+        clearInterval(session.heartbeatInterval);
+        session.heartbeatInterval = null;
+      }
+      
       if (openaiWs.readyState === WebSocket.OPEN) {
         openaiWs.close();
       }
@@ -560,7 +619,15 @@ CONVERSATION GUIDELINES:
     });
     
     clientWs.on('error', (error) => {
-      console.error('Client WebSocket error:', error);
+      const sessionDuration = Math.floor((Date.now() - session.sessionStartTime) / 1000);
+      console.error(`Client WebSocket error (session duration: ${sessionDuration}s):`, error);
+      
+      // Clean up heartbeat interval
+      if (session.heartbeatInterval) {
+        clearInterval(session.heartbeatInterval);
+        session.heartbeatInterval = null;
+      }
+      
       if (openaiWs.readyState === WebSocket.OPEN) {
         openaiWs.close();
       }
