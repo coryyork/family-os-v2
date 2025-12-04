@@ -23,7 +23,14 @@ import {
   Lock,
   Globe,
   Repeat,
-  Headphones
+  Headphones,
+  Activity,
+  Lightbulb,
+  Video,
+  Building2,
+  Wallet,
+  Mail,
+  Search
 } from "lucide-react";
 
 export default function FeaturesPage() {
@@ -70,11 +77,35 @@ export default function FeaturesPage() {
       title: "Scorecard",
       description: "Monitor key metrics across daily, weekly, monthly, quarterly, and annual periods.",
       features: [
-        "Customizable metrics for each team",
+        "Cross-team metric ownership - any user can own metrics on any team's scorecard",
         "Automatic period rollups (daily → weekly → monthly → quarterly → annual)",
         "Visual indicators for on-track vs. off-track metrics",
-        "Historical trend analysis",
-        "Export capabilities for reporting",
+        "Pulse metrics with auto-calculations",
+        "Historical trend analysis and reporting",
+      ]
+    },
+    {
+      icon: <Activity className="h-8 w-8" />,
+      title: "Activity Ring Challenges",
+      description: "Apple Watch-style productivity rings with team challenges to gamify goal achievement.",
+      features: [
+        "Nested rings visualization for progress tracking",
+        "Team-based challenges to boost engagement",
+        "Daily, weekly, and monthly ring completions",
+        "Leaderboards and achievement badges",
+        "Gamified accountability with rewards",
+      ]
+    },
+    {
+      icon: <MessageSquare className="h-8 w-8" />,
+      title: "Daily Pulse",
+      description: "Smart daily check-ins with AI-powered form pre-fill based on yesterday's activity.",
+      features: [
+        "Intelligent form pre-fill suggests accomplishments and goals",
+        "Team Reports showing work from all colleagues who share a team",
+        "Inline metric editing during check-ins",
+        "Accomplishment tracking linked to goals",
+        "Blocker identification with issue linking",
       ]
     },
     {
@@ -95,10 +126,58 @@ export default function FeaturesPage() {
       description: "Never miss a deadline with powerful task management and smart scheduling.",
       features: [
         "Recurring todos with flexible scheduling",
+        "File attachments up to 25MB with object storage",
+        "Searchable goal/issue assignment from todo details",
         "Priority levels and due dates",
-        "Task dependencies and subtasks",
-        "Assignment to team members",
-        "Email integration for quick todo creation",
+        "Email-to-todo creation via SendGrid integration",
+      ]
+    },
+    {
+      icon: <Lightbulb className="h-8 w-8" />,
+      title: "Todo Templates Library",
+      description: "Specialized tools to supercharge your todos with frameworks and AI-powered research.",
+      features: [
+        "ICE Framework for collaborative brainstorming with Impact/Confidence/Ease scoring",
+        "AI Research Agent for web research with Perplexity API and citations",
+        "Meeting Notes template for structured note-taking",
+        "Metric Tracker for embedded metric monitoring",
+        "AI Prompt Assistant for task-specific AI help",
+      ]
+    },
+    {
+      icon: <Clock className="h-8 w-8" />,
+      title: "Time Tracking",
+      description: "Apple Watch-style TimeBoxing widget with nested rings visualization.",
+      features: [
+        "Start/stop timers for real-time tracking",
+        "Manual time entry for flexibility",
+        "Nested rings visualization on My Day Zero",
+        "Detailed timesheet analytics",
+        "Project and task allocation reports",
+      ]
+    },
+    {
+      icon: <Video className="h-8 w-8" />,
+      title: "Video Conferencing",
+      description: "Built-in Daily.co video meetings with personal rooms and recording capabilities.",
+      features: [
+        "Personal meeting rooms for each user",
+        "Recording with cloud storage",
+        "Transcription with synchronized playback",
+        "Screen sharing and collaboration",
+        "Integrated with meeting management",
+      ]
+    },
+    {
+      icon: <GitBranch className="h-8 w-8" />,
+      title: "Process Mapping",
+      description: "Visual workflow tool for documenting and optimizing business processes.",
+      features: [
+        "Visual stage-based process diagrams",
+        "Seat ownership for accountability",
+        "Multi-team process mapping",
+        "Pre-built templates for common workflows",
+        "AI-powered process creation and management",
       ]
     },
     {
@@ -114,51 +193,39 @@ export default function FeaturesPage() {
       ]
     },
     {
+      icon: <Building2 className="h-8 w-8" />,
+      title: "Multi-Organization Support",
+      description: "Manage multiple companies with a single login and seamless switching.",
+      features: [
+        "Create and manage multiple organizations",
+        "Single email/login for all companies",
+        "Seamless organization switching via sidebar",
+        "Full data isolation between organizations",
+        "Role-based access per organization",
+      ]
+    },
+    {
       icon: <Zap className="h-8 w-8" />,
       title: "AI Assistant",
-      description: "Get intelligent help with planning, notes, and task prioritization using AI.",
+      description: "Cross-team knowledge search with real-time updates and AI-powered features.",
       features: [
-        "Smart goal setting assistance",
-        "Automated meeting notes and summaries",
-        "Task prioritization recommendations",
-        "Natural language queries",
+        "Cross-team knowledge search",
+        "Real-time updates via WebSockets",
+        "AI-powered process map creation",
+        "Ownership-based access control",
         "Context-aware suggestions",
       ]
     },
     {
       icon: <Calendar className="h-8 w-8" />,
-      title: "Calendar",
-      description: "Integrated calendar with scheduling and time zone management for distributed teams.",
+      title: "Calendar Integration",
+      description: "Read-only Google Calendar integration with world clock for distributed teams.",
       features: [
-        "Integrated calendar view",
-        "Google Calendar integration",
+        "Read-only Google Calendar display",
         "World clock for distributed teams",
-        "Meeting scheduling",
+        "Schedule visibility alongside tasks",
+        "Meeting scheduling coordination",
         "Time zone coordination",
-      ]
-    },
-    {
-      icon: <FileText className="h-8 w-8" />,
-      title: "Knowledge Base",
-      description: "Centralized documentation and knowledge sharing for your entire organization.",
-      features: [
-        "Centralized document repository",
-        "Team knowledge sharing",
-        "Search and discovery",
-        "Version control",
-        "Organized by topics and categories",
-      ]
-    },
-    {
-      icon: <Users className="h-8 w-8" />,
-      title: "Team Collaboration",
-      description: "Foster seamless collaboration with real-time updates and shared resources.",
-      features: [
-        "Real-time team updates",
-        "Shared resources and documents",
-        "Team member directories",
-        "Cross-team visibility",
-        "Activity feeds and notifications",
       ]
     },
     {
@@ -171,6 +238,18 @@ export default function FeaturesPage() {
         "Automatic section transitions",
         "Meeting notes and action items",
         "Attendee tracking and participation",
+      ]
+    },
+    {
+      icon: <Wallet className="h-8 w-8" />,
+      title: "Apple Wallet Integration",
+      description: "Day Zero pass for iPhone with push notifications for key updates.",
+      features: [
+        "Add Day Zero pass to Apple Wallet",
+        "Push notifications for comment mentions",
+        "Alerts for todo assignments and reassignments",
+        "Quick access from lock screen",
+        "Secure certificate-based authentication",
       ]
     },
     {
@@ -196,22 +275,27 @@ export default function FeaturesPage() {
     {
       icon: <Bell className="h-6 w-6" />,
       title: "Smart Notifications",
-      description: "Stay informed with intelligent notifications for deadlines, updates, and mentions.",
+      description: "Apple Wallet push notifications for mentions, assignments, and key updates.",
     },
     {
-      icon: <Clock className="h-6 w-6" />,
-      title: "Time Tracking",
-      description: "Built-in timesheet functionality to track hours across projects and tasks.",
+      icon: <Activity className="h-6 w-6" />,
+      title: "Gamified Productivity",
+      description: "Activity Ring Challenges with team competitions and achievement rewards.",
     },
     {
-      icon: <MessageSquare className="h-6 w-6" />,
-      title: "AI Assistant",
-      description: "Get help with goal setting, meeting notes, and task prioritization using AI.",
+      icon: <Search className="h-6 w-6" />,
+      title: "AI Research Agent",
+      description: "Web research powered by Perplexity API with citation support in todo templates.",
     },
     {
-      icon: <Globe className="h-6 w-6" />,
-      title: "World Clock",
-      description: "Coordinate across time zones with integrated world clock for distributed teams.",
+      icon: <Building2 className="h-6 w-6" />,
+      title: "Multi-Organization",
+      description: "Manage multiple companies with a single login and seamless switching.",
+    },
+    {
+      icon: <Mail className="h-6 w-6" />,
+      title: "Email-to-Todo",
+      description: "Forward emails to automatically create todos with SendGrid inbound parsing.",
     },
     {
       icon: <Repeat className="h-6 w-6" />,
@@ -221,12 +305,7 @@ export default function FeaturesPage() {
     {
       icon: <Lock className="h-6 w-6" />,
       title: "Enterprise Security",
-      description: "Bank-level encryption, role-based access control, and secure authentication.",
-    },
-    {
-      icon: <GitBranch className="h-6 w-6" />,
-      title: "Knowledge Base",
-      description: "Centralized documentation and knowledge sharing for your entire organization.",
+      description: "Role-based access control, data isolation, and secure session-based authentication.",
     },
   ];
 
@@ -234,8 +313,8 @@ export default function FeaturesPage() {
     <>
       <SEOHead
         title="Features - DayZero Team Management Platform & Tools"
-        description="Comprehensive features: goal tracking, scorecards, todos, issue resolution, meeting tools, and team collaboration. Everything your team needs in one platform."
-        keywords="team management features, goal tracking software, OKR features, scorecard software, todo management system, issue tracking features, meeting management tools, team collaboration platform"
+        description="Comprehensive features: goal tracking, scorecards, activity ring challenges, AI-powered daily pulse, todo templates with ICE framework, video conferencing, process mapping, and multi-organization support."
+        keywords="team management features, goal tracking software, OKR features, scorecard software, activity ring challenges, todo templates, ICE framework, AI research agent, video conferencing, process mapping, multi-organization, apple wallet integration, daily pulse, team collaboration platform"
         structuredData={featurePageSchema}
         url="https://dayzero.team/features"
       />

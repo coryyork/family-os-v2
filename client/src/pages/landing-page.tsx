@@ -17,7 +17,14 @@ import {
   LogIn,
   Headphones,
   Clock,
-  MessageSquare
+  MessageSquare,
+  Activity,
+  Lightbulb,
+  Building2,
+  Wallet,
+  Video,
+  GitBranch,
+  Mail
 } from "lucide-react";
 import heroImage from "@assets/stock_images/diverse_team_collabo_65148d16.jpg";
 import meetingImage from "@assets/stock_images/business_team_meetin_f5469ec8.jpg";
@@ -64,6 +71,12 @@ export default function LandingPage() {
       "Time Tracking",
       "Daily Pulse Check-ins",
       "Accountability Charts",
+      "Activity Ring Challenges",
+      "Todo Templates Library",
+      "Video Conferencing",
+      "Process Mapping",
+      "Multi-Organization Support",
+      "Apple Wallet Integration",
       "Limitless AI Integration"
     ]
   };
@@ -76,7 +89,12 @@ export default function LandingPage() {
     {
       icon: <BarChart3 className="h-6 w-6" />,
       title: "Scorecard",
-      description: "Monitor key metrics with daily, weekly, and quarterly scorecards that keep your team aligned.",
+      description: "Monitor key metrics with daily, weekly, and quarterly scorecards. Any user can own metrics on any team's scorecard.",
+    },
+    {
+      icon: <Activity className="h-6 w-6" />,
+      title: "Activity Ring Challenges",
+      description: "Apple Watch-style productivity rings with team challenges to gamify goal achievement and boost engagement.",
     },
     {
       icon: <FileText className="h-6 w-6" />,
@@ -86,17 +104,32 @@ export default function LandingPage() {
     {
       icon: <CheckCircle2 className="h-6 w-6" />,
       title: "Todo Management",
-      description: "Never miss a deadline with powerful task management and recurring todo support.",
+      description: "Never miss a deadline with powerful task management, recurring todos, and file attachments.",
+    },
+    {
+      icon: <Lightbulb className="h-6 w-6" />,
+      title: "Todo Templates Library",
+      description: "Specialized tools like ICE Framework for brainstorming, AI Research Agent for web research, and Metric Tracker.",
     },
     {
       icon: <Clock className="h-6 w-6" />,
       title: "Time Tracking",
-      description: "Track time spent on tasks with start/stop timers, manual entries, and detailed timesheet analytics.",
+      description: "Apple Watch-style TimeBoxing widget with nested rings visualization and manual time entry.",
     },
     {
       icon: <MessageSquare className="h-6 w-6" />,
       title: "Daily Pulse",
-      description: "Stay accountable with daily check-ins tracking accomplishments, goals, and blockers.",
+      description: "Smart daily check-ins with AI-powered form pre-fill that suggests accomplishments and goals based on yesterday's activity.",
+    },
+    {
+      icon: <Video className="h-6 w-6" />,
+      title: "Video Conferencing",
+      description: "Built-in video meetings with personal rooms, recording, and transcription with synchronized playback.",
+    },
+    {
+      icon: <GitBranch className="h-6 w-6" />,
+      title: "Process Mapping",
+      description: "Visual workflow tool with seat ownership, multi-team mapping, templates, and detailed stage management.",
     },
     {
       icon: <Users className="h-6 w-6" />,
@@ -104,29 +137,34 @@ export default function LandingPage() {
       description: "Define roles, responsibilities, and organizational structure with visual accountability charts.",
     },
     {
+      icon: <Building2 className="h-6 w-6" />,
+      title: "Multi-Organization",
+      description: "Manage multiple companies with a single login. Switch between organizations seamlessly with full data isolation.",
+    },
+    {
       icon: <Zap className="h-6 w-6" />,
       title: "AI Assistant",
-      description: "Get intelligent help with goal setting, meeting notes, and task prioritization using AI.",
+      description: "Cross-team knowledge search, real-time updates, and AI-powered process map creation with ownership-based access.",
     },
     {
       icon: <Calendar className="h-6 w-6" />,
-      title: "Calendar",
-      description: "Integrated calendar and scheduling to keep everyone on the same page.",
+      title: "Google Calendar",
+      description: "Read-only Google Calendar integration to view your schedule alongside tasks and meetings.",
     },
     {
-      icon: <FileText className="h-6 w-6" />,
-      title: "Knowledge Base",
-      description: "Centralized documentation and knowledge sharing for your entire organization.",
-    },
-    {
-      icon: <Users className="h-6 w-6" />,
-      title: "Team Collaboration",
-      description: "Bring your team together with real-time updates, shared resources, and seamless communication.",
+      icon: <Mail className="h-6 w-6" />,
+      title: "Email-to-Todo",
+      description: "Forward emails to create todos automatically. SendGrid integration for seamless task capture.",
     },
     {
       icon: <Calendar className="h-6 w-6" />,
       title: "Meeting Management",
       description: "Run effective meetings with structured agendas and automatic content display.",
+    },
+    {
+      icon: <Wallet className="h-6 w-6" />,
+      title: "Apple Wallet Pass",
+      description: "Day Zero pass for iPhone with push notifications for mentions, todo assignments, and updates.",
     },
     {
       icon: <Headphones className="h-6 w-6" />,
@@ -162,8 +200,8 @@ export default function LandingPage() {
     <>
       <SEOHead
         title="DayZero - Team Management Platform | Drive Performance"
-        description="Team management platform with goal tracking, scorecards, todos, issue resolution, and meetings. Drive team performance and achieve breakthrough results today."
-        keywords="team management software, goal tracking, OKR software, team productivity tools, project management, todo management, issue tracking, meeting management, scorecard analytics, team collaboration"
+        description="Team management platform with goal tracking, activity ring challenges, AI-powered daily pulse, todo templates with ICE framework, video conferencing, process mapping, and multi-organization support. Drive team performance today."
+        keywords="team management software, goal tracking, OKR software, activity ring challenges, todo templates, ICE framework, AI research agent, video conferencing, process mapping, multi-organization, apple wallet, daily pulse, scorecard analytics, team collaboration"
         structuredData={organizationSchema}
         url="https://dayzero.team"
       />
