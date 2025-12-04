@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Camera, User, Loader2, Bot, Calendar, Info, Copy, Check, Mic, RefreshCw } from "lucide-react";
+import { Camera, User, Loader2, Bot, Calendar, Info, Copy, Check, Mic, RefreshCw, Building2, Globe } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { Team } from "@shared/schema";
@@ -39,6 +39,37 @@ interface GoogleCalendarItem {
   primary?: boolean;
   accessRole?: string;
 }
+
+interface OrganizationSettings {
+  id: string;
+  name: string;
+  timezone: string;
+}
+
+const COMMON_TIMEZONES = [
+  { value: "America/New_York", label: "Eastern Time (US & Canada)" },
+  { value: "America/Chicago", label: "Central Time (US & Canada)" },
+  { value: "America/Denver", label: "Mountain Time (US & Canada)" },
+  { value: "America/Los_Angeles", label: "Pacific Time (US & Canada)" },
+  { value: "America/Anchorage", label: "Alaska" },
+  { value: "Pacific/Honolulu", label: "Hawaii" },
+  { value: "America/Phoenix", label: "Arizona (no DST)" },
+  { value: "America/Toronto", label: "Toronto" },
+  { value: "America/Vancouver", label: "Vancouver" },
+  { value: "Europe/London", label: "London" },
+  { value: "Europe/Paris", label: "Paris" },
+  { value: "Europe/Berlin", label: "Berlin" },
+  { value: "Europe/Amsterdam", label: "Amsterdam" },
+  { value: "Asia/Tokyo", label: "Tokyo" },
+  { value: "Asia/Shanghai", label: "Shanghai" },
+  { value: "Asia/Singapore", label: "Singapore" },
+  { value: "Asia/Dubai", label: "Dubai" },
+  { value: "Asia/Kolkata", label: "India" },
+  { value: "Australia/Sydney", label: "Sydney" },
+  { value: "Australia/Melbourne", label: "Melbourne" },
+  { value: "Pacific/Auckland", label: "Auckland" },
+  { value: "UTC", label: "UTC" },
+];
 
 export default function SettingsPage() {
   const { user } = useAuth();
@@ -309,6 +340,35 @@ export default function SettingsPage() {
     queryKey: ["/api/limitless/settings"],
   });
 
+  // Organization settings (only for company admins)
+  const isCompanyAdmin = user?.role === "company_admin";
+  
+  const { data: orgSettings, isLoading: orgSettingsLoading } = useQuery<OrganizationSettings>({
+    queryKey: ["/api/organization/settings"],
+    enabled: isCompanyAdmin,
+  });
+
+  const updateOrgSettings = useMutation({
+    mutationFn: async (data: { timezone: string }) => {
+      const response = await apiRequest("PATCH", "/api/organization/settings", data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/organization/settings"] });
+      toast({
+        title: "Settings Updated",
+        description: "Organization timezone has been updated. Daily reminders will now be sent at 7 AM in this timezone.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to update settings",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Update connection status when data changes
   useEffect(() => {
     if (limitlessStatus) {
@@ -539,6 +599,67 @@ export default function SettingsPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Organization Settings - Only for company admins */}
+      {isCompanyAdmin && (
+        <Card className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Building2 className="h-5 w-5" />
+              Organization Settings
+            </CardTitle>
+            <CardDescription>
+              Configure settings that apply to your entire organization
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {orgSettingsLoading ? (
+              <div className="flex items-center gap-2">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span className="text-sm text-muted-foreground">Loading settings...</span>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label className="flex items-center gap-2">
+                    <Globe className="h-4 w-4" />
+                    Organization Timezone
+                  </Label>
+                  <p className="text-xs text-muted-foreground mb-2">
+                    This timezone is used for daily metric reminders and activity ring challenge evaluations. 
+                    Team members will receive their morning reminders at 7 AM in this timezone.
+                  </p>
+                  <Select
+                    value={orgSettings?.timezone || "America/New_York"}
+                    onValueChange={(value) => updateOrgSettings.mutate({ timezone: value })}
+                    disabled={updateOrgSettings.isPending}
+                  >
+                    <SelectTrigger 
+                      className="w-full max-w-md bg-slate-800/50 border-slate-600"
+                      data-testid="select-org-timezone"
+                    >
+                      <SelectValue placeholder="Select timezone" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {COMMON_TIMEZONES.map((tz) => (
+                        <SelectItem key={tz.value} value={tz.value} data-testid={`timezone-option-${tz.value}`}>
+                          {tz.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {updateOrgSettings.isPending && (
+                    <p className="text-xs text-blue-400 flex items-center gap-1">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      Saving...
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* AI Assistant Settings */}
       <Card className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50">

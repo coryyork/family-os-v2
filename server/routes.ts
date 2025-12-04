@@ -476,6 +476,71 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get organization settings (timezone, etc.) - only for company admins
+  app.get("/api/organization/settings", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const userRole = req.user!.role;
+      
+      // Only company admins can view organization settings
+      if (userRole !== "company_admin") {
+        return res.status(403).json({ message: "Only company admins can view organization settings" });
+      }
+      
+      const company = await db.select().from(companies).where(eq(companies.id, companyId)).limit(1);
+      
+      if (company.length === 0) {
+        return res.status(404).json({ message: "Company not found" });
+      }
+      
+      res.json({
+        id: company[0].id,
+        name: company[0].name,
+        timezone: company[0].timezone || "America/New_York",
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update organization settings - only for company admins
+  app.patch("/api/organization/settings", requireAuth, async (req, res, next) => {
+    try {
+      const companyId = req.user!.companyId;
+      const userRole = req.user!.role;
+      
+      // Only company admins can update organization settings
+      if (userRole !== "company_admin") {
+        return res.status(403).json({ message: "Only company admins can update organization settings" });
+      }
+      
+      const { timezone } = req.body;
+      
+      if (timezone) {
+        // Validate timezone is a valid IANA timezone
+        try {
+          Intl.DateTimeFormat(undefined, { timeZone: timezone });
+        } catch (e) {
+          return res.status(400).json({ message: "Invalid timezone" });
+        }
+      }
+      
+      await db.update(companies)
+        .set({ timezone })
+        .where(eq(companies.id, companyId));
+      
+      const updatedCompany = await db.select().from(companies).where(eq(companies.id, companyId)).limit(1);
+      
+      res.json({
+        id: updatedCompany[0].id,
+        name: updatedCompany[0].name,
+        timezone: updatedCompany[0].timezone || "America/New_York",
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Teams - filtered by user's currently active company for multi-org isolation
   app.get("/api/teams", requireAuth, async (req, res, next) => {
     try {

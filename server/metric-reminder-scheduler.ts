@@ -1,15 +1,21 @@
 import * as cron from 'node-cron';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 import { db } from './db';
-import { scorecardLineItems, users } from '@shared/schema';
+import { scorecardLineItems, users, companies, teams } from '@shared/schema';
 import { storage } from './storage';
 import { sendDailyMetricReminderEmail } from './email';
+import { formatInTimeZone } from 'date-fns-tz';
+
+const DEFAULT_TIMEZONE = "America/New_York";
+const REMINDER_HOUR = 7; // 7 AM in each org's timezone
 
 interface UserDailyMetrics {
   userId: string;
   userName: string;
   userEmail: string;
   emailNotificationsEnabled: boolean;
+  companyId: string;
+  companyTimezone: string;
   metrics: {
     id: string;
     title: string;
@@ -24,7 +30,8 @@ interface UserDailyMetrics {
  * Sends daily reminders to users who own daily scorecard metrics.
  * Creates in-app notifications and sends emails with quick-links
  * to update their metrics.
- * Runs daily at 7:00 AM UTC.
+ * 
+ * TIMEZONE-AWARE: Runs hourly and sends reminders at 7 AM in each organization's timezone.
  */
 export class MetricReminderScheduler {
   private cronJob?: cron.ScheduledTask;
@@ -41,8 +48,9 @@ export class MetricReminderScheduler {
       return;
     }
 
-    // Schedule to run at 7:00 AM UTC daily
-    this.cronJob = cron.schedule('0 7 * * *', async () => {
+    // Schedule to run hourly at :00 to check each org's timezone
+    // This allows us to send reminders at 7 AM in each organization's local timezone
+    this.cronJob = cron.schedule('0 * * * *', async () => {
       try {
         if (this.isRunning) {
           console.log('Metric reminder job already running, skipping...');
@@ -50,9 +58,8 @@ export class MetricReminderScheduler {
         }
 
         this.isRunning = true;
-        console.log('📊 Starting daily metric reminder job...');
-        await this.sendDailyMetricReminders();
-        console.log('✅ Daily metric reminder job completed successfully');
+        console.log('📊 Checking for organizations due for metric reminders...');
+        await this.sendTimezoneAwareReminders();
       } catch (error) {
         console.error('❌ Error in daily metric reminder job:', error);
       } finally {
@@ -60,7 +67,7 @@ export class MetricReminderScheduler {
       }
     }, {
       scheduled: false, // Don't start immediately - will be started explicitly
-      timezone: 'UTC' // Use UTC to be consistent across timezones
+      timezone: 'UTC'
     });
 
     console.log('📊 Metric reminder scheduler initialized');
@@ -84,15 +91,53 @@ export class MetricReminderScheduler {
   start() {
     if (this.cronJob) {
       this.cronJob.start();
-      console.log('🚀 Metric reminder scheduler started - will run daily at 7:00 AM UTC');
+      console.log('🚀 Metric reminder scheduler started - runs hourly at :00 to send reminders at 7 AM in each org timezone');
     }
   }
 
   /**
-   * Get users who own daily metrics, grouped by user
+   * Check if it's currently the reminder hour (7 AM) in the given timezone
    */
-  private async getUsersWithDailyMetrics(): Promise<UserDailyMetrics[]> {
-    // Query all active daily scorecard line items with their owners
+  private isReminderTime(timezone: string): boolean {
+    try {
+      const now = new Date();
+      const hourInTimezone = parseInt(formatInTimeZone(now, timezone, 'H'), 10);
+      return hourInTimezone === REMINDER_HOUR;
+    } catch (error) {
+      console.error(`Invalid timezone ${timezone}, using default:`, error);
+      const now = new Date();
+      const hourInDefault = parseInt(formatInTimeZone(now, DEFAULT_TIMEZONE, 'H'), 10);
+      return hourInDefault === REMINDER_HOUR;
+    }
+  }
+
+  /**
+   * Get all unique organization timezones
+   */
+  private async getOrganizationsAtReminderTime(): Promise<string[]> {
+    const allCompanies = await db.select({
+      id: companies.id,
+      timezone: companies.timezone,
+    }).from(companies);
+
+    // Filter to only companies where it's currently 7 AM
+    const companiesAtReminderTime = allCompanies.filter(company => {
+      const tz = company.timezone || DEFAULT_TIMEZONE;
+      return this.isReminderTime(tz);
+    });
+
+    return companiesAtReminderTime.map(c => c.id);
+  }
+
+  /**
+   * Get users who own daily metrics for specific companies, grouped by user
+   */
+  private async getUsersWithDailyMetricsForCompanies(companyIds: string[]): Promise<UserDailyMetrics[]> {
+    if (companyIds.length === 0) {
+      return [];
+    }
+
+    // Query all active daily scorecard line items with their owners for the specified companies
     const dailyMetrics = await db
       .select({
         metricId: scorecardLineItems.id,
@@ -103,13 +148,17 @@ export class MetricReminderScheduler {
         ownerName: users.name,
         ownerEmail: users.username,
         emailNotificationsEnabled: users.emailNotificationsEnabled,
+        companyId: users.companyId,
+        companyTimezone: companies.timezone,
       })
       .from(scorecardLineItems)
       .innerJoin(users, eq(scorecardLineItems.ownerId, users.id))
+      .innerJoin(companies, eq(users.companyId, companies.id))
       .where(
         and(
           eq(scorecardLineItems.periodInterval, 'daily'),
-          eq(scorecardLineItems.isActive, true)
+          eq(scorecardLineItems.isActive, true),
+          inArray(users.companyId, companyIds)
         )
       );
 
@@ -123,6 +172,8 @@ export class MetricReminderScheduler {
           userName: metric.ownerName,
           userEmail: metric.ownerEmail,
           emailNotificationsEnabled: metric.emailNotificationsEnabled ?? true,
+          companyId: metric.companyId,
+          companyTimezone: metric.companyTimezone || DEFAULT_TIMEZONE,
           metrics: [],
         });
       }
@@ -139,13 +190,25 @@ export class MetricReminderScheduler {
   }
 
   /**
-   * Send daily metric reminders to all users who own daily metrics
+   * Send timezone-aware reminders
+   * Checks which organizations are currently at 7 AM and sends reminders to users in those orgs
    */
-  private async sendDailyMetricReminders(): Promise<void> {
+  private async sendTimezoneAwareReminders(): Promise<void> {
     try {
-      const usersWithMetrics = await this.getUsersWithDailyMetrics();
+      // Find organizations where it's currently 7 AM
+      const companyIdsAtReminderTime = await this.getOrganizationsAtReminderTime();
+      
+      if (companyIdsAtReminderTime.length === 0) {
+        console.log('📊 No organizations currently at 7 AM reminder time');
+        return;
+      }
 
-      console.log(`📊 Found ${usersWithMetrics.length} users with daily metrics`);
+      console.log(`📊 Found ${companyIdsAtReminderTime.length} organizations at 7 AM reminder time`);
+
+      // Get users with daily metrics in those organizations
+      const usersWithMetrics = await this.getUsersWithDailyMetricsForCompanies(companyIdsAtReminderTime);
+
+      console.log(`📊 Found ${usersWithMetrics.length} users with daily metrics to remind`);
 
       if (usersWithMetrics.length === 0) {
         return;
@@ -157,8 +220,6 @@ export class MetricReminderScheduler {
       for (const user of usersWithMetrics) {
         try {
           // Create in-app notification
-          // Note: relatedEntityType='scorecard' signals this is a metric reminder
-          // The notification URL routing will direct to /my-day-zero page
           await storage.createNotification({
             userId: user.userId,
             type: 'metric_reminder',
@@ -167,7 +228,7 @@ export class MetricReminderScheduler {
             relatedEntityType: 'scorecard',
           });
           notificationCount++;
-          console.log(`📊 Created notification for user ${user.userName}`);
+          console.log(`📊 Created notification for user ${user.userName} (${user.companyTimezone})`);
 
           // Send email if user has email notifications enabled
           if (user.emailNotificationsEnabled) {
@@ -182,7 +243,6 @@ export class MetricReminderScheduler {
           }
         } catch (error) {
           console.error(`❌ Failed to send reminder for user ${user.userId} (${user.userName}):`, error);
-          // Log detailed error for debugging
           if (error instanceof Error) {
             console.error(`  Error message: ${error.message}`);
             console.error(`  Stack trace: ${error.stack}`);
@@ -198,41 +258,60 @@ export class MetricReminderScheduler {
   }
 
   /**
-   * Manual trigger for testing purposes
+   * Manual trigger for testing purposes - sends to ALL users with daily metrics
    */
   async triggerManually(): Promise<void> {
-    console.log('🔄 Manually triggering daily metric reminder processing...');
-    await this.sendDailyMetricReminders();
+    console.log('🔄 Manually triggering daily metric reminder processing for ALL users...');
+    
+    // Get all companies
+    const allCompanies = await db.select({ id: companies.id }).from(companies);
+    const allCompanyIds = allCompanies.map(c => c.id);
+    
+    const usersWithMetrics = await this.getUsersWithDailyMetricsForCompanies(allCompanyIds);
+    
+    console.log(`📊 Found ${usersWithMetrics.length} users with daily metrics`);
+
+    let notificationCount = 0;
+    let emailCount = 0;
+
+    for (const user of usersWithMetrics) {
+      try {
+        await storage.createNotification({
+          userId: user.userId,
+          type: 'metric_reminder',
+          title: 'Daily Metrics Reminder',
+          message: `You have ${user.metrics.length} daily metric${user.metrics.length > 1 ? 's' : ''} to update today: ${user.metrics.map(m => m.title).join(', ')}`,
+          relatedEntityType: 'scorecard',
+        });
+        notificationCount++;
+
+        if (user.emailNotificationsEnabled) {
+          const emailSent = await sendDailyMetricReminderEmail(
+            user.userEmail,
+            user.userName,
+            user.metrics
+          );
+          if (emailSent) {
+            emailCount++;
+          }
+        }
+      } catch (error) {
+        console.error(`❌ Failed to send reminder for user ${user.userId}:`, error);
+      }
+    }
+
+    console.log(`📊 Manual trigger: Sent ${notificationCount} notifications and ${emailCount} emails`);
   }
 
   /**
    * Get scheduler status
    */
-  getStatus(): { isScheduled: boolean; isRunning: boolean; nextRun?: string } {
-    const isScheduled = this.cronJob !== undefined;
-    const status = {
-      isScheduled,
+  getStatus(): { isScheduled: boolean; isRunning: boolean; schedule: string } {
+    return {
+      isScheduled: this.cronJob !== undefined,
       isRunning: this.isRunning,
+      schedule: 'Runs hourly to send reminders at 7 AM in each organization\'s timezone',
     };
-
-    if (isScheduled) {
-      // Calculate next run time (next 7 AM UTC)
-      const now = new Date();
-      const nextRun = new Date();
-      nextRun.setUTCHours(7, 0, 0, 0);
-      
-      // If it's already past 7 AM today, schedule for tomorrow
-      if (now.getUTCHours() >= 7) {
-        nextRun.setUTCDate(nextRun.getUTCDate() + 1);
-      }
-
-      return {
-        ...status,
-        nextRun: nextRun.toISOString(),
-      };
-    }
-
-    return status;
   }
 }
 
