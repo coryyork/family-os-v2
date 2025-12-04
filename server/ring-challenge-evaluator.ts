@@ -1,11 +1,42 @@
 import { storage } from "./storage";
 import { db } from "./db";
 import { eq, and, sql, gte, lte } from "drizzle-orm";
-import { timeEntries, todos, goals, goalTodos } from "@shared/schema";
-import { format, startOfDay, endOfDay, parseISO, isBefore, isSameDay } from "date-fns";
+import { timeEntries, todos, goals, goalTodos, companies, activityRingChallenges } from "@shared/schema";
+import { format, parseISO, startOfDay, endOfDay } from "date-fns";
+import { toZonedTime, fromZonedTime, formatInTimeZone } from "date-fns-tz";
 
 const TOTAL_GOAL_SECONDS = 8 * 3600; // 8 hours
 const COMPANY_GOAL_SECONDS = 4 * 3600; // 4 hours
+const DEFAULT_TIMEZONE = "America/New_York"; // Fallback if user has no timezone set
+
+// Get timezone-aware start and end of day for a specific calendar date
+// Returns the UTC timestamps that represent midnight-to-midnight in the given timezone
+// This correctly handles DST transitions and works with dates stored as UTC midnight
+function getTimezoneAwareDayBoundaries(date: Date, timezone: string): { dayStart: Date; dayEnd: Date } {
+  // Extract the calendar date (YYYY-MM-DD) from the stored UTC midnight timestamp
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth(); // 0-indexed
+  const day = date.getUTCDate();
+  const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  
+  // Create Date objects using Date.UTC to get the numeric wall-clock values we want
+  // These Dates have UTC values that match the local wall-clock time we're targeting
+  // For example: Date.UTC(2024, 11, 4, 0, 0, 0) creates a Date at "2024-12-04T00:00:00Z"
+  // When passed to fromZonedTime with "America/New_York", it interprets midnight as being
+  // in New York and returns the corresponding UTC time (e.g., 05:00 UTC)
+  const midnightWallClock = new Date(Date.UTC(year, month, day, 0, 0, 0, 0));
+  const endOfDayWallClock = new Date(Date.UTC(year, month, day, 23, 59, 59, 999));
+  
+  // fromZonedTime converts the wall-clock time (expressed as a UTC timestamp) 
+  // to the actual UTC time it represents in the specified timezone
+  // This correctly handles DST because it uses the offset at the specific instant
+  const dayStart = fromZonedTime(midnightWallClock, timezone);
+  const dayEnd = fromZonedTime(endOfDayWallClock, timezone);
+  
+  console.log(`📅 Day boundaries for ${dateStr} in ${timezone}: ${dayStart.toISOString()} to ${dayEnd.toISOString()}`);
+  
+  return { dayStart, dayEnd };
+}
 
 export interface RingProgress {
   outerRing: {
@@ -28,12 +59,14 @@ export interface RingProgress {
   };
   allRingsComplete: boolean;
   ringsCompleted: number;
+  totalPercentage: number; // Sum of all 3 ring percentages (max 300)
 }
 
-export async function calculateRingProgress(userId: string, date: Date): Promise<RingProgress> {
+export async function calculateRingProgress(userId: string, date: Date, timezone: string = DEFAULT_TIMEZONE): Promise<RingProgress> {
   const dateStr = format(date, 'yyyy-MM-dd');
-  const dayStart = startOfDay(date);
-  const dayEnd = endOfDay(date);
+  
+  // Use timezone-aware day boundaries (midnight to midnight in org timezone)
+  const { dayStart, dayEnd } = getTimezoneAwareDayBoundaries(date, timezone);
 
   // Get time entries for this user on this date
   const entries = await db
@@ -99,7 +132,8 @@ export async function calculateRingProgress(userId: string, date: Date): Promise
     }
   }
 
-  // Get todos due on or before this date for this user
+  // Get todos due on THIS SPECIFIC DAY for this user (using timezone-aware bounds)
+  // Only count todos due on the challenge day, not past-due todos
   const userTodos = await db
     .select({
       id: todos.id,
@@ -109,15 +143,12 @@ export async function calculateRingProgress(userId: string, date: Date): Promise
     .from(todos)
     .where(and(
       eq(todos.assigneeId, userId),
+      gte(todos.dueDate, dayStart),
       lte(todos.dueDate, dayEnd)
     ));
 
-  // Filter to only todos due on or before this specific date
-  const todosDue = userTodos.filter(t => {
-    if (!t.dueDate) return false;
-    const dueDate = typeof t.dueDate === 'string' ? parseISO(t.dueDate) : new Date(t.dueDate);
-    return isBefore(dueDate, dayEnd) || isSameDay(dueDate, date);
-  });
+  // All returned todos are already in the correct timezone-aware day range
+  const todosDue = userTodos;
 
   const todosDueCount = todosDue.length;
   const todosCompletedCount = todosDue.filter(t => t.status === 'completed').length;
@@ -125,14 +156,17 @@ export async function calculateRingProgress(userId: string, date: Date): Promise
   // Calculate percentages
   const outerPercentage = Math.min((totalSeconds / TOTAL_GOAL_SECONDS) * 100, 100);
   const middlePercentage = Math.min((companyGoalSeconds / COMPANY_GOAL_SECONDS) * 100, 100);
-  const innerPercentage = todosDueCount === 0 ? 100 : Math.min((todosCompletedCount / todosDueCount) * 100, 100);
+  // If no todos are due, inner ring is 0% - you can't "complete" a ring with no effort
+  const innerPercentage = todosDueCount === 0 ? 0 : Math.min((todosCompletedCount / todosDueCount) * 100, 100);
 
   // A ring is complete when it reaches 100%
   const outerComplete = outerPercentage >= 100;
   const middleComplete = middlePercentage >= 100;
-  const innerComplete = innerPercentage >= 100;
+  // Inner ring can only be complete if there were todos due AND all were completed
+  const innerComplete = todosDueCount > 0 && innerPercentage >= 100;
 
   const ringsCompleted = (outerComplete ? 1 : 0) + (middleComplete ? 1 : 0) + (innerComplete ? 1 : 0);
+  const totalPercentage = outerPercentage + middlePercentage + innerPercentage;
 
   return {
     outerRing: {
@@ -154,7 +188,8 @@ export async function calculateRingProgress(userId: string, date: Date): Promise
       complete: innerComplete
     },
     allRingsComplete: outerComplete && middleComplete && innerComplete,
-    ringsCompleted
+    ringsCompleted,
+    totalPercentage
   };
 }
 
@@ -185,24 +220,49 @@ export async function evaluateChallengeDay(challengeId: string, dayNumber: numbe
 
   const challengeDate = new Date(day.challengeDate);
 
-  // Get ring progress for both participants
-  const challengerProgress = await calculateRingProgress(challenge.challengerId, challengeDate);
-  const challengeeProgress = await calculateRingProgress(challenge.challengeeId, challengeDate);
+  // Get the organization's timezone for day boundary calculations
+  // Both participants use the same timezone (company's) for fairness
+  const [company] = await db
+    .select({ timezone: companies.timezone })
+    .from(activityRingChallenges)
+    .innerJoin(companies, eq(activityRingChallenges.companyId, companies.id))
+    .where(eq(activityRingChallenges.id, challengeId));
+  
+  const timezone = company?.timezone || DEFAULT_TIMEZONE;
+  console.log(`📅 Using organization timezone ${timezone} for challenge ${challengeId} day ${dayNumber}`);
 
-  // Determine day winner
+  // Get ring progress for both participants (using same timezone for both)
+  const challengerProgress = await calculateRingProgress(challenge.challengerId, challengeDate, timezone);
+  const challengeeProgress = await calculateRingProgress(challenge.challengeeId, challengeDate, timezone);
+
+  // Determine day winner based on corrected logic:
+  // 1. If BOTH complete all 3 rings → TIE
+  // 2. If ONE completes all 3 rings and other doesn't → winner is the one who completed all 3
+  // 3. If NEITHER completes all 3 rings → winner is whoever has higher totalPercentage (closer to closing rings)
   let dayWinnerUserId: string | null = null;
   let isTie = false;
 
-  if (challengerProgress.ringsCompleted > challengeeProgress.ringsCompleted) {
+  const challengerClosedAll = challengerProgress.allRingsComplete;
+  const challengeeClosedAll = challengeeProgress.allRingsComplete;
+
+  if (challengerClosedAll && challengeeClosedAll) {
+    // Both completed all 3 rings by midnight - it's a TIE
+    isTie = true;
+  } else if (challengerClosedAll && !challengeeClosedAll) {
+    // Challenger completed all 3, challengee didn't - challenger WINS
     dayWinnerUserId = challenge.challengerId;
-  } else if (challengeeProgress.ringsCompleted > challengerProgress.ringsCompleted) {
+  } else if (!challengerClosedAll && challengeeClosedAll) {
+    // Challengee completed all 3, challenger didn't - challengee WINS
     dayWinnerUserId = challenge.challengeeId;
   } else {
-    // Same number of rings completed - check if both completed all 3
-    if (challengerProgress.allRingsComplete && challengeeProgress.allRingsComplete) {
-      isTie = true; // Both completed all rings
+    // NEITHER completed all 3 rings - winner is whoever was CLOSER to closing (higher total percentage)
+    if (challengerProgress.totalPercentage > challengeeProgress.totalPercentage) {
+      dayWinnerUserId = challenge.challengerId;
+    } else if (challengeeProgress.totalPercentage > challengerProgress.totalPercentage) {
+      dayWinnerUserId = challenge.challengeeId;
     } else {
-      isTie = true; // Neither wins, tie
+      // Exact same total percentage - it's a tie (rare)
+      isTie = true;
     }
   }
 

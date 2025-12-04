@@ -28,6 +28,7 @@ Preferred communication style: Simple, everyday language.
 - **Process Mapping**: Visual tool with seat ownership, multi-team mapping, templates, and stage details.
 - **Calendar & Email Integration**: Read-only Google Calendar display and SendGrid inbound email parsing for todo creation.
 - **Time Tracking**: Apple Watch-style TimeBoxing widget on My Day Zero page with nested rings visualization and manual time entry.
+- **Activity Ring Challenges**: Head-to-head ring completion challenges between team members. Winner determined by total ring percentage (closeness to completing all 3 rings). Uses organization timezone for day boundaries via Date.UTC() + fromZonedTime pattern. Challenge dates stored as UTC midnight, calendar date extracted using getUTC* methods to avoid host timezone issues. Scheduler runs hourly and evaluates days at midnight in each org's timezone.
 - **Apple Wallet Integration**: Day Zero pass for iPhone users with push notifications for comment mentions, todo assignments/reassignments. Requires Apple Developer Program certificates (Pass Type Certificate, APNs Key, WWDR Certificate).
 
 # External Dependencies

@@ -39,6 +39,7 @@ export const slaUnitEnum = pgEnum("sla_unit", ["minutes", "hours", "days"]);
 export const companies = pgTable("companies", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
+  timezone: text("timezone").default("America/New_York"), // IANA timezone string for org-wide time calculations
   createdAt: timestamp("created_at").defaultNow(),
 });
 
