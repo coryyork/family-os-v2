@@ -479,11 +479,22 @@ export function registerRoutes(app: Express): Server {
   // Get organization settings (timezone, etc.) - only for company admins
   app.get("/api/organization/settings", requireAuth, async (req, res, next) => {
     try {
+      const userId = req.user!.id;
       const companyId = req.user!.companyId;
-      const userRole = req.user!.role;
+      
+      // Re-verify user membership in this company via user_companies junction table
+      // This protects against session manipulation attacks
+      const hasAccess = await storage.isUserInCompany(userId, companyId);
+      if (!hasAccess) {
+        return res.status(403).json({ message: "Access denied to this organization" });
+      }
       
       // Only company admins can view organization settings
-      if (userRole !== "company_admin") {
+      // Re-fetch the user's role from user_companies to ensure it's current
+      const userCompanyLinks = await storage.getUserCompanyLinks(userId);
+      const companyLink = userCompanyLinks.find(l => l.company.id === companyId);
+      
+      if (!companyLink || companyLink.role !== "company_admin") {
         return res.status(403).json({ message: "Only company admins can view organization settings" });
       }
       
@@ -506,11 +517,22 @@ export function registerRoutes(app: Express): Server {
   // Update organization settings - only for company admins
   app.patch("/api/organization/settings", requireAuth, async (req, res, next) => {
     try {
+      const userId = req.user!.id;
       const companyId = req.user!.companyId;
-      const userRole = req.user!.role;
+      
+      // Re-verify user membership in this company via user_companies junction table
+      // This protects against session manipulation attacks
+      const hasAccess = await storage.isUserInCompany(userId, companyId);
+      if (!hasAccess) {
+        return res.status(403).json({ message: "Access denied to this organization" });
+      }
       
       // Only company admins can update organization settings
-      if (userRole !== "company_admin") {
+      // Re-fetch the user's role from user_companies to ensure it's current
+      const userCompanyLinks = await storage.getUserCompanyLinks(userId);
+      const companyLink = userCompanyLinks.find(l => l.company.id === companyId);
+      
+      if (!companyLink || companyLink.role !== "company_admin") {
         return res.status(403).json({ message: "Only company admins can update organization settings" });
       }
       

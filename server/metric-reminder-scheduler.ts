@@ -130,7 +130,9 @@ export class MetricReminderScheduler {
   }
 
   /**
-   * Get users who own daily metrics for specific companies, grouped by user
+   * Get users who own daily metrics for specific companies, grouped by (user, company)
+   * This ensures proper tenant isolation - a user who owns metrics in multiple companies
+   * will only receive reminders for the company that is currently at 7 AM
    */
   private async getUsersWithDailyMetricsForCompanies(companyIds: string[]): Promise<UserDailyMetrics[]> {
     if (companyIds.length === 0) {
@@ -138,6 +140,8 @@ export class MetricReminderScheduler {
     }
 
     // Query all active daily scorecard line items with their owners for the specified companies
+    // IMPORTANT: Filter by teams.companyId (not users.companyId) to ensure proper tenant isolation
+    // This ensures we only get metrics that belong to teams in the target companies
     const dailyMetrics = await db
       .select({
         metricId: scorecardLineItems.id,
@@ -148,37 +152,41 @@ export class MetricReminderScheduler {
         ownerName: users.name,
         ownerEmail: users.username,
         emailNotificationsEnabled: users.emailNotificationsEnabled,
-        companyId: users.companyId,
+        teamCompanyId: teams.companyId,
         companyTimezone: companies.timezone,
       })
       .from(scorecardLineItems)
+      .innerJoin(teams, eq(scorecardLineItems.teamId, teams.id))
       .innerJoin(users, eq(scorecardLineItems.ownerId, users.id))
-      .innerJoin(companies, eq(users.companyId, companies.id))
+      .innerJoin(companies, eq(teams.companyId, companies.id))
       .where(
         and(
           eq(scorecardLineItems.periodInterval, 'daily'),
           eq(scorecardLineItems.isActive, true),
-          inArray(users.companyId, companyIds)
+          inArray(teams.companyId, companyIds)
         )
       );
 
-    // Group metrics by user
-    const userMetricsMap = new Map<string, UserDailyMetrics>();
+    // Group metrics by (user, company) to handle multi-company users correctly
+    // Key: `${userId}-${companyId}` to ensure each user-company combination is separate
+    const userCompanyMetricsMap = new Map<string, UserDailyMetrics>();
 
     for (const metric of dailyMetrics) {
-      if (!userMetricsMap.has(metric.ownerId)) {
-        userMetricsMap.set(metric.ownerId, {
+      const key = `${metric.ownerId}-${metric.teamCompanyId}`;
+      
+      if (!userCompanyMetricsMap.has(key)) {
+        userCompanyMetricsMap.set(key, {
           userId: metric.ownerId,
           userName: metric.ownerName,
           userEmail: metric.ownerEmail,
           emailNotificationsEnabled: metric.emailNotificationsEnabled ?? true,
-          companyId: metric.companyId,
+          companyId: metric.teamCompanyId,
           companyTimezone: metric.companyTimezone || DEFAULT_TIMEZONE,
           metrics: [],
         });
       }
 
-      userMetricsMap.get(metric.ownerId)!.metrics.push({
+      userCompanyMetricsMap.get(key)!.metrics.push({
         id: metric.metricId,
         title: metric.metricTitle,
         description: metric.metricDescription,
@@ -186,7 +194,7 @@ export class MetricReminderScheduler {
       });
     }
 
-    return Array.from(userMetricsMap.values());
+    return Array.from(userCompanyMetricsMap.values());
   }
 
   /**
