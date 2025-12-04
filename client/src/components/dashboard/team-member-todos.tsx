@@ -4,7 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
-import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck, Plus, Send, Clock, AlertCircle, Users, ExternalLink } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck, Plus, Send, Clock, AlertCircle, Users, ExternalLink, ChevronDown, ChevronUp } from "lucide-react";
 import { format, isToday, isYesterday, formatDistanceToNow, startOfDay, endOfDay, parseISO, isBefore, isSameDay } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import type { Todo, User as UserType, TeamMember, DashboardPreferences } from "@shared/schema";
@@ -305,6 +306,20 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   const [selectedTime, setSelectedTime] = useState("");
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+  
+  // Collapsible state with localStorage persistence
+  const [isExpanded, setIsExpanded] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('teamMemberTodos_expanded');
+      return saved !== null ? saved === 'true' : true; // Default to expanded
+    }
+    return true;
+  });
+  
+  // Persist expanded state to localStorage
+  useEffect(() => {
+    localStorage.setItem('teamMemberTodos_expanded', String(isExpanded));
+  }, [isExpanded]);
   
   // Mobile detection
   useEffect(() => {
@@ -786,70 +801,84 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   ) || [];
 
   return (
-    <Card className="h-fit" data-testid="card-team-member-todos">
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-lg font-medium flex items-center gap-2">
-          <User className="h-5 w-5" />
-          Team Members
-        </CardTitle>
-        <div className="flex items-center gap-2">
-          {user && !isCurrentUserSelected && isCurrentUserInTeammates && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleAddSelfToTeam}
-              className="bg-gradient-to-r from-blue-50 to-cyan-50 hover:from-blue-100 hover:to-cyan-100 border-blue-200 text-blue-700 dark:from-blue-900/20 dark:to-cyan-900/20 dark:hover:from-blue-900/30 dark:hover:to-cyan-900/30 dark:border-blue-700 dark:text-blue-300"
-              data-testid="button-add-self-header"
+    <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
+      <Card className="h-fit" data-testid="card-team-member-todos">
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <CollapsibleTrigger asChild>
+            <button 
+              className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer"
+              data-testid="button-toggle-team-members"
             >
-              <User className="h-3 w-3 mr-1" />
-              Add Me
-            </Button>
-          )}
-          <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
-            <DialogTrigger asChild>
-              <Button variant="outline" size="sm" data-testid="button-settings">
-                <Settings className="h-4 w-4" />
+              <CardTitle className="text-lg font-medium flex items-center gap-2">
+                <User className="h-5 w-5" />
+                Team Members
+                {isExpanded ? (
+                  <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                )}
+              </CardTitle>
+            </button>
+          </CollapsibleTrigger>
+          <div className="flex items-center gap-2">
+            {user && !isCurrentUserSelected && isCurrentUserInTeammates && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleAddSelfToTeam}
+                className="bg-gradient-to-r from-blue-50 to-cyan-50 hover:from-blue-100 hover:to-cyan-100 border-blue-200 text-blue-700 dark:from-blue-900/20 dark:to-cyan-900/20 dark:hover:from-blue-900/30 dark:hover:to-cyan-900/30 dark:border-blue-700 dark:text-blue-300"
+                data-testid="button-add-self-header"
+              >
+                <User className="h-3 w-3 mr-1" />
+                Add Me
               </Button>
-            </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Select Team Members</DialogTitle>
-            </DialogHeader>
-            <ScrollArea className="max-h-96">
-              <div className="space-y-4" data-testid="list-team-members">
-                {teamMembers?.map((member) => (
-                  <div key={member.id} className="flex items-center space-x-2">
-                    <Checkbox
-                      id={member.id}
-                      checked={selectedMemberIds.includes(member.id)}
-                      onCheckedChange={(checked) =>
-                        handleMemberToggle(member.id, checked as boolean)
-                      }
-                      data-testid={`checkbox-member-${member.id}`}
-                    />
-                    <label
-                      htmlFor={member.id}
-                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                    >
-                      {member.username}
-                    </label>
-                    <Badge variant="secondary" className="text-xs">
-                      Member
-                    </Badge>
-                  </div>
-                ))}
-              </div>
-            </ScrollArea>
-            {updatePreferencesMutation.isPending && (
-              <div className="flex items-center justify-center py-4">
-                <Loader2 className="h-4 w-4 animate-spin" />
-              </div>
             )}
-          </DialogContent>
-        </Dialog>
-        </div>
-      </CardHeader>
-      <CardContent>
+            <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline" size="sm" data-testid="button-settings">
+                  <Settings className="h-4 w-4" />
+                </Button>
+              </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Select Team Members</DialogTitle>
+              </DialogHeader>
+              <ScrollArea className="max-h-96">
+                <div className="space-y-4" data-testid="list-team-members">
+                  {teamMembers?.map((member) => (
+                    <div key={member.id} className="flex items-center space-x-2">
+                      <Checkbox
+                        id={member.id}
+                        checked={selectedMemberIds.includes(member.id)}
+                        onCheckedChange={(checked) =>
+                          handleMemberToggle(member.id, checked as boolean)
+                        }
+                        data-testid={`checkbox-member-${member.id}`}
+                      />
+                      <label
+                        htmlFor={member.id}
+                        className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                      >
+                        {member.username}
+                      </label>
+                      <Badge variant="secondary" className="text-xs">
+                        Member
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              </ScrollArea>
+              {updatePreferencesMutation.isPending && (
+                <div className="flex items-center justify-center py-4">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                </div>
+              )}
+            </DialogContent>
+          </Dialog>
+          </div>
+        </CardHeader>
+        <CollapsibleContent>
+          <CardContent>
         {selectedMembers.length === 0 ? (
           <div className="text-center py-8 text-muted-foreground" data-testid="text-no-members">
             <User className="h-12 w-12 mx-auto mb-4 opacity-50" />
@@ -1313,10 +1342,11 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
             })}
           </div>
         )}
-      </CardContent>
+          </CardContent>
+        </CollapsibleContent>
       
-      {/* Quick Todo Creation Dialog */}
-      <Dialog open={quickTodoForm.isOpen} onOpenChange={(open) => !open && setQuickTodoForm({ memberId: null, isOpen: false })}>
+        {/* Quick Todo Creation Dialog */}
+        <Dialog open={quickTodoForm.isOpen} onOpenChange={(open) => !open && setQuickTodoForm({ memberId: null, isOpen: false })}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -1395,7 +1425,8 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
             </div>
           </div>
         </DialogContent>
-      </Dialog>
-    </Card>
+        </Dialog>
+      </Card>
+    </Collapsible>
   );
 }
