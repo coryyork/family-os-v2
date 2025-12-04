@@ -67,7 +67,7 @@ When answering questions, consider this context alongside your web research. Be 
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'llama-3.1-sonar-small-128k-online',
+      model: 'sonar',
       messages,
       temperature: 0.2,
       top_p: 0.9,
