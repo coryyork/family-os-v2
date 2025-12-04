@@ -2537,6 +2537,54 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get user's timezone preference
+  app.get("/api/user/timezone", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      res.json({
+        timezone: user.timezone || null,
+        // Also return org timezone for reference
+        orgTimezone: (await db.select({ timezone: companies.timezone })
+          .from(companies)
+          .where(eq(companies.id, user.companyId))
+          .limit(1))[0]?.timezone || "America/New_York",
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Update user's timezone preference
+  app.patch("/api/user/timezone", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { timezone } = req.body;
+      
+      // Validate timezone is a valid IANA timezone
+      if (timezone) {
+        try {
+          Intl.DateTimeFormat(undefined, { timeZone: timezone });
+        } catch (e) {
+          return res.status(400).json({ error: "Invalid timezone" });
+        }
+      }
+      
+      const updatedUser = await storage.updateUser(userId, { timezone: timezone || null });
+      
+      res.json({
+        timezone: updatedUser.timezone || null,
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Regenerate user's inbound email token
   app.post("/api/user/regenerate-email-token", requireAuth, async (req, res, next) => {
     try {

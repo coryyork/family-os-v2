@@ -46,6 +46,11 @@ interface OrganizationSettings {
   timezone: string;
 }
 
+interface UserTimezoneSettings {
+  timezone: string | null;
+  orgTimezone: string;
+}
+
 const COMMON_TIMEZONES = [
   { value: "America/New_York", label: "Eastern Time (US & Canada)" },
   { value: "America/Chicago", label: "Central Time (US & Canada)" },
@@ -369,6 +374,36 @@ export default function SettingsPage() {
     },
   });
 
+  // User timezone settings
+  const { data: userTimezone, isLoading: userTimezoneLoading } = useQuery<UserTimezoneSettings>({
+    queryKey: ["/api/user/timezone"],
+  });
+
+  const updateUserTimezone = useMutation({
+    mutationFn: async (data: { timezone: string | null }) => {
+      const response = await apiRequest("PATCH", "/api/user/timezone", data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/user/timezone"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/user"] });
+      toast({
+        title: "Timezone Updated",
+        description: "Your personal timezone has been updated. Times will now be displayed in your local timezone.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to update timezone",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Auto-detect browser timezone
+  const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
   // Update connection status when data changes
   useEffect(() => {
     if (limitlessStatus) {
@@ -660,6 +695,91 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
       )}
+
+      {/* User Timezone Settings */}
+      <Card className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Globe className="h-5 w-5" />
+            Your Timezone
+          </CardTitle>
+          <CardDescription>
+            Set your personal timezone to see times displayed in your local time
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {userTimezoneLoading ? (
+            <div className="flex items-center gap-2">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span className="text-sm text-muted-foreground">Loading settings...</span>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label className="flex items-center gap-2">
+                  Personal Timezone
+                </Label>
+                <p className="text-xs text-muted-foreground mb-2">
+                  Times throughout the app will be displayed in your selected timezone. 
+                  {userTimezone?.orgTimezone && (
+                    <span className="block mt-1">
+                      Your organization uses <strong>{COMMON_TIMEZONES.find(tz => tz.value === userTimezone.orgTimezone)?.label || userTimezone.orgTimezone}</strong> for shared features like metric reminders and challenges.
+                    </span>
+                  )}
+                </p>
+                <div className="flex flex-col gap-3">
+                  <Select
+                    value={userTimezone?.timezone || "__org__"}
+                    onValueChange={(value) => updateUserTimezone.mutate({ timezone: value === "__org__" ? null : value })}
+                    disabled={updateUserTimezone.isPending}
+                  >
+                    <SelectTrigger 
+                      className="w-full max-w-md bg-slate-800/50 border-slate-600"
+                      data-testid="select-user-timezone"
+                    >
+                      <SelectValue placeholder="Use organization timezone" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__org__" data-testid="timezone-option-org">
+                        Use organization timezone ({COMMON_TIMEZONES.find(tz => tz.value === userTimezone?.orgTimezone)?.label || userTimezone?.orgTimezone || "Not set"})
+                      </SelectItem>
+                      {COMMON_TIMEZONES.map((tz) => (
+                        <SelectItem key={tz.value} value={tz.value} data-testid={`user-timezone-option-${tz.value}`}>
+                          {tz.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  
+                  {/* Auto-detect button */}
+                  {browserTimezone && (
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => updateUserTimezone.mutate({ timezone: browserTimezone })}
+                        disabled={updateUserTimezone.isPending || userTimezone?.timezone === browserTimezone}
+                        className="text-xs"
+                        data-testid="button-detect-timezone"
+                      >
+                        <RefreshCw className="h-3 w-3 mr-1" />
+                        Use my browser timezone ({COMMON_TIMEZONES.find(tz => tz.value === browserTimezone)?.label || browserTimezone})
+                      </Button>
+                    </div>
+                  )}
+                </div>
+                
+                {updateUserTimezone.isPending && (
+                  <p className="text-xs text-blue-400 flex items-center gap-1">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Saving...
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* AI Assistant Settings */}
       <Card className="bg-gradient-to-br from-slate-900/50 to-slate-800/50 border-slate-700/50">
