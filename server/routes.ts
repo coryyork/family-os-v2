@@ -7420,10 +7420,13 @@ When users ask about their metrics, KPIs, measurables, or performance data:
                 
                 let result;
                 try {
+                  // Get user's timezone for date parsing (user timezone > org timezone > UTC)
+                  const userTimezone = fullUser?.timezone || user.timezone || 'UTC';
+                  
                   result = await executeTool(
                     toolCall.function.name,
                     functionArgs,
-                    { userId, companyId: user.companyId }
+                    { userId, companyId: user.companyId, userTimezone }
                   );
                 } catch (toolError) {
                   console.error(`❌ Tool execution failed for ${toolCall.function.name}:`, toolError);
@@ -7565,7 +7568,9 @@ When users ask about their metrics, KPIs, measurables, or performance data:
               for (const toolCall of followUpToolCallsArray) {
                 try {
                   const params = JSON.parse(toolCall.function.arguments);
-                  const result = await executeTool(toolCall.function.name, params, { userId: req.user!.id, companyId: req.user!.companyId });
+                  // Get user's timezone for date parsing (user timezone > org timezone > UTC)
+                  const userTimezone = fullUser?.timezone || user.timezone || 'UTC';
+                  const result = await executeTool(toolCall.function.name, params, { userId: req.user!.id, companyId: req.user!.companyId, userTimezone });
                   
                   toolMessages.push({
                     role: "tool",
