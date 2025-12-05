@@ -104,6 +104,8 @@ export interface IStorage {
   getAllTimeEntries(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }, sortBy?: string, sortOrder?: 'asc' | 'desc'): Promise<any[]>;
   getTimesheetAnalytics(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }): Promise<any>;
   getCompanyUsers(companyId: string): Promise<Array<{ id: string; name: string; email: string; }>>;
+  getUsersWithLimitlessApiKey(): Promise<User[]>;
+  updateUserLimitlessLastProcessed(userId: string, timestamp: Date): Promise<void>;
   
   // Company methods
   getCompany(id: string): Promise<Company | undefined>;
@@ -808,6 +810,16 @@ export class DatabaseStorage implements IStorage {
 
   async getUsersByCompany(companyId: string): Promise<User[]> {
     return await db.select().from(users).where(eq(users.companyId, companyId));
+  }
+
+  async getUsersWithLimitlessApiKey(): Promise<User[]> {
+    return await db.select().from(users).where(isNotNull(users.limitlessApiKey));
+  }
+
+  async updateUserLimitlessLastProcessed(userId: string, timestamp: Date): Promise<void> {
+    await db.update(users)
+      .set({ limitlessLastProcessedAt: timestamp })
+      .where(eq(users.id, userId));
   }
 
   async deleteUser(userId: string): Promise<void> {

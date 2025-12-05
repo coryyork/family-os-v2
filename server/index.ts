@@ -5,6 +5,7 @@ import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { recurringTodoScheduler } from "./recurring-todo-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
 import { ringChallengeScheduler } from "./ring-challenge-scheduler";
+import { initLimitlessProcessor } from "./limitless-processor";
 import { seedTodoTemplates } from "./seed-templates";
 
 // Validate required environment variables before starting
@@ -90,6 +91,16 @@ async function initializeSchedulersAsync() {
   } catch (error) {
     console.error('❌ Failed to initialize ring challenge scheduler:', error);
     // Don't fail the server startup for scheduler issues
+  }
+
+  // Initialize Limitless transcript processor
+  try {
+    await new Promise(resolve => setTimeout(resolve, 100)); // Small delay between initializations
+    initLimitlessProcessor();
+    log('🎙️ Limitless transcript processor initialized and started successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize Limitless processor:', error);
+    // Don't fail the server startup for processor issues
   }
   
   log('✅ All schedulers initialized successfully');

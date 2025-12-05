@@ -66,6 +66,7 @@ export const users = pgTable("users", {
   isOnline: boolean("is_online").default(false),
   lastSeen: timestamp("last_seen").defaultNow(),
   limitlessApiKey: text("limitless_api_key"), // Limitless AI pendant API key
+  limitlessLastProcessedAt: timestamp("limitless_last_processed_at"), // Last time Limitless transcripts were processed for this user
   createdAt: timestamp("created_at").defaultNow(),
 });
 
