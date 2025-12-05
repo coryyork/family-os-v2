@@ -183,6 +183,12 @@ export default function KnowledgeBasePage() {
     }
   };
   
+  // Helper function to get team name from team ID
+  const getTeamName = (teamId: string): string => {
+    const team = teams?.find((t: any) => t.id === teamId);
+    return team?.name || 'Unknown Team';
+  };
+  
   function renderKnowledgeItems(scope: string): JSX.Element {
     if (itemsLoading) {
       return (
@@ -194,7 +200,7 @@ export default function KnowledgeBasePage() {
       );
     }
     
-    const items = knowledgeItems as AIKnowledgeItem[] | null;
+    const items = knowledgeItems as AIKnowledgeItemWithTeams[] | null;
     if (!items || items.length === 0) {
       return (
         <div className="text-center py-8 text-muted-foreground">
@@ -209,11 +215,11 @@ export default function KnowledgeBasePage() {
     
     return (
       <div className="space-y-2">
-        {items.map((item: AIKnowledgeItem) => (
-          <Card key={item.id} className="p-4">
+        {items.map((item: AIKnowledgeItemWithTeams) => (
+          <Card key={item.id} className="p-4" data-testid={`card-knowledge-${item.id}`}>
             <div className="flex items-start justify-between">
               <div className="flex-1">
-                <div className="flex items-center gap-2 mb-1">
+                <div className="flex items-center gap-2 mb-1 flex-wrap">
                   {item.type === "faq" ? (
                     <HelpCircle className="h-4 w-4 text-muted-foreground" />
                   ) : (
@@ -229,9 +235,26 @@ export default function KnowledgeBasePage() {
                   dangerouslySetInnerHTML={{ __html: sanitizeHTML(item.content) }}
                   onClick={handleMentionClick}
                 />
-                <p className="text-xs text-muted-foreground mt-2">
-                  Added {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : 'Unknown'}
-                </p>
+                <div className="flex items-center gap-2 mt-2 flex-wrap">
+                  <p className="text-xs text-muted-foreground">
+                    Added {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : 'Unknown'}
+                  </p>
+                  {item.teamIds && item.teamIds.length > 0 && (
+                    <div className="flex items-center gap-1 flex-wrap">
+                      {item.teamIds.map((teamId: string) => (
+                        <Badge 
+                          key={teamId} 
+                          variant="outline" 
+                          className="text-xs bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-700 text-blue-700 dark:text-blue-300"
+                          data-testid={`badge-team-${teamId}`}
+                        >
+                          <Users className="h-3 w-3 mr-1" />
+                          {getTeamName(teamId)}
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
               <div className="flex items-center gap-1">
                 <Button

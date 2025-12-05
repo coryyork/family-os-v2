@@ -6998,9 +6998,19 @@ export function registerRoutes(app: Express): Server {
         filters.companyId = companyId;
         filters.scope = "company";
       } else if (scope === "team") {
-        // If teamId is provided, filter by specific team; otherwise show all team-scoped items
         if (teamId) {
+          // Filter by specific team
           filters.teamId = teamId as string;
+        } else {
+          // "All teams" view - get user's teams and filter by those
+          const userTeams = await storage.getUserTeams(userId, companyId);
+          const userTeamIds = userTeams.map(team => team.id);
+          if (userTeamIds.length > 0) {
+            filters.teamIds = userTeamIds;
+          } else {
+            // User has no team memberships - return empty array
+            return res.json([]);
+          }
         }
         filters.companyId = companyId;
         filters.scope = "team";

@@ -434,8 +434,8 @@ export interface IStorage {
   createKnowledgeItem(item: InsertAIKnowledgeItem, teamIds?: string[]): Promise<AIKnowledgeItemWithTeams>;
   getKnowledgeItem(id: string): Promise<AIKnowledgeItem | undefined>;
   getKnowledgeItemWithTeams(id: string): Promise<AIKnowledgeItemWithTeams | undefined>;
-  listKnowledgeItems(filters: { companyId?: string; teamId?: string; userId?: string; scope?: string; }): Promise<AIKnowledgeItem[]>;
-  listKnowledgeItemsWithTeams(filters: { companyId?: string; teamId?: string; userId?: string; scope?: string; }): Promise<AIKnowledgeItemWithTeams[]>;
+  listKnowledgeItems(filters: { companyId?: string; teamId?: string; teamIds?: string[]; userId?: string; scope?: string; }): Promise<AIKnowledgeItem[]>;
+  listKnowledgeItemsWithTeams(filters: { companyId?: string; teamId?: string; teamIds?: string[]; userId?: string; scope?: string; }): Promise<AIKnowledgeItemWithTeams[]>;
   updateKnowledgeItem(id: string, updates: Partial<AIKnowledgeItem>, teamIds?: string[]): Promise<AIKnowledgeItemWithTeams>;
   deleteKnowledgeItem(id: string): Promise<void>;
   searchKnowledge(query: string, filters: { companyId?: string; teamId?: string; userId?: string; }): Promise<AIKnowledgeItem[]>;
@@ -5914,14 +5914,33 @@ export class DatabaseStorage implements IStorage {
     return { ...item, teamIds };
   }
 
-  async listKnowledgeItems(filters: { companyId?: string; teamId?: string; userId?: string; scope?: string; }): Promise<AIKnowledgeItem[]> {
+  async listKnowledgeItems(filters: { companyId?: string; teamId?: string; teamIds?: string[]; userId?: string; scope?: string; }): Promise<AIKnowledgeItem[]> {
     const conditions = [];
     
     if (filters.companyId) {
       conditions.push(eq(aiKnowledgeItems.companyId, filters.companyId));
     }
-    if (filters.teamId) {
-      // For team filter, check both the legacy teamId field and the junction table
+    
+    // Handle multiple team IDs (for "all teams" view)
+    if (filters.teamIds && filters.teamIds.length > 0) {
+      // Get all knowledge items associated with ANY of the user's teams
+      const teamAssociations = await db
+        .select({ knowledgeItemId: aiKnowledgeItemTeams.knowledgeItemId })
+        .from(aiKnowledgeItemTeams)
+        .where(inArray(aiKnowledgeItemTeams.teamId, filters.teamIds));
+      const associatedIds = teamAssociations.map(ta => ta.knowledgeItemId);
+      
+      // Items with any of these teams via legacy field OR via junction table
+      if (associatedIds.length > 0) {
+        conditions.push(or(
+          inArray(aiKnowledgeItems.teamId, filters.teamIds),
+          inArray(aiKnowledgeItems.id, associatedIds)
+        ));
+      } else {
+        conditions.push(inArray(aiKnowledgeItems.teamId, filters.teamIds));
+      }
+    } else if (filters.teamId) {
+      // For single team filter, check both the legacy teamId field and the junction table
       const teamAssociations = await db
         .select({ knowledgeItemId: aiKnowledgeItemTeams.knowledgeItemId })
         .from(aiKnowledgeItemTeams)
@@ -5952,7 +5971,7 @@ export class DatabaseStorage implements IStorage {
     return await query.orderBy(desc(aiKnowledgeItems.createdAt));
   }
 
-  async listKnowledgeItemsWithTeams(filters: { companyId?: string; teamId?: string; userId?: string; scope?: string; }): Promise<AIKnowledgeItemWithTeams[]> {
+  async listKnowledgeItemsWithTeams(filters: { companyId?: string; teamId?: string; teamIds?: string[]; userId?: string; scope?: string; }): Promise<AIKnowledgeItemWithTeams[]> {
     const items = await this.listKnowledgeItems(filters);
     
     // Fetch team associations for all items
