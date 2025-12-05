@@ -31,18 +31,19 @@ const MenuBar = ({ editor }: { editor: Editor | null }) => {
     return null;
   }
 
+  const buttonBaseClass = 'h-8 w-8 p-0 text-gray-300 hover:text-white hover:bg-gray-600 border border-gray-600';
+  const buttonActiveClass = 'bg-gray-600 text-white border-gray-500';
+
   return (
-    <div className="border-b border-gray-700 dark:border-gray-700 p-2 flex flex-wrap gap-1">
+    <div className="border-b border-gray-600 bg-gray-800 p-2 flex flex-wrap gap-1 rounded-t-md">
       <Button
         type="button"
         variant="ghost"
         size="sm"
         onClick={() => editor.chain().focus().toggleBold().run()}
-        className={cn(
-          'h-8 w-8 p-0',
-          editor.isActive('bold') ? 'bg-gray-700 dark:bg-gray-700' : ''
-        )}
+        className={cn(buttonBaseClass, editor.isActive('bold') && buttonActiveClass)}
         data-testid="button-bold"
+        title="Bold"
       >
         <Bold className="h-4 w-4" />
       </Button>
@@ -51,11 +52,9 @@ const MenuBar = ({ editor }: { editor: Editor | null }) => {
         variant="ghost"
         size="sm"
         onClick={() => editor.chain().focus().toggleItalic().run()}
-        className={cn(
-          'h-8 w-8 p-0',
-          editor.isActive('italic') ? 'bg-gray-700 dark:bg-gray-700' : ''
-        )}
+        className={cn(buttonBaseClass, editor.isActive('italic') && buttonActiveClass)}
         data-testid="button-italic"
+        title="Italic"
       >
         <Italic className="h-4 w-4" />
       </Button>
@@ -64,24 +63,21 @@ const MenuBar = ({ editor }: { editor: Editor | null }) => {
         variant="ghost"
         size="sm"
         onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-        className={cn(
-          'h-8 w-8 p-0',
-          editor.isActive('heading', { level: 2 }) ? 'bg-gray-700 dark:bg-gray-700' : ''
-        )}
+        className={cn(buttonBaseClass, editor.isActive('heading', { level: 2 }) && buttonActiveClass)}
         data-testid="button-heading"
+        title="Heading"
       >
         <Heading2 className="h-4 w-4" />
       </Button>
+      <div className="w-px h-6 bg-gray-600 mx-1 self-center" />
       <Button
         type="button"
         variant="ghost"
         size="sm"
         onClick={() => editor.chain().focus().toggleBulletList().run()}
-        className={cn(
-          'h-8 w-8 p-0',
-          editor.isActive('bulletList') ? 'bg-gray-700 dark:bg-gray-700' : ''
-        )}
+        className={cn(buttonBaseClass, editor.isActive('bulletList') && buttonActiveClass)}
         data-testid="button-bullet-list"
+        title="Bullet List"
       >
         <List className="h-4 w-4" />
       </Button>
@@ -90,14 +86,13 @@ const MenuBar = ({ editor }: { editor: Editor | null }) => {
         variant="ghost"
         size="sm"
         onClick={() => editor.chain().focus().toggleOrderedList().run()}
-        className={cn(
-          'h-8 w-8 p-0',
-          editor.isActive('orderedList') ? 'bg-gray-700 dark:bg-gray-700' : ''
-        )}
+        className={cn(buttonBaseClass, editor.isActive('orderedList') && buttonActiveClass)}
         data-testid="button-ordered-list"
+        title="Numbered List"
       >
         <ListOrdered className="h-4 w-4" />
       </Button>
+      <div className="w-px h-6 bg-gray-600 mx-1 self-center" />
       <Button
         type="button"
         variant="ghost"
@@ -108,18 +103,16 @@ const MenuBar = ({ editor }: { editor: Editor | null }) => {
             editor.chain().focus().setLink({ href: url }).run();
           }
         }}
-        className={cn(
-          'h-8 w-8 p-0',
-          editor.isActive('link') ? 'bg-gray-700 dark:bg-gray-700' : ''
-        )}
+        className={cn(buttonBaseClass, editor.isActive('link') && buttonActiveClass)}
         data-testid="button-link"
+        title="Add Link"
       >
         <LinkIcon className="h-4 w-4" />
       </Button>
       <div className="flex-1" />
-      <div className="flex items-center gap-1 text-xs text-gray-400 dark:text-gray-400">
+      <div className="flex items-center gap-1 text-xs text-gray-400">
         <AtSign className="h-3 w-3" />
-        <span>Type @ to mention knowledge items</span>
+        <span>Type @ to mention</span>
       </div>
     </div>
   );
@@ -234,7 +227,7 @@ export function RichTextEditor({
     },
     editorProps: {
       attributes: {
-        class: 'prose prose-invert max-w-none focus:outline-none min-h-[400px] p-4',
+        class: 'prose prose-invert prose-gray max-w-none focus:outline-none min-h-[280px] p-4 text-gray-100',
       },
     },
   });
@@ -246,9 +239,9 @@ export function RichTextEditor({
   }, [content, editor]);
 
   return (
-    <div className={cn('border border-gray-700 dark:border-gray-700 rounded-md bg-black dark:bg-black', className)}>
+    <div className={cn('border border-gray-600 rounded-md bg-gray-900 overflow-hidden', className)}>
       <MenuBar editor={editor} />
-      <div className="min-h-[400px]">
+      <div className="min-h-[300px] bg-gray-900">
         <EditorContent editor={editor} />
       </div>
     </div>
