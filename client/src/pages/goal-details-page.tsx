@@ -38,8 +38,10 @@ import {
   MoreVertical,
   Paperclip,
   Pencil,
+  Play,
   Plus,
   Save, 
+  Square,
   Target, 
   Trash2,
   Upload,
@@ -838,6 +840,20 @@ export default function GoalDetailsPage() {
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
+  // Active timer query - to show which todo has an active timer
+  interface ActiveTimer {
+    id: string;
+    todoId: string;
+    startTime: string;
+    isRunning: boolean;
+    isPaused?: boolean;
+  }
+  
+  const { data: activeTimer } = useQuery<ActiveTimer | null>({
+    queryKey: ['/api/timer/active'],
+    refetchInterval: 1000, // Poll every second to update timer display
+  });
+
   // File upload mutation
   const uploadFileMutation = useMutation({
     mutationFn: async (fileData: { fileUrl: string; fileName: string; fileSize: number; mimeType: string }) => {
@@ -900,6 +916,77 @@ export default function GoalDetailsPage() {
 
   const handleToggleTodoStatus = (todoId: string, completed: boolean) => {
     toggleTodoStatusMutation.mutate({ todoId, completed });
+  };
+
+  // Quick start timer mutation - starts timer AND sets status to in_progress
+  const quickStartTimerMutation = useMutation({
+    mutationFn: async ({ todoId }: { todoId: string }) => {
+      // Start the timer
+      await apiRequest('POST', `/api/todos/${todoId}/timer/start`, {});
+      // Update status to in_progress
+      await apiRequest('PATCH', `/api/todos/${todoId}`, { status: 'in_progress' });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/timer/active'] });
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      toast({
+        title: "Timer started",
+        description: "Timer is now running and todo is in progress."
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to start timer.",
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Stop timer mutation
+  const stopTimerMutation = useMutation({
+    mutationFn: async ({ todoId }: { todoId: string }) => {
+      return apiRequest('POST', `/api/todos/${todoId}/timer/stop`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/timer/active'] });
+      queryClient.invalidateQueries({ queryKey: [`/api/goals/${goalId}/details`] });
+      toast({
+        title: "Timer stopped",
+        description: "Time has been logged."
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to stop timer.",
+        variant: "destructive"
+      });
+    }
+  });
+
+  const handleQuickStartTimer = (todoId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    quickStartTimerMutation.mutate({ todoId });
+  };
+
+  const handleStopTimer = (todoId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    stopTimerMutation.mutate({ todoId });
+  };
+
+  // Format elapsed time for timer display
+  const getElapsedTime = (startTime: string): string => {
+    const start = new Date(startTime).getTime();
+    const now = new Date().getTime();
+    const elapsed = Math.floor((now - start) / 1000);
+    const hours = Math.floor(elapsed / 3600);
+    const minutes = Math.floor((elapsed % 3600) / 60);
+    const seconds = elapsed % 60;
+    if (hours > 0) {
+      return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+    }
+    return `${minutes}:${String(seconds).padStart(2, '0')}`;
   };
 
   const handleQuickEditTodo = (todo: Todo) => {
@@ -2462,14 +2549,41 @@ export default function GoalDetailsPage() {
                                 className="flex-1 cursor-pointer"
                                 onClick={() => setLocation(`/todos/${gt.todo.id}`)}
                               >
-                                <h5 className={cn(
-                                  "font-medium text-sm",
-                                  gt.todo.status === 'completed' 
-                                    ? "line-through text-gray-500 dark:text-gray-400" 
-                                    : "text-gray-900 dark:text-gray-100"
-                                )}>
-                                  {gt.todo.title}
-                                </h5>
+                                <div className="flex items-center gap-2">
+                                  <h5 className={cn(
+                                    "font-medium text-sm",
+                                    gt.todo.status === 'completed' 
+                                      ? "line-through text-gray-500 dark:text-gray-400" 
+                                      : "text-gray-900 dark:text-gray-100"
+                                  )}>
+                                    {gt.todo.title}
+                                  </h5>
+                                  
+                                  {/* Quick Start Timer Badge */}
+                                  {gt.todo.status !== 'completed' && (
+                                    activeTimer?.todoId === gt.todo.id ? (
+                                      <Badge 
+                                        variant="secondary"
+                                        className="bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 hover:bg-red-200 dark:hover:bg-red-900/50 cursor-pointer flex items-center gap-1 px-2 py-0.5 text-xs font-mono"
+                                        onClick={(e) => handleStopTimer(gt.todo.id, e)}
+                                        data-testid={`badge-stop-timer-${gt.todo.id}`}
+                                      >
+                                        <Square className="h-3 w-3 fill-current" />
+                                        {getElapsedTime(activeTimer.startTime)}
+                                      </Badge>
+                                    ) : (
+                                      <Badge 
+                                        variant="secondary"
+                                        className="bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 hover:bg-green-200 dark:hover:bg-green-900/50 cursor-pointer flex items-center gap-1 px-2 py-0.5 text-xs"
+                                        onClick={(e) => handleQuickStartTimer(gt.todo.id, e)}
+                                        data-testid={`badge-quick-start-${gt.todo.id}`}
+                                      >
+                                        <Play className="h-3 w-3 fill-current" />
+                                        Start
+                                      </Badge>
+                                    )
+                                  )}
+                                </div>
                                 {gt.todo.description && (
                                   <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
                                     {gt.todo.description}
