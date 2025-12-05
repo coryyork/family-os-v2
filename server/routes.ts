@@ -7005,10 +7005,12 @@ export function registerRoutes(app: Express): Server {
           // "All teams" view - get user's teams and filter by those
           const userTeams = await storage.getUserTeams(userId, companyId);
           const userTeamIds = userTeams.map(team => team.id);
+          console.log(`[Knowledge] All teams query - userId: ${userId}, companyId: ${companyId}, userTeamIds:`, userTeamIds);
           if (userTeamIds.length > 0) {
             filters.teamIds = userTeamIds;
           } else {
             // User has no team memberships - return empty array
+            console.log(`[Knowledge] User has no team memberships, returning empty array`);
             return res.json([]);
           }
         }

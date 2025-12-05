@@ -5915,28 +5915,34 @@ export class DatabaseStorage implements IStorage {
   }
 
   async listKnowledgeItems(filters: { companyId?: string; teamId?: string; teamIds?: string[]; userId?: string; scope?: string; }): Promise<AIKnowledgeItem[]> {
+    console.log(`[Storage] listKnowledgeItems called with filters:`, JSON.stringify(filters));
     const conditions = [];
     
     if (filters.companyId) {
+      console.log(`[Storage] Adding companyId filter: ${filters.companyId}`);
       conditions.push(eq(aiKnowledgeItems.companyId, filters.companyId));
     }
     
     // Handle multiple team IDs (for "all teams" view)
     if (filters.teamIds && filters.teamIds.length > 0) {
+      console.log(`[Storage] Processing teamIds filter with ${filters.teamIds.length} teams`);
       // Get all knowledge items associated with ANY of the user's teams
       const teamAssociations = await db
         .select({ knowledgeItemId: aiKnowledgeItemTeams.knowledgeItemId })
         .from(aiKnowledgeItemTeams)
         .where(inArray(aiKnowledgeItemTeams.teamId, filters.teamIds));
       const associatedIds = teamAssociations.map(ta => ta.knowledgeItemId);
+      console.log(`[Storage] Junction table associations found: ${JSON.stringify(associatedIds)} (count: ${associatedIds.length})`);
       
       // Items with any of these teams via legacy field OR via junction table
       if (associatedIds.length > 0) {
+        console.log(`[Storage] Adding OR condition for teamIds OR associatedIds`);
         conditions.push(or(
           inArray(aiKnowledgeItems.teamId, filters.teamIds),
           inArray(aiKnowledgeItems.id, associatedIds)
         ));
       } else {
+        console.log(`[Storage] No junction associations, filtering by legacy teamId only`);
         conditions.push(inArray(aiKnowledgeItems.teamId, filters.teamIds));
       }
     } else if (filters.teamId) {
@@ -5961,14 +5967,18 @@ export class DatabaseStorage implements IStorage {
       conditions.push(eq(aiKnowledgeItems.userId, filters.userId));
     }
     if (filters.scope) {
+      console.log(`[Storage] Adding scope filter: ${filters.scope}`);
       conditions.push(eq(aiKnowledgeItems.scope, filters.scope as any));
     }
 
+    console.log(`[Storage] Final conditions count: ${conditions.length}`);
     const query = conditions.length > 0
       ? db.select().from(aiKnowledgeItems).where(and(...conditions))
       : db.select().from(aiKnowledgeItems);
 
-    return await query.orderBy(desc(aiKnowledgeItems.createdAt));
+    const result = await query.orderBy(desc(aiKnowledgeItems.createdAt));
+    console.log(`[Storage] Query returned ${result.length} items`);
+    return result;
   }
 
   async listKnowledgeItemsWithTeams(filters: { companyId?: string; teamId?: string; teamIds?: string[]; userId?: string; scope?: string; }): Promise<AIKnowledgeItemWithTeams[]> {
