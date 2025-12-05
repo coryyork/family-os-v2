@@ -7089,6 +7089,7 @@ export function registerRoutes(app: Express): Server {
     try {
       const { id } = req.params;
       const userId = req.user!.id;
+      const companyId = req.user!.companyId;
       
       // Verify access
       const existing = await storage.getKnowledgeItem(id);
@@ -7103,10 +7104,28 @@ export function registerRoutes(app: Express): Server {
       
       const { teamIds, ...updates } = req.body;
       
+      // Handle scope changes - set appropriate IDs based on new scope
+      if (updates.scope) {
+        // Always set companyId for multi-org isolation
+        updates.companyId = companyId;
+        
+        if (updates.scope === "company") {
+          // Clear userId for company-scoped items (null in DB)
+          (updates as any).userId = null;
+        } else if (updates.scope === "private") {
+          // Set userId for private items
+          updates.userId = userId;
+        } else if (updates.scope === "team") {
+          // Clear userId for team-scoped items (null in DB)
+          (updates as any).userId = null;
+        }
+      }
+      
       // Pass teamIds for multi-team association update
-      const teamIdsArray = teamIds !== undefined 
-        ? (Array.isArray(teamIds) ? teamIds : [teamIds])
-        : undefined;
+      // If scope is not team, clear all team associations
+      const teamIdsArray = updates.scope === "team"
+        ? (teamIds !== undefined ? (Array.isArray(teamIds) ? teamIds : [teamIds]) : undefined)
+        : (updates.scope ? [] : undefined); // Clear teams if changing away from team scope
       
       const updated = await storage.updateKnowledgeItem(id, updates, teamIdsArray);
       res.json(updated);

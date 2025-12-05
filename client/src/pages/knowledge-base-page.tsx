@@ -36,6 +36,7 @@ interface KnowledgeFormData {
   content: string;
   type: "faq" | "document";
   teamIds: string[];
+  scope: "company" | "team" | "private";
 }
 
 export default function KnowledgeBasePage() {
@@ -51,7 +52,8 @@ export default function KnowledgeBasePage() {
     title: "",
     content: "",
     type: "faq",
-    teamIds: []
+    teamIds: [],
+    scope: "company"
   });
   
   // Extended type for items with team associations
@@ -87,7 +89,7 @@ export default function KnowledgeBasePage() {
       queryClient.invalidateQueries({ queryKey: ["/api/ai/knowledge"] });
       setIsAddDialogOpen(false);
       setEditingItem(null);
-      setFormData({ title: "", content: "", type: "faq", teamIds: [] });
+      setFormData({ title: "", content: "", type: "faq", teamIds: [], scope: "company" });
       toast({
         title: editingItem ? "Item updated" : "Item created",
         description: editingItem ? "Knowledge item has been updated." : "New knowledge item has been added.",
@@ -118,20 +120,24 @@ export default function KnowledgeBasePage() {
   });
   
   const handleSaveKnowledgeItem = () => {
+    // Use formData.scope for both create and edit
+    const scope = editingItem ? formData.scope : activeTab;
+    
     // Prepare the item data with teamIds
     const item = {
       title: formData.title,
       content: formData.content,
       type: formData.type,
-      scope: activeTab,
-      teamIds: activeTab === "team" ? formData.teamIds : undefined,
+      scope: scope,
+      teamIds: scope === "team" ? formData.teamIds : undefined,
     };
     
-    // When editing, include teamIds in updates
+    // When editing, include scope and teamIds in updates
     const updateData = editingItem ? {
       title: formData.title,
       content: formData.content,
-      teamIds: formData.teamIds,
+      scope: formData.scope,
+      teamIds: formData.scope === "team" ? formData.teamIds : undefined,
     } : item;
     
     saveKnowledgeItemMutation.mutate({
@@ -147,6 +153,7 @@ export default function KnowledgeBasePage() {
       content: item.content,
       type: item.type as "faq" | "document",
       teamIds: item.teamIds || [],
+      scope: item.scope as "company" | "team" | "private",
     });
     setIsAddDialogOpen(true);
   };
@@ -328,7 +335,7 @@ export default function KnowledgeBasePage() {
                 <Button
                   onClick={() => {
                     setEditingItem(null);
-                    setFormData({ title: "", content: "", type: "faq", teamIds: knowledgeTeamId ? [knowledgeTeamId] : [] });
+                    setFormData({ title: "", content: "", type: "faq", teamIds: knowledgeTeamId ? [knowledgeTeamId] : [], scope: activeTab });
                   }}
                   data-testid="button-add-knowledge"
                 >
@@ -346,33 +353,75 @@ export default function KnowledgeBasePage() {
                   </DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-4 py-4">
-                  <div className="grid gap-2">
-                    <Label htmlFor="type">Type</Label>
-                    <Select
-                      value={formData.type}
-                      onValueChange={(value: "faq" | "document") =>
-                        setFormData({ ...formData, type: value })
-                      }
-                      disabled={!!editingItem}
-                    >
-                      <SelectTrigger id="type" data-testid="select-knowledge-type">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="faq">
-                          <div className="flex items-center gap-2">
-                            <HelpCircle className="h-4 w-4" />
-                            FAQ
-                          </div>
-                        </SelectItem>
-                        <SelectItem value="document">
-                          <div className="flex items-center gap-2">
-                            <FileText className="h-4 w-4" />
-                            Document
-                          </div>
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="grid gap-2">
+                      <Label htmlFor="type">Type</Label>
+                      <Select
+                        value={formData.type}
+                        onValueChange={(value: "faq" | "document") =>
+                          setFormData({ ...formData, type: value })
+                        }
+                        disabled={!!editingItem}
+                      >
+                        <SelectTrigger id="type" data-testid="select-knowledge-type">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="faq">
+                            <div className="flex items-center gap-2">
+                              <HelpCircle className="h-4 w-4" />
+                              FAQ
+                            </div>
+                          </SelectItem>
+                          <SelectItem value="document">
+                            <div className="flex items-center gap-2">
+                              <FileText className="h-4 w-4" />
+                              Document
+                            </div>
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    
+                    {editingItem && (
+                      <div className="grid gap-2">
+                        <Label htmlFor="scope">Visibility Scope</Label>
+                        <Select
+                          value={formData.scope}
+                          onValueChange={(value: "company" | "team" | "private") => {
+                            setFormData({ 
+                              ...formData, 
+                              scope: value,
+                              teamIds: value === "team" ? formData.teamIds : []
+                            });
+                          }}
+                        >
+                          <SelectTrigger id="scope" data-testid="select-knowledge-scope">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="company">
+                              <div className="flex items-center gap-2">
+                                <Building2 className="h-4 w-4" />
+                                Company
+                              </div>
+                            </SelectItem>
+                            <SelectItem value="team">
+                              <div className="flex items-center gap-2">
+                                <Users className="h-4 w-4" />
+                                Team
+                              </div>
+                            </SelectItem>
+                            <SelectItem value="private">
+                              <div className="flex items-center gap-2">
+                                <Lock className="h-4 w-4" />
+                                Private
+                              </div>
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
                   </div>
                   
                   <div className="grid gap-2">
@@ -399,8 +448,8 @@ export default function KnowledgeBasePage() {
                     />
                   </div>
                   
-                  {/* Team Selection - show for team-scoped items or when editing any item */}
-                  {(activeTab === "team" || editingItem?.scope === "team") && teams && teams.length > 0 && (
+                  {/* Team Selection - show when scope is team (either from activeTab for new items or formData.scope for edits) */}
+                  {((editingItem ? formData.scope === "team" : activeTab === "team")) && teams && teams.length > 0 && (
                     <div className="grid gap-2">
                       <Label>Teams</Label>
                       <p className="text-sm text-muted-foreground mb-2">
@@ -445,7 +494,7 @@ export default function KnowledgeBasePage() {
                       !formData.title || 
                       !formData.content || 
                       saveKnowledgeItemMutation.isPending ||
-                      ((editingItem?.scope === "team" || (!editingItem && activeTab === "team")) && formData.teamIds.length === 0)
+                      ((editingItem ? formData.scope === "team" : activeTab === "team") && formData.teamIds.length === 0)
                     }
                     data-testid="button-save-knowledge"
                   >
