@@ -7,7 +7,8 @@ import { useUIInteraction } from "@/contexts/ui-interaction-context";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Clock, Square, PlayCircle, Pause, Play } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Clock, Square, PlayCircle, Pause, Play, ChevronDown, ChevronUp } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
 import { Link } from "wouter";
 
@@ -29,6 +30,17 @@ export default function ActiveTimers() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { isEditingForm } = useUIInteraction();
+  const [isExpanded, setIsExpanded] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('activeTimers_expanded');
+      return saved !== null ? saved === 'true' : true;
+    }
+    return true;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('activeTimers_expanded', String(isExpanded));
+  }, [isExpanded]);
 
   // Update current time every second for live timer display
   useEffect(() => {
@@ -187,17 +199,31 @@ export default function ActiveTimers() {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <PlayCircle className="h-5 w-5 text-green-500" />
-          Active Timers
-          <Badge variant="secondary" className="ml-auto">
-            {activeTimers?.length || 0} running
-          </Badge>
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
+    <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
+      <Card className={isExpanded ? "" : "h-fit"}>
+        <CardHeader>
+          <CollapsibleTrigger asChild>
+            <button 
+              className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer w-full"
+              data-testid="toggle-active-timers"
+            >
+              <CardTitle className="flex items-center gap-2">
+                <PlayCircle className="h-5 w-5 text-green-500" />
+                Active Timers
+                {isExpanded ? (
+                  <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                )}
+                <Badge variant="secondary" className="ml-auto">
+                  {activeTimers?.length || 0} running
+                </Badge>
+              </CardTitle>
+            </button>
+          </CollapsibleTrigger>
+        </CardHeader>
+        <CollapsibleContent>
+          <CardContent>
         <div className="space-y-4">
           {activeTimers?.map((timer) => (
             <div 
@@ -277,7 +303,9 @@ export default function ActiveTimers() {
             </div>
           ))}
         </div>
-      </CardContent>
-    </Card>
+          </CardContent>
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
   );
 }

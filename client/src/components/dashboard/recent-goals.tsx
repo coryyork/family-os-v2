@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Target, CheckCircle2, Circle, Users, TrendingUp, AlertTriangle, Clock, ArrowUpDown, Building, UserCheck, User } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Target, CheckCircle2, Circle, Users, TrendingUp, AlertTriangle, Clock, ArrowUpDown, Building, UserCheck, User, ChevronDown, ChevronUp } from "lucide-react";
 import { Goal, GoalMilestone, Team } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
@@ -101,6 +102,20 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
   const { user } = useAuth();
   const [sortBy, setSortBy] = useState<SortOption>("priority");
   
+  // Collapsible state with localStorage persistence
+  const [isExpanded, setIsExpanded] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('recentGoals_expanded');
+      return saved !== null ? saved === 'true' : true;
+    }
+    return true;
+  });
+  
+  // Persist expanded state to localStorage
+  useEffect(() => {
+    localStorage.setItem('recentGoals_expanded', String(isExpanded));
+  }, [isExpanded]);
+  
   const { data: goals, isLoading } = useQuery<GoalWithMilestones[]>({
     queryKey: ["/api/users", user?.id, "goals"],
     enabled: !!user?.id,
@@ -184,32 +199,45 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
   const sortedGoals = sortGoals(activeGoals, sortBy);
 
   return (
-    <Card>
-      <CardHeader className="border-b border-border">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-lg font-semibold text-card-foreground">Active Goals</CardTitle>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2">
-              <ArrowUpDown className="h-4 w-4 text-muted-foreground" />
-              <Select value={sortBy} onValueChange={(value: SortOption) => setSortBy(value)}>
-                <SelectTrigger className="w-32 h-8" data-testid="select-goals-sort">
-                  <SelectValue placeholder="Sort by..." />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="priority" data-testid="select-goals-sort-priority">Priority</SelectItem>
-                  <SelectItem value="status" data-testid="select-goals-sort-status">Status</SelectItem>
-                  <SelectItem value="due_date" data-testid="select-goals-sort-due-date">Due Date</SelectItem>
-                  <SelectItem value="team" data-testid="select-goals-sort-team">Team</SelectItem>
-                </SelectContent>
-              </Select>
+    <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
+      <Card className={isExpanded ? "" : "h-fit"}>
+        <CardHeader className="border-b border-border">
+          <div className="flex items-center justify-between">
+            <CollapsibleTrigger asChild>
+              <button className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer" data-testid="toggle-recent-goals">
+                <CardTitle className="text-lg font-semibold text-card-foreground flex items-center gap-2">
+                  Active Goals
+                  {isExpanded ? (
+                    <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                  )}
+                </CardTitle>
+              </button>
+            </CollapsibleTrigger>
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
+                <ArrowUpDown className="h-4 w-4 text-muted-foreground" />
+                <Select value={sortBy} onValueChange={(value: SortOption) => setSortBy(value)}>
+                  <SelectTrigger className="w-32 h-8" data-testid="select-goals-sort">
+                    <SelectValue placeholder="Sort by..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="priority" data-testid="select-goals-sort-priority">Priority</SelectItem>
+                    <SelectItem value="status" data-testid="select-goals-sort-status">Status</SelectItem>
+                    <SelectItem value="due_date" data-testid="select-goals-sort-due-date">Due Date</SelectItem>
+                    <SelectItem value="team" data-testid="select-goals-sort-team">Team</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <Link href="/goals" className="text-primary hover:underline text-sm" data-testid="link-view-all-goals">
+                View all
+              </Link>
             </div>
-            <Link href="/goals" className="text-primary hover:underline text-sm" data-testid="link-view-all-goals">
-              View all
-            </Link>
           </div>
-        </div>
-      </CardHeader>
-      <CardContent className="p-6">
+        </CardHeader>
+        <CollapsibleContent>
+          <CardContent className="p-6">
         {sortedGoals.length === 0 ? (
           <div className="text-center py-8">
             <Target className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
@@ -367,7 +395,9 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
             </div>
           </ScrollArea>
         )}
-      </CardContent>
-    </Card>
+          </CardContent>
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
   );
 }

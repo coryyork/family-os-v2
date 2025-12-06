@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
-import { Bug, AlertTriangle, Building2, User, Calendar, Clock, CheckCircle, Play, CalendarIcon } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Bug, AlertTriangle, Building2, User, Calendar, Clock, CheckCircle, Play, CalendarIcon, ChevronDown, ChevronUp } from "lucide-react";
 import { Issue } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
@@ -92,6 +93,17 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
   const { toast } = useToast();
   const [showCompanyLevel5, setShowCompanyLevel5] = useState(false);
   const [editingField, setEditingField] = useState<{ issueId: string; field: 'priority' | 'status' | 'dueDate' } | null>(null);
+  const [isExpanded, setIsExpanded] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('myAssignedIssues_expanded');
+      return saved !== null ? saved === 'true' : true;
+    }
+    return true;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('myAssignedIssues_expanded', String(isExpanded));
+  }, [isExpanded]);
   
   // Remove the useEffect since we're forcing fresh data with timestamp
   
@@ -183,34 +195,48 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
   })();
 
   return (
-    <Card>
-      <CardHeader className="border-b border-border">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-lg font-semibold text-card-foreground">
-            {showCompanyLevel5 ? "Company Level 5 Issues" : "My Assigned Issues"}
-          </CardTitle>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setShowCompanyLevel5(!showCompanyLevel5)}
-            data-testid="toggle-issue-view"
-            className="ml-2"
-          >
-            {showCompanyLevel5 ? (
-              <>
-                <User className="h-4 w-4 mr-2" />
-                My Issues
-              </>
-            ) : (
-              <>
-                <Building2 className="h-4 w-4 mr-2" />
-                Company L5
-              </>
-            )}
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent className="p-6">
+    <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
+      <Card className={isExpanded ? "" : "h-fit"}>
+        <CardHeader className="border-b border-border">
+          <div className="flex items-center justify-between">
+            <CollapsibleTrigger asChild>
+              <button 
+                className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer"
+                data-testid="toggle-my-assigned-issues"
+              >
+                <CardTitle className="text-lg font-semibold text-card-foreground flex items-center gap-2">
+                  {showCompanyLevel5 ? "Company Level 5 Issues" : "My Assigned Issues"}
+                  {isExpanded ? (
+                    <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                  )}
+                </CardTitle>
+              </button>
+            </CollapsibleTrigger>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowCompanyLevel5(!showCompanyLevel5)}
+              data-testid="toggle-issue-view"
+              className="ml-2"
+            >
+              {showCompanyLevel5 ? (
+                <>
+                  <User className="h-4 w-4 mr-2" />
+                  My Issues
+                </>
+              ) : (
+                <>
+                  <Building2 className="h-4 w-4 mr-2" />
+                  Company L5
+                </>
+              )}
+            </Button>
+          </div>
+        </CardHeader>
+        <CollapsibleContent>
+          <CardContent className="p-6">
         {filteredIssues.length === 0 ? (
           <div className="text-center py-8">
             <Bug className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
@@ -381,7 +407,9 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
             ))}
           </div>
         )}
-      </CardContent>
-    </Card>
+          </CardContent>
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
   );
 }

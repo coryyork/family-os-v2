@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,7 +9,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Trophy, Swords, Check, X, ChevronRight, Crown, Users, Flag, RefreshCw } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Trophy, Swords, Check, X, ChevronRight, ChevronDown, ChevronUp, Crown, Users, Flag, RefreshCw } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -573,6 +574,20 @@ export function ActivityRingChallenge() {
   const [, setLocation] = useLocation();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   
+  // Collapsible state with localStorage persistence
+  const [isExpanded, setIsExpanded] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('activityRingChallenge_expanded');
+      return saved !== null ? saved === 'true' : true;
+    }
+    return true;
+  });
+  
+  // Persist expanded state to localStorage
+  useEffect(() => {
+    localStorage.setItem('activityRingChallenge_expanded', String(isExpanded));
+  }, [isExpanded]);
+  
   // Get user's timezone offset for accurate currentDay calculation
   const timezoneOffset = new Date().getTimezoneOffset();
   
@@ -616,115 +631,135 @@ export function ActivityRingChallenge() {
   const hasAnyChallengeActivity = activeChallenges.length > 0 || sentChallenges.length > 0;
   
   return (
-    <div className="space-y-4" data-testid="activity-ring-challenge-section">
-      {pendingChallenges.map(challenge => (
-        <PendingChallengeBanner key={challenge.id} challenge={challenge} />
-      ))}
-      
-      {activeChallenges.map(challenge => (
-        <ActiveChallengeTracker key={challenge.id} challenge={challenge} />
-      ))}
-      
-      {hasAnyChallengeActivity && (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center justify-between text-lg">
-              <div className="flex items-center gap-2">
-                <Trophy className="h-5 w-5 text-yellow-500" />
-                Ring Challenges
-              </div>
-              <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
-                <DialogTrigger asChild>
-                  <Button size="sm" data-testid="start-challenge-button">
-                    <Swords className="h-4 w-4 mr-1" />
-                    New Challenge
-                  </Button>
-                </DialogTrigger>
-                <CreateChallengeDialog onClose={() => setShowCreateDialog(false)} />
-              </Dialog>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {sentChallenges.length > 0 && (
-              <div className="space-y-2">
-                {sentChallenges.map(challenge => (
-                  <SentChallengeBanner key={challenge.id} challenge={challenge} />
-                ))}
-              </div>
-            )}
-            
-            {trophies.length > 0 && (
-              <div className="flex items-center gap-2 pt-2">
-                <Trophy className="h-5 w-5 text-yellow-500" />
-                <span className="font-medium">{trophies.length} Trophies</span>
-                <Button 
-                  variant="ghost" 
-                  size="sm" 
-                  className="ml-auto"
-                  onClick={() => setLocation('/trophy-case')}
-                  data-testid="view-trophies"
-                >
-                  View All <ChevronRight className="h-4 w-4 ml-1" />
-                </Button>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
-      
-      {!hasAnyChallengeActivity && (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center justify-between text-lg">
-              <div className="flex items-center gap-2">
-                <Trophy className="h-5 w-5 text-yellow-500" />
-                Ring Challenges
-              </div>
-              <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
-                <DialogTrigger asChild>
-                  <Button size="sm" data-testid="start-challenge-button">
-                    <Swords className="h-4 w-4 mr-1" />
-                    Start Challenge
-                  </Button>
-                </DialogTrigger>
-                <CreateChallengeDialog onClose={() => setShowCreateDialog(false)} />
-              </Dialog>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {trophies.length > 0 && (
-              <div className="flex items-center gap-2">
-                <Trophy className="h-5 w-5 text-yellow-500" />
-                <span className="font-medium">{trophies.length} Trophies</span>
-                <Button 
-                  variant="ghost" 
-                  size="sm" 
-                  className="ml-auto"
-                  onClick={() => setLocation('/trophy-case')}
-                  data-testid="view-trophies"
-                >
-                  View All <ChevronRight className="h-4 w-4 ml-1" />
-                </Button>
-              </div>
-            )}
-            
-            {completedChallenges.length > 0 ? (
-              <div className="space-y-2">
-                <h4 className="text-sm font-medium text-muted-foreground">Recent Challenges</h4>
-                {completedChallenges.map(challenge => (
-                  <CompletedChallengeCard key={challenge.id} challenge={challenge} />
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-6 text-muted-foreground">
-                <Swords className="h-10 w-10 mx-auto mb-2 opacity-50" />
-                <p>No challenges yet</p>
-                <p className="text-sm">Challenge a colleague to a 5-day ring competition!</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
-    </div>
+    <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
+      <div className="space-y-4" data-testid="activity-ring-challenge-section">
+        {pendingChallenges.map(challenge => (
+          <PendingChallengeBanner key={challenge.id} challenge={challenge} />
+        ))}
+        
+        {activeChallenges.map(challenge => (
+          <ActiveChallengeTracker key={challenge.id} challenge={challenge} />
+        ))}
+        
+        {hasAnyChallengeActivity && (
+          <Card className={isExpanded ? "" : "h-fit"}>
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center justify-between text-lg">
+                <CollapsibleTrigger asChild>
+                  <button className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer" data-testid="toggle-activity-ring-challenge">
+                    <Trophy className="h-5 w-5 text-yellow-500" />
+                    Ring Challenges
+                    {isExpanded ? (
+                      <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                    )}
+                  </button>
+                </CollapsibleTrigger>
+                <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+                  <DialogTrigger asChild>
+                    <Button size="sm" data-testid="start-challenge-button">
+                      <Swords className="h-4 w-4 mr-1" />
+                      New Challenge
+                    </Button>
+                  </DialogTrigger>
+                  <CreateChallengeDialog onClose={() => setShowCreateDialog(false)} />
+                </Dialog>
+              </CardTitle>
+            </CardHeader>
+            <CollapsibleContent>
+              <CardContent className="space-y-3">
+                {sentChallenges.length > 0 && (
+                  <div className="space-y-2">
+                    {sentChallenges.map(challenge => (
+                      <SentChallengeBanner key={challenge.id} challenge={challenge} />
+                    ))}
+                  </div>
+                )}
+                
+                {trophies.length > 0 && (
+                  <div className="flex items-center gap-2 pt-2">
+                    <Trophy className="h-5 w-5 text-yellow-500" />
+                    <span className="font-medium">{trophies.length} Trophies</span>
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="ml-auto"
+                      onClick={() => setLocation('/trophy-case')}
+                      data-testid="view-trophies"
+                    >
+                      View All <ChevronRight className="h-4 w-4 ml-1" />
+                    </Button>
+                  </div>
+                )}
+              </CardContent>
+            </CollapsibleContent>
+          </Card>
+        )}
+        
+        {!hasAnyChallengeActivity && (
+          <Card className={isExpanded ? "" : "h-fit"}>
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center justify-between text-lg">
+                <CollapsibleTrigger asChild>
+                  <button className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer" data-testid="toggle-activity-ring-challenge">
+                    <Trophy className="h-5 w-5 text-yellow-500" />
+                    Ring Challenges
+                    {isExpanded ? (
+                      <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                    )}
+                  </button>
+                </CollapsibleTrigger>
+                <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+                  <DialogTrigger asChild>
+                    <Button size="sm" data-testid="start-challenge-button">
+                      <Swords className="h-4 w-4 mr-1" />
+                      Start Challenge
+                    </Button>
+                  </DialogTrigger>
+                  <CreateChallengeDialog onClose={() => setShowCreateDialog(false)} />
+                </Dialog>
+              </CardTitle>
+            </CardHeader>
+            <CollapsibleContent>
+              <CardContent className="space-y-4">
+                {trophies.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <Trophy className="h-5 w-5 text-yellow-500" />
+                    <span className="font-medium">{trophies.length} Trophies</span>
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="ml-auto"
+                      onClick={() => setLocation('/trophy-case')}
+                      data-testid="view-trophies"
+                    >
+                      View All <ChevronRight className="h-4 w-4 ml-1" />
+                    </Button>
+                  </div>
+                )}
+                
+                {completedChallenges.length > 0 ? (
+                  <div className="space-y-2">
+                    <h4 className="text-sm font-medium text-muted-foreground">Recent Challenges</h4>
+                    {completedChallenges.map(challenge => (
+                      <CompletedChallengeCard key={challenge.id} challenge={challenge} />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-6 text-muted-foreground">
+                    <Swords className="h-10 w-10 mx-auto mb-2 opacity-50" />
+                    <p>No challenges yet</p>
+                    <p className="text-sm">Challenge a colleague to a 5-day ring competition!</p>
+                  </div>
+                )}
+              </CardContent>
+            </CollapsibleContent>
+          </Card>
+        )}
+      </div>
+    </Collapsible>
   );
 }

@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, Calendar, CalendarDays, MapPin, ExternalLink, FileText } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Clock, Calendar, CalendarDays, MapPin, ExternalLink, FileText } from "lucide-react";
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, isSameDay, isSameMonth, addMonths, subMonths, startOfDay, endOfDay, getHours, getMinutes, subDays } from "date-fns";
 import { cn } from "@/lib/utils";
 import { Link, useLocation } from "wouter";
@@ -74,6 +75,20 @@ export default function UserCalendarWidget() {
   const [draggedEvent, setDraggedEvent] = useState<CalendarEvent | null>(null);
   const [dropTargetTime, setDropTargetTime] = useState<number | null>(null);
   const [selectedGoogleEvent, setSelectedGoogleEvent] = useState<CalendarEvent | null>(null);
+
+  // Collapsible state with localStorage persistence
+  const [isExpanded, setIsExpanded] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('userCalendar_expanded');
+      return saved !== null ? saved === 'true' : true;
+    }
+    return true;
+  });
+
+  // Persist expanded state to localStorage
+  useEffect(() => {
+    localStorage.setItem('userCalendar_expanded', String(isExpanded));
+  }, [isExpanded]);
 
   // Clear old cached query keys on mount (migration from old key format)
   useEffect(() => {
@@ -783,20 +798,30 @@ export default function UserCalendarWidget() {
   }
 
   return (
-    <Card className="h-[400px] flex flex-col">
-      <CardHeader className="border-b border-border pb-3">
-        <div className="flex items-center justify-between">
-          <CardTitle className="flex items-center gap-2 text-lg font-semibold">
-            <CalendarIcon className="h-5 w-5 text-amber-600" />
-            My Calendar
-            {/* Google Calendar status indicator */}
-            {googleCalendarConnection?.connected && googleCalendarEvents && googleCalendarEvents.length > 0 && (
-              <div className="flex items-center gap-1 text-xs bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 px-2 py-1 rounded">
-                <div className="w-1.5 h-1.5 bg-blue-500 rounded-full" />
-                <span>GCal</span>
-              </div>
-            )}
-          </CardTitle>
+    <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
+      <Card className={isExpanded ? "h-[400px] flex flex-col" : "h-fit flex flex-col"}>
+        <CardHeader className="border-b border-border pb-3">
+          <div className="flex items-center justify-between">
+            <CollapsibleTrigger asChild>
+              <button className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer" data-testid="toggle-user-calendar">
+                <CardTitle className="flex items-center gap-2 text-lg font-semibold">
+                  <CalendarIcon className="h-5 w-5 text-amber-600" />
+                  My Calendar
+                  {isExpanded ? (
+                    <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                  )}
+                  {/* Google Calendar status indicator */}
+                  {googleCalendarConnection?.connected && googleCalendarEvents && googleCalendarEvents.length > 0 && (
+                    <div className="flex items-center gap-1 text-xs bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 px-2 py-1 rounded">
+                      <div className="w-1.5 h-1.5 bg-blue-500 rounded-full" />
+                      <span>GCal</span>
+                    </div>
+                  )}
+                </CardTitle>
+              </button>
+            </CollapsibleTrigger>
           <div className="flex items-center gap-2">
             {todayEvents.length > 0 && (
               <Badge className="bg-blue-500 text-white" data-testid="badge-today-events">
@@ -834,7 +859,8 @@ export default function UserCalendarWidget() {
         </div>
       </CardHeader>
       
-      <CardContent className="flex-1 p-3 overflow-hidden">
+      <CollapsibleContent>
+        <CardContent className="flex-1 p-3 overflow-hidden">
         {/* Navigation */}
         <div className="flex items-center justify-between mb-4">
           <Button 
@@ -1113,7 +1139,8 @@ export default function UserCalendarWidget() {
             </div>
           </div>
         )}
-      </CardContent>
+        </CardContent>
+      </CollapsibleContent>
 
       {/* Google Calendar Event Details Dialog */}
       <Dialog open={!!selectedGoogleEvent} onOpenChange={(open) => !open && setSelectedGoogleEvent(null)}>
@@ -1187,5 +1214,6 @@ export default function UserCalendarWidget() {
         </DialogContent>
       </Dialog>
     </Card>
+  </Collapsible>
   );
 }

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Activity, CheckCircle, Target, AlertCircle, Users, Clock, Calendar, Heart, MessageCircle } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Activity, CheckCircle, Target, AlertCircle, Users, Clock, Calendar, Heart, MessageCircle, ChevronDown, ChevronUp } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -293,6 +294,19 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
 
   const [, setLocation] = useLocation();
 
+  // Collapsible state with localStorage persistence
+  const [isWidgetExpanded, setIsWidgetExpanded] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('teamActivity_expanded');
+      return saved !== null ? saved === 'true' : true;
+    }
+    return true;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('teamActivity_expanded', String(isWidgetExpanded));
+  }, [isWidgetExpanded]);
+
   const handleActivityClick = (activity: ActivityWithUser) => {
     const url = getActivityNavigationUrl(activity);
     if (url) {
@@ -301,11 +315,27 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
   };
   
   return (
-    <Card className="h-[500px] flex flex-col">
-      <CardHeader className="border-b border-border">
-        <CardTitle className="text-lg font-semibold text-card-foreground">Team Activity</CardTitle>
-      </CardHeader>
-      <CardContent className="p-6 flex-1 flex flex-col min-h-0">
+    <Collapsible open={isWidgetExpanded} onOpenChange={setIsWidgetExpanded}>
+      <Card className={isWidgetExpanded ? "h-[500px] flex flex-col" : "h-fit"}>
+        <CardHeader className="border-b border-border">
+          <CollapsibleTrigger asChild>
+            <button 
+              className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer w-full"
+              data-testid="toggle-team-activity"
+            >
+              <CardTitle className="text-lg font-semibold text-card-foreground flex items-center gap-2">
+                Team Activity
+                {isWidgetExpanded ? (
+                  <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                )}
+              </CardTitle>
+            </button>
+          </CollapsibleTrigger>
+        </CardHeader>
+        <CollapsibleContent>
+          <CardContent className="p-6 flex-1 flex flex-col min-h-0">
         {isLoading ? (
           <div className="text-center py-8">
             <Activity className="w-8 h-8 text-muted-foreground mx-auto mb-4 animate-pulse" />
@@ -497,7 +527,9 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
             })}
           </div>
         )}
-      </CardContent>
-    </Card>
+          </CardContent>
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
   );
 }

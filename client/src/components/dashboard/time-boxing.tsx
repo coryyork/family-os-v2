@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Clock, Target, TrendingUp, CheckSquare } from "lucide-react";
-import { useState } from "react";
+import { Clock, Target, TrendingUp, CheckSquare, ChevronDown, ChevronUp } from "lucide-react";
+import { useState, useEffect } from "react";
 import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, parseISO, startOfDay, endOfDay, isBefore, isEqual } from "date-fns";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -264,6 +265,19 @@ export function TimeBoxing() {
   const today = new Date();
   const { user } = useAuth();
 
+  // Collapsible state with localStorage persistence
+  const [isExpanded, setIsExpanded] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('timeBoxing_expanded');
+      return saved !== null ? saved === 'true' : true;
+    }
+    return true;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('timeBoxing_expanded', String(isExpanded));
+  }, [isExpanded]);
+
   // Calculate date range based on view
   const dateRange = {
     today: { start: format(today, 'yyyy-MM-dd'), end: format(today, 'yyyy-MM-dd') },
@@ -330,14 +344,28 @@ export function TimeBoxing() {
   const companyColor = getProgressColor(companyGoalSeconds, COMPANY_GOAL_SECONDS);
 
   return (
-    <Card data-testid="time-boxing-widget">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Clock className="h-5 w-5" />
-          Time Boxing
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
+    <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
+      <Card data-testid="time-boxing-widget">
+        <CardHeader>
+          <CollapsibleTrigger asChild>
+            <button 
+              className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer w-full"
+              data-testid="toggle-time-boxing"
+            >
+              <CardTitle className="flex items-center gap-2">
+                <Clock className="h-5 w-5" />
+                Time Boxing
+                {isExpanded ? (
+                  <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                )}
+              </CardTitle>
+            </button>
+          </CollapsibleTrigger>
+        </CardHeader>
+        <CollapsibleContent>
+          <CardContent>
         <Tabs value={view} onValueChange={(v) => setView(v as any)} className="w-full">
           <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="today" data-testid="tab-today">Today</TabsTrigger>
@@ -574,7 +602,9 @@ export function TimeBoxing() {
             </div>
           </TabsContent>
         </Tabs>
-      </CardContent>
-    </Card>
+          </CardContent>
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
   );
 }

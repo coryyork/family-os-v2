@@ -1,11 +1,12 @@
 import { useState, useEffect, useMemo } from "react";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Clock, Plus, X, Globe, Search, Sun, Cloud, CloudRain, CloudSnow, Zap, Wind, MapPin, Building2 } from "lucide-react";
+import { Clock, Plus, X, Globe, Search, Sun, Cloud, CloudRain, CloudSnow, Zap, Wind, MapPin, Building2, ChevronDown, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import type { UserWorldClock, InsertUserWorldClock } from "@shared/schema";
 
 interface WorldClock {
@@ -149,8 +150,19 @@ export default function WorldClocks() {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isAddingClock, setIsAddingClock] = useState(false);
   const [clocksWithTimeAndWeather, setClocksWithTimeAndWeather] = useState<WorldClock[]>([]);
+  const [isExpanded, setIsExpanded] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('worldClocks_expanded');
+      return saved !== null ? saved === 'true' : true;
+    }
+    return true;
+  });
   
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    localStorage.setItem('worldClocks_expanded', String(isExpanded));
+  }, [isExpanded]);
 
   // Fetch world clocks from database
   const { data: dbClocks = [], isLoading } = useQuery<UserWorldClock[]>({
@@ -372,24 +384,42 @@ export default function WorldClocks() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h3 className="text-2xl font-bold text-black dark:text-white">
-          World Clocks
-        </h3>
-        {!isAddingClock && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsAddingClock(true)}
-            className="border-gray-500/30 hover:border-gray-400 hover:bg-gray-500/10 transition-all duration-300"
-            data-testid="button-add-world-clock"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Add Clock
-          </Button>
-        )}
-      </div>
+    <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
+      <Card className={isExpanded ? "" : "h-fit"}>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <CollapsibleTrigger asChild>
+              <button 
+                className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer"
+                data-testid="toggle-world-clocks"
+              >
+                <CardTitle className="text-2xl font-bold text-black dark:text-white flex items-center gap-2">
+                  <Globe className="h-5 w-5" />
+                  World Clocks
+                  {isExpanded ? (
+                    <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                  )}
+                </CardTitle>
+              </button>
+            </CollapsibleTrigger>
+            {!isAddingClock && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsAddingClock(true)}
+                className="border-gray-500/30 hover:border-gray-400 hover:bg-gray-500/10 transition-all duration-300"
+                data-testid="button-add-world-clock"
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Add Clock
+              </Button>
+            )}
+          </div>
+        </CardHeader>
+        <CollapsibleContent>
+          <CardContent className="space-y-6">
 
       {/* Add new clock input */}
       {isAddingClock && (
@@ -549,6 +579,9 @@ export default function WorldClocks() {
           </Card>
         )}
       </div>
-    </div>
+          </CardContent>
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
   );
 }

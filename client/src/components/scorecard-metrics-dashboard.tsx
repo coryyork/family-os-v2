@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { BarChart3, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, ChevronLeft, ChevronRight, RotateCcw, GripVertical, User, Edit, ExternalLink } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { BarChart3, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, ChevronLeft, ChevronRight, RotateCcw, GripVertical, User, Edit, ExternalLink, ChevronDown, ChevronUp } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
@@ -122,6 +123,18 @@ function SortableMetricCard({
 export default function ScorecardMetricsDashboard() {
   const { user } = useAuth();
   const { toast } = useToast();
+  
+  const [isExpanded, setIsExpanded] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('scorecardMetrics_expanded');
+      return saved !== null ? saved === 'true' : true;
+    }
+    return true;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('scorecardMetrics_expanded', String(isExpanded));
+  }, [isExpanded]);
   
   // Daily data state for entries
   const [dailyData, setDailyData] = useState<{[key: string]: string}>({});
@@ -1104,41 +1117,57 @@ export default function ScorecardMetricsDashboard() {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-          <CardTitle className="flex items-center gap-2">
-            <BarChart3 className="h-5 w-5" />
-            My Scorecard Metrics
-          </CardTitle>
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-muted-foreground">Show:</span>
-            <Select value={periodCount.toString()} onValueChange={(value) => setPeriodCount(parseInt(value))}>
-              <SelectTrigger className="w-[140px] h-9" data-testid="select-period-count-dashboard">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="10">10 periods</SelectItem>
-                <SelectItem value="20">20 periods</SelectItem>
-                <SelectItem value="30">30 periods</SelectItem>
-                <SelectItem value="52">52 periods</SelectItem>
-                <SelectItem value="90">90 periods</SelectItem>
-              </SelectContent>
-            </Select>
+    <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
+      <Card className={isExpanded ? "" : "h-fit"}>
+        <CardHeader>
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <CollapsibleTrigger asChild>
+              <button 
+                className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer"
+                data-testid="toggle-scorecard-metrics"
+              >
+                <CardTitle className="flex items-center gap-2">
+                  <BarChart3 className="h-5 w-5" />
+                  My Scorecard Metrics
+                  {isExpanded ? (
+                    <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                  )}
+                </CardTitle>
+              </button>
+            </CollapsibleTrigger>
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-muted-foreground">Show:</span>
+              <Select value={periodCount.toString()} onValueChange={(value) => setPeriodCount(parseInt(value))}>
+                <SelectTrigger className="w-[140px] h-9" data-testid="select-period-count-dashboard">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="10">10 periods</SelectItem>
+                  <SelectItem value="20">20 periods</SelectItem>
+                  <SelectItem value="30">30 periods</SelectItem>
+                  <SelectItem value="52">52 periods</SelectItem>
+                  <SelectItem value="90">90 periods</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-        </div>
-      </CardHeader>
-      <CardContent className="overflow-x-auto">
-        {sortedPeriods.length > 0 ? (
-          sortedPeriods.map(period => renderMetricTable(period, metricsByPeriod[period]))
-        ) : (
-          <div className="text-center py-8 text-muted-foreground">
-            <TrendingUp className="h-12 w-12 mx-auto mb-4 opacity-50" />
-            <p>No scorecard metrics found</p>
-            <p className="text-sm">Create scorecard line items to track your metrics</p>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+        </CardHeader>
+        <CollapsibleContent>
+          <CardContent className="overflow-x-auto">
+            {sortedPeriods.length > 0 ? (
+              sortedPeriods.map(period => renderMetricTable(period, metricsByPeriod[period]))
+            ) : (
+              <div className="text-center py-8 text-muted-foreground">
+                <TrendingUp className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                <p>No scorecard metrics found</p>
+                <p className="text-sm">Create scorecard line items to track your metrics</p>
+              </div>
+            )}
+          </CardContent>
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
   );
 }

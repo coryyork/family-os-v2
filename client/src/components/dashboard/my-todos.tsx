@@ -11,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal, RefreshCw, Archive, Timer, Mic, Search, Users, Target, Building2 } from "lucide-react";
+import { CheckSquare, Plus, Calendar as CalendarIcon, Clock, ExternalLink, MoreHorizontal, RefreshCw, Archive, Timer, Mic, Search, Users, Target, Building2, ChevronDown, ChevronUp } from "lucide-react";
 import { Todo } from "@shared/schema";
 import { Link } from "wouter";
 import { format, addDays, addWeeks, setHours, setMinutes, nextMonday } from "date-fns";
@@ -24,6 +24,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { RecurringTodoDialog } from "@/components/forms/recurring-todo-dialog";
 import { TimeTrackingModal } from "@/components/time-tracking-modal";
 // @ts-ignore
@@ -89,6 +90,15 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<'all' | 'dueToday' | 'overdue' | 'noDueDate'>('all');
   
+  // Collapsible state with localStorage persistence
+  const [isExpanded, setIsExpanded] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('myTodos_expanded');
+      return saved !== null ? saved === 'true' : true;
+    }
+    return true;
+  });
+  
   // Viewport detection for proper mobile/desktop separation
   const [isDesktop, setIsDesktop] = useState(() => {
     // Avoid hydration mismatch by checking if window exists
@@ -109,6 +119,11 @@ export default function MyTodos({ teamId }: MyTodosProps) {
     mediaQuery.addEventListener('change', handleChange);
     return () => mediaQuery.removeEventListener('change', handleChange);
   }, []);
+
+  // Persist expanded state to localStorage
+  useEffect(() => {
+    localStorage.setItem('myTodos_expanded', String(isExpanded));
+  }, [isExpanded]);
 
   const { data: userTodos, isLoading } = useQuery<Todo[]>({
     queryKey: [`/api/users/${user?.id}/todos`],
@@ -453,12 +468,24 @@ export default function MyTodos({ teamId }: MyTodosProps) {
   });
 
   return (
-    <Card className="h-[1400px] md:h-auto md:min-h-[400px] md:max-h-[600px] flex flex-col overflow-hidden">
-      <CardHeader className="border-b border-border pb-3 sm:pb-4">
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="flex flex-col gap-2 min-w-0">
-              <CardTitle className="text-lg font-semibold text-card-foreground">My Todos</CardTitle>
+    <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
+      <Card className={isExpanded ? "h-[1400px] md:h-auto md:min-h-[400px] md:max-h-[600px] flex flex-col overflow-hidden" : "h-fit flex flex-col overflow-hidden"}>
+        <CardHeader className="border-b border-border pb-3 sm:pb-4">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex flex-col gap-2 min-w-0">
+                <CollapsibleTrigger asChild>
+                  <button className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer" data-testid="toggle-my-todos">
+                    <CardTitle className="text-lg font-semibold text-card-foreground flex items-center gap-2">
+                      My Todos
+                      {isExpanded ? (
+                        <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                      )}
+                    </CardTitle>
+                  </button>
+                </CollapsibleTrigger>
               <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                 <Badge 
                   variant="outline" 
@@ -554,8 +581,9 @@ export default function MyTodos({ teamId }: MyTodosProps) {
           </div>
         </div>
       </CardHeader>
-      <CardContent className="p-3 sm:p-6 flex-1 flex flex-col min-h-0 overflow-hidden">
-        {/* Quick Create Form */}
+      <CollapsibleContent>
+        <CardContent className="p-3 sm:p-6 flex-1 flex flex-col min-h-0 overflow-hidden">
+          {/* Quick Create Form */}
         {showCreateForm && (
           <div className="mb-6 p-4 bg-muted rounded-lg border">
             <div className="space-y-3">
@@ -1590,7 +1618,9 @@ export default function MyTodos({ teamId }: MyTodosProps) {
             todo={selectedTodoForRecurring}
           />
         )}
-      </CardContent>
-    </Card>
+        </CardContent>
+      </CollapsibleContent>
+      </Card>
+    </Collapsible>
   );
 }
