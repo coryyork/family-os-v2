@@ -475,15 +475,17 @@ export default function MyTodos({ teamId }: MyTodosProps) {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="flex flex-col gap-2 min-w-0">
                 <CollapsibleTrigger asChild>
-                  <button className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer" data-testid="toggle-my-todos">
-                    <CardTitle className="text-lg font-semibold text-card-foreground flex items-center gap-2">
+                  <button className="flex items-center justify-between gap-2 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer min-h-[44px] -mx-2 px-2 rounded-md w-full sm:w-auto" data-testid="toggle-my-todos">
+                    <CardTitle className="text-base sm:text-lg font-semibold text-card-foreground flex items-center gap-2">
                       My Todos
-                      {isExpanded ? (
-                        <ChevronUp className="h-4 w-4 text-muted-foreground" />
-                      ) : (
-                        <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                      )}
                     </CardTitle>
+                    <div className="flex items-center justify-center h-8 w-8 rounded-full bg-muted/50 sm:ml-2">
+                      {isExpanded ? (
+                        <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                      ) : (
+                        <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                      )}
+                    </div>
                   </button>
                 </CollapsibleTrigger>
               <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">

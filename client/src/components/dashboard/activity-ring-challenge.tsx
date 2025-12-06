@@ -643,24 +643,29 @@ export function ActivityRingChallenge() {
         
         {hasAnyChallengeActivity && (
           <Card className={isExpanded ? "" : "h-fit"}>
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center justify-between text-lg">
+            <CardHeader className="pb-2 py-3 sm:py-4">
+              <CardTitle className="flex items-center justify-between text-base sm:text-lg gap-2">
                 <CollapsibleTrigger asChild>
-                  <button className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer" data-testid="toggle-activity-ring-challenge">
-                    <Trophy className="h-5 w-5 text-yellow-500" />
-                    Ring Challenges
-                    {isExpanded ? (
-                      <ChevronUp className="h-4 w-4 text-muted-foreground" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                    )}
+                  <button className="flex items-center justify-between flex-1 gap-2 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer min-h-[44px] -mx-2 px-2 rounded-md" data-testid="toggle-activity-ring-challenge">
+                    <div className="flex items-center gap-2">
+                      <Trophy className="h-5 w-5 text-yellow-500" />
+                      <span className="hidden sm:inline">Ring Challenges</span>
+                      <span className="sm:hidden">Challenges</span>
+                    </div>
+                    <div className="flex items-center justify-center h-8 w-8 rounded-full bg-muted/50">
+                      {isExpanded ? (
+                        <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                      ) : (
+                        <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                      )}
+                    </div>
                   </button>
                 </CollapsibleTrigger>
                 <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
                   <DialogTrigger asChild>
-                    <Button size="sm" data-testid="start-challenge-button">
-                      <Swords className="h-4 w-4 mr-1" />
-                      New Challenge
+                    <Button size="sm" className="min-h-[44px] flex-shrink-0" data-testid="start-challenge-button">
+                      <Swords className="h-4 w-4 sm:mr-1" />
+                      <span className="hidden sm:inline">New Challenge</span>
                     </Button>
                   </DialogTrigger>
                   <CreateChallengeDialog onClose={() => setShowCreateDialog(false)} />
@@ -699,24 +704,29 @@ export function ActivityRingChallenge() {
         
         {!hasAnyChallengeActivity && (
           <Card className={isExpanded ? "" : "h-fit"}>
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center justify-between text-lg">
+            <CardHeader className="pb-2 py-3 sm:py-4">
+              <CardTitle className="flex items-center justify-between text-base sm:text-lg gap-2">
                 <CollapsibleTrigger asChild>
-                  <button className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer" data-testid="toggle-activity-ring-challenge">
-                    <Trophy className="h-5 w-5 text-yellow-500" />
-                    Ring Challenges
-                    {isExpanded ? (
-                      <ChevronUp className="h-4 w-4 text-muted-foreground" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                    )}
+                  <button className="flex items-center justify-between flex-1 gap-2 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer min-h-[44px] -mx-2 px-2 rounded-md" data-testid="toggle-activity-ring-challenge">
+                    <div className="flex items-center gap-2">
+                      <Trophy className="h-5 w-5 text-yellow-500" />
+                      <span className="hidden sm:inline">Ring Challenges</span>
+                      <span className="sm:hidden">Challenges</span>
+                    </div>
+                    <div className="flex items-center justify-center h-8 w-8 rounded-full bg-muted/50">
+                      {isExpanded ? (
+                        <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                      ) : (
+                        <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                      )}
+                    </div>
                   </button>
                 </CollapsibleTrigger>
                 <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
                   <DialogTrigger asChild>
-                    <Button size="sm" data-testid="start-challenge-button">
-                      <Swords className="h-4 w-4 mr-1" />
-                      Start Challenge
+                    <Button size="sm" className="min-h-[44px] flex-shrink-0" data-testid="start-challenge-button">
+                      <Swords className="h-4 w-4 sm:mr-1" />
+                      <span className="hidden sm:inline">Start Challenge</span>
                     </Button>
                   </DialogTrigger>
                   <CreateChallengeDialog onClose={() => setShowCreateDialog(false)} />

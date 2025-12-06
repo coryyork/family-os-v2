@@ -317,20 +317,22 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
   return (
     <Collapsible open={isWidgetExpanded} onOpenChange={setIsWidgetExpanded}>
       <Card className={isWidgetExpanded ? "h-[500px] flex flex-col" : "h-fit"}>
-        <CardHeader className="border-b border-border">
+        <CardHeader className="border-b border-border py-3 sm:py-4">
           <CollapsibleTrigger asChild>
             <button 
-              className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer w-full"
+              className="flex items-center justify-between gap-2 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer w-full min-h-[44px] -mx-2 px-2 rounded-md"
               data-testid="toggle-team-activity"
             >
-              <CardTitle className="text-lg font-semibold text-card-foreground flex items-center gap-2">
+              <CardTitle className="text-base sm:text-lg font-semibold text-card-foreground flex items-center gap-2">
                 Team Activity
-                {isWidgetExpanded ? (
-                  <ChevronUp className="h-4 w-4 text-muted-foreground" />
-                ) : (
-                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                )}
               </CardTitle>
+              <div className="flex items-center justify-center h-8 w-8 rounded-full bg-muted/50">
+                {isWidgetExpanded ? (
+                  <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                )}
+              </div>
             </button>
           </CollapsibleTrigger>
         </CardHeader>

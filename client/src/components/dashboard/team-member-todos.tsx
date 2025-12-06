@@ -803,21 +803,23 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   return (
     <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
       <Card className="h-fit" data-testid="card-team-member-todos">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-2 sm:space-y-0 py-3 sm:py-4">
           <CollapsibleTrigger asChild>
             <button 
-              className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer"
+              className="flex items-center justify-between gap-2 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer min-h-[44px] -mx-2 px-2 rounded-md w-full sm:w-auto"
               data-testid="button-toggle-team-members"
             >
-              <CardTitle className="text-lg font-medium flex items-center gap-2">
+              <CardTitle className="text-base sm:text-lg font-medium flex items-center gap-2">
                 <User className="h-5 w-5" />
                 Team Members
-                {isExpanded ? (
-                  <ChevronUp className="h-4 w-4 text-muted-foreground" />
-                ) : (
-                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                )}
               </CardTitle>
+              <div className="flex items-center justify-center h-8 w-8 rounded-full bg-muted/50">
+                {isExpanded ? (
+                  <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                )}
+              </div>
             </button>
           </CollapsibleTrigger>
           <div className="flex items-center gap-2">

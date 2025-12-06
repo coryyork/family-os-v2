@@ -201,25 +201,27 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
   return (
     <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
       <Card className={isExpanded ? "" : "h-fit"}>
-        <CardHeader className="border-b border-border">
-          <div className="flex items-center justify-between">
+        <CardHeader className="border-b border-border py-3 sm:py-4">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <CollapsibleTrigger asChild>
-              <button className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer" data-testid="toggle-recent-goals">
-                <CardTitle className="text-lg font-semibold text-card-foreground flex items-center gap-2">
+              <button className="flex items-center justify-between gap-2 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer min-h-[44px] -mx-2 px-2 rounded-md flex-1" data-testid="toggle-recent-goals">
+                <CardTitle className="text-base sm:text-lg font-semibold text-card-foreground flex items-center gap-2">
                   Active Goals
-                  {isExpanded ? (
-                    <ChevronUp className="h-4 w-4 text-muted-foreground" />
-                  ) : (
-                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                  )}
                 </CardTitle>
+                <div className="flex items-center justify-center h-8 w-8 rounded-full bg-muted/50 sm:hidden">
+                  {isExpanded ? (
+                    <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                  )}
+                </div>
               </button>
             </CollapsibleTrigger>
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2">
-                <ArrowUpDown className="h-4 w-4 text-muted-foreground" />
+            <div className="flex items-center gap-2 sm:gap-3">
+              <div className="flex items-center gap-2 flex-1 sm:flex-none">
+                <ArrowUpDown className="h-4 w-4 text-muted-foreground hidden sm:block" />
                 <Select value={sortBy} onValueChange={(value: SortOption) => setSortBy(value)}>
-                  <SelectTrigger className="w-32 h-8" data-testid="select-goals-sort">
+                  <SelectTrigger className="w-full sm:w-32 h-10 sm:h-8" data-testid="select-goals-sort">
                     <SelectValue placeholder="Sort by..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -230,9 +232,16 @@ export default function RecentGoals({ teamId }: RecentGoalsProps) {
                   </SelectContent>
                 </Select>
               </div>
-              <Link href="/goals" className="text-primary hover:underline text-sm" data-testid="link-view-all-goals">
+              <Link href="/goals" className="text-primary hover:underline text-sm whitespace-nowrap" data-testid="link-view-all-goals">
                 View all
               </Link>
+              <div className="hidden sm:flex items-center justify-center h-8 w-8 rounded-full bg-muted/50">
+                {isExpanded ? (
+                  <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                )}
+              </div>
             </div>
           </div>
         </CardHeader>

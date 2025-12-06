@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Trophy, Crown, Users, ChevronDown, ChevronRight, Loader2, ExternalLink } from "lucide-react";
+import { Trophy, Crown, Users, ChevronDown, ChevronUp, Loader2, ExternalLink } from "lucide-react";
 import { format } from "date-fns";
 import { useLocation } from "wouter";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
@@ -107,12 +107,12 @@ export default function TrophyShelf() {
     <Card data-testid="trophy-shelf">
       <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
         <CollapsibleTrigger asChild>
-          <CardHeader className="py-3 px-4 cursor-pointer hover:bg-accent/50 transition-colors" data-testid="trophy-shelf-trigger">
+          <CardHeader className="py-3 sm:py-4 px-4 cursor-pointer hover:bg-accent/50 active:bg-accent/70 transition-colors min-h-[56px]" data-testid="trophy-shelf-trigger">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Trophy className="h-5 w-5 text-yellow-600" />
-                <CardTitle className="text-base">Trophy Shelf</CardTitle>
-                <Badge variant="secondary" className="ml-1" data-testid="trophy-count-badge">
+                <CardTitle className="text-base sm:text-lg">Trophy Shelf</CardTitle>
+                <Badge variant="secondary" className="text-xs" data-testid="trophy-count-badge">
                   {trophies.length}
                 </Badge>
               </div>
@@ -129,11 +129,13 @@ export default function TrophyShelf() {
                     </div>
                   </div>
                 )}
-                {isExpanded ? (
-                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                ) : (
-                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                )}
+                <div className="flex items-center justify-center h-8 w-8 rounded-full bg-muted/50">
+                  {isExpanded ? (
+                    <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                  )}
+                </div>
               </div>
             </div>
           </CardHeader>

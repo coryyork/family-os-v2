@@ -12,8 +12,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
-import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2, Save, X, Upload, File, Download, X as XIcon, Loader2, Library } from "lucide-react";
-import { format } from "date-fns";
+import { ArrowLeft, Calendar, User, Target, CheckCircle, Circle, Edit, Trash2, Save, X, Upload, File, Download, X as XIcon, Loader2, Library, Timer, MoreHorizontal, RefreshCw, Archive } from "lucide-react";
+import { format, addDays, addWeeks, nextMonday, setHours, setMinutes } from "date-fns";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { apiRequest } from "@/lib/queryClient";
 import type { Todo, Team, User as UserType, TodoTemplateAssignmentWithTemplate } from "@shared/schema";
@@ -456,6 +462,32 @@ export default function TodoDetailsPage() {
   // Combobox open states
   const [goalComboboxOpen, setGoalComboboxOpen] = useState(false);
   const [issueComboboxOpen, setIssueComboboxOpen] = useState(false);
+
+  // Quick reschedule state
+  const [rescheduleLoading, setRescheduleLoading] = useState<string | null>(null);
+
+  // Helper function for quick reschedule dates
+  const getQuickRescheduleDate = (type: 'today' | 'tomorrow' | 'nextMonday' | 'nextWeek') => {
+    const baseDate = new Date();
+    let newDate: Date;
+    switch (type) {
+      case 'today':
+        newDate = setMinutes(setHours(baseDate, 17), 0); // Today 5 PM
+        break;
+      case 'tomorrow':
+        newDate = setMinutes(setHours(addDays(baseDate, 1), 17), 0); // Tomorrow 5 PM
+        break;
+      case 'nextMonday':
+        newDate = setMinutes(setHours(nextMonday(baseDate), 17), 0); // Next Monday 5 PM
+        break;
+      case 'nextWeek':
+        newDate = setMinutes(setHours(addWeeks(baseDate, 1), 17), 0); // 1 week later 5 PM
+        break;
+      default:
+        newDate = setMinutes(setHours(baseDate, 17), 0);
+    }
+    return newDate;
+  };
 
   // Update timer every second for live display
   useEffect(() => {
@@ -1229,6 +1261,156 @@ export default function TodoDetailsPage() {
                             </Button>
                           )}
                         </div>
+                      </div>
+
+                      {/* Quick Reschedule Shortcuts */}
+                      <div className="flex items-center gap-2 py-2 px-1 bg-muted/30 rounded-lg">
+                        <span className="text-xs text-muted-foreground font-medium mr-1">Quick:</span>
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          className={cn(
+                            "h-9 w-9 p-0 text-lg font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900",
+                            rescheduleLoading === 'today' && "bg-blue-100 dark:bg-blue-800 animate-pulse"
+                          )}
+                          onClick={async () => {
+                            const newDate = getQuickRescheduleDate('today');
+                            setRescheduleLoading('today');
+                            try {
+                              await apiRequest('PATCH', `/api/todos/${todoId}`, { dueDate: newDate.toISOString() });
+                              queryClient.invalidateQueries({ queryKey: ['/api/todos', todoId] });
+                              queryClient.invalidateQueries({ queryKey: ['/api/todos'] });
+                              toast({ title: "Due date updated to today at 5 PM" });
+                            } catch (e) {
+                              toast({ title: "Failed to update date", variant: "destructive" });
+                            }
+                            setRescheduleLoading(null);
+                          }}
+                          disabled={rescheduleLoading === 'today'}
+                          data-testid="button-reschedule-today"
+                          title="Today 5PM"
+                        >
+                          {rescheduleLoading === 'today' ? '⏳' : 'N'}
+                        </Button>
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          className={cn(
+                            "h-9 w-9 p-0 text-lg font-semibold text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-900",
+                            rescheduleLoading === 'tomorrow' && "bg-orange-100 dark:bg-orange-800 animate-pulse"
+                          )}
+                          onClick={async () => {
+                            const newDate = getQuickRescheduleDate('tomorrow');
+                            setRescheduleLoading('tomorrow');
+                            try {
+                              await apiRequest('PATCH', `/api/todos/${todoId}`, { dueDate: newDate.toISOString() });
+                              queryClient.invalidateQueries({ queryKey: ['/api/todos', todoId] });
+                              queryClient.invalidateQueries({ queryKey: ['/api/todos'] });
+                              toast({ title: "Due date updated to tomorrow at 5 PM" });
+                            } catch (e) {
+                              toast({ title: "Failed to update date", variant: "destructive" });
+                            }
+                            setRescheduleLoading(null);
+                          }}
+                          disabled={rescheduleLoading === 'tomorrow'}
+                          data-testid="button-reschedule-tomorrow"
+                          title="Tomorrow 5PM"
+                        >
+                          {rescheduleLoading === 'tomorrow' ? '⏳' : 'T'}
+                        </Button>
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          className={cn(
+                            "h-9 w-9 p-0 text-lg font-semibold text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900",
+                            rescheduleLoading === 'nextMonday' && "bg-green-100 dark:bg-green-800 animate-pulse"
+                          )}
+                          onClick={async () => {
+                            const newDate = getQuickRescheduleDate('nextMonday');
+                            setRescheduleLoading('nextMonday');
+                            try {
+                              await apiRequest('PATCH', `/api/todos/${todoId}`, { dueDate: newDate.toISOString() });
+                              queryClient.invalidateQueries({ queryKey: ['/api/todos', todoId] });
+                              queryClient.invalidateQueries({ queryKey: ['/api/todos'] });
+                              toast({ title: "Due date updated to next Monday at 5 PM" });
+                            } catch (e) {
+                              toast({ title: "Failed to update date", variant: "destructive" });
+                            }
+                            setRescheduleLoading(null);
+                          }}
+                          disabled={rescheduleLoading === 'nextMonday'}
+                          data-testid="button-reschedule-monday"
+                          title="Next Monday 5PM"
+                        >
+                          {rescheduleLoading === 'nextMonday' ? '⏳' : 'M'}
+                        </Button>
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          className={cn(
+                            "h-9 w-9 p-0 text-lg font-semibold text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-900",
+                            rescheduleLoading === 'nextWeek' && "bg-purple-100 dark:bg-purple-800 animate-pulse"
+                          )}
+                          onClick={async () => {
+                            const newDate = getQuickRescheduleDate('nextWeek');
+                            setRescheduleLoading('nextWeek');
+                            try {
+                              await apiRequest('PATCH', `/api/todos/${todoId}`, { dueDate: newDate.toISOString() });
+                              queryClient.invalidateQueries({ queryKey: ['/api/todos', todoId] });
+                              queryClient.invalidateQueries({ queryKey: ['/api/todos'] });
+                              toast({ title: "Due date updated to 1 week later at 5 PM" });
+                            } catch (e) {
+                              toast({ title: "Failed to update date", variant: "destructive" });
+                            }
+                            setRescheduleLoading(null);
+                          }}
+                          disabled={rescheduleLoading === 'nextWeek'}
+                          data-testid="button-reschedule-week"
+                          title="1 Week Later 5PM"
+                        >
+                          {rescheduleLoading === 'nextWeek' ? '⏳' : 'W'}
+                        </Button>
+                        
+                        <TimeTrackingModal todoId={todoId} todoTitle={todo.title}>
+                          <Button 
+                            variant="ghost" 
+                            size="sm" 
+                            className="h-9 w-9 p-0 text-teal-600 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-900"
+                            data-testid="button-quick-time-track"
+                            title="Track Time"
+                          >
+                            <Timer className="h-4 w-4" />
+                          </Button>
+                        </TimeTrackingModal>
+                        
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button 
+                              variant="ghost" 
+                              size="sm" 
+                              className="h-9 w-9 p-0 text-muted-foreground hover:text-foreground hover:bg-muted"
+                              data-testid="button-more-options"
+                            >
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={async () => {
+                              try {
+                                await apiRequest('PATCH', `/api/todos/${todoId}`, { archived: true });
+                                queryClient.invalidateQueries({ queryKey: ['/api/todos', todoId] });
+                                queryClient.invalidateQueries({ queryKey: ['/api/todos'] });
+                                toast({ title: "Todo archived successfully" });
+                                setLocation('/todos');
+                              } catch (e) {
+                                toast({ title: "Failed to archive todo", variant: "destructive" });
+                              }
+                            }}>
+                              <Archive className="h-4 w-4 mr-2" />
+                              Archive
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
 
                       {/* Priority */}

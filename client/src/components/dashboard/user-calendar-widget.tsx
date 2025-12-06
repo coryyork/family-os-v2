@@ -800,31 +800,34 @@ export default function UserCalendarWidget() {
   return (
     <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
       <Card className={isExpanded ? "h-[400px] flex flex-col" : "h-fit flex flex-col"}>
-        <CardHeader className="border-b border-border pb-3">
-          <div className="flex items-center justify-between">
+        <CardHeader className="border-b border-border py-3 sm:py-4">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <CollapsibleTrigger asChild>
-              <button className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer" data-testid="toggle-user-calendar">
-                <CardTitle className="flex items-center gap-2 text-lg font-semibold">
+              <button className="flex items-center justify-between gap-2 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer min-h-[44px] -mx-2 px-2 rounded-md flex-1" data-testid="toggle-user-calendar">
+                <CardTitle className="flex items-center gap-2 text-base sm:text-lg font-semibold">
                   <CalendarIcon className="h-5 w-5 text-amber-600" />
-                  My Calendar
-                  {isExpanded ? (
-                    <ChevronUp className="h-4 w-4 text-muted-foreground" />
-                  ) : (
-                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                  )}
+                  <span className="hidden sm:inline">My Calendar</span>
+                  <span className="sm:hidden">Calendar</span>
                   {/* Google Calendar status indicator */}
                   {googleCalendarConnection?.connected && googleCalendarEvents && googleCalendarEvents.length > 0 && (
-                    <div className="flex items-center gap-1 text-xs bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 px-2 py-1 rounded">
+                    <div className="flex items-center gap-1 text-xs bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 px-1.5 py-0.5 rounded">
                       <div className="w-1.5 h-1.5 bg-blue-500 rounded-full" />
-                      <span>GCal</span>
+                      <span className="hidden sm:inline">GCal</span>
                     </div>
                   )}
                 </CardTitle>
+                <div className="flex items-center justify-center h-8 w-8 rounded-full bg-muted/50 sm:hidden">
+                  {isExpanded ? (
+                    <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                  )}
+                </div>
               </button>
             </CollapsibleTrigger>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             {todayEvents.length > 0 && (
-              <Badge className="bg-blue-500 text-white" data-testid="badge-today-events">
+              <Badge className="bg-blue-500 text-white text-xs" data-testid="badge-today-events">
                 {todayEvents.length} Today
               </Badge>
             )}
@@ -833,28 +836,36 @@ export default function UserCalendarWidget() {
                 variant={viewMode === 'month' ? 'default' : 'ghost'}
                 size="sm"
                 onClick={() => setViewMode('month')}
-                className="h-7 px-2 text-xs"
+                className="h-8 sm:h-7 px-2 text-xs"
                 data-testid="button-month-view"
               >
-                <Calendar className="h-3 w-3 mr-1" />
-                Month
+                <Calendar className="h-3 w-3 sm:mr-1" />
+                <span className="hidden sm:inline">Month</span>
               </Button>
               <Button
                 variant={viewMode === 'day' ? 'default' : 'ghost'}
                 size="sm"
                 onClick={() => setViewMode('day')}
-                className="h-7 px-2 text-xs"
+                className="h-8 sm:h-7 px-2 text-xs"
                 data-testid="button-day-view"
               >
-                <CalendarDays className="h-3 w-3 mr-1" />
-                Day
+                <CalendarDays className="h-3 w-3 sm:mr-1" />
+                <span className="hidden sm:inline">Day</span>
               </Button>
             </div>
             <Link href="/calendar">
-              <Button variant="outline" size="sm" data-testid="button-view-full-calendar">
-                View Full
+              <Button variant="outline" size="sm" className="h-8 sm:h-7" data-testid="button-view-full-calendar">
+                <span className="hidden sm:inline">View Full</span>
+                <span className="sm:hidden">Full</span>
               </Button>
             </Link>
+            <div className="hidden sm:flex items-center justify-center h-8 w-8 rounded-full bg-muted/50">
+              {isExpanded ? (
+                <ChevronUp className="h-5 w-5 text-muted-foreground" />
+              ) : (
+                <ChevronDown className="h-5 w-5 text-muted-foreground" />
+              )}
+            </div>
           </div>
         </div>
       </CardHeader>

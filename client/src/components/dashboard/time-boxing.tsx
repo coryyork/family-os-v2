@@ -346,21 +346,23 @@ export function TimeBoxing() {
   return (
     <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
       <Card data-testid="time-boxing-widget">
-        <CardHeader>
+        <CardHeader className="py-3 sm:py-4">
           <CollapsibleTrigger asChild>
             <button 
-              className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer w-full"
+              className="flex items-center justify-between gap-2 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer w-full min-h-[44px] -mx-2 px-2 rounded-md"
               data-testid="toggle-time-boxing"
             >
-              <CardTitle className="flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
                 <Clock className="h-5 w-5" />
                 Time Boxing
-                {isExpanded ? (
-                  <ChevronUp className="h-4 w-4 text-muted-foreground" />
-                ) : (
-                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                )}
               </CardTitle>
+              <div className="flex items-center justify-center h-8 w-8 rounded-full bg-muted/50">
+                {isExpanded ? (
+                  <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                ) : (
+                  <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                )}
+              </div>
             </button>
           </CollapsibleTrigger>
         </CardHeader>

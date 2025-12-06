@@ -1119,28 +1119,31 @@ export default function ScorecardMetricsDashboard() {
   return (
     <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
       <Card className={isExpanded ? "" : "h-fit"}>
-        <CardHeader>
+        <CardHeader className="py-3 sm:py-4">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <CollapsibleTrigger asChild>
               <button 
-                className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer"
+                className="flex items-center justify-between gap-2 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer w-full sm:w-auto min-h-[44px] -mx-2 px-2 rounded-md"
                 data-testid="toggle-scorecard-metrics"
               >
-                <CardTitle className="flex items-center gap-2">
+                <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
                   <BarChart3 className="h-5 w-5" />
-                  My Scorecard Metrics
-                  {isExpanded ? (
-                    <ChevronUp className="h-4 w-4 text-muted-foreground" />
-                  ) : (
-                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                  )}
+                  <span className="hidden sm:inline">My Scorecard Metrics</span>
+                  <span className="sm:hidden">Scorecard</span>
                 </CardTitle>
+                <div className="flex items-center justify-center h-8 w-8 rounded-full bg-muted/50">
+                  {isExpanded ? (
+                    <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                  )}
+                </div>
               </button>
             </CollapsibleTrigger>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Show:</span>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <span className="text-sm text-muted-foreground hidden sm:inline">Show:</span>
               <Select value={periodCount.toString()} onValueChange={(value) => setPeriodCount(parseInt(value))}>
-                <SelectTrigger className="w-[140px] h-9" data-testid="select-period-count-dashboard">
+                <SelectTrigger className="w-full sm:w-[140px] h-10 sm:h-9" data-testid="select-period-count-dashboard">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

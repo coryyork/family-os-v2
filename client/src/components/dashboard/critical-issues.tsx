@@ -197,21 +197,23 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
   return (
     <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
       <Card className={isExpanded ? "" : "h-fit"}>
-        <CardHeader className="border-b border-border">
-          <div className="flex items-center justify-between">
+        <CardHeader className="border-b border-border py-3 sm:py-4">
+          <div className="flex items-center justify-between gap-2">
             <CollapsibleTrigger asChild>
               <button 
-                className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer"
+                className="flex items-center justify-between flex-1 gap-2 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer min-h-[44px] -mx-2 px-2 rounded-md"
                 data-testid="toggle-my-assigned-issues"
               >
-                <CardTitle className="text-lg font-semibold text-card-foreground flex items-center gap-2">
-                  {showCompanyLevel5 ? "Company Level 5 Issues" : "My Assigned Issues"}
-                  {isExpanded ? (
-                    <ChevronUp className="h-4 w-4 text-muted-foreground" />
-                  ) : (
-                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                  )}
+                <CardTitle className="text-sm sm:text-lg font-semibold text-card-foreground flex items-center gap-2">
+                  {showCompanyLevel5 ? "Company L5 Issues" : "My Issues"}
                 </CardTitle>
+                <div className="flex items-center justify-center h-8 w-8 rounded-full bg-muted/50">
+                  {isExpanded ? (
+                    <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                  )}
+                </div>
               </button>
             </CollapsibleTrigger>
             <Button
@@ -219,17 +221,17 @@ export default function MyAssignedIssues({ teamId }: MyAssignedIssuesProps) {
               size="sm"
               onClick={() => setShowCompanyLevel5(!showCompanyLevel5)}
               data-testid="toggle-issue-view"
-              className="ml-2"
+              className="min-h-[44px] flex-shrink-0"
             >
               {showCompanyLevel5 ? (
                 <>
-                  <User className="h-4 w-4 mr-2" />
-                  My Issues
+                  <User className="h-4 w-4 sm:mr-2" />
+                  <span className="hidden sm:inline">My Issues</span>
                 </>
               ) : (
                 <>
-                  <Building2 className="h-4 w-4 mr-2" />
-                  Company L5
+                  <Building2 className="h-4 w-4 sm:mr-2" />
+                  <span className="hidden sm:inline">Company L5</span>
                 </>
               )}
             </Button>

@@ -386,22 +386,24 @@ export default function WorldClocks() {
   return (
     <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
       <Card className={isExpanded ? "" : "h-fit"}>
-        <CardHeader>
-          <div className="flex items-center justify-between">
+        <CardHeader className="py-3 sm:py-4">
+          <div className="flex items-center justify-between gap-2">
             <CollapsibleTrigger asChild>
               <button 
-                className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer"
+                className="flex items-center justify-between flex-1 gap-2 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer min-h-[44px] -mx-2 px-2 rounded-md"
                 data-testid="toggle-world-clocks"
               >
-                <CardTitle className="text-2xl font-bold text-black dark:text-white flex items-center gap-2">
+                <CardTitle className="text-base sm:text-lg font-bold text-black dark:text-white flex items-center gap-2">
                   <Globe className="h-5 w-5" />
                   World Clocks
-                  {isExpanded ? (
-                    <ChevronUp className="h-4 w-4 text-muted-foreground" />
-                  ) : (
-                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                  )}
                 </CardTitle>
+                <div className="flex items-center justify-center h-8 w-8 rounded-full bg-muted/50">
+                  {isExpanded ? (
+                    <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-5 w-5 text-muted-foreground" />
+                  )}
+                </div>
               </button>
             </CollapsibleTrigger>
             {!isAddingClock && (
@@ -409,11 +411,11 @@ export default function WorldClocks() {
                 variant="outline"
                 size="sm"
                 onClick={() => setIsAddingClock(true)}
-                className="border-gray-500/30 hover:border-gray-400 hover:bg-gray-500/10 transition-all duration-300"
+                className="border-gray-500/30 hover:border-gray-400 hover:bg-gray-500/10 transition-all duration-300 min-h-[44px] flex-shrink-0"
                 data-testid="button-add-world-clock"
               >
-                <Plus className="h-4 w-4 mr-2" />
-                Add Clock
+                <Plus className="h-4 w-4 sm:mr-2" />
+                <span className="hidden sm:inline">Add Clock</span>
               </Button>
             )}
           </div>
