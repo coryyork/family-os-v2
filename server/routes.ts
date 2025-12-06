@@ -15,6 +15,7 @@ import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
 import { sendInvitationEmail, sendRingChallengeEmail } from "./email";
+import { notifyFollowers } from "./follower-notifications";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
 import { ringChallengeScheduler } from "./ring-challenge-scheduler";
@@ -2758,7 +2759,37 @@ export function registerRoutes(app: Express): Server {
     try {
       const { id } = req.params;
       const updates = req.body;
+      
+      // Get original goal to track changes
+      const originalGoal = await storage.getGoal(id);
+      
       const goal = await storage.updateGoal(id, updates);
+      
+      // Notify followers about the update if there were changes
+      if (originalGoal && req.user) {
+        const changes: string[] = [];
+        if (originalGoal.status !== goal.status) changes.push('status');
+        if (originalGoal.title !== goal.title) changes.push('title');
+        if (originalGoal.description !== goal.description) changes.push('description');
+        
+        if (changes.length > 0) {
+          try {
+            const action = goal.status === 'completed' ? 'completed' : 'updated';
+            await notifyFollowers({
+              entityType: 'goal',
+              entityId: id,
+              entityTitle: goal.title,
+              action: action as any,
+              actorName: req.user.name,
+              actorId: req.user.id,
+              details: changes.join(', ') + ' changed',
+            });
+          } catch (notifyError) {
+            console.error('Failed to notify goal followers:', notifyError);
+          }
+        }
+      }
+      
       res.json(goal);
     } catch (error) {
       next(error);
@@ -3102,6 +3133,25 @@ export function registerRoutes(app: Express): Server {
             }
           }
         }
+      }
+      
+      // Notify followers about the comment
+      try {
+        const goal = await storage.getGoal(goalId);
+        if (goal) {
+          await notifyFollowers({
+            entityType: 'goal',
+            entityId: goalId,
+            entityTitle: goal.title,
+            action: 'commented',
+            actorName: req.user!.name,
+            actorId: req.user!.id,
+            details: content.substring(0, 100) + (content.length > 100 ? '...' : ''),
+            excludeUserIds: mentionedUserIds,
+          });
+        }
+      } catch (notifyError) {
+        console.error('Failed to notify goal followers about comment:', notifyError);
       }
       
       res.status(201).json(comment);
@@ -3494,6 +3544,28 @@ export function registerRoutes(app: Express): Server {
         }
       }
       
+      // Notify followers about the update
+      if (Object.keys(changes).length > 0 && req.user) {
+        try {
+          const notificationAction = action === 'completed' ? 'completed' 
+            : action === 'status_changed' ? 'status_changed' 
+            : 'updated';
+          const details = Object.keys(changes).map(k => k).join(', ') + ' changed';
+          await notifyFollowers({
+            entityType: 'todo',
+            entityId: id,
+            entityTitle: todo.title,
+            action: notificationAction as any,
+            actorName: req.user.name,
+            actorId: req.user.id,
+            details,
+            excludeUserIds: [todo.assigneeId].filter(Boolean) as string[],
+          });
+        } catch (notifyError) {
+          console.error('Failed to notify followers:', notifyError);
+        }
+      }
+      
       res.json(todo);
     } catch (error) {
       next(error);
@@ -3606,6 +3678,25 @@ export function registerRoutes(app: Express): Server {
             }
           }
         }
+      }
+      
+      // Notify followers about the comment
+      try {
+        const todo = await storage.getTodo(todoId);
+        if (todo) {
+          await notifyFollowers({
+            entityType: 'todo',
+            entityId: todoId,
+            entityTitle: todo.title,
+            action: 'commented',
+            actorName: req.user!.name,
+            actorId: req.user!.id,
+            details: content.substring(0, 100) + (content.length > 100 ? '...' : ''),
+            excludeUserIds: [...mentionedUserIds, todo.assigneeId].filter(Boolean) as string[],
+          });
+        }
+      } catch (notifyError) {
+        console.error('Failed to notify followers about comment:', notifyError);
       }
       
       res.status(201).json(comment);
@@ -4276,6 +4367,26 @@ export function registerRoutes(app: Express): Server {
         } catch (activityError) {
           console.error('Failed to create issue activity:', activityError);
         }
+        
+        // Notify followers about the update
+        try {
+          const notificationAction = action === 'resolved' ? 'completed' 
+            : action === 'status_changed' ? 'status_changed' 
+            : 'updated';
+          const details = Object.keys(changes).map(k => k).join(', ') + ' changed';
+          await notifyFollowers({
+            entityType: 'issue',
+            entityId: id,
+            entityTitle: issue.title,
+            action: notificationAction as any,
+            actorName: req.user!.name,
+            actorId: req.user!.id,
+            details,
+            excludeUserIds: [issue.assigneeId, issue.reporterId].filter(Boolean) as string[],
+          });
+        } catch (notifyError) {
+          console.error('Failed to notify issue followers:', notifyError);
+        }
       }
       
       res.json(issue);
@@ -4582,6 +4693,25 @@ export function registerRoutes(app: Express): Server {
             }
           }
         }
+      }
+      
+      // Notify followers about the comment
+      try {
+        const issue = await storage.getIssue(issueId);
+        if (issue) {
+          await notifyFollowers({
+            entityType: 'issue',
+            entityId: issueId,
+            entityTitle: issue.title,
+            action: 'commented',
+            actorName: req.user!.name,
+            actorId: req.user!.id,
+            details: content.substring(0, 100) + (content.length > 100 ? '...' : ''),
+            excludeUserIds: [...mentionedUserIds, issue.assigneeId, issue.reporterId].filter(Boolean) as string[],
+          });
+        }
+      } catch (notifyError) {
+        console.error('Failed to notify issue followers about comment:', notifyError);
       }
       
       res.status(201).json(comment);
@@ -5430,6 +5560,23 @@ export function registerRoutes(app: Express): Server {
         await storage.updatePulseRollups(lineItem.pulseGroupId, new Date(entry.periodStart));
       }
       
+      // Notify followers about the metric update
+      if (lineItem) {
+        try {
+          await notifyFollowers({
+            entityType: 'metric',
+            entityId: entry.lineItemId,
+            entityTitle: lineItem.name,
+            action: 'updated',
+            actorName: req.user!.name,
+            actorId: req.user!.id,
+            details: `Value updated to ${entry.value}`,
+          });
+        } catch (notifyError) {
+          console.error('Failed to notify metric followers:', notifyError);
+        }
+      }
+      
       res.status(201).json(entry);
     } catch (error) {
       next(error);
@@ -5448,6 +5595,23 @@ export function registerRoutes(app: Express): Server {
       if (lineItem && lineItem.isPulse && lineItem.pulseGroupId && lineItem.periodInterval === 'daily') {
         // Trigger rollup calculations for all periods in this pulse group
         await storage.updatePulseRollups(lineItem.pulseGroupId, new Date(entry.periodStart));
+      }
+      
+      // Notify followers about the metric update
+      if (lineItem) {
+        try {
+          await notifyFollowers({
+            entityType: 'metric',
+            entityId: entry.lineItemId,
+            entityTitle: lineItem.name,
+            action: 'updated',
+            actorName: req.user!.name,
+            actorId: req.user!.id,
+            details: `Value updated to ${entry.value}`,
+          });
+        } catch (notifyError) {
+          console.error('Failed to notify metric followers:', notifyError);
+        }
       }
       
       res.json(entry);
