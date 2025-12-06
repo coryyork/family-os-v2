@@ -316,8 +316,8 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
   
   return (
     <Collapsible open={isWidgetExpanded} onOpenChange={setIsWidgetExpanded}>
-      <Card className={isWidgetExpanded ? "h-[500px] flex flex-col overflow-hidden" : "h-fit"}>
-        <CardHeader className="border-b border-border py-3 sm:py-4">
+      <Card className="h-fit overflow-hidden">
+        <CardHeader className="border-b border-border py-3 sm:py-4 flex-shrink-0">
           <CollapsibleTrigger asChild>
             <button 
               className="flex items-center justify-between gap-2 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer w-full min-h-[44px] -mx-2 px-2 rounded-md"
@@ -337,7 +337,7 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
           </CollapsibleTrigger>
         </CardHeader>
         <CollapsibleContent>
-          <CardContent className="p-6 flex-1 flex flex-col min-h-0">
+          <CardContent className="p-6">
         {isLoading ? (
           <div className="text-center py-8">
             <Activity className="w-8 h-8 text-muted-foreground mx-auto mb-4 animate-pulse" />
@@ -355,7 +355,7 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
             <p className="text-sm text-muted-foreground mt-1">Team activity will appear here</p>
           </div>
         ) : (
-          <div className="space-y-4 flex-1 min-h-0 overflow-y-auto pr-2">
+          <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2">
             {activities.map((activity) => {
               const IconComponent = getActivityIcon(activity.action);
               const isExpanded = expandedActivity === activity.id;
