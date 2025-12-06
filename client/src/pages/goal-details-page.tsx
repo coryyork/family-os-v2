@@ -57,6 +57,7 @@ import { IsolatedGoalDescription } from "@/components/IsolatedGoalDescription";
 import GoalScorecardSection from "@/components/goal-scorecard-section";
 import { useUIInteraction, useEditingGuard } from "@/contexts/ui-interaction-context";
 import { useTeam } from "@/contexts/team-context";
+import { FollowButton } from "@/components/follow-button";
 
 // Utility function to format time duration  
 const formatTimeDuration = (seconds: number): string => {
@@ -1494,7 +1495,7 @@ export default function GoalDetailsPage() {
             {/* Header */}
             <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-6 shadow-sm">
               {/* Navigation */}
-              <div className="mb-6">
+              <div className="flex items-center justify-between mb-6">
                 <Button 
                   variant="ghost" 
                   size="sm" 
@@ -1505,6 +1506,11 @@ export default function GoalDetailsPage() {
                   <ArrowLeft className="h-4 w-4 mr-2" />
                   Back to Goals
                 </Button>
+                <FollowButton
+                  entityType="goal"
+                  entityId={id!}
+                  entityTitle={goal.title}
+                />
               </div>
 
               {/* Goal Title */}

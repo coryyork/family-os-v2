@@ -7,7 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { BarChart3, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, ChevronLeft, ChevronRight, RotateCcw, GripVertical, User, Edit, ExternalLink, ChevronDown, ChevronUp } from "lucide-react";
+import { BarChart3, Target, TrendingUp, DollarSign, Hash, Percent, Clock, CheckCircle, ChevronLeft, ChevronRight, RotateCcw, GripVertical, User, Edit, ExternalLink, ChevronDown, ChevronUp, Bell, BellOff } from "lucide-react";
+import { FollowButton } from "@/components/follow-button";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
@@ -783,6 +784,15 @@ export default function ScorecardMetricsDashboard() {
                           >
                             <Edit className="h-3.5 w-3.5 text-muted-foreground hover:text-primary" />
                           </Link>
+                          <FollowButton
+                            entityType="metric"
+                            entityId={metric.id}
+                            entityTitle={metric.title}
+                            size="icon"
+                            variant="ghost"
+                            showText={false}
+                            className="opacity-0 group-hover:opacity-100 transition-opacity h-6 w-6 p-0"
+                          />
                         </div>
                         {metric.description && (
                           <div className="text-xs text-muted-foreground line-clamp-2">
@@ -966,6 +976,15 @@ export default function ScorecardMetricsDashboard() {
                       >
                         <Edit className="h-3.5 w-3.5 text-muted-foreground hover:text-primary" />
                       </Link>
+                      <FollowButton
+                        entityType="metric"
+                        entityId={metric.id}
+                        entityTitle={metric.title}
+                        size="icon"
+                        variant="ghost"
+                        showText={false}
+                        className="h-7 w-7 p-0"
+                      />
                     </div>
                     {metric.description && (
                       <div className="text-xs text-muted-foreground line-clamp-2">

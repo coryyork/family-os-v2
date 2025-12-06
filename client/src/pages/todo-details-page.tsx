@@ -31,6 +31,7 @@ import { TimeTrackingModal } from "@/components/time-tracking-modal";
 import { useToast } from "@/hooks/use-toast";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 import { TemplateLibraryDialog, AppliedTemplatesPanel } from "@/components/todo-templates";
+import { FollowButton } from "@/components/follow-button";
 
 // Isolated Todo Title Component - Shows edit button when clicked, then edit mode when edit button is clicked
 const IsolatedTodoTitle = memo(({ 
@@ -953,7 +954,7 @@ export default function TodoDetailsPage() {
           <main className="flex-1 p-6">
             <div className="max-w-7xl mx-auto">
               {/* Header */}
-              <div className="flex items-center gap-4 mb-6">
+              <div className="flex items-center justify-between gap-4 mb-6">
                 <Button 
                   variant="outline" 
                   size="sm" 
@@ -963,6 +964,11 @@ export default function TodoDetailsPage() {
                   <ArrowLeft className="mr-2 h-4 w-4" />
                   Back to Todos
                 </Button>
+                <FollowButton
+                  entityType="todo"
+                  entityId={todoId}
+                  entityTitle={todo.title}
+                />
               </div>
 
               {/* Two-column layout */}

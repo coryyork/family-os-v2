@@ -61,6 +61,7 @@ import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import IssueActivityFeed from "@/components/issue-activity-feed";
 import { ObjectUploader } from "@/components/ObjectUploader";
+import { FollowButton } from "@/components/follow-button";
 
 interface IssueWithDetails extends Issue {
   assignee?: User;
@@ -1094,7 +1095,7 @@ export default function IssueDetailsPage() {
           <div className="max-w-7xl mx-auto space-y-6" data-testid="issue-details-page">
             {/* Header */}
             <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-6 shadow-sm">
-              <div className="mb-6">
+              <div className="flex items-center justify-between mb-6">
                 <Button 
                   variant="ghost" 
                   size="sm" 
@@ -1105,6 +1106,11 @@ export default function IssueDetailsPage() {
                   <ArrowLeft className="h-4 w-4 mr-2" />
                   Back to Issues
                 </Button>
+                <FollowButton
+                  entityType="issue"
+                  entityId={id}
+                  entityTitle={issue.title}
+                />
               </div>
 
               <div className="mb-6">
