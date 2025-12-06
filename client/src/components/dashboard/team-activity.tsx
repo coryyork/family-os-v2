@@ -316,7 +316,7 @@ export default function TeamActivity({ teamId }: TeamActivityProps) {
   
   return (
     <Collapsible open={isWidgetExpanded} onOpenChange={setIsWidgetExpanded}>
-      <Card className="h-fit overflow-hidden">
+      <Card className="h-fit overflow-hidden bg-card">
         <CardHeader className="border-b border-border py-3 sm:py-4 flex-shrink-0">
           <CollapsibleTrigger asChild>
             <button 
