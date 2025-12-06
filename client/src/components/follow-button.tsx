@@ -105,7 +105,9 @@ export function FollowButton({
       onClick={handleClick}
       disabled={isPending}
       className={cn(
-        isFollowing && "bg-primary text-primary-foreground",
+        isFollowing 
+          ? "bg-green-600 hover:bg-green-700 text-white border-green-600 shadow-sm" 
+          : "text-muted-foreground hover:text-foreground border-dashed",
         className
       )}
       data-testid={`button-${isFollowing ? "unfollow" : "follow"}-${entityType}-${entityId}`}
@@ -113,12 +115,12 @@ export function FollowButton({
       {isPending ? (
         <Loader2 className="h-4 w-4 animate-spin" />
       ) : isFollowing ? (
-        <Bell className="h-4 w-4 fill-current" />
+        <Bell className="h-4 w-4 fill-current animate-pulse" />
       ) : (
-        <BellOff className="h-4 w-4" />
+        <Bell className="h-4 w-4 opacity-60" />
       )}
       {showText && (
-        <span className="ml-2">{isFollowing ? "Following" : "Follow"}</span>
+        <span className="ml-2 font-medium">{isFollowing ? "Following" : "Follow"}</span>
       )}
     </Button>
   );
