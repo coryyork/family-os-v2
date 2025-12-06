@@ -5014,6 +5014,86 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Follower routes - for following todos, issues, goals, and metrics
+  app.post("/api/follow", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { entityType, entityId } = req.body;
+      
+      if (!entityType || !entityId) {
+        return res.status(400).json({ message: "entityType and entityId are required" });
+      }
+      
+      if (!['todo', 'issue', 'goal', 'metric'].includes(entityType)) {
+        return res.status(400).json({ message: "entityType must be one of: todo, issue, goal, metric" });
+      }
+      
+      const follower = await storage.followEntity(userId, entityType, entityId);
+      res.json(follower);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/follow", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { entityType, entityId } = req.body;
+      
+      if (!entityType || !entityId) {
+        return res.status(400).json({ message: "entityType and entityId are required" });
+      }
+      
+      await storage.unfollowEntity(userId, entityType, entityId);
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/follow/status", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { entityType, entityId } = req.query as { entityType: string; entityId: string };
+      
+      if (!entityType || !entityId) {
+        return res.status(400).json({ message: "entityType and entityId are required" });
+      }
+      
+      const isFollowing = await storage.isFollowing(userId, entityType, entityId);
+      res.json({ isFollowing });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/follow/followers", requireAuth, async (req, res, next) => {
+    try {
+      const { entityType, entityId } = req.query as { entityType: string; entityId: string };
+      
+      if (!entityType || !entityId) {
+        return res.status(400).json({ message: "entityType and entityId are required" });
+      }
+      
+      const followers = await storage.getFollowers(entityType, entityId);
+      res.json(followers);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/follow/my-followed", requireAuth, async (req, res, next) => {
+    try {
+      const userId = req.user!.id;
+      const { entityType } = req.query as { entityType?: string };
+      
+      const followed = await storage.getFollowedEntities(userId, entityType);
+      res.json(followed);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Create HTTP server - this will be the one that actually listens
   const httpServer = createServer(app);
   
