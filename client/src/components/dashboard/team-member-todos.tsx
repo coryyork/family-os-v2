@@ -801,7 +801,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
   ) || [];
 
   return (
-    <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
+    <Collapsible open={isExpanded} onOpenChange={setIsExpanded} className="block">
       <Card className="h-fit bg-card overflow-hidden" data-testid="card-team-member-todos">
         <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-2 sm:space-y-0 py-3 sm:py-4">
           <CollapsibleTrigger asChild>
