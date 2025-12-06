@@ -292,6 +292,17 @@ export const notifications = pgTable("notifications", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Followers table - tracks users following todos, issues, goals, and metrics
+export const followers = pgTable("followers", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  entityType: text("entity_type").notNull(), // 'todo', 'issue', 'goal', 'metric'
+  entityId: varchar("entity_id").notNull(), // ID of the followed entity
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  uniqueFollower: sql`UNIQUE(user_id, entity_type, entity_id)`,
+}));
+
 // Goal Comments table
 export const goalComments = pgTable("goal_comments", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -1149,6 +1160,23 @@ export const insertTodoFileSchema = createInsertSchema(todoFiles).omit({ id: tru
 
 export type Notification = typeof notifications.$inferSelect;
 export type InsertNotification = z.infer<typeof insertNotificationSchema>;
+
+// Followers relations
+export const followersRelations = relations(followers, ({ one }) => ({
+  user: one(users, {
+    fields: [followers.userId],
+    references: [users.id],
+  }),
+}));
+
+// Followers schema
+export const insertFollowerSchema = createInsertSchema(followers).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type Follower = typeof followers.$inferSelect;
+export type InsertFollower = z.infer<typeof insertFollowerSchema>;
 
 // New table types
 export type GoalComment = typeof goalComments.$inferSelect;
