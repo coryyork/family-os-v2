@@ -1,5 +1,5 @@
 import { 
-  companies, teams, teamMembers, userCompanies, goals, goalTeams, todos, issues, users, dashboardPreferences, notifications,
+  companies, teams, teamMembers, userCompanies, goals, goalTeams, todos, issues, users, dashboardPreferences, notifications, followers,
   goalComments, goalTodos, goalIssues, goalMilestones, goalFiles, issueFiles, todoFiles, teamActivities, activityLikes, activityComments, userWorldClocks,
   todoActivities, todoComments, issueActivities, issueComments, timeEntries, scorecards, scorecardLineItems, scorecardLineItemAssignments, scorecardEntries, headlines,
   orgChartSeats, orgChartRoles, aiKnowledgeItems, aiKnowledgeItemTeams, aiKnowledgeFiles, aiSettings, aiConversations, googleCalendarConnections,
@@ -23,6 +23,7 @@ import {
   type User, type InsertUser,
   type DashboardPreferences, type InsertDashboardPreferences,
   type Notification, type InsertNotification,
+  type Follower, type InsertFollower,
   type TeamActivity, type InsertTeamActivity,
   type ActivityLike, type InsertActivityLike,
   type ActivityComment, type InsertActivityComment,
@@ -300,6 +301,13 @@ export interface IStorage {
   markNotificationAsRead(notificationId: string): Promise<Notification>;
   markAllNotificationsAsRead(userId: string): Promise<void>;
   getUnreadNotificationCount(userId: string): Promise<number>;
+
+  // Follower methods
+  followEntity(userId: string, entityType: string, entityId: string): Promise<Follower>;
+  unfollowEntity(userId: string, entityType: string, entityId: string): Promise<void>;
+  isFollowing(userId: string, entityType: string, entityId: string): Promise<boolean>;
+  getFollowers(entityType: string, entityId: string): Promise<(Follower & { user: User })[]>;
+  getFollowedEntities(userId: string, entityType?: string): Promise<Follower[]>;
 
   // Super search method
   superSearch(userId: string, companyId: string, query: string, options: { limit: number; types: string[] }): Promise<{
@@ -3505,6 +3513,79 @@ export class DatabaseStorage implements IStorage {
       .from(notifications)
       .where(and(eq(notifications.userId, userId), eq(notifications.read, false)));
     return result.count;
+  }
+
+  // Follower methods
+  async followEntity(userId: string, entityType: string, entityId: string): Promise<Follower> {
+    const [result] = await db
+      .insert(followers)
+      .values({ userId, entityType, entityId })
+      .onConflictDoNothing()
+      .returning();
+    
+    // If conflict occurred, fetch the existing record
+    if (!result) {
+      const [existing] = await db
+        .select()
+        .from(followers)
+        .where(and(
+          eq(followers.userId, userId),
+          eq(followers.entityType, entityType),
+          eq(followers.entityId, entityId)
+        ));
+      return existing;
+    }
+    return result;
+  }
+
+  async unfollowEntity(userId: string, entityType: string, entityId: string): Promise<void> {
+    await db
+      .delete(followers)
+      .where(and(
+        eq(followers.userId, userId),
+        eq(followers.entityType, entityType),
+        eq(followers.entityId, entityId)
+      ));
+  }
+
+  async isFollowing(userId: string, entityType: string, entityId: string): Promise<boolean> {
+    const [result] = await db
+      .select()
+      .from(followers)
+      .where(and(
+        eq(followers.userId, userId),
+        eq(followers.entityType, entityType),
+        eq(followers.entityId, entityId)
+      ));
+    return !!result;
+  }
+
+  async getFollowers(entityType: string, entityId: string): Promise<(Follower & { user: User })[]> {
+    const results = await db
+      .select({
+        follower: followers,
+        user: users,
+      })
+      .from(followers)
+      .innerJoin(users, eq(followers.userId, users.id))
+      .where(and(
+        eq(followers.entityType, entityType),
+        eq(followers.entityId, entityId)
+      ));
+    
+    return results.map(r => ({ ...r.follower, user: r.user }));
+  }
+
+  async getFollowedEntities(userId: string, entityType?: string): Promise<Follower[]> {
+    const conditions = [eq(followers.userId, userId)];
+    if (entityType) {
+      conditions.push(eq(followers.entityType, entityType));
+    }
+    
+    return await db
+      .select()
+      .from(followers)
+      .where(and(...conditions));
   }
 
   // Team Activity methods
