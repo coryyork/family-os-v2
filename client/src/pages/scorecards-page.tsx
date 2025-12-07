@@ -601,13 +601,13 @@ export default function ScorecardsPage() {
 
   const getOwnerInfo = (ownerId: string) => {
     // Look up owner from all company users (any user in org can own a metric)
+    // API returns { id, name, email }
     const owner = companyUsers.find(u => u.id === ownerId);
     if (owner) {
       return {
         id: owner.id,
-        name: owner.name,
-        username: owner.username,
-        profilePhotoPath: owner.profilePhotoPath,
+        name: owner.name || owner.email || 'Unknown',
+        email: owner.email,
       };
     }
     // Fallback to team members if not found in company users yet
@@ -616,9 +616,8 @@ export default function ScorecardsPage() {
     if (teamMember) {
       return {
         id: teamMember.userId,
-        name: teamMember.user?.name || teamMember.name,
-        username: teamMember.user?.username || teamMember.username,
-        profilePhotoPath: teamMember.user?.profilePhotoPath || teamMember.profilePhotoPath,
+        name: teamMember.user?.name || teamMember.name || 'Unknown',
+        email: teamMember.user?.email || teamMember.email,
       };
     }
     return null;
@@ -819,7 +818,8 @@ export default function ScorecardsPage() {
   });
   
   // Get all company users for owner display (any user in org can own a metric)
-  const { data: companyUsers = [] } = useQuery<{ id: string; name: string | null; username: string | null; profilePhotoPath: string | null }[]>({
+  // API returns { id, name, email }
+  const { data: companyUsers = [] } = useQuery<{ id: string; name: string | null; email: string | null }[]>({
     queryKey: ["/api/companies/users"],
     enabled: !!user,
   });
@@ -1538,12 +1538,12 @@ export default function ScorecardsPage() {
                                           {/* Owner Badge */}
                                           {(() => {
                                             const ownerInfo = getOwnerInfo(assignment.lineItem.ownerId);
-                                            const displayName = ownerInfo?.name || ownerInfo?.username || 'Unknown';
+                                            const displayName = ownerInfo?.name || 'Unknown';
                                             return (
                                               <div className="flex items-center gap-1 mt-1">
                                                 <Avatar className="h-5 w-5 flex-shrink-0">
-                                                  {ownerInfo?.profilePhotoPath && (
-                                                    <AvatarImage src={ownerInfo.profilePhotoPath} alt={displayName} />
+                                                  {ownerInfo?.id && (
+                                                    <AvatarImage src={`/api/avatar/${ownerInfo.id}`} alt={displayName} />
                                                   )}
                                                   <AvatarFallback className="text-[10px] font-medium text-primary-foreground bg-primary">
                                                     {getUserInitials(displayName)}
@@ -1769,15 +1769,12 @@ export default function ScorecardsPage() {
                                           const ownerInfo = getOwnerInfo(assignment.lineItem.ownerId);
                                           
                                           if (ownerInfo) {
-                                            const displayName = ownerInfo.name || ownerInfo.username || 'Unknown';
-                                            const profileImageSrc = ownerInfo.profilePhotoPath || null;
+                                            const displayName = ownerInfo.name || 'Unknown';
                                             
                                             return (
                                               <div className="flex items-center">
                                                 <Avatar className="h-8 w-8 flex-shrink-0 ring-2 ring-background shadow-sm">
-                                                  {profileImageSrc && (
-                                                    <AvatarImage src={profileImageSrc} alt={displayName} />
-                                                  )}
+                                                  <AvatarImage src={`/api/avatar/${ownerInfo.id}`} alt={displayName} />
                                                   <AvatarFallback className="text-xs font-semibold text-primary-foreground bg-primary">
                                                     {getUserInitials(displayName)}
                                                   </AvatarFallback>
@@ -1804,7 +1801,7 @@ export default function ScorecardsPage() {
                                             {/* Owner name badge */}
                                             {(() => {
                                               const ownerInfo = getOwnerInfo(assignment.lineItem.ownerId);
-                                              const displayName = ownerInfo?.name || ownerInfo?.username || 'Unknown';
+                                              const displayName = ownerInfo?.name || 'Unknown';
                                               return (
                                                 <span className="text-xs text-muted-foreground" data-testid={`owner-name-${assignment.id}`}>
                                                   {displayName}
@@ -2455,7 +2452,7 @@ export default function ScorecardsPage() {
                     <p className="text-sm text-muted-foreground">
                       Current owner: {(() => {
                         const owner = getOwnerInfo(selectedAssignmentForOwnerChange.lineItem.ownerId);
-                        return owner?.name || owner?.username || 'Unknown';
+                        return owner?.name || 'Unknown';
                       })()}
                     </p>
                   </div>
