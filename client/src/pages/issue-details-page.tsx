@@ -1108,7 +1108,7 @@ export default function IssueDetailsPage() {
                 </Button>
                 <FollowButton
                   entityType="issue"
-                  entityId={id}
+                  entityId={issueId!}
                   entityTitle={issue.title}
                 />
               </div>
