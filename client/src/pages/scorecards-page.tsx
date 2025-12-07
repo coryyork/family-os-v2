@@ -2480,15 +2480,15 @@ export default function ScorecardsPage() {
                 </SelectTrigger>
                 <SelectContent>
                   {companyUsers.map((member: any) => (
-                    <SelectItem key={member.userId || member.id} value={member.userId || member.id}>
+                    <SelectItem key={member.id} value={member.id}>
                       <div className="flex items-center gap-2">
                         <Avatar className="h-5 w-5">
-                          <AvatarImage src={`/api/avatar/${member.userId || member.id}`} alt={member.user?.username || member.username} />
+                          <AvatarImage src={`/api/avatar/${member.id}`} alt={member.name} />
                           <AvatarFallback className="text-xs">
-                            {getUserInitials(member.user?.username || member.username || 'Unknown')}
+                            {getUserInitials(member.name || 'Unknown')}
                           </AvatarFallback>
                         </Avatar>
-                        {member.user?.username || member.username || 'Unknown User'}
+                        {member.name || 'Unknown User'}
                       </div>
                     </SelectItem>
                   ))}
