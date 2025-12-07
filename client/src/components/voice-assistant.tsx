@@ -185,7 +185,8 @@ export function VoiceAssistant() {
           const rms = Math.sqrt(sumSquares / inputData.length);
           
           // Mobile-friendly RMS threshold - higher on mobile to reduce false interrupts
-          const RMS_THRESHOLD = isMobileDevice ? 0.15 : 0.08;
+          // Production mobile devices may need higher threshold due to background noise
+          const RMS_THRESHOLD = isMobileDevice ? 0.25 : 0.08;
           
           // If user is speaking (RMS above threshold) AND AI is currently speaking
           // Immediately stop local playback (don't wait for server)
