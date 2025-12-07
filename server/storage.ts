@@ -4244,7 +4244,14 @@ export class DatabaseStorage implements IStorage {
       .where(eq(users.companyId, companyId))
       .orderBy(users.name);
     
-    return results;
+    // Filter out users with null/undefined names and provide fallback
+    return results
+      .filter(user => user.name || user.email)
+      .map(user => ({
+        id: user.id,
+        name: user.name || user.email || 'Unknown User',
+        email: user.email || '',
+      }));
   }
 
   async getActiveTimersForTodo(todoId: string): Promise<(TimeEntry & { user: User })[]> {
