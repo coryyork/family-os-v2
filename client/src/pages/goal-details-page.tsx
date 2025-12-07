@@ -1508,7 +1508,7 @@ export default function GoalDetailsPage() {
                 </Button>
                 <FollowButton
                   entityType="goal"
-                  entityId={id!}
+                  entityId={goalId!}
                   entityTitle={goal.title}
                 />
               </div>
