@@ -19,7 +19,7 @@ import {
   CheckSquare, Users, TrendingUp, Sparkles, Plus, X, Trash2, 
   Library, Loader2, GripVertical, Edit2, Save, ChevronDown, ChevronUp,
   Lightbulb, ArrowUpDown, Target, Zap, Shield, Globe, Send, ExternalLink, 
-  Paperclip, RefreshCw, AlertCircle
+  Paperclip, RefreshCw, AlertCircle, ListChecks
 } from "lucide-react";
 import type { TodoTemplate, TodoTemplateAssignmentWithTemplate, TodoIceIdeaWithAuthor, TodoAiResearchQueryWithAuthor, TodoFile } from "@shared/schema";
 
@@ -37,6 +37,7 @@ const iconMap: Record<string, any> = {
   Sparkles,
   Lightbulb,
   Globe,
+  ListChecks,
 };
 
 const categoryColors: Record<string, string> = {
@@ -568,6 +569,165 @@ export function MeetingNotesTemplate({ assignment, onUpdate, onRemove }: Meeting
               data-testid="textarea-decisions"
             />
           </div>
+        </CardContent>
+      )}
+    </Card>
+  );
+}
+
+interface ChecklistItem {
+  id: string;
+  text: string;
+  completed: boolean;
+}
+
+interface ChecklistConfig {
+  items: ChecklistItem[];
+}
+
+interface ChecklistTemplateProps {
+  assignment: TodoTemplateAssignmentWithTemplate;
+  onUpdate: (config: any) => void;
+  onRemove: () => void;
+}
+
+export function ChecklistTemplate({ assignment, onUpdate, onRemove }: ChecklistTemplateProps) {
+  const [isExpanded, setIsExpanded] = useState(true);
+  const [newItemText, setNewItemText] = useState("");
+  const config = (assignment.config || { items: [] }) as ChecklistConfig;
+  const items = config.items || [];
+  
+  const completedCount = items.filter(item => item.completed).length;
+  const progress = items.length > 0 ? (completedCount / items.length) * 100 : 0;
+
+  const addItem = () => {
+    if (!newItemText.trim()) return;
+    const newItem: ChecklistItem = {
+      id: crypto.randomUUID(),
+      text: newItemText.trim(),
+      completed: false
+    };
+    onUpdate({ items: [...items, newItem] });
+    setNewItemText("");
+  };
+
+  const toggleItem = (itemId: string) => {
+    const updatedItems = items.map(item =>
+      item.id === itemId ? { ...item, completed: !item.completed } : item
+    );
+    onUpdate({ items: updatedItems });
+  };
+
+  const deleteItem = (itemId: string) => {
+    const updatedItems = items.filter(item => item.id !== itemId);
+    onUpdate({ items: updatedItems });
+  };
+
+  const handleKeyPress = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addItem();
+    }
+  };
+
+  return (
+    <Card className="border-blue-500/30 bg-blue-500/5">
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <ListChecks className="h-4 w-4 text-blue-500" />
+            <CardTitle className="text-sm font-medium">Checklist</CardTitle>
+            {items.length > 0 && (
+              <Badge variant="secondary" className="text-xs">
+                {completedCount}/{items.length}
+              </Badge>
+            )}
+          </div>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              onClick={() => setIsExpanded(!isExpanded)}
+            >
+              {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-destructive hover:text-destructive"
+              onClick={onRemove}
+              data-testid="button-remove-checklist"
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+        {items.length > 0 && (
+          <Progress value={progress} className="h-1.5 mt-2" />
+        )}
+      </CardHeader>
+      
+      {isExpanded && (
+        <CardContent className="space-y-3">
+          <div className="flex gap-2">
+            <Input
+              placeholder="Add a checklist item..."
+              value={newItemText}
+              onChange={(e) => setNewItemText(e.target.value)}
+              onKeyPress={handleKeyPress}
+              className="h-8 text-sm flex-1"
+              data-testid="input-checklist-new-item"
+            />
+            <Button
+              size="sm"
+              onClick={addItem}
+              disabled={!newItemText.trim()}
+              className="h-8"
+              data-testid="button-add-checklist-item"
+            >
+              <Plus className="h-4 w-4" />
+            </Button>
+          </div>
+          
+          {items.length > 0 && (
+            <div className="space-y-1">
+              {items.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center gap-2 group p-2 rounded-md hover:bg-muted/50"
+                >
+                  <Checkbox
+                    checked={item.completed}
+                    onCheckedChange={() => toggleItem(item.id)}
+                    data-testid={`checkbox-item-${item.id}`}
+                  />
+                  <span
+                    className={`flex-1 text-sm ${
+                      item.completed ? 'line-through text-muted-foreground' : ''
+                    }`}
+                  >
+                    {item.text}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6 opacity-0 group-hover:opacity-100 text-destructive hover:text-destructive"
+                    onClick={() => deleteItem(item.id)}
+                    data-testid={`button-delete-item-${item.id}`}
+                  >
+                    <X className="h-3 w-3" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+          
+          {items.length === 0 && (
+            <p className="text-xs text-muted-foreground text-center py-2">
+              No items yet. Add your first checklist item above.
+            </p>
+          )}
         </CardContent>
       )}
     </Card>
@@ -1192,6 +1352,15 @@ export function AppliedTemplatesPanel({ todoId, assignments }: AppliedTemplatesP
                 key={assignment.id}
                 assignment={assignment}
                 todoId={todoId}
+                onRemove={handleRemove}
+              />
+            );
+          case 'checklist':
+            return (
+              <ChecklistTemplate
+                key={assignment.id}
+                assignment={assignment}
+                onUpdate={handleUpdate}
                 onRemove={handleRemove}
               />
             );

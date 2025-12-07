@@ -91,6 +91,31 @@ const defaultTemplates = [
       }
     },
     sortOrder: 5
+  },
+  {
+    slug: "checklist",
+    name: "Checklist",
+    description: "Simple checklist to track sub-tasks and items that need to be completed",
+    icon: "ListChecks",
+    category: "productivity",
+    configSchema: {
+      type: "object",
+      properties: {
+        items: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              text: { type: "string" },
+              completed: { type: "boolean" }
+            }
+          },
+          default: []
+        }
+      }
+    },
+    sortOrder: 6
   }
 ];
 
