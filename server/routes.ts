@@ -8177,10 +8177,23 @@ When users ask about their metrics, KPIs, measurables, or performance data:
       const originHost = new URL(request.headers.origin).host;
       const expectedHost = request.headers.host;
       
-      if (originHost !== expectedHost) {
+      // In production, origin and host may differ due to Replit's reverse proxy
+      // Allow if both are valid Replit domains or if they match exactly
+      const isValidReplitDomain = (host: string) => 
+        host?.endsWith('.replit.app') || 
+        host?.endsWith('.replit.dev') || 
+        host?.includes('.picard.replit.dev');
+      
+      const originsMatch = originHost === expectedHost;
+      const bothAreReplitDomains = isValidReplitDomain(originHost) && isValidReplitDomain(expectedHost || '');
+      
+      if (!originsMatch && !bothAreReplitDomains) {
+        console.log('🔒 Origin check failed:', { originHost, expectedHost, originsMatch, bothAreReplitDomains });
         rejectWithError(403, 'Forbidden', 'Origin mismatch');
         return;
       }
+      
+      console.log('✅ Origin check passed:', { originHost, expectedHost });
       
       const mockRes = {
         getHeader: () => undefined,
