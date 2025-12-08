@@ -163,6 +163,8 @@ export const todos = pgTable("todos", {
   isRecurringInstance: boolean("is_recurring_instance").default(false), // true if this is a generated instance
   recurrenceStartDate: timestamp("recurrence_start_date"), // original start date for the recurrence
   nextRecurrenceDate: timestamp("next_recurrence_date"), // for spawn_at_due_date strategy
+  generatedImageUrl: text("generated_image_url"), // Nano Banana AI-generated image URL
+  generatedImagePrompt: text("generated_image_prompt"), // Prompt used to generate the image
   createdAt: timestamp("created_at").defaultNow(),
 });
 

@@ -3371,7 +3371,8 @@ export function registerRoutes(app: Express): Server {
       // Filter out any invalid fields - only allow fields that exist in the todos table
       const allowedFields = ['title', 'description', 'status', 'archived', 'startDate', 'dueDate', 
                             'teamId', 'assigneeId', 'goalId', 'issueId', 'priority', 'recurrenceType', 
-                            'recurrenceInterval', 'recurrenceEndDate', 'parentTodoId', 'instanceDate'];
+                            'recurrenceInterval', 'recurrenceEndDate', 'parentTodoId', 'instanceDate',
+                            'generatedImageUrl', 'generatedImagePrompt'];
       const filteredUpdates: any = {};
       for (const key of Object.keys(updates)) {
         if (allowedFields.includes(key)) {
@@ -10970,6 +10971,66 @@ Example output:
       }
       console.error("Error applying template to todo:", error);
       next(error);
+    }
+  });
+
+  // Generate image for a todo using Nano Banana (Gemini 2.5 Flash Image)
+  app.post("/api/todos/:todoId/generate-image", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { todoId } = req.params;
+      const { customPrompt } = req.body;
+      
+      // Verify todo exists and user has access
+      const todo = await storage.getTodo(todoId);
+      if (!todo) {
+        return res.status(404).json({ error: "Todo not found" });
+      }
+      
+      // Check user has access to this todo's team
+      const userTeams = await storage.getUserTeams(user.id);
+      const hasAccess = userTeams.some(t => t.id === todo.teamId);
+      if (!hasAccess) {
+        return res.status(403).json({ error: "You don't have access to this todo" });
+      }
+      
+      // Get goal context if linked
+      let goalTitle: string | undefined;
+      let goalDescription: string | undefined;
+      if (todo.goalId) {
+        const goal = await storage.getGoal(todo.goalId);
+        if (goal) {
+          goalTitle = goal.title;
+          goalDescription = goal.description || undefined;
+        }
+      }
+      
+      // Import and call the Nano Banana service
+      const { generateImageForTodo } = await import('./services/nanobanana');
+      
+      const result = await generateImageForTodo({
+        todoTitle: todo.title,
+        todoDescription: todo.description || undefined,
+        goalTitle,
+        goalDescription,
+        customPrompt: customPrompt || undefined,
+      });
+      
+      // Update the todo with the generated image
+      const updatedTodo = await storage.updateTodo(todoId, {
+        generatedImageUrl: result.imageDataUrl,
+        generatedImagePrompt: result.prompt,
+      });
+      
+      res.json({
+        success: true,
+        imageUrl: result.imageDataUrl,
+        prompt: result.prompt,
+        todo: updatedTodo,
+      });
+    } catch (error: any) {
+      console.error("Error generating image for todo:", error);
+      res.status(500).json({ error: error.message || "Failed to generate image" });
     }
   });
 
