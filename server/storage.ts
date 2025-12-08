@@ -100,7 +100,7 @@ export interface IStorage {
   updateUserLastLogin(userId: string): Promise<User>;
   getUserStats(userId: string): Promise<{ totalTodos: number; completedTodos: number; openIssues: number; totalTimeTracked: number; teamsCount: number; }>;
   getUserActivity(userId: string): Promise<any[]>;
-  getUserTodos(userId: string): Promise<any[]>;
+  getUserTodos(userId: string, companyId?: string): Promise<any[]>;
   getActiveTimers(userId: string): Promise<any[]>;
   getAllTimeEntries(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }, sortBy?: string, sortOrder?: 'asc' | 'desc'): Promise<any[]>;
   getTimesheetAnalytics(companyId: string, filters?: { userId?: string; startDate?: string; endDate?: string; }): Promise<any>;
@@ -4573,7 +4573,9 @@ export class DatabaseStorage implements IStorage {
     return allActivities;
   }
 
-  async getUserTodos(userId: string): Promise<any[]> {
+  async getUserTodos(userId: string, companyId?: string): Promise<any[]> {
+    // Get todos where user is assignee OR creator, filtered by company if provided
+    // Include todos without a team (teamId is null) OR todos belonging to the specified company
     const userTodos = await db
       .select({
         id: todos.id,
@@ -4592,13 +4594,19 @@ export class DatabaseStorage implements IStorage {
         recurrenceType: todos.recurrenceType,
         recurrenceInterval: todos.recurrenceInterval,
         isRecurringInstance: todos.isRecurringInstance,
+        assigneeId: todos.assigneeId,
+        creatorId: todos.creatorId,
       })
       .from(todos)
       .leftJoin(goals, eq(todos.goalId, goals.id))
       .leftJoin(teams, eq(todos.teamId, teams.id))
       .where(and(
-        eq(todos.assigneeId, userId),
-        eq(todos.archived, false)
+        or(
+          eq(todos.assigneeId, userId),
+          eq(todos.creatorId, userId)
+        ),
+        eq(todos.archived, false),
+        companyId ? or(isNull(todos.teamId), eq(teams.companyId, companyId)) : undefined
       ))
       .orderBy(desc(todos.createdAt));
     

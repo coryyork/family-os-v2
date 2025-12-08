@@ -2315,7 +2315,7 @@ export function registerRoutes(app: Express): Server {
       
       // Fetch all calendar-related data for the user across all teams - filtered by company
       const [todos, goals, issues, milestones] = await Promise.all([
-        storage.getUserTodos(userId),
+        storage.getUserTodos(userId, companyId),
         storage.getGoalsByUser(userId, companyId),
         storage.getUserAssignedIssues(userId, companyId),
         storage.getMilestonesByUser(userId, companyId)
