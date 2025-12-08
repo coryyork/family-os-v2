@@ -469,7 +469,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
 
   return (
     <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
-      <Card className={isExpanded ? "h-[600px] max-h-[70vh] md:h-auto md:min-h-[400px] md:max-h-[600px] flex flex-col" : "h-fit flex flex-col"}>
+      <Card className={isExpanded ? "relative h-[600px] max-h-[70vh] md:h-auto md:min-h-[400px] md:max-h-[600px] flex flex-col overflow-hidden" : "relative h-fit flex flex-col overflow-hidden"}>
         <CardHeader className="border-b border-border pb-3 sm:pb-4">
           <div className="flex flex-col gap-3">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
