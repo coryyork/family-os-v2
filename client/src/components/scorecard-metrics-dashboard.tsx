@@ -226,12 +226,23 @@ export default function ScorecardMetricsDashboard() {
       // First, populate with fetched data
       Object.entries(allEntries).forEach(([metricId, entries]) => {
         entries.forEach(entry => {
-          // Extract date from Date object or string to avoid timezone conversion
-          // entry.periodStart is a Date object from the database
-          const periodStartStr = entry.periodStart instanceof Date 
-            ? entry.periodStart.toISOString() 
-            : String(entry.periodStart);
-          const dateKey = periodStartStr.split('T')[0]; // Gets "2024-10-13"
+          // Parse the date and format consistently as YYYY-MM-DD in UTC
+          // This handles both Date objects and various string formats
+          let dateKey: string;
+          try {
+            const date = entry.periodStart instanceof Date 
+              ? entry.periodStart 
+              : new Date(entry.periodStart);
+            // Use UTC methods to avoid timezone conversion issues
+            const year = date.getUTCFullYear();
+            const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+            const day = String(date.getUTCDate()).padStart(2, '0');
+            dateKey = `${year}-${month}-${day}`;
+          } catch {
+            // Fallback: try splitting by T or space
+            const str = String(entry.periodStart);
+            dateKey = str.split('T')[0].split(' ')[0];
+          }
           const entryKey = `${metricId}-${dateKey}`;
           newDailyData[entryKey] = entry.value || '';
         });
@@ -260,68 +271,79 @@ export default function ScorecardMetricsDashboard() {
 
   const isLoading = metricsLoading || entriesLoading;
 
+  // Helper function to format date as YYYY-MM-DD using UTC
+  const formatDateKeyUTC = (date: Date): string => {
+    const year = date.getUTCFullYear();
+    const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(date.getUTCDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
   // Generate date periods based on line item type
   const generateDatePeriods = (period: string, count: number = 10, offset: number = 0) => {
+    // Use UTC-based date for consistent timezone handling with server
+    const nowUTC = new Date();
+    
     switch (period) {
       case 'daily':
         return Array.from({ length: count }, (_, i) => {
-          const date = subDays(new Date(), i + offset);
+          const date = subDays(nowUTC, i + offset);
           return {
             date,
-            dateKey: format(date, 'yyyy-MM-dd'),
+            dateKey: formatDateKeyUTC(date),
             displayDate: format(date, 'MMM d')
           };
         });
       
       case 'weekly':
         return Array.from({ length: count }, (_, i) => {
-          const weekStart = startOfWeek(subWeeks(new Date(), i + offset), { weekStartsOn: 1 });
-          const weekEnd = endOfWeek(subWeeks(new Date(), i + offset), { weekStartsOn: 1 });
+          const weekStart = startOfWeek(subWeeks(nowUTC, i + offset), { weekStartsOn: 1 });
+          const weekEnd = endOfWeek(subWeeks(nowUTC, i + offset), { weekStartsOn: 1 });
           return {
             date: weekStart,
-            dateKey: format(weekStart, 'yyyy-MM-dd'),
+            dateKey: formatDateKeyUTC(weekStart),
             displayDate: format(weekStart, 'MMM d') + ' - ' + format(weekEnd, 'd')
           };
         });
       
       case 'monthly':
         return Array.from({ length: count }, (_, i) => {
-          const monthStart = startOfMonth(subMonths(new Date(), i + offset));
+          const monthStart = startOfMonth(subMonths(nowUTC, i + offset));
           return {
             date: monthStart,
-            dateKey: format(monthStart, 'yyyy-MM-dd'),
+            dateKey: formatDateKeyUTC(monthStart),
             displayDate: format(monthStart, 'MMM yyyy')
           };
         });
       
       case 'quarterly':
         return Array.from({ length: count }, (_, i) => {
-          const quarterStart = startOfQuarter(subQuarters(new Date(), i + offset));
+          const quarterStart = startOfQuarter(subQuarters(nowUTC, i + offset));
           const year = quarterStart.getFullYear();
           const quarter = Math.floor(quarterStart.getMonth() / 3) + 1;
           return {
             date: quarterStart,
-            dateKey: format(quarterStart, 'yyyy-MM-dd'),
+            dateKey: formatDateKeyUTC(quarterStart),
             displayDate: `Q${quarter} ${year}`
           };
         });
       
       case 'annual':
         return Array.from({ length: count }, (_, i) => {
-          const yearStart = startOfYear(subYears(new Date(), i + offset));
+          const yearStart = startOfYear(subYears(nowUTC, i + offset));
           return {
             date: yearStart,
-            dateKey: format(yearStart, 'yyyy-MM-dd'),
+            dateKey: formatDateKeyUTC(yearStart),
             displayDate: format(yearStart, 'yyyy')
           };
         });
       
       default:
         return Array.from({ length: count }, (_, i) => {
-          const date = subDays(new Date(), i + offset);
+          const date = subDays(nowUTC, i + offset);
           return {
             date,
-            dateKey: format(date, 'yyyy-MM-dd'),
+            dateKey: formatDateKeyUTC(date),
             displayDate: format(date, 'MMM d')
           };
         });
