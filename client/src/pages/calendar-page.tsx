@@ -2032,23 +2032,38 @@ export default function CalendarPage() {
           </div>
         </div>
 
-        {/* All-day events section */}
+        {/* All-day events section - Always visible if there are any */}
         {allDayEvents.length > 0 && (
-          <div className="px-3 md:px-4 py-3 border-b border-border bg-orange-50 dark:bg-orange-950/20">
-            <div className="space-y-2">
-              {allDayEvents.map((event) => (
-                <div
-                  key={event.id}
-                  className="rounded-md p-2 bg-orange-500 text-white text-sm font-medium shadow-sm cursor-pointer hover:shadow-md transition-all"
-                  onClick={() => handleEventClick(event)}
-                  data-testid={`day-allday-event-${event.id}`}
-                >
-                  <div className="flex items-center gap-2">
-                    {getEventIcon(event.type, event.subtype)}
-                    <span className="truncate">{event.title}</span>
+          <div className="px-3 md:px-4 py-3 border-b border-border bg-gradient-to-r from-orange-50 to-amber-50 dark:from-orange-950/30 dark:to-amber-950/30">
+            <div className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-2">
+              <span>All Day / Tasks</span>
+              <span className="bg-orange-500 text-white px-1.5 py-0.5 rounded text-xs">{allDayEvents.length}</span>
+            </div>
+            <div className="space-y-2 max-h-40 overflow-y-auto">
+              {allDayEvents.map((event) => {
+                let bgColor = "bg-orange-500";
+                switch (event.type) {
+                  case "todo": bgColor = "bg-amber-500"; break;
+                  case "goal": bgColor = "bg-orange-600"; break;
+                  case "issue": bgColor = "bg-red-500"; break;
+                  case "milestone": bgColor = "bg-purple-600"; break;
+                  case "google-calendar": bgColor = "bg-blue-500"; break;
+                }
+                return (
+                  <div
+                    key={event.id}
+                    className={cn("rounded-md p-2 text-white text-sm font-medium shadow-sm cursor-pointer hover:shadow-md transition-all", bgColor)}
+                    onClick={() => handleEventClick(event)}
+                    data-testid={`day-allday-event-${event.id}`}
+                  >
+                    <div className="flex items-center gap-2">
+                      {getEventIcon(event.type, event.subtype)}
+                      <span className="truncate">{event.title}</span>
+                      <span className="ml-auto text-xs opacity-75 capitalize">{event.type}</span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

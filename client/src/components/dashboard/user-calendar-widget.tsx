@@ -985,21 +985,28 @@ export default function UserCalendarWidget() {
           ) : (
             /* Day View */
             <div className="flex-1 flex flex-col">
-              {/* All-day events section - Fixed/Sticky */}
+              {/* All-day events section - Fixed/Sticky - More prominent */}
               {dayEvents.filter(isAllDayEvent).length > 0 && (
-                <div className="mb-3 pb-2 border-b border-border bg-background sticky top-0 z-10">
-                  <div className="text-xs font-medium text-muted-foreground mb-2">All Day</div>
-                  <div className="space-y-1 max-h-20 overflow-y-auto">
+                <div className="mb-3 pb-2 border-b border-border bg-gradient-to-r from-orange-50 to-amber-50 dark:from-orange-950/20 dark:to-amber-950/20 sticky top-0 z-10 rounded-md p-2">
+                  <div className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-2">
+                    <span>All Day / Tasks</span>
+                    <span className="bg-orange-500 text-white px-1.5 py-0.5 rounded text-xs">{dayEvents.filter(isAllDayEvent).length}</span>
+                  </div>
+                  <div className="space-y-1 max-h-28 overflow-y-auto">
                     {dayEvents.filter(isAllDayEvent).map((event) => (
                       <div
                         key={event.id}
                         className={cn(
-                          "rounded-md p-2 text-xs font-medium text-white border border-white/20 shadow-sm",
+                          "rounded-md p-2 text-xs font-medium text-white border border-white/20 shadow-sm cursor-pointer hover:opacity-90",
                           getEventTypeColor(event.type)
                         )}
+                        onClick={(e) => handleEventClick(event, e)}
                         data-testid={`all-day-event-${event.id}`}
                       >
-                        <div className="truncate font-medium">{event.title}</div>
+                        <div className="flex items-center gap-1">
+                          <span className="truncate font-medium flex-1">{event.title}</span>
+                          <span className="text-[10px] opacity-75 capitalize">{event.type}</span>
+                        </div>
                       </div>
                     ))}
                   </div>
