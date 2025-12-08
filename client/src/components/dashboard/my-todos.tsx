@@ -469,7 +469,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
 
   return (
     <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
-      <Card className={isExpanded ? "h-[1400px] md:h-auto md:min-h-[400px] md:max-h-[600px] flex flex-col overflow-hidden" : "h-fit flex flex-col overflow-hidden"}>
+      <Card className={isExpanded ? "h-[600px] max-h-[70vh] md:h-auto md:min-h-[400px] md:max-h-[600px] flex flex-col" : "h-fit flex flex-col"}>
         <CardHeader className="border-b border-border pb-3 sm:pb-4">
           <div className="flex flex-col gap-3">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -725,7 +725,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
             <p className="text-sm text-muted-foreground mt-1">Create your first todo to get started!</p>
           </div>
         ) : (
-          <div className="flex-1 min-h-0 overflow-y-auto space-y-2 sm:space-y-3">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y space-y-2 sm:space-y-3" style={{ WebkitOverflowScrolling: 'touch' }}>
             {sortedTodos.map((todo, index) => {
               const isOverdue = todo.dueDate && new Date(todo.dueDate) < new Date() && todo.status !== "completed";
               const isDueToday = todo.dueDate && 
