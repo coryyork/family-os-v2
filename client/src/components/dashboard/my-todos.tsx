@@ -27,6 +27,7 @@ import {
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { RecurringTodoDialog } from "@/components/forms/recurring-todo-dialog";
 import { TimeTrackingModal } from "@/components/time-tracking-modal";
+import { TodoImageThumbnail } from "@/components/todo-image-generator";
 // @ts-ignore
 import confetti from "canvas-confetti";
 
@@ -817,6 +818,15 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                             )}
                           </div>
                         )}
+                        {/* AI Generated Image Thumbnail - Mobile */}
+                        {todo.generatedImageUrl && (
+                          <div className="mt-2 max-w-[80px]">
+                            <TodoImageThumbnail 
+                              imageUrl={todo.generatedImageUrl} 
+                              prompt={todo.generatedImagePrompt}
+                            />
+                          </div>
+                        )}
                       </div>
                       <Link href={`/todos/${todo.id}`} data-testid={`link-todo-mobile-${index}`} className="flex-shrink-0">
                         <ExternalLink className="h-5 w-5 mt-0.5 text-muted-foreground" />
@@ -1209,6 +1219,15 @@ export default function MyTodos({ teamId }: MyTodosProps) {
                                 {todo.recurrenceType}
                               </Badge>
                             )}
+                          </div>
+                        )}
+                        {/* AI Generated Image Thumbnail */}
+                        {todo.generatedImageUrl && (
+                          <div className="mt-2 max-w-[120px]">
+                            <TodoImageThumbnail 
+                              imageUrl={todo.generatedImageUrl} 
+                              prompt={todo.generatedImagePrompt}
+                            />
                           </div>
                         )}
                       </div>
