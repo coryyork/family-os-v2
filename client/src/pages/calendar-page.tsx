@@ -1898,13 +1898,17 @@ export default function CalendarPage() {
       const duration = Math.max(0.5, endDecimal - startDecimal); // Minimum 30 minutes
       const heightPercent = (duration / totalHours) * 100;
       
+      // Subtract a small gap (0.15% which equals ~2px at typical heights) for visual separation between adjacent events
+      const verticalGap = 0.15;
+      const adjustedHeightPercent = Math.max(2, heightPercent - verticalGap);
+      
       // Calculate horizontal position for overlapping events
       const columnWidth = 100 / totalColumns;
       const leftPercent = column * columnWidth;
       
       return {
         top: `${topPercent}%`,
-        height: `${Math.min(heightPercent, 100 - topPercent)}%`,
+        height: `${Math.min(adjustedHeightPercent, 100 - topPercent)}%`,
         left: `${leftPercent}%`,
         width: `${columnWidth - 1}%` // Small gap between columns
       };
@@ -2247,6 +2251,10 @@ export default function CalendarPage() {
       const duration = Math.max(0.5, endDecimal - startDecimal); // Minimum 30 minutes
       const heightPercent = (duration / totalHours) * 100;
       
+      // Subtract a small gap (0.15% which equals ~2px at typical heights) for visual separation between adjacent events
+      const verticalGap = 0.15;
+      const adjustedHeightPercent = Math.max(2, heightPercent - verticalGap);
+      
       // Calculate column positioning for overlapping events
       const overlappingEvents = allDayEvents.filter(e => {
         if (!e.startTime || !e.endTime) return false;
@@ -2273,7 +2281,7 @@ export default function CalendarPage() {
       if (totalColumns === 1) {
         return {
           top: `${topPercent}%`,
-          height: `${Math.min(heightPercent, 100 - topPercent)}%`,
+          height: `${Math.min(adjustedHeightPercent, 100 - topPercent)}%`,
           left: `${outerPadding}px`,
           width: `calc(100% - ${outerPadding * 2}px)`
         };
@@ -2287,7 +2295,7 @@ export default function CalendarPage() {
       
       return {
         top: `${topPercent}%`,
-        height: `${Math.min(heightPercent, 100 - topPercent)}%`,
+        height: `${Math.min(adjustedHeightPercent, 100 - topPercent)}%`,
         left: `calc(${leftPercent}% + ${outerPadding}px)`,
         width: `calc(${columnWidthPercent}% - ${outerPadding}px)`
       };

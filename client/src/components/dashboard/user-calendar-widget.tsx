@@ -490,19 +490,34 @@ export default function UserCalendarWidget() {
   };
 
   const getEventPosition = (event: CalendarEvent) => {
-    const eventDate = new Date(event.date);
-    const hours = getHours(eventDate);
-    const minutes = getMinutes(eventDate);
+    // Use startTime for Google Calendar events, otherwise fall back to date
+    const eventStart = event.startTime || new Date(event.date);
+    const hours = getHours(eventStart);
+    const minutes = getMinutes(eventStart);
     
     // Calculate position from 6 AM (hour 6 = 0 position)
-    const topPosition = ((hours - 6) * 60 + minutes) / 60 * 60; // 60px per hour
+    const topPosition = ((hours - 6) * 60 + minutes); // 1px per minute
     
-    // Clamp to visible range (6 AM to 10 PM = 0 to 1020px)
-    const clampedTop = Math.max(0, Math.min(topPosition, 1020 - 60));
+    // Clamp to visible range (6 AM to 10 PM = 0 to 960px for 16 hours)
+    const clampedTop = Math.max(0, Math.min(topPosition, 960 - 30));
+    
+    // Calculate height based on event duration
+    let eventHeight = 60; // Default 1 hour (60 minutes = 60px)
+    
+    if (event.startTime && event.endTime) {
+      // Calculate duration in minutes
+      const durationMs = event.endTime.getTime() - event.startTime.getTime();
+      const durationMinutes = durationMs / (1000 * 60);
+      eventHeight = Math.max(28, durationMinutes); // Minimum 28px for readability
+    }
+    
+    // Subtract a small gap (2px) from the height to create visual separation between adjacent events
+    const eventGap = 2;
+    const heightWithGap = Math.max(28, eventHeight - eventGap);
     
     return {
       top: clampedTop,
-      height: 60 // 1 hour default height
+      height: heightWithGap
     };
   };
 
