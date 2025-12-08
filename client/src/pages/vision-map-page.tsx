@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { Plus } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -80,6 +81,9 @@ export default function VisionMapPage() {
 
   const currentDate = new Date().toLocaleDateString();
 
+  const periods3Year = ["Today", "Y1", "Y2", "Y3"];
+  const quarters = ["Q1", "Q2", "Q3", "Q4"];
+
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar 
@@ -97,36 +101,35 @@ export default function VisionMapPage() {
           user={user || undefined}
         />
         
-        <main className="flex-1 overflow-y-auto bg-white">
-          {/* Vision Map Template */}
-          <div className="max-w-[1200px] mx-auto p-8 space-y-12">
+        <main className="flex-1 overflow-y-auto bg-white dark:bg-gray-900">
+          <div className="max-w-[1200px] mx-auto p-4 md:p-8 space-y-8 md:space-y-12">
             
             {/* 3 Year Vision Map Section */}
-            <div className="border border-gray-300 bg-white shadow-sm">
+            <div className="border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-sm rounded-lg overflow-hidden">
               {/* Header */}
-              <div className="border-b border-gray-300 p-4">
-                <div className="flex justify-between items-start">
+              <div className="border-b border-gray-300 dark:border-gray-700 p-4">
+                <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-4">
                   <div>
-                    <h1 className="text-2xl font-bold text-gray-800 mb-2">3 Year Vision Map</h1>
-                    <p className="text-sm text-gray-600 max-w-md">
+                    <h1 className="text-xl md:text-2xl font-bold text-gray-800 dark:text-gray-100 mb-2">3 Year Vision Map</h1>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 max-w-md">
                       Technology strategy, you need to be clear on where you want to be in 3 years and work backwards 
                       from that goal to identify the big priorities that will get you there each year.
                     </p>
                   </div>
-                  <div className="flex gap-4">
-                    <div className="text-right">
-                      <label className="text-sm font-medium text-gray-700">Name:</label>
+                  <div className="flex flex-wrap gap-4">
+                    <div className="flex items-center gap-2">
+                      <label className="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Name:</label>
                       <input 
                         type="text" 
-                        className="ml-2 border-b border-gray-300 bg-transparent text-sm w-32 focus:outline-none focus:border-gray-500"
+                        className="border-b border-gray-300 dark:border-gray-600 bg-transparent text-sm w-24 md:w-32 focus:outline-none focus:border-gray-500 dark:text-gray-100"
                         placeholder=""
                       />
                     </div>
-                    <div className="text-right">
-                      <label className="text-sm font-medium text-gray-700">Date:</label>
+                    <div className="flex items-center gap-2">
+                      <label className="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Date:</label>
                       <input 
                         type="text" 
-                        className="ml-2 border-b border-gray-300 bg-transparent text-sm w-24 focus:outline-none focus:border-gray-500"
+                        className="border-b border-gray-300 dark:border-gray-600 bg-transparent text-sm w-24 focus:outline-none focus:border-gray-500 dark:text-gray-100"
                         defaultValue={currentDate}
                       />
                     </div>
@@ -136,11 +139,19 @@ export default function VisionMapPage() {
 
               {/* Content */}
               <div className="p-4">
+                {/* Strategy Examples - Collapsible on mobile */}
+                <details className="md:hidden mb-4">
+                  <summary className="text-sm font-semibold text-gray-700 dark:text-gray-300 cursor-pointer">Example Strategies</summary>
+                  <div className="text-sm text-gray-600 dark:text-gray-400 mt-2 pl-4 italic">
+                    Product, Marketing, Sales, Partners, Retention, Key Hires, Etc...
+                  </div>
+                </details>
+
                 <div className="flex">
-                  {/* Left Strategy Examples */}
-                  <div className="w-48 pr-4">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-2 italic">Ex. Strategies</h3>
-                    <div className="text-sm text-gray-600 space-y-1 italic">
+                  {/* Left Strategy Examples - Desktop only */}
+                  <div className="hidden md:block w-48 pr-4 flex-shrink-0">
+                    <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2 italic">Ex. Strategies</h3>
+                    <div className="text-sm text-gray-600 dark:text-gray-400 space-y-1 italic">
                       <div>Product</div>
                       <div>Marketing</div>
                       <div>Sales</div>
@@ -151,34 +162,31 @@ export default function VisionMapPage() {
                     </div>
                   </div>
 
-                  {/* Main Grid */}
-                  <div className="flex-1">
-                    <div className="grid grid-cols-4 gap-0 border border-gray-300">
+                  {/* Main Grid - Desktop */}
+                  <div className="hidden md:block flex-1">
+                    <div className="grid grid-cols-4 gap-0 border border-gray-300 dark:border-gray-600">
                       {/* Column Headers */}
-                      <div className="bg-gray-50 p-3 border-r border-gray-300 text-center font-medium text-sm">Today</div>
-                      <div className="bg-gray-50 p-3 border-r border-gray-300 text-center font-medium text-sm">Y1</div>
-                      <div className="bg-gray-50 p-3 border-r border-gray-300 text-center font-medium text-sm">Y2</div>
-                      <div className="bg-gray-50 p-3 text-center font-medium text-sm">Y3</div>
+                      <div className="bg-gray-50 dark:bg-gray-700 p-3 border-r border-gray-300 dark:border-gray-600 text-center font-medium text-sm dark:text-gray-100">Today</div>
+                      <div className="bg-gray-50 dark:bg-gray-700 p-3 border-r border-gray-300 dark:border-gray-600 text-center font-medium text-sm dark:text-gray-100">Y1</div>
+                      <div className="bg-gray-50 dark:bg-gray-700 p-3 border-r border-gray-300 dark:border-gray-600 text-center font-medium text-sm dark:text-gray-100">Y2</div>
+                      <div className="bg-gray-50 dark:bg-gray-700 p-3 text-center font-medium text-sm dark:text-gray-100">Y3</div>
 
                       {/* Column Content */}
-                      {["Today", "Y1", "Y2", "Y3"].map((period, index) => (
-                        <div key={period} className={`p-4 min-h-[300px] ${index < 3 ? 'border-r border-gray-300' : ''}`}>
-                          {/* MRR Field */}
+                      {periods3Year.map((period, index) => (
+                        <div key={period} className={`p-4 min-h-[300px] ${index < 3 ? 'border-r border-gray-300 dark:border-gray-600' : ''}`}>
                           <div className="mb-6">
-                            <label className="text-xs font-medium text-gray-600">MRR: $</label>
+                            <label className="text-xs font-medium text-gray-600 dark:text-gray-400">MRR: $</label>
                             <input 
                               type="text" 
-                              className="w-full border-b border-gray-300 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500"
+                              className="w-full border-b border-gray-300 dark:border-gray-600 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500 dark:text-gray-100"
                             />
                           </div>
-
-                          {/* Goal Slots */}
                           <div className="space-y-6">
                             {[1, 2, 3].map((slot) => (
                               <div key={slot}>
-                                <div className="text-sm font-medium text-gray-700 mb-2">{slot}.</div>
+                                <div className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{slot}.</div>
                                 <textarea 
-                                  className="w-full border border-gray-200 rounded p-2 text-sm min-h-[80px] focus:outline-none focus:border-gray-400 resize-none"
+                                  className="w-full border border-gray-200 dark:border-gray-600 dark:bg-gray-700 rounded p-2 text-sm min-h-[80px] focus:outline-none focus:border-gray-400 resize-none dark:text-gray-100"
                                   placeholder=""
                                 />
                               </div>
@@ -188,42 +196,79 @@ export default function VisionMapPage() {
                       ))}
                     </div>
                   </div>
+
+                  {/* Mobile Tabs */}
+                  <div className="md:hidden w-full">
+                    <Tabs defaultValue="Today" className="w-full">
+                      <TabsList className="grid w-full grid-cols-4">
+                        {periods3Year.map((period) => (
+                          <TabsTrigger key={period} value={period} className="text-xs">
+                            {period}
+                          </TabsTrigger>
+                        ))}
+                      </TabsList>
+                      {periods3Year.map((period) => (
+                        <TabsContent key={period} value={period} className="mt-4">
+                          <div className="border border-gray-200 dark:border-gray-600 rounded-lg p-4">
+                            <div className="mb-6">
+                              <label className="text-xs font-medium text-gray-600 dark:text-gray-400">MRR: $</label>
+                              <input 
+                                type="text" 
+                                className="w-full border-b border-gray-300 dark:border-gray-600 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500 dark:text-gray-100"
+                              />
+                            </div>
+                            <div className="space-y-4">
+                              {[1, 2, 3].map((slot) => (
+                                <div key={slot}>
+                                  <div className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">{slot}.</div>
+                                  <textarea 
+                                    className="w-full border border-gray-200 dark:border-gray-600 dark:bg-gray-700 rounded p-2 text-sm min-h-[80px] focus:outline-none focus:border-gray-400 resize-none dark:text-gray-100"
+                                    placeholder=""
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </TabsContent>
+                      ))}
+                    </Tabs>
+                  </div>
                 </div>
 
                 {/* Footer */}
                 <div className="mt-6 text-right">
-                  <span className="text-sm text-gray-500">SaaS Academy</span>
+                  <span className="text-sm text-gray-500 dark:text-gray-400">SaaS Academy</span>
                 </div>
               </div>
             </div>
 
             {/* 1 Year Strategic Plan Section */}
-            <div className="border border-gray-300 bg-white shadow-sm">
+            <div className="border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-sm rounded-lg overflow-hidden">
               {/* Header */}
-              <div className="border-b border-gray-300 p-4">
-                <div className="flex justify-between items-start">
+              <div className="border-b border-gray-300 dark:border-gray-700 p-4">
+                <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-4">
                   <div>
-                    <h1 className="text-2xl font-bold text-gray-800 mb-2">1 Year Strategic Plan</h1>
-                    <p className="text-sm text-gray-600 max-w-md">
+                    <h1 className="text-xl md:text-2xl font-bold text-gray-800 dark:text-gray-100 mb-2">1 Year Strategic Plan</h1>
+                    <p className="text-sm text-gray-600 dark:text-gray-400 max-w-md">
                       See the quarterly detail view - this is where annual [MRR] and where you'd like
                       to be in a year, then fill in each quarterly goal. Then outline the 3 strategies per quarter and set the # of
                       hires and budget required to execute on those strategies.
                     </p>
                   </div>
-                  <div className="flex gap-4">
-                    <div className="text-right">
-                      <label className="text-sm font-medium text-gray-700">Name:</label>
+                  <div className="flex flex-wrap gap-4">
+                    <div className="flex items-center gap-2">
+                      <label className="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Name:</label>
                       <input 
                         type="text" 
-                        className="ml-2 border-b border-gray-300 bg-transparent text-sm w-32 focus:outline-none focus:border-gray-500"
+                        className="border-b border-gray-300 dark:border-gray-600 bg-transparent text-sm w-24 md:w-32 focus:outline-none focus:border-gray-500 dark:text-gray-100"
                         placeholder=""
                       />
                     </div>
-                    <div className="text-right">
-                      <label className="text-sm font-medium text-gray-700">Date:</label>
+                    <div className="flex items-center gap-2">
+                      <label className="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Date:</label>
                       <input 
                         type="text" 
-                        className="ml-2 border-b border-gray-300 bg-transparent text-sm w-24 focus:outline-none focus:border-gray-500"
+                        className="border-b border-gray-300 dark:border-gray-600 bg-transparent text-sm w-24 focus:outline-none focus:border-gray-500 dark:text-gray-100"
                         defaultValue={currentDate}
                       />
                     </div>
@@ -233,11 +278,19 @@ export default function VisionMapPage() {
 
               {/* Content */}
               <div className="p-4">
+                {/* Strategy Examples - Collapsible on mobile */}
+                <details className="md:hidden mb-4">
+                  <summary className="text-sm font-semibold text-gray-700 dark:text-gray-300 cursor-pointer">Example Strategies</summary>
+                  <div className="text-sm text-gray-600 dark:text-gray-400 mt-2 pl-4 italic">
+                    Product, Marketing, Sales, Partners, Retention, Etc...
+                  </div>
+                </details>
+
                 <div className="flex">
-                  {/* Left Strategy Examples */}
-                  <div className="w-48 pr-4">
-                    <h3 className="text-sm font-semibold text-gray-700 mb-2 italic">Ex. Strategies</h3>
-                    <div className="text-sm text-gray-600 space-y-1 italic">
+                  {/* Left Strategy Examples - Desktop only */}
+                  <div className="hidden md:block w-48 pr-4 flex-shrink-0">
+                    <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2 italic">Ex. Strategies</h3>
+                    <div className="text-sm text-gray-600 dark:text-gray-400 space-y-1 italic">
                       <div>Product</div>
                       <div>Marketing</div>
                       <div>Sales</div>
@@ -247,87 +300,148 @@ export default function VisionMapPage() {
                     </div>
                   </div>
 
-                  {/* Main Grid */}
-                  <div className="flex-1">
-                    <div className="grid grid-cols-4 gap-0 border border-gray-300">
+                  {/* Main Grid - Desktop */}
+                  <div className="hidden md:block flex-1">
+                    <div className="grid grid-cols-4 gap-0 border border-gray-300 dark:border-gray-600">
                       {/* Column Headers */}
-                      <div className="bg-gray-50 p-3 border-r border-gray-300 text-center font-medium text-sm">Q1</div>
-                      <div className="bg-gray-50 p-3 border-r border-gray-300 text-center font-medium text-sm">Q2</div>
-                      <div className="bg-gray-50 p-3 border-r border-gray-300 text-center font-medium text-sm">Q3</div>
-                      <div className="bg-gray-50 p-3 text-center font-medium text-sm">Q4</div>
+                      <div className="bg-gray-50 dark:bg-gray-700 p-3 border-r border-gray-300 dark:border-gray-600 text-center font-medium text-sm dark:text-gray-100">Q1</div>
+                      <div className="bg-gray-50 dark:bg-gray-700 p-3 border-r border-gray-300 dark:border-gray-600 text-center font-medium text-sm dark:text-gray-100">Q2</div>
+                      <div className="bg-gray-50 dark:bg-gray-700 p-3 border-r border-gray-300 dark:border-gray-600 text-center font-medium text-sm dark:text-gray-100">Q3</div>
+                      <div className="bg-gray-50 dark:bg-gray-700 p-3 text-center font-medium text-sm dark:text-gray-100">Q4</div>
 
                       {/* Column Content */}
-                      {["Q1", "Q2", "Q3", "Q4"].map((quarter, index) => (
-                        <div key={quarter} className={`p-4 min-h-[400px] ${index < 3 ? 'border-r border-gray-300' : ''}`}>
-                          {/* MRR, Hires, Budget Fields */}
+                      {quarters.map((quarter, index) => (
+                        <div key={quarter} className={`p-4 min-h-[400px] ${index < 3 ? 'border-r border-gray-300 dark:border-gray-600' : ''}`}>
                           <div className="space-y-3 mb-6">
                             <div>
-                              <label className="text-xs font-medium text-gray-600">MRR: $</label>
+                              <label className="text-xs font-medium text-gray-600 dark:text-gray-400">MRR: $</label>
                               <input 
                                 type="text" 
-                                className="w-full border-b border-gray-300 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500"
+                                className="w-full border-b border-gray-300 dark:border-gray-600 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500 dark:text-gray-100"
                               />
                             </div>
                             <div>
-                              <label className="text-xs font-medium text-gray-600">Hires:</label>
+                              <label className="text-xs font-medium text-gray-600 dark:text-gray-400">Hires:</label>
                               <input 
                                 type="text" 
-                                className="w-full border-b border-gray-300 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500"
+                                className="w-full border-b border-gray-300 dark:border-gray-600 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500 dark:text-gray-100"
                               />
                             </div>
                             <div>
-                              <label className="text-xs font-medium text-gray-600">Budget:</label>
+                              <label className="text-xs font-medium text-gray-600 dark:text-gray-400">Budget:</label>
                               <input 
                                 type="text" 
-                                className="w-full border-b border-gray-300 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500"
+                                className="w-full border-b border-gray-300 dark:border-gray-600 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500 dark:text-gray-100"
                               />
                             </div>
                           </div>
-
-                          {/* Company Rocks (Goals) */}
                           <div className="space-y-4">
-                            <div className="text-sm font-semibold text-gray-700 mb-3">Company Rocks:</div>
-                            {(quarterlyGoals[quarter as keyof typeof quarterlyGoals] || []).map((goal, index) => (
-                              <div key={goal.id} className="p-3 bg-blue-50 border border-blue-200 rounded">
-                                <div className="text-sm font-medium text-gray-800 mb-1">{index + 1}. {goal.title}</div>
-                                <div className="text-xs text-gray-600">
+                            <div className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">Company Rocks:</div>
+                            {(quarterlyGoals[quarter as keyof typeof quarterlyGoals] || []).map((goal, goalIndex) => (
+                              <div key={goal.id} className="p-3 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-700 rounded">
+                                <div className="text-sm font-medium text-gray-800 dark:text-gray-100 mb-1">{goalIndex + 1}. {goal.title}</div>
+                                <div className="text-xs text-gray-600 dark:text-gray-400">
                                   Due: {new Date(goal.dueDate).toLocaleDateString()}
                                 </div>
                                 <div className={`text-xs px-2 py-1 rounded mt-2 inline-block ${
-                                  goal.status === 'completed' ? 'bg-green-100 text-green-700' :
-                                  goal.status === 'in_progress' ? 'bg-yellow-100 text-yellow-700' :
-                                  'bg-gray-100 text-gray-700'
+                                  goal.status === 'completed' ? 'bg-green-100 dark:bg-green-900/50 text-green-700 dark:text-green-300' :
+                                  goal.status === 'in_progress' ? 'bg-yellow-100 dark:bg-yellow-900/50 text-yellow-700 dark:text-yellow-300' :
+                                  'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300'
                                 }`}>
                                   {goal.status.replace('_', ' ').toUpperCase()}
                                 </div>
                               </div>
                             ))}
                             {(quarterlyGoals[quarter as keyof typeof quarterlyGoals] || []).length === 0 && (
-                              <div className="text-sm text-gray-500 italic">No company rocks assigned to this quarter</div>
+                              <div className="text-sm text-gray-500 dark:text-gray-400 italic">No company rocks assigned to this quarter</div>
                             )}
                           </div>
                         </div>
                       ))}
                     </div>
                   </div>
+
+                  {/* Mobile Tabs */}
+                  <div className="md:hidden w-full">
+                    <Tabs defaultValue="Q1" className="w-full">
+                      <TabsList className="grid w-full grid-cols-4">
+                        {quarters.map((quarter) => (
+                          <TabsTrigger key={quarter} value={quarter} className="text-xs">
+                            {quarter}
+                          </TabsTrigger>
+                        ))}
+                      </TabsList>
+                      {quarters.map((quarter) => (
+                        <TabsContent key={quarter} value={quarter} className="mt-4">
+                          <div className="border border-gray-200 dark:border-gray-600 rounded-lg p-4">
+                            <div className="space-y-3 mb-6">
+                              <div>
+                                <label className="text-xs font-medium text-gray-600 dark:text-gray-400">MRR: $</label>
+                                <input 
+                                  type="text" 
+                                  className="w-full border-b border-gray-300 dark:border-gray-600 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500 dark:text-gray-100"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-xs font-medium text-gray-600 dark:text-gray-400">Hires:</label>
+                                <input 
+                                  type="text" 
+                                  className="w-full border-b border-gray-300 dark:border-gray-600 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500 dark:text-gray-100"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-xs font-medium text-gray-600 dark:text-gray-400">Budget:</label>
+                                <input 
+                                  type="text" 
+                                  className="w-full border-b border-gray-300 dark:border-gray-600 bg-transparent text-sm mt-1 focus:outline-none focus:border-gray-500 dark:text-gray-100"
+                                />
+                              </div>
+                            </div>
+                            <div className="space-y-4">
+                              <div className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">Company Rocks:</div>
+                              {(quarterlyGoals[quarter as keyof typeof quarterlyGoals] || []).map((goal, goalIndex) => (
+                                <div key={goal.id} className="p-3 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-700 rounded">
+                                  <div className="text-sm font-medium text-gray-800 dark:text-gray-100 mb-1">{goalIndex + 1}. {goal.title}</div>
+                                  <div className="text-xs text-gray-600 dark:text-gray-400">
+                                    Due: {new Date(goal.dueDate).toLocaleDateString()}
+                                  </div>
+                                  <div className={`text-xs px-2 py-1 rounded mt-2 inline-block ${
+                                    goal.status === 'completed' ? 'bg-green-100 dark:bg-green-900/50 text-green-700 dark:text-green-300' :
+                                    goal.status === 'in_progress' ? 'bg-yellow-100 dark:bg-yellow-900/50 text-yellow-700 dark:text-yellow-300' :
+                                    'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300'
+                                  }`}>
+                                    {goal.status.replace('_', ' ').toUpperCase()}
+                                  </div>
+                                </div>
+                              ))}
+                              {(quarterlyGoals[quarter as keyof typeof quarterlyGoals] || []).length === 0 && (
+                                <div className="text-sm text-gray-500 dark:text-gray-400 italic">No company rocks assigned to this quarter</div>
+                              )}
+                            </div>
+                          </div>
+                        </TabsContent>
+                      ))}
+                    </Tabs>
+                  </div>
                 </div>
               </div>
             </div>
 
             {/* Action Bar */}
-            <div className="flex justify-center gap-4 print:hidden">
+            <div className="flex flex-col sm:flex-row justify-center gap-3 sm:gap-4 print:hidden">
               <Button 
                 variant="outline"
                 onClick={() => setIsCreateDialogOpen(true)}
+                className="w-full sm:w-auto"
                 data-testid="button-create-vision-map"
               >
                 <Plus className="h-4 w-4 mr-2" />
                 New Vision Map
               </Button>
-              <Button>
+              <Button className="w-full sm:w-auto">
                 Save Changes
               </Button>
-              <Button variant="outline">
+              <Button variant="outline" className="w-full sm:w-auto">
                 Print
               </Button>
             </div>
