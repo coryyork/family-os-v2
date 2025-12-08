@@ -4595,7 +4595,8 @@ export class DatabaseStorage implements IStorage {
         recurrenceInterval: todos.recurrenceInterval,
         isRecurringInstance: todos.isRecurringInstance,
         assigneeId: todos.assigneeId,
-        creatorId: todos.creatorId,
+        createdBy: todos.createdBy,
+        limitlessLifelogId: todos.limitlessLifelogId,
       })
       .from(todos)
       .leftJoin(goals, eq(todos.goalId, goals.id))
@@ -4603,7 +4604,7 @@ export class DatabaseStorage implements IStorage {
       .where(and(
         or(
           eq(todos.assigneeId, userId),
-          eq(todos.creatorId, userId)
+          eq(todos.createdBy, userId)
         ),
         eq(todos.archived, false),
         companyId ? or(isNull(todos.teamId), eq(teams.companyId, companyId)) : undefined
