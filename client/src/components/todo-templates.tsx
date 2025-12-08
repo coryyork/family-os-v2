@@ -19,7 +19,7 @@ import {
   CheckSquare, Users, TrendingUp, Sparkles, Plus, X, Trash2, 
   Library, Loader2, GripVertical, Edit2, Save, ChevronDown, ChevronUp,
   Lightbulb, ArrowUpDown, Target, Zap, Shield, Globe, Send, ExternalLink, 
-  Paperclip, RefreshCw, AlertCircle, ListChecks
+  Paperclip, RefreshCw, AlertCircle, ListChecks, ImagePlus
 } from "lucide-react";
 import type { TodoTemplate, TodoTemplateAssignmentWithTemplate, TodoIceIdeaWithAuthor, TodoAiResearchQueryWithAuthor, TodoFile } from "@shared/schema";
 
@@ -38,6 +38,7 @@ const iconMap: Record<string, any> = {
   Lightbulb,
   Globe,
   ListChecks,
+  ImagePlus,
 };
 
 const categoryColors: Record<string, string> = {
@@ -1251,6 +1252,147 @@ export function AiResearchAgentTemplate({ assignment, todoId, onRemove }: AiRese
   );
 }
 
+interface NanoBananaTemplateProps {
+  assignment: TodoTemplateAssignmentWithTemplate;
+  todoId: string;
+  onRemove: () => void;
+}
+
+function NanoBananaTemplate({ assignment, todoId, onRemove }: NanoBananaTemplateProps) {
+  const [isExpanded, setIsExpanded] = useState(true);
+  const { toast } = useToast();
+
+  const { data: todo } = useQuery<any>({
+    queryKey: ["/api/todos", todoId],
+  });
+
+  const { data: goal } = useQuery<any>({
+    queryKey: ["/api/goals", todo?.goalId],
+    enabled: !!todo?.goalId,
+  });
+
+  const generateImageMutation = useMutation({
+    mutationFn: async (customPrompt?: string) => {
+      const res = await apiRequest("POST", `/api/todos/${todoId}/generate-image`, { customPrompt });
+      return await res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todos", todoId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/todos"] });
+      toast({
+        title: "Image generated!",
+        description: "Your AI image has been created successfully.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to generate image",
+        description: error?.message || "Please try again",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const [customPrompt, setCustomPrompt] = useState("");
+
+  const handleGenerate = () => {
+    generateImageMutation.mutate(customPrompt || undefined);
+  };
+
+  return (
+    <Card className="border-amber-200 dark:border-amber-800">
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-lg bg-amber-500/10">
+              <ImagePlus className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+            </div>
+            <div>
+              <CardTitle className="text-sm font-medium">Nano Banana</CardTitle>
+              <p className="text-xs text-muted-foreground">AI Image Generator</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setIsExpanded(!isExpanded)}
+            >
+              {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onRemove}
+              className="text-destructive hover:text-destructive"
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      </CardHeader>
+      {isExpanded && (
+        <CardContent className="space-y-4">
+          {/* Current Generated Image */}
+          {todo?.generatedImageUrl && (
+            <div className="space-y-2">
+              <Label className="text-xs text-muted-foreground">Generated Image</Label>
+              <div className="relative group">
+                <img 
+                  src={todo.generatedImageUrl} 
+                  alt="Generated" 
+                  className="w-full max-w-md rounded-lg border shadow-sm"
+                />
+                {todo.generatedImagePrompt && (
+                  <p className="mt-2 text-xs text-muted-foreground italic">
+                    Prompt: {todo.generatedImagePrompt}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Custom Prompt Input */}
+          <div className="space-y-2">
+            <Label className="text-xs">Custom prompt (optional)</Label>
+            <Textarea
+              value={customPrompt}
+              onChange={(e) => setCustomPrompt(e.target.value)}
+              placeholder={`Auto-generates from: "${todo?.title || 'todo title'}"${goal?.title ? ` + Goal: "${goal.title}"` : ''}`}
+              className="text-sm min-h-[80px]"
+            />
+          </div>
+
+          {/* Generate Button */}
+          <Button
+            onClick={handleGenerate}
+            disabled={generateImageMutation.isPending}
+            className="w-full"
+            data-testid="button-generate-nano-banana"
+          >
+            {generateImageMutation.isPending ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Generating...
+              </>
+            ) : todo?.generatedImageUrl ? (
+              <>
+                <RefreshCw className="mr-2 h-4 w-4" />
+                Regenerate Image
+              </>
+            ) : (
+              <>
+                <Sparkles className="mr-2 h-4 w-4" />
+                Generate Image
+              </>
+            )}
+          </Button>
+        </CardContent>
+      )}
+    </Card>
+  );
+}
+
 interface AppliedTemplatesPanelProps {
   todoId: string;
   assignments: TodoTemplateAssignmentWithTemplate[];
@@ -1361,6 +1503,15 @@ export function AppliedTemplatesPanel({ todoId, assignments }: AppliedTemplatesP
                 key={assignment.id}
                 assignment={assignment}
                 onUpdate={handleUpdate}
+                onRemove={handleRemove}
+              />
+            );
+          case 'nano-banana':
+            return (
+              <NanoBananaTemplate
+                key={assignment.id}
+                assignment={assignment}
+                todoId={todoId}
                 onRemove={handleRemove}
               />
             );

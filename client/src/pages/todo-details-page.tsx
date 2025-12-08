@@ -32,7 +32,6 @@ import { useToast } from "@/hooks/use-toast";
 import UniversalNewItemDialog from "@/components/forms/universal-new-item-dialog";
 import { TemplateLibraryDialog, AppliedTemplatesPanel } from "@/components/todo-templates";
 import { FollowButton } from "@/components/follow-button";
-import { TodoImageGenerator } from "@/components/todo-image-generator";
 
 // Isolated Todo Title Component - Shows edit button when clicked, then edit mode when edit button is clicked
 const IsolatedTodoTitle = memo(({ 
@@ -1798,18 +1797,6 @@ export default function TodoDetailsPage() {
                       <AppliedTemplatesPanel todoId={todoId} assignments={appliedTemplates} />
                     </div>
                   )}
-
-                  {/* AI Image Generator */}
-                  <div className="space-y-4 mt-8">
-                    <h3 className="text-sm font-medium text-muted-foreground">AI Image</h3>
-                    <TodoImageGenerator 
-                      todo={{
-                        ...todo,
-                        goalTitle: (relatedGoal as any)?.title,
-                        goalDescription: (relatedGoal as any)?.description || undefined,
-                      }}
-                    />
-                  </div>
 
                   {/* File Attachments */}
                   <TodoFileAttachments todoId={todoId} userId={user!.id} />
