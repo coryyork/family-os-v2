@@ -124,35 +124,17 @@ export function setupAuth(app: Express) {
       // Add user to company in the user_companies junction table
       await storage.addUserToCompany(user.id, company.id, userRole, isNewCompany || isFirstUser);
 
-      // Extract first name for team naming
-      const firstName = req.body.name.split(' ')[0] || req.body.name;
-
-      // Create a private team for the user named after their first name
+      // Create a private team for the user named after them
       const privateTeam = await storage.createTeam({
-        name: `${firstName}'s Private Space`,
+        name: `${req.body.name}'s Private Space`,
         description: `Private workspace for ${req.body.name}`,
         companyId: company.id,
         leaderId: user.id,
-        isPrivate: true,
       });
 
       // Add the user to their private team
       await storage.addTeamMember({
         teamId: privateTeam.id,
-        userId: user.id,
-      });
-
-      // Create a Leadership Team and add the user as the first member
-      const leadershipTeam = await storage.createTeam({
-        name: "Leadership Team",
-        description: "The leadership team for this organization",
-        companyId: company.id,
-        leaderId: user.id,
-      });
-
-      // Add the user to the Leadership Team
-      await storage.addTeamMember({
-        teamId: leadershipTeam.id,
         userId: user.id,
       });
 

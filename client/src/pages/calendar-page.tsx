@@ -2232,58 +2232,28 @@ export default function CalendarPage() {
     const hours = Array.from({ length: totalHours }, (_, i) => i + startHour);
 
     // Helper function to calculate event style for weekly view
-    // dayForColumn: the specific day this column represents (used to clip multi-day events)
-    const getWeekEventStyle = (event: any, allDayEvents: any[] = [], dayForColumn?: Date) => {
+    const getWeekEventStyle = (event: any, allDayEvents: any[] = []) => {
       if (!event.startTime || !event.endTime) return { top: 0, height: 40, left: '4px', width: 'calc(100% - 8px)' };
       
       const eventStart = new Date(event.startTime);
       const eventEnd = new Date(event.endTime);
       
-      // For multi-day events, clip the times to the current day column
-      // This ensures events are positioned correctly within each day they span
-      let displayStart = eventStart;
-      let displayEnd = eventEnd;
-      
-      if (dayForColumn) {
-        const dayStart = startOfDay(dayForColumn);
-        const dayEnd = endOfDay(dayForColumn);
-        
-        // Clip event to this day's boundaries
-        if (eventStart < dayStart) {
-          displayStart = dayStart;
-        }
-        if (eventEnd > dayEnd) {
-          displayEnd = dayEnd;
-        }
-      }
-      
       // Calculate hours as decimal (e.g., 8.5 for 8:30 AM)
-      const startDecimal = displayStart.getHours() + displayStart.getMinutes() / 60;
-      const endDecimal = displayEnd.getHours() + displayEnd.getMinutes() / 60;
+      const startDecimal = eventStart.getHours() + eventStart.getMinutes() / 60;
+      const endDecimal = eventEnd.getHours() + eventEnd.getMinutes() / 60;
       
-      // Calculate position relative to startHour
+      // Calculate position relative to 8 AM start
       const topPercent = Math.max(0, (startDecimal - startHour) / totalHours) * 100;
       const duration = Math.max(0.5, endDecimal - startDecimal); // Minimum 30 minutes
       const heightPercent = (duration / totalHours) * 100;
       
       // Calculate column positioning for overlapping events
-      // Use time-only comparison (hours and minutes) within the same day column
       const overlappingEvents = allDayEvents.filter(e => {
         if (!e.startTime || !e.endTime) return false;
-        
-        // Get the clipped times for this day column for comparison
-        let eDisplayStart = new Date(e.startTime);
-        let eDisplayEnd = new Date(e.endTime);
-        
-        if (dayForColumn) {
-          const dayStart = startOfDay(dayForColumn);
-          const dayEnd = endOfDay(dayForColumn);
-          if (eDisplayStart < dayStart) eDisplayStart = dayStart;
-          if (eDisplayEnd > dayEnd) eDisplayEnd = dayEnd;
-        }
-        
-        // Check if events overlap in time within this day column
-        return eDisplayStart < displayEnd && eDisplayEnd > displayStart;
+        const eStart = new Date(e.startTime);
+        const eEnd = new Date(e.endTime);
+        // Check if events overlap in time
+        return eStart < eventEnd && eEnd > eventStart;
       });
       
       // Sort overlapping events by start time, then by id for consistent ordering
@@ -2720,8 +2690,8 @@ export default function CalendarPage() {
                         };
                       }
                       
-                      // Pass all timed events for column calculation, with the day for proper clipping
-                      const style = getWeekEventStyle(eventToRender, timedEvents, day);
+                      // Pass all timed events for column calculation
+                      const style = getWeekEventStyle(eventToRender, timedEvents);
                       let bgColor = "";
                       
                       // DayZero brand colors

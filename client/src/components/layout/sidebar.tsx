@@ -398,13 +398,6 @@ function SidebarContent({
 }) {
   const [location] = useLocation();
 
-  // Auto-expand Goals menu when on Goals or Vision Map pages (moved from render to useEffect)
-  useEffect(() => {
-    if ((location === "/goals" || location === "/vision-map") && !expandedMenus["Goals"]) {
-      setExpandedMenus(prev => ({ ...prev, ["Goals"]: true }));
-    }
-  }, [location, expandedMenus, setExpandedMenus]);
-
   return (
     <div className="flex flex-col h-full">
       {/* Company Header */}
@@ -493,6 +486,11 @@ function SidebarContent({
             const hasChildren = item.children && item.children.length > 0;
             const isExpanded = expandedMenus[item.name];
             const hasActiveChild = hasChildren && item.children.some((child: any) => location === child.href);
+            
+            // Auto-expand Goals menu when on Goals or Vision Map pages
+            if (item.name === "Goals" && (location === "/goals" || location === "/vision-map") && !isExpanded) {
+              setExpandedMenus(prev => ({ ...prev, [item.name]: true }));
+            }
 
             return (
               <div key={item.name}>
