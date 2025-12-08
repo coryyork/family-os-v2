@@ -584,7 +584,7 @@ export default function MyTodos({ teamId }: MyTodosProps) {
         </div>
       </CardHeader>
       <CollapsibleContent>
-        <CardContent className="p-3 sm:p-6 flex-1 flex flex-col min-h-0 overflow-hidden">
+        <CardContent className="p-3 sm:p-6 flex-1 flex flex-col min-h-0 overflow-y-auto overscroll-contain touch-pan-y">
           {/* Quick Create Form */}
         {showCreateForm && (
           <div className="mb-6 p-4 bg-muted rounded-lg border">
