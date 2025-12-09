@@ -19,7 +19,7 @@ import {
   CheckSquare, Users, TrendingUp, Sparkles, Plus, X, Trash2, 
   Library, Loader2, GripVertical, Edit2, Save, ChevronDown, ChevronUp,
   Lightbulb, ArrowUpDown, Target, Zap, Shield, Globe, Send, ExternalLink, 
-  Paperclip, RefreshCw, AlertCircle, ListChecks, ImagePlus
+  Paperclip, RefreshCw, AlertCircle, ListChecks, ImagePlus, Presentation
 } from "lucide-react";
 import type { TodoTemplate, TodoTemplateAssignmentWithTemplate, TodoIceIdeaWithAuthor, TodoAiResearchQueryWithAuthor, TodoFile } from "@shared/schema";
 
@@ -39,6 +39,7 @@ const iconMap: Record<string, any> = {
   Globe,
   ListChecks,
   ImagePlus,
+  Presentation,
 };
 
 const categoryColors: Record<string, string> = {
@@ -1393,6 +1394,233 @@ function NanoBananaTemplate({ assignment, todoId, onRemove }: NanoBananaTemplate
   );
 }
 
+// Content Creation Framework Template
+interface ContentCreationTemplateProps {
+  assignment: TodoTemplateAssignmentWithTemplate;
+  todoId: string;
+  onUpdate: (config: any) => void;
+  onRemove: () => void;
+}
+
+interface SlideContent {
+  title: string;
+  type: string;
+  content: string | string[];
+}
+
+function ContentCreationTemplate({ assignment, todoId, onUpdate, onRemove }: ContentCreationTemplateProps) {
+  const [isExpanded, setIsExpanded] = useState(true);
+  const [outcomeGoal, setOutcomeGoal] = useState(
+    (assignment.config as any)?.outcomeGoal || ""
+  );
+  const [slides, setSlides] = useState<SlideContent[]>(
+    (assignment.config as any)?.slides || []
+  );
+  const [activeSlide, setActiveSlide] = useState(0);
+  const { toast } = useToast();
+
+  const { data: todo } = useQuery<any>({
+    queryKey: ["/api/todos", todoId],
+  });
+
+  const generateMutation = useMutation({
+    mutationFn: async (goal: string) => {
+      const res = await apiRequest("POST", `/api/content-creation/generate`, { 
+        outcomeGoal: goal,
+        todoId 
+      });
+      return await res.json();
+    },
+    onSuccess: (data) => {
+      setSlides(data.slides);
+      onUpdate({ outcomeGoal, slides: data.slides });
+      toast({
+        title: "Presentation generated!",
+        description: "Your 8-slide presentation is ready.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to generate presentation",
+        description: error?.message || "Please try again",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleGenerate = () => {
+    if (!outcomeGoal.trim()) {
+      toast({
+        title: "Outcome goal required",
+        description: "Please enter an outcome goal to generate content",
+        variant: "destructive",
+      });
+      return;
+    }
+    generateMutation.mutate(outcomeGoal);
+  };
+
+  const slideColors = [
+    "bg-blue-500/10 border-blue-500/30",
+    "bg-red-500/10 border-red-500/30",
+    "bg-green-500/10 border-green-500/30",
+    "bg-purple-500/10 border-purple-500/30",
+    "bg-amber-500/10 border-amber-500/30",
+    "bg-pink-500/10 border-pink-500/30",
+    "bg-cyan-500/10 border-cyan-500/30",
+    "bg-emerald-500/10 border-emerald-500/30",
+  ];
+
+  return (
+    <Card className="border-purple-200 dark:border-purple-800">
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-lg bg-purple-500/10">
+              <Presentation className="h-4 w-4 text-purple-600 dark:text-purple-400" />
+            </div>
+            <div>
+              <CardTitle className="text-sm font-medium">Content Creation Framework</CardTitle>
+              <p className="text-xs text-muted-foreground">AI-Powered Slideshow Generator</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setIsExpanded(!isExpanded)}
+            >
+              {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onRemove}
+              className="text-destructive hover:text-destructive"
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      </CardHeader>
+      {isExpanded && (
+        <CardContent className="space-y-4">
+          {/* Outcome Goal Input */}
+          <div className="space-y-2">
+            <Label className="text-xs font-medium">Outcome Goal</Label>
+            <Textarea
+              value={outcomeGoal}
+              onChange={(e) => setOutcomeGoal(e.target.value)}
+              placeholder="Enter the outcome goal for your content (e.g., 'Help people save $1000 in 30 days' or 'Master public speaking in 2 weeks')"
+              className="text-sm min-h-[80px]"
+              data-testid="input-outcome-goal"
+            />
+          </div>
+
+          {/* Generate Button */}
+          <Button
+            onClick={handleGenerate}
+            disabled={generateMutation.isPending || !outcomeGoal.trim()}
+            className="w-full"
+            data-testid="button-generate-presentation"
+          >
+            {generateMutation.isPending ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Generating 8-slide presentation...
+              </>
+            ) : slides.length > 0 ? (
+              <>
+                <RefreshCw className="mr-2 h-4 w-4" />
+                Regenerate Presentation
+              </>
+            ) : (
+              <>
+                <Sparkles className="mr-2 h-4 w-4" />
+                Generate Presentation
+              </>
+            )}
+          </Button>
+
+          {/* Slides Display */}
+          {slides.length > 0 && (
+            <div className="space-y-4 mt-4">
+              {/* Slide Navigation */}
+              <div className="flex flex-wrap gap-2">
+                {slides.map((slide, index) => (
+                  <Button
+                    key={index}
+                    variant={activeSlide === index ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setActiveSlide(index)}
+                    className="text-xs"
+                    data-testid={`button-slide-${index + 1}`}
+                  >
+                    {index + 1}. {slide.type}
+                  </Button>
+                ))}
+              </div>
+
+              {/* Active Slide Content */}
+              <Card className={`${slideColors[activeSlide]} border-2`}>
+                <CardHeader className="pb-2">
+                  <div className="flex items-center justify-between">
+                    <Badge variant="secondary" className="text-xs">
+                      Slide {activeSlide + 1} of {slides.length}
+                    </Badge>
+                    <span className="text-xs text-muted-foreground uppercase tracking-wider">
+                      {slides[activeSlide]?.type}
+                    </span>
+                  </div>
+                  <CardTitle className="text-lg">
+                    {slides[activeSlide]?.title}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {Array.isArray(slides[activeSlide]?.content) ? (
+                    <ul className="space-y-2">
+                      {(slides[activeSlide].content as string[]).map((item, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <span className="text-primary font-bold">•</span>
+                          <span className="text-sm">{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm whitespace-pre-wrap">
+                      {slides[activeSlide]?.content}
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Slide Navigation Arrows */}
+              <div className="flex justify-between">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setActiveSlide(Math.max(0, activeSlide - 1))}
+                  disabled={activeSlide === 0}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setActiveSlide(Math.min(slides.length - 1, activeSlide + 1))}
+                  disabled={activeSlide === slides.length - 1}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      )}
+    </Card>
+  );
+}
+
 interface AppliedTemplatesPanelProps {
   todoId: string;
   assignments: TodoTemplateAssignmentWithTemplate[];
@@ -1512,6 +1740,16 @@ export function AppliedTemplatesPanel({ todoId, assignments }: AppliedTemplatesP
                 key={assignment.id}
                 assignment={assignment}
                 todoId={todoId}
+                onRemove={handleRemove}
+              />
+            );
+          case 'content-creation-framework':
+            return (
+              <ContentCreationTemplate
+                key={assignment.id}
+                assignment={assignment}
+                todoId={todoId}
+                onUpdate={handleUpdate}
                 onRemove={handleRemove}
               />
             );
