@@ -12,9 +12,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Target } from "lucide-react";
+import { Plus, Target, Calendar, ChevronDown } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { InsertVisionMap, VisionMap } from "@shared/schema";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 export default function VisionMapPage() {
   const { user } = useAuth();
@@ -30,12 +31,15 @@ export default function VisionMapPage() {
   const [addRockYearLabel, setAddRockYearLabel] = useState<string>("Y1");
   const [newRockTitle, setNewRockTitle] = useState("");
   const [newRockDescription, setNewRockDescription] = useState("");
+  
+  const [visionStartYear, setVisionStartYear] = useState<number>(new Date().getFullYear());
 
   const { data: visionMaps = [], isLoading: isLoadingVisionMaps } = useQuery<VisionMap[]>({
     queryKey: ["/api/vision-maps"],
   });
 
   const currentYear = new Date().getFullYear();
+  const yearOptions = Array.from({ length: 10 }, (_, i) => currentYear - 2 + i);
   
   type QuarterlyGoalsData = {
     Q1: Array<{ id: string; title: string; dueDate: string; status: string }>;
@@ -45,15 +49,15 @@ export default function VisionMapPage() {
   };
   
   const { data: quarterlyGoalsY1 = {} as QuarterlyGoalsData } = useQuery<QuarterlyGoalsData>({
-    queryKey: ["/api/vision-maps/quarterly-goals", String(currentYear)],
+    queryKey: ["/api/vision-maps/quarterly-goals", String(visionStartYear)],
   });
   
   const { data: quarterlyGoalsY2 = {} as QuarterlyGoalsData } = useQuery<QuarterlyGoalsData>({
-    queryKey: ["/api/vision-maps/quarterly-goals", String(currentYear + 1)],
+    queryKey: ["/api/vision-maps/quarterly-goals", String(visionStartYear + 1)],
   });
   
   const { data: quarterlyGoalsY3 = {} as QuarterlyGoalsData } = useQuery<QuarterlyGoalsData>({
-    queryKey: ["/api/vision-maps/quarterly-goals", String(currentYear + 2)],
+    queryKey: ["/api/vision-maps/quarterly-goals", String(visionStartYear + 2)],
   });
   
   const quarterlyGoalsByYear: Record<string, QuarterlyGoalsData> = {
@@ -189,9 +193,9 @@ export default function VisionMapPage() {
   const periods3Year = ["Today", "Y1", "Y2", "Y3"];
   const quarters = ["Q1", "Q2", "Q3", "Q4"];
   const yearlyPlans = [
-    { label: "Y1", year: currentYear, title: "Year 1 Strategic Plan" },
-    { label: "Y2", year: currentYear + 1, title: "Year 2 Strategic Plan" },
-    { label: "Y3", year: currentYear + 2, title: "Year 3 Strategic Plan" },
+    { label: "Y1", year: visionStartYear, title: "Year 1 Strategic Plan" },
+    { label: "Y2", year: visionStartYear + 1, title: "Year 2 Strategic Plan" },
+    { label: "Y3", year: visionStartYear + 2, title: "Year 3 Strategic Plan" },
   ];
 
   return (
@@ -243,6 +247,39 @@ export default function VisionMapPage() {
                         defaultValue={currentDate}
                       />
                     </div>
+                    <div className="flex items-center gap-2">
+                      <Calendar className="h-4 w-4 text-gray-500 dark:text-gray-400" />
+                      <label className="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Start Year:</label>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <button 
+                            className="flex items-center gap-1 px-2 py-1 border border-gray-300 dark:border-gray-600 rounded text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors dark:text-gray-100"
+                            data-testid="button-select-start-year"
+                          >
+                            {visionStartYear}
+                            <ChevronDown className="h-3 w-3" />
+                          </button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-40 p-2" align="end">
+                          <div className="grid grid-cols-2 gap-1">
+                            {yearOptions.map((year) => (
+                              <button
+                                key={year}
+                                onClick={() => setVisionStartYear(year)}
+                                className={`px-3 py-2 text-sm rounded transition-colors ${
+                                  year === visionStartYear
+                                    ? 'bg-blue-600 text-white'
+                                    : 'hover:bg-gray-100 dark:hover:bg-gray-700 dark:text-gray-100'
+                                }`}
+                                data-testid={`button-year-option-${year}`}
+                              >
+                                {year}
+                              </button>
+                            ))}
+                          </div>
+                        </PopoverContent>
+                      </Popover>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -277,9 +314,18 @@ export default function VisionMapPage() {
                     <div className="grid grid-cols-4 gap-0 border border-gray-300 dark:border-gray-600">
                       {/* Column Headers */}
                       <div className="bg-gray-50 dark:bg-gray-700 p-3 border-r border-gray-300 dark:border-gray-600 text-center font-medium text-sm dark:text-gray-100">Today</div>
-                      <div className="bg-gray-50 dark:bg-gray-700 p-3 border-r border-gray-300 dark:border-gray-600 text-center font-medium text-sm dark:text-gray-100">Y1</div>
-                      <div className="bg-gray-50 dark:bg-gray-700 p-3 border-r border-gray-300 dark:border-gray-600 text-center font-medium text-sm dark:text-gray-100">Y2</div>
-                      <div className="bg-gray-50 dark:bg-gray-700 p-3 text-center font-medium text-sm dark:text-gray-100">Y3</div>
+                      <div className="bg-gray-50 dark:bg-gray-700 p-3 border-r border-gray-300 dark:border-gray-600 text-center font-medium text-sm dark:text-gray-100">
+                        <div>Y1</div>
+                        <div className="text-xs text-gray-500 dark:text-gray-400">{visionStartYear}</div>
+                      </div>
+                      <div className="bg-gray-50 dark:bg-gray-700 p-3 border-r border-gray-300 dark:border-gray-600 text-center font-medium text-sm dark:text-gray-100">
+                        <div>Y2</div>
+                        <div className="text-xs text-gray-500 dark:text-gray-400">{visionStartYear + 1}</div>
+                      </div>
+                      <div className="bg-gray-50 dark:bg-gray-700 p-3 text-center font-medium text-sm dark:text-gray-100">
+                        <div>Y3</div>
+                        <div className="text-xs text-gray-500 dark:text-gray-400">{visionStartYear + 2}</div>
+                      </div>
 
                       {/* Column Content */}
                       {periods3Year.map((period, index) => (
@@ -311,11 +357,17 @@ export default function VisionMapPage() {
                   <div className="md:hidden w-full">
                     <Tabs defaultValue="Today" className="w-full">
                       <TabsList className="grid w-full grid-cols-4">
-                        {periods3Year.map((period) => (
-                          <TabsTrigger key={period} value={period} className="text-xs">
-                            {period}
-                          </TabsTrigger>
-                        ))}
+                        {periods3Year.map((period) => {
+                          const yearOffset = period === "Y1" ? 0 : period === "Y2" ? 1 : period === "Y3" ? 2 : null;
+                          return (
+                            <TabsTrigger key={period} value={period} className="text-xs flex flex-col items-center gap-0.5 py-1">
+                              <span>{period}</span>
+                              {yearOffset !== null && (
+                                <span className="text-[10px] text-gray-500 dark:text-gray-400">{visionStartYear + yearOffset}</span>
+                              )}
+                            </TabsTrigger>
+                          );
+                        })}
                       </TabsList>
                       {periods3Year.map((period) => (
                         <TabsContent key={period} value={period} className="mt-4">
