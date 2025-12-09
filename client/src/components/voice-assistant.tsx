@@ -49,12 +49,26 @@ export function VoiceAssistant() {
     isSpeakingRef.current = value;
   };
   
+  // Store user ID in a ref to avoid effect re-runs when user object changes but ID stays the same
+  const userIdRef = useRef<string | null>(null);
+  
   useEffect(() => {
+    const currentUserId = user?.id || null;
+    
+    // Skip if user ID hasn't actually changed (prevents cleanup on user object reference changes)
+    if (userIdRef.current === currentUserId && wsRef.current?.readyState === WebSocket.OPEN) {
+      console.log('⚠️ User ID unchanged and connection active, skipping re-initialization');
+      return;
+    }
+    
+    userIdRef.current = currentUserId;
+    
     let isActive = true;
     
     const initialize = async () => {
       if (!isVoiceEnabled || !user) {
         // Immediate synchronous cleanup when disabled
+        console.log('🛑 Voice disabled or no user - cleaning up', { isVoiceEnabled, hasUser: !!user });
         cleanupSync();
         return;
       }
@@ -77,9 +91,53 @@ export function VoiceAssistant() {
     
     return () => {
       isActive = false;
+      // Only cleanup if this effect is actually being unmounted/re-run for a real reason
+      console.log('🔄 Voice assistant effect cleanup triggered');
       cleanupSync();
     };
-  }, [isVoiceEnabled, user]);
+  }, [isVoiceEnabled, user?.id]); // Use user.id instead of user object to prevent spurious re-runs
+
+  // Handle iOS/mobile visibility changes - pause/resume voice on background/foreground
+  useEffect(() => {
+    if (!isMobileDevice) return;
+    
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        // App went to background - iOS may kill WebSocket
+        console.log('📱 App went to background');
+        // Don't cleanup immediately, let iOS handle it
+        // The WebSocket close handler will manage reconnection when coming back
+      } else {
+        // App came back to foreground
+        console.log('📱 App came back to foreground');
+        
+        // Check if we need to reconnect (connection was lost while backgrounded)
+        if (isVoiceEnabled && wsRef.current?.readyState !== WebSocket.OPEN && !isConnectingRef.current) {
+          console.log('🔄 Reconnecting voice after returning from background...');
+          // Resume AudioContext if it was suspended by iOS
+          if (audioContextRef.current?.state === 'suspended') {
+            audioContextRef.current.resume().then(() => {
+              console.log('🎵 AudioContext resumed after background');
+            }).catch(err => {
+              console.error('Failed to resume AudioContext:', err);
+            });
+          }
+          // Attempt to reconnect
+          if (!wsRef.current || wsRef.current.readyState === WebSocket.CLOSED) {
+            sessionStartTimeRef.current = Date.now();
+            reconnectAttemptRef.current = 0;
+            connectWebSocket();
+          }
+        }
+      }
+    };
+    
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [isVoiceEnabled, isMobileDevice]);
   
   const initializeVoiceChat = async () => {
     try {
