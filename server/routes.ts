@@ -8202,18 +8202,26 @@ When users ask about their metrics, KPIs, measurables, or performance data:
       const originHost = new URL(request.headers.origin).host;
       const expectedHost = request.headers.host;
       
-      // In production, origin and host may differ due to Replit's reverse proxy
-      // Allow if both are valid Replit domains or if they match exactly
+      // In production, origin and host may differ due to Replit's reverse proxy or custom domains
+      // Allow if both are valid Replit domains, if they match exactly, or if origin is a known custom domain
       const isValidReplitDomain = (host: string) => 
         host?.endsWith('.replit.app') || 
         host?.endsWith('.replit.dev') || 
         host?.includes('.picard.replit.dev');
       
+      // Allow custom domains (dayzero.team and any subdomain)
+      const isValidCustomDomain = (host: string) =>
+        host?.endsWith('.dayzero.team') ||
+        host === 'dayzero.team' ||
+        host?.endsWith('.dayzero.app') ||
+        host === 'dayzero.app';
+      
       const originsMatch = originHost === expectedHost;
       const bothAreReplitDomains = isValidReplitDomain(originHost) && isValidReplitDomain(expectedHost || '');
+      const originIsCustomDomain = isValidCustomDomain(originHost);
       
-      if (!originsMatch && !bothAreReplitDomains) {
-        console.log('🔒 Origin check failed:', { originHost, expectedHost, originsMatch, bothAreReplitDomains });
+      if (!originsMatch && !bothAreReplitDomains && !originIsCustomDomain) {
+        console.log('🔒 Origin check failed:', { originHost, expectedHost, originsMatch, bothAreReplitDomains, originIsCustomDomain });
         rejectWithError(403, 'Forbidden', 'Origin mismatch');
         return;
       }
