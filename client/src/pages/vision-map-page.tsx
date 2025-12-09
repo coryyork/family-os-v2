@@ -39,10 +39,8 @@ export default function VisionMapPage() {
 
   const createVisionMapMutation = useMutation({
     mutationFn: async (data: InsertVisionMap) => {
-      return apiRequest("/api/vision-maps", {
-        method: "POST",
-        body: JSON.stringify(data),
-      });
+      const res = await apiRequest("POST", "/api/vision-maps", data);
+      return res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/vision-maps"] });
