@@ -20,7 +20,7 @@ import {
   Library, Loader2, GripVertical, Edit2, Save, ChevronDown, ChevronUp,
   Lightbulb, ArrowUpDown, Target, Zap, Shield, Globe, Send, ExternalLink, 
   Paperclip, RefreshCw, AlertCircle, ListChecks, ImagePlus, Presentation,
-  MoreVertical, Check, Merge, Skull
+  MoreVertical, Check, Merge, Skull, Undo2
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -412,13 +412,12 @@ export function IceFrameworkTemplate({ assignment, todoId, onRemove }: IceFramew
                   allIdeas={ideas}
                   combiningIdea={combiningIdea}
                   onUpdate={(updates) => updateIdeaMutation.mutate({ ideaId: idea.id, updates })}
-                  onKill={() => deleteIdeaMutation.mutate(idea.id)}
                   onKeep={() => setKeepDialogIdea(idea)}
                   onCombineStart={() => setCombiningIdea(idea)}
                   onCombineWith={(targetId) => combineIdeasMutation.mutate({ sourceId: idea.id, targetId })}
                   onCombineCancel={() => setCombiningIdea(null)}
                   getInitials={getInitials}
-                  isDeleting={deleteIdeaMutation.isPending}
+                  isUpdating={updateIdeaMutation.isPending}
                 />
               ))}
             </div>
@@ -460,14 +459,13 @@ interface IceIdeaCardProps {
   idea: TodoIceIdeaWithAuthor;
   allIdeas: TodoIceIdeaWithAuthor[];
   combiningIdea: TodoIceIdeaWithAuthor | null;
-  onUpdate: (updates: { impact?: number; confidence?: number; ease?: number }) => void;
-  onKill: () => void;
+  onUpdate: (updates: { impact?: number; confidence?: number; ease?: number; killed?: boolean }) => void;
   onKeep: () => void;
   onCombineStart: () => void;
   onCombineWith: (targetId: string) => void;
   onCombineCancel: () => void;
   getInitials: (name: string) => string;
-  isDeleting?: boolean;
+  isUpdating?: boolean;
 }
 
 function IceIdeaCard({ 
@@ -475,13 +473,12 @@ function IceIdeaCard({
   allIdeas,
   combiningIdea,
   onUpdate, 
-  onKill, 
   onKeep,
   onCombineStart,
   onCombineWith,
   onCombineCancel,
   getInitials,
-  isDeleting
+  isUpdating
 }: IceIdeaCardProps) {
   const [localImpact, setLocalImpact] = useState(idea.impact);
   const [localConfidence, setLocalConfidence] = useState(idea.confidence);
@@ -528,7 +525,7 @@ function IceIdeaCard({
             <AvatarFallback className="text-xs">{getInitials(idea.author?.name || '')}</AvatarFallback>
           </Avatar>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium break-words">{idea.content}</p>
+            <p className={`text-sm font-medium break-words ${idea.killed ? 'line-through text-muted-foreground' : ''}`}>{idea.content}</p>
             <p className="text-xs text-muted-foreground mt-1">{idea.author?.name}</p>
           </div>
         </div>
@@ -588,15 +585,27 @@ function IceIdeaCard({
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem 
-                  onClick={onKill}
-                  className="text-destructive"
-                  disabled={isDeleting}
-                  data-testid={`button-kill-${idea.id}`}
-                >
-                  <Skull className="h-4 w-4 mr-2" />
-                  Kill (Remove)
-                </DropdownMenuItem>
+                {idea.killed ? (
+                  <DropdownMenuItem 
+                    onClick={() => onUpdate({ killed: false })}
+                    className="text-green-600"
+                    disabled={isUpdating}
+                    data-testid={`button-unkill-${idea.id}`}
+                  >
+                    <Undo2 className="h-4 w-4 mr-2" />
+                    Unkill (Restore)
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem 
+                    onClick={() => onUpdate({ killed: true })}
+                    className="text-destructive"
+                    disabled={isUpdating}
+                    data-testid={`button-kill-${idea.id}`}
+                  >
+                    <Skull className="h-4 w-4 mr-2" />
+                    Kill
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}

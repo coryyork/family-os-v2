@@ -2229,6 +2229,7 @@ export const todoIceIdeas = pgTable("todo_ice_ideas", {
   impact: integer("impact").default(5).notNull(), // 1-10 scale
   confidence: integer("confidence").default(5).notNull(), // 1-10 scale
   ease: integer("ease").default(5).notNull(), // 1-10 scale
+  killed: boolean("killed").default(false).notNull(), // Struck-through items
   createdAt: timestamp("created_at").defaultNow(),
 });
 
