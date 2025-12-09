@@ -39,7 +39,13 @@ export default function VisionMapPage() {
 
   const createVisionMapMutation = useMutation({
     mutationFn: async (data: InsertVisionMap) => {
+      console.log("Creating vision map with data:", data);
       const res = await apiRequest("POST", "/api/vision-maps", data);
+      if (!res.ok) {
+        const errorText = await res.text();
+        console.error("Vision map API error:", res.status, errorText);
+        throw new Error(errorText || `Failed with status ${res.status}`);
+      }
       return res.json();
     },
     onSuccess: () => {
@@ -52,10 +58,11 @@ export default function VisionMapPage() {
         description: "Vision map created successfully",
       });
     },
-    onError: () => {
+    onError: (error: any) => {
+      console.error("Vision map creation error:", error);
       toast({
         title: "Error",
-        description: "Failed to create vision map",
+        description: error?.message || "Failed to create vision map",
         variant: "destructive",
       });
     },
