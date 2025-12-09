@@ -30,7 +30,8 @@ import {
   Building2,
   Wallet,
   Mail,
-  Search
+  Search,
+  Sparkles
 } from "lucide-react";
 
 export default function FeaturesPage() {
@@ -109,6 +110,18 @@ export default function FeaturesPage() {
       ]
     },
     {
+      icon: <Sparkles className="h-8 w-8" />,
+      title: "AI-Powered Creativity",
+      description: "Harness the power of AI to visualize your tasks and accelerate your workflow.",
+      features: [
+        "Nano Banana: Generate stunning AI images from your todo context using Gemini 2.5 Flash",
+        "AI Research Agent: Web search with Perplexity API and automatic citations",
+        "AI Prompt Assistant: Get task-specific AI suggestions and help",
+        "Smart Daily Pulse pre-fill based on yesterday's accomplishments",
+        "AI-powered process map creation and optimization",
+      ]
+    },
+    {
       icon: <FileText className="h-8 w-8" />,
       title: "Issue Management",
       description: "Identify, discuss, and solve problems systematically with structured methodology.",
@@ -135,13 +148,13 @@ export default function FeaturesPage() {
     {
       icon: <Lightbulb className="h-8 w-8" />,
       title: "Todo Templates Library",
-      description: "Specialized tools to supercharge your todos with frameworks and AI-powered research.",
+      description: "Specialized tools to supercharge your todos with frameworks, AI, and visual creativity.",
       features: [
+        "Nano Banana: AI image generation from todo and goal context",
         "ICE Framework for collaborative brainstorming with Impact/Confidence/Ease scoring",
         "AI Research Agent for web research with Perplexity API and citations",
         "Meeting Notes template for structured note-taking",
         "Metric Tracker for embedded metric monitoring",
-        "AI Prompt Assistant for task-specific AI help",
       ]
     },
     {
