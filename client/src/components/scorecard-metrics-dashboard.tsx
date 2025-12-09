@@ -216,7 +216,9 @@ export default function ScorecardMetricsDashboard() {
     enabled: !!user,
   });
 
-  // Update dailyData when entries are loaded, preserving dirty fields
+  // Update dailyData when entries are loaded, preserving fields with pending saves
+  // Note: We use saveTimeoutsRef.current as the source of truth for pending saves
+  // to avoid re-running this effect on every keystroke (which caused page freezing)
   useEffect(() => {
     if (!allEntries) return;
     
@@ -248,16 +250,17 @@ export default function ScorecardMetricsDashboard() {
         });
       });
       
-      // Then, preserve dirty fields from previous state
-      Object.keys(dirtyFields).forEach(fieldKey => {
-        if (dirtyFields[fieldKey] && prev[fieldKey] !== undefined) {
+      // Then, preserve fields with active pending saves (in saveTimeoutsRef)
+      // Use saveTimeoutsRef.current directly instead of dirtyFields state
+      Object.keys(saveTimeoutsRef.current).forEach(fieldKey => {
+        if (saveTimeoutsRef.current[fieldKey] && prev[fieldKey] !== undefined) {
           newDailyData[fieldKey] = prev[fieldKey];
         }
       });
       
       return newDailyData;
     });
-  }, [allEntries, dirtyFields]);
+  }, [allEntries]); // Removed dirtyFields - use saveTimeoutsRef.current instead to prevent freeze
 
   // Clean up all timeouts when component unmounts
   useEffect(() => {
