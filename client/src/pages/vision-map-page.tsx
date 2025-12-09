@@ -40,13 +40,13 @@ export default function VisionMapPage() {
   const createVisionMapMutation = useMutation({
     mutationFn: async (data: InsertVisionMap) => {
       console.log("Creating vision map with data:", data);
-      const res = await apiRequest("POST", "/api/vision-maps", data);
-      if (!res.ok) {
-        const errorText = await res.text();
-        console.error("Vision map API error:", res.status, errorText);
-        throw new Error(errorText || `Failed with status ${res.status}`);
+      try {
+        const res = await apiRequest("POST", "/api/vision-maps", data);
+        return res.json();
+      } catch (error) {
+        console.error("Vision map API error:", error);
+        throw error;
       }
-      return res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/vision-maps"] });
