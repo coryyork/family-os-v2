@@ -6659,11 +6659,13 @@ export function registerRoutes(app: Express): Server {
   // Create new vision map
   app.post("/api/vision-maps", requireAuth, async (req, res, next) => {
     try {
+      console.log('📍 Creating vision map, body:', JSON.stringify(req.body));
       const userId = req.user!.id;
       const companyId = req.user!.companyId;
       
       // Validate input data
       const validatedData = insertVisionMapSchema.parse(req.body);
+      console.log('✅ Validated vision map data:', JSON.stringify(validatedData));
       
       // Add server-side fields
       const dataWithServerFields = {
