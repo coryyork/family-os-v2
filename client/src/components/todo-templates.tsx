@@ -19,8 +19,26 @@ import {
   CheckSquare, Users, TrendingUp, Sparkles, Plus, X, Trash2, 
   Library, Loader2, GripVertical, Edit2, Save, ChevronDown, ChevronUp,
   Lightbulb, ArrowUpDown, Target, Zap, Shield, Globe, Send, ExternalLink, 
-  Paperclip, RefreshCw, AlertCircle, ListChecks, ImagePlus, Presentation
+  Paperclip, RefreshCw, AlertCircle, ListChecks, ImagePlus, Presentation,
+  MoreVertical, Check, Merge, Skull
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import type { TodoTemplate, TodoTemplateAssignmentWithTemplate, TodoIceIdeaWithAuthor, TodoAiResearchQueryWithAuthor, TodoFile } from "@shared/schema";
 
 interface TemplateLibraryDialogProps {
@@ -167,14 +185,17 @@ export function TemplateLibraryDialog({ todoId, isOpen, onClose, appliedTemplate
 
 interface IceFrameworkTemplateProps {
   assignment: TodoTemplateAssignmentWithTemplate;
+  todoId: string;
   onRemove: () => void;
 }
 
-export function IceFrameworkTemplate({ assignment, onRemove }: IceFrameworkTemplateProps) {
+export function IceFrameworkTemplate({ assignment, todoId, onRemove }: IceFrameworkTemplateProps) {
   const { toast } = useToast();
   const [isExpanded, setIsExpanded] = useState(true);
   const [newIdeaText, setNewIdeaText] = useState("");
   const [sortByScore, setSortByScore] = useState(false);
+  const [combiningIdea, setCombiningIdea] = useState<TodoIceIdeaWithAuthor | null>(null);
+  const [keepDialogIdea, setKeepDialogIdea] = useState<TodoIceIdeaWithAuthor | null>(null);
 
   const { data: ideas = [], isLoading, refetch } = useQuery<TodoIceIdeaWithAuthor[]>({
     queryKey: ["/api/todo-template-assignments", assignment.id, "ice-ideas"],
@@ -235,6 +256,51 @@ export function IceFrameworkTemplate({ assignment, onRemove }: IceFrameworkTempl
       toast({
         title: "Error",
         description: error?.message || "Failed to delete idea",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const keepIdeaMutation = useMutation({
+    mutationFn: async (idea: TodoIceIdeaWithAuthor) => {
+      const res = await apiRequest("POST", `/api/ice-ideas/${idea.id}/keep`, { todoId });
+      return await res.json();
+    },
+    onSuccess: (newTodo) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todo-template-assignments", assignment.id, "ice-ideas"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/todos"] });
+      toast({
+        title: "Todo Created",
+        description: `Created todo "${newTodo.title}" from idea`,
+      });
+      setKeepDialogIdea(null);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to create todo from idea",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const combineIdeasMutation = useMutation({
+    mutationFn: async ({ sourceId, targetId }: { sourceId: string; targetId: string }) => {
+      const res = await apiRequest("POST", `/api/ice-ideas/${sourceId}/combine/${targetId}`, {});
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todo-template-assignments", assignment.id, "ice-ideas"] });
+      toast({
+        title: "Ideas Combined",
+        description: "The ideas have been merged successfully",
+      });
+      setCombiningIdea(null);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to combine ideas",
         variant: "destructive",
       });
     },
@@ -343,27 +409,80 @@ export function IceFrameworkTemplate({ assignment, onRemove }: IceFrameworkTempl
                 <IceIdeaCard
                   key={idea.id}
                   idea={idea}
+                  allIdeas={ideas}
+                  combiningIdea={combiningIdea}
                   onUpdate={(updates) => updateIdeaMutation.mutate({ ideaId: idea.id, updates })}
-                  onDelete={() => deleteIdeaMutation.mutate(idea.id)}
+                  onKill={() => deleteIdeaMutation.mutate(idea.id)}
+                  onKeep={() => setKeepDialogIdea(idea)}
+                  onCombineStart={() => setCombiningIdea(idea)}
+                  onCombineWith={(targetId) => combineIdeasMutation.mutate({ sourceId: idea.id, targetId })}
+                  onCombineCancel={() => setCombiningIdea(null)}
                   getInitials={getInitials}
+                  isDeleting={deleteIdeaMutation.isPending}
                 />
               ))}
             </div>
           )}
         </CardContent>
       )}
+
+      {/* Keep Dialog - Confirm creating todo from idea */}
+      <AlertDialog open={!!keepDialogIdea} onOpenChange={(open) => !open && setKeepDialogIdea(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Create Todo from Idea</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will create a new todo with the title "{keepDialogIdea?.content}" and remove the idea from the ICE Framework list.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-keep">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => keepDialogIdea && keepIdeaMutation.mutate(keepDialogIdea)}
+              disabled={keepIdeaMutation.isPending}
+              data-testid="button-confirm-keep"
+            >
+              {keepIdeaMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : (
+                <Check className="h-4 w-4 mr-2" />
+              )}
+              Create Todo
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }
 
 interface IceIdeaCardProps {
   idea: TodoIceIdeaWithAuthor;
+  allIdeas: TodoIceIdeaWithAuthor[];
+  combiningIdea: TodoIceIdeaWithAuthor | null;
   onUpdate: (updates: { impact?: number; confidence?: number; ease?: number }) => void;
-  onDelete: () => void;
+  onKill: () => void;
+  onKeep: () => void;
+  onCombineStart: () => void;
+  onCombineWith: (targetId: string) => void;
+  onCombineCancel: () => void;
   getInitials: (name: string) => string;
+  isDeleting?: boolean;
 }
 
-function IceIdeaCard({ idea, onUpdate, onDelete, getInitials }: IceIdeaCardProps) {
+function IceIdeaCard({ 
+  idea, 
+  allIdeas,
+  combiningIdea,
+  onUpdate, 
+  onKill, 
+  onKeep,
+  onCombineStart,
+  onCombineWith,
+  onCombineCancel,
+  getInitials,
+  isDeleting
+}: IceIdeaCardProps) {
   const [localImpact, setLocalImpact] = useState(idea.impact);
   const [localConfidence, setLocalConfidence] = useState(idea.confidence);
   const [localEase, setLocalEase] = useState(idea.ease);
@@ -386,9 +505,22 @@ function IceIdeaCard({ idea, onUpdate, onDelete, getInitials }: IceIdeaCardProps
   }, [onUpdate]);
 
   const totalScore = localImpact + localConfidence + localEase;
+  const isSelectingCombineTarget = combiningIdea && combiningIdea.id !== idea.id;
+  const isThisIdeaCombining = combiningIdea?.id === idea.id;
+  const otherIdeas = allIdeas.filter(i => i.id !== idea.id);
 
   return (
-    <div className="p-4 rounded-lg bg-background border border-border/50 space-y-4 group" data-testid={`ice-idea-${idea.id}`}>
+    <div 
+      className={`p-4 rounded-lg bg-background border space-y-4 group transition-all ${
+        isSelectingCombineTarget 
+          ? 'border-blue-500 bg-blue-500/5 cursor-pointer hover:bg-blue-500/10' 
+          : isThisIdeaCombining 
+            ? 'border-yellow-500 bg-yellow-500/10' 
+            : 'border-border/50'
+      }`} 
+      data-testid={`ice-idea-${idea.id}`}
+      onClick={isSelectingCombineTarget ? () => onCombineWith(idea.id) : undefined}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3 flex-1 min-w-0">
           <Avatar className="h-8 w-8 flex-shrink-0">
@@ -408,17 +540,79 @@ function IceIdeaCard({ idea, onUpdate, onDelete, getInitials }: IceIdeaCardProps
           >
             {totalScore}/30
           </Badge>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity text-destructive"
-            onClick={onDelete}
-            data-testid={`button-delete-idea-${idea.id}`}
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
+          
+          {isSelectingCombineTarget ? (
+            <Badge className="bg-blue-500 text-white text-xs">
+              <Merge className="h-3 w-3 mr-1" />
+              Click to merge
+            </Badge>
+          ) : isThisIdeaCombining ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={(e) => { e.stopPropagation(); onCombineCancel(); }}
+              className="h-7 text-xs"
+              data-testid={`button-cancel-combine-${idea.id}`}
+            >
+              Cancel
+            </Button>
+          ) : (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  data-testid={`button-actions-${idea.id}`}
+                >
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem 
+                  onClick={onKeep}
+                  className="text-green-600"
+                  data-testid={`button-keep-${idea.id}`}
+                >
+                  <Check className="h-4 w-4 mr-2" />
+                  Keep (Create Todo)
+                </DropdownMenuItem>
+                {otherIdeas.length > 0 && (
+                  <DropdownMenuItem 
+                    onClick={onCombineStart}
+                    className="text-blue-600"
+                    data-testid={`button-combine-${idea.id}`}
+                  >
+                    <Merge className="h-4 w-4 mr-2" />
+                    Combine with another
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem 
+                  onClick={onKill}
+                  className="text-destructive"
+                  disabled={isDeleting}
+                  data-testid={`button-kill-${idea.id}`}
+                >
+                  <Skull className="h-4 w-4 mr-2" />
+                  Kill (Remove)
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </div>
+
+      {isThisIdeaCombining && otherIdeas.length > 0 && (
+        <div className="bg-yellow-500/10 rounded-md p-3 text-sm">
+          <p className="text-yellow-700 dark:text-yellow-400 font-medium mb-1">
+            Select another idea to combine with
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Click on another idea card to merge them together
+          </p>
+        </div>
+      )}
 
       <div className="space-y-4">
         <div className="space-y-2">
@@ -1686,6 +1880,7 @@ export function AppliedTemplatesPanel({ todoId, assignments }: AppliedTemplatesP
               <IceFrameworkTemplate
                 key={assignment.id}
                 assignment={assignment}
+                todoId={todoId}
                 onRemove={handleRemove}
               />
             );

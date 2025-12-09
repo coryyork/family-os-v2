@@ -630,12 +630,14 @@ export interface IStorage {
   getTodoTemplates(): Promise<TodoTemplate[]>;
   getTodoTemplateBySlug(slug: string): Promise<TodoTemplate | undefined>;
   getTodoTemplateAssignments(todoId: string): Promise<TodoTemplateAssignmentWithTemplate[]>;
+  getTemplateAssignment(assignmentId: string): Promise<TodoTemplateAssignment | null>;
   applyTemplateToTodo(todoId: string, templateId: string, userId: string, config?: any): Promise<TodoTemplateAssignment>;
   removeTemplateFromTodo(todoId: string, templateId: string): Promise<void>;
   updateTemplateConfig(assignmentId: string, config: any): Promise<TodoTemplateAssignment>;
   
   // ICE Framework methods
   getIceIdeas(assignmentId: string): Promise<TodoIceIdeaWithAuthor[]>;
+  getIceIdea(ideaId: string): Promise<TodoIceIdeaWithAuthor | null>;
   createIceIdea(data: InsertTodoIceIdea): Promise<TodoIceIdeaWithAuthor>;
   updateIceIdea(ideaId: string, updates: { content?: string; impact?: number; confidence?: number; ease?: number }): Promise<TodoIceIdeaWithAuthor>;
   deleteIceIdea(ideaId: string): Promise<void>;
@@ -9056,6 +9058,14 @@ export class DatabaseStorage implements IStorage {
     return result;
   }
 
+  async getTemplateAssignment(assignmentId: string): Promise<TodoTemplateAssignment | null> {
+    const [assignment] = await db
+      .select()
+      .from(todoTemplateAssignments)
+      .where(eq(todoTemplateAssignments.id, assignmentId));
+    return assignment || null;
+  }
+
   async applyTemplateToTodo(todoId: string, templateId: string, userId: string, config?: any): Promise<TodoTemplateAssignment> {
     const [assignment] = await db
       .insert(todoTemplateAssignments)
@@ -9127,6 +9137,44 @@ export class DatabaseStorage implements IStorage {
       },
       totalScore: idea.impact + idea.confidence + idea.ease,
     }));
+  }
+
+  async getIceIdea(ideaId: string): Promise<TodoIceIdeaWithAuthor | null> {
+    const [idea] = await db
+      .select({
+        id: todoIceIdeas.id,
+        assignmentId: todoIceIdeas.assignmentId,
+        authorId: todoIceIdeas.authorId,
+        content: todoIceIdeas.content,
+        impact: todoIceIdeas.impact,
+        confidence: todoIceIdeas.confidence,
+        ease: todoIceIdeas.ease,
+        createdAt: todoIceIdeas.createdAt,
+        authorName: users.name,
+        authorProfilePhoto: users.profilePhotoPath,
+      })
+      .from(todoIceIdeas)
+      .leftJoin(users, eq(todoIceIdeas.authorId, users.id))
+      .where(eq(todoIceIdeas.id, ideaId));
+
+    if (!idea) return null;
+
+    return {
+      id: idea.id,
+      assignmentId: idea.assignmentId,
+      authorId: idea.authorId,
+      content: idea.content,
+      impact: idea.impact,
+      confidence: idea.confidence,
+      ease: idea.ease,
+      createdAt: idea.createdAt,
+      author: {
+        id: idea.authorId,
+        name: idea.authorName || 'Unknown',
+        profilePhotoPath: idea.authorProfilePhoto,
+      },
+      totalScore: idea.impact + idea.confidence + idea.ease,
+    };
   }
 
   async createIceIdea(data: InsertTodoIceIdea): Promise<TodoIceIdeaWithAuthor> {

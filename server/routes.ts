@@ -11224,6 +11224,121 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
     }
   });
 
+  // Keep an ICE idea - create a new todo from it and delete the idea
+  app.post("/api/ice-ideas/:ideaId/keep", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { ideaId } = req.params;
+      
+      // Get the ICE idea
+      const idea = await storage.getIceIdea(ideaId);
+      if (!idea) {
+        return res.status(404).json({ error: "ICE idea not found" });
+      }
+      
+      // Get the template assignment to determine the parent todo
+      const assignment = await storage.getTemplateAssignment(idea.assignmentId);
+      if (!assignment) {
+        return res.status(404).json({ error: "Template assignment not found" });
+      }
+      
+      // Get the parent todo from the assignment
+      const parentTodo = await storage.getTodo(assignment.todoId);
+      if (!parentTodo) {
+        return res.status(404).json({ error: "Parent todo not found" });
+      }
+      
+      // Verify user has access to the parent todo's team
+      const userTeams = await storage.getUserTeams(user.id);
+      const hasAccess = userTeams.some(t => t.id === parentTodo.teamId);
+      if (!hasAccess) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // Create a new todo with the idea's content as title
+      const newTodo = await storage.createTodo({
+        title: idea.content,
+        description: `Created from ICE Framework idea with score ${idea.totalScore}/30 (Impact: ${idea.impact}, Confidence: ${idea.confidence}, Ease: ${idea.ease})`,
+        teamId: parentTodo.teamId,
+        createdBy: user.id,
+        assigneeId: user.id,
+        status: "not_started",
+        priority: idea.totalScore >= 24 ? "1" : idea.totalScore >= 18 ? "2" : "3", // High score = high priority
+      });
+      
+      // Delete the ICE idea
+      await storage.deleteIceIdea(ideaId);
+      
+      res.json(newTodo);
+    } catch (error) {
+      console.error("Error keeping ICE idea:", error);
+      next(error);
+    }
+  });
+
+  // Combine two ICE ideas - merge content and delete source
+  app.post("/api/ice-ideas/:sourceId/combine/:targetId", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { sourceId, targetId } = req.params;
+      
+      // Get both ideas
+      const sourceIdea = await storage.getIceIdea(sourceId);
+      const targetIdea = await storage.getIceIdea(targetId);
+      
+      if (!sourceIdea || !targetIdea) {
+        return res.status(404).json({ error: "One or both ICE ideas not found" });
+      }
+      
+      // Verify both ideas belong to the same assignment
+      if (sourceIdea.assignmentId !== targetIdea.assignmentId) {
+        return res.status(400).json({ error: "Cannot combine ideas from different assignments" });
+      }
+      
+      // Get the template assignment and verify user access
+      const assignment = await storage.getTemplateAssignment(sourceIdea.assignmentId);
+      if (!assignment) {
+        return res.status(404).json({ error: "Template assignment not found" });
+      }
+      
+      const parentTodo = await storage.getTodo(assignment.todoId);
+      if (!parentTodo) {
+        return res.status(404).json({ error: "Parent todo not found" });
+      }
+      
+      // Verify user has access to the parent todo's team
+      const userTeams = await storage.getUserTeams(user.id);
+      const hasAccess = userTeams.some(t => t.id === parentTodo.teamId);
+      if (!hasAccess) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // Combine titles and descriptions - target gets merged content
+      const combinedContent = `${sourceIdea.content} + ${targetIdea.content}`;
+      
+      // Average the scores, rounding up
+      const avgImpact = Math.ceil((sourceIdea.impact + targetIdea.impact) / 2);
+      const avgConfidence = Math.ceil((sourceIdea.confidence + targetIdea.confidence) / 2);
+      const avgEase = Math.ceil((sourceIdea.ease + targetIdea.ease) / 2);
+      
+      // Update target idea with combined content and averaged scores
+      const updatedIdea = await storage.updateIceIdea(targetId, {
+        content: combinedContent,
+        impact: avgImpact,
+        confidence: avgConfidence,
+        ease: avgEase,
+      });
+      
+      // Delete the source idea (eliminate duplicate)
+      await storage.deleteIceIdea(sourceId);
+      
+      res.json(updatedIdea);
+    } catch (error) {
+      console.error("Error combining ICE ideas:", error);
+      next(error);
+    }
+  });
+
   // ==========================================
   // AI Research Agent API Endpoints
   // ==========================================
