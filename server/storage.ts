@@ -7930,14 +7930,19 @@ export class DatabaseStorage implements IStorage {
       .returning();
 
     // Create default annual and quarterly structure for the first 3 years
+    // Labels: y1 = current year, y2 = next year, y3 = year after
     const currentYear = new Date().getFullYear();
+    const labels: Array<"y1" | "y2" | "y3"> = ["y1", "y2", "y3"];
+    
     for (let i = 0; i < 3; i++) {
       const year = currentYear + i;
+      const label = labels[i];
       
       const [annual] = await db
         .insert(visionAnnuals)
         .values({
           visionMapId: result.id,
+          label,
           year,
           mrrTarget: null,
           notes: null
