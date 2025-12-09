@@ -11035,6 +11035,90 @@ Example output:
     }
   });
 
+  // Generate content creation framework presentation using OpenAI
+  app.post("/api/content-creation/generate", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { outcomeGoal, todoId } = req.body;
+      
+      if (!outcomeGoal || outcomeGoal.trim() === '') {
+        return res.status(400).json({ error: "Outcome goal is required" });
+      }
+      
+      // Verify todo exists and user has access if todoId provided
+      if (todoId) {
+        const todo = await storage.getTodo(todoId);
+        if (!todo) {
+          return res.status(404).json({ error: "Todo not found" });
+        }
+        
+        const userTeams = await storage.getUserTeams(user.id);
+        const hasAccess = userTeams.some(t => t.id === todo.teamId);
+        if (!hasAccess) {
+          return res.status(403).json({ error: "You don't have access to this todo" });
+        }
+      }
+      
+      // Import OpenAI
+      const OpenAI = (await import('openai')).default;
+      const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+      
+      if (!process.env.OPENAI_API_KEY) {
+        return res.status(500).json({ error: "OpenAI API key not configured" });
+      }
+      
+      const systemPrompt = `You are an expert content creator and presentation designer. Generate a comprehensive 8-slide presentation based on the outcome goal provided.
+
+Respond in JSON format with a "slides" array containing exactly 8 objects. Each slide should have:
+- "type": The slide type (INTRO, CHALLENGES, PROMISES, STORY TIME, FRAMEWORK, MYTHS, RECAP, CALL TO ACTION)
+- "title": A compelling title for the slide
+- "content": Either a string (for story/framework) or an array of strings (for bullet points)
+
+Guidelines for each slide:
+1. INTRO (Slide 1): Creative, attention-grabbing title that encapsulates the outcome goal
+2. CHALLENGES (Slide 2): 3 most common challenges people face when trying to achieve this goal (as array)
+3. PROMISES (Slide 3): 3 positive outcomes/results when the goal is achieved (as array)
+4. STORY TIME (Slide 4): A relatable story where someone faced the challenges, applied the solution, and succeeded (as string)
+5. FRAMEWORK (Slide 5): An easy-to-remember acronym-based framework with detailed explanations (as string with clear formatting)
+6. MYTHS (Slide 6): 3 common myths about achieving this goal, each with the debunking truth (as array with format "MYTH: ... TRUTH: ...")
+7. RECAP (Slide 7): Bullet-point summary of key takeaways from the presentation (as array)
+8. CALL TO ACTION (Slide 8): One specific, actionable step the audience can take immediately (as string)
+
+Make the content engaging, practical, and inspiring. Use specific examples and actionable advice.`;
+
+      const completion = await openai.chat.completions.create({
+        model: 'gpt-4o-mini',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: `OUTCOME GOAL: ${outcomeGoal.trim()}` }
+        ],
+        temperature: 0.7,
+        max_tokens: 3000,
+        response_format: { type: 'json_object' }
+      });
+      
+      const responseContent = completion.choices[0]?.message?.content;
+      if (!responseContent) {
+        throw new Error("No response from OpenAI");
+      }
+      
+      const parsed = JSON.parse(responseContent);
+      
+      if (!parsed.slides || !Array.isArray(parsed.slides)) {
+        throw new Error("Invalid response format from AI");
+      }
+      
+      res.json({
+        success: true,
+        slides: parsed.slides,
+        outcomeGoal: outcomeGoal.trim(),
+      });
+    } catch (error: any) {
+      console.error("Error generating content creation presentation:", error);
+      res.status(500).json({ error: error.message || "Failed to generate presentation" });
+    }
+  });
+
   // Remove a template from a todo
   app.delete("/api/todos/:todoId/templates/:templateId", requireAuth, async (req, res, next) => {
     try {
