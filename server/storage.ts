@@ -7,7 +7,7 @@ import {
   visionMaps, visionAnnuals, visionAnnualGoalSlots, visionQuarterlies, visionQuarterlyGoalSlots, dailyPulseReports,
   processMaps, processStages, processMapTeams, walletPassRegistrations,
   activityRingChallenges, activityRingChallengeDays, activityRingTrophies,
-  todoTemplates, todoTemplateAssignments, todoIceIdeas, todoAiResearchQueries,
+  todoTemplates, todoTemplateAssignments, todoIceIdeas, todoAiResearchQueries, todoVotingOptions, todoVotes,
   type Company, type InsertCompany,
   type Team, type InsertTeam,
   type TeamMember, type InsertTeamMember,
@@ -71,7 +71,8 @@ import {
   type TodoTemplateAssignment, type InsertTodoTemplateAssignment,
   type TodoTemplateAssignmentWithTemplate,
   type TodoIceIdea, type InsertTodoIceIdea, type TodoIceIdeaWithAuthor,
-  type TodoAiResearchQuery, type InsertTodoAiResearchQuery, type TodoAiResearchQueryWithAuthor
+  type TodoAiResearchQuery, type InsertTodoAiResearchQuery, type TodoAiResearchQueryWithAuthor,
+  type TodoVotingOption, type InsertTodoVotingOption, type TodoVote, type InsertTodoVote, type TodoVotingOptionWithDetails
 } from "@shared/schema";
 import { db, pool } from "./db";
 import { eq, and, or, desc, count, isNull, isNotNull, inArray, ne, sql, lt, asc, gte, lte } from "drizzle-orm";
@@ -648,6 +649,14 @@ export interface IStorage {
   updateAiResearchQuery(queryId: string, updates: Partial<TodoAiResearchQuery>): Promise<TodoAiResearchQuery>;
   getAiResearchQuery(queryId: string): Promise<TodoAiResearchQuery | undefined>;
   getTodoFilesForAttachmentContext(todoId: string): Promise<TodoFile[]>;
+  
+  // Voting Template methods
+  getVotingOptions(assignmentId: string, userId: string): Promise<TodoVotingOptionWithDetails[]>;
+  getVotingOption(optionId: string): Promise<TodoVotingOption | null>;
+  createVotingOption(data: InsertTodoVotingOption): Promise<TodoVotingOptionWithDetails>;
+  deleteVotingOption(optionId: string): Promise<void>;
+  castVote(optionId: string, userId: string): Promise<void>;
+  removeVote(optionId: string, userId: string): Promise<void>;
 }
 
 // Helper function to calculate period bounds for scorecard entries
@@ -9532,6 +9541,119 @@ export class DatabaseStorage implements IStorage {
     }
 
     return Array.from(uniqueTodos.values());
+  }
+
+  // Voting Template methods
+  async getVotingOptions(assignmentId: string, userId: string): Promise<TodoVotingOptionWithDetails[]> {
+    const options = await db
+      .select({
+        id: todoVotingOptions.id,
+        assignmentId: todoVotingOptions.assignmentId,
+        authorId: todoVotingOptions.authorId,
+        content: todoVotingOptions.content,
+        createdAt: todoVotingOptions.createdAt,
+        authorName: users.name,
+        authorProfilePhoto: users.profilePhotoPath,
+      })
+      .from(todoVotingOptions)
+      .innerJoin(users, eq(todoVotingOptions.authorId, users.id))
+      .where(eq(todoVotingOptions.assignmentId, assignmentId))
+      .orderBy(desc(todoVotingOptions.createdAt));
+
+    const result: TodoVotingOptionWithDetails[] = [];
+
+    for (const option of options) {
+      // Get votes for this option
+      const votes = await db
+        .select({
+          id: todoVotes.id,
+          optionId: todoVotes.optionId,
+          userId: todoVotes.userId,
+          userName: users.name,
+          userProfilePhoto: users.profilePhotoPath,
+        })
+        .from(todoVotes)
+        .innerJoin(users, eq(todoVotes.userId, users.id))
+        .where(eq(todoVotes.optionId, option.id));
+
+      const hasVoted = votes.some(v => v.userId === userId);
+
+      result.push({
+        id: option.id,
+        assignmentId: option.assignmentId,
+        authorId: option.authorId,
+        content: option.content,
+        createdAt: option.createdAt,
+        author: {
+          id: option.authorId,
+          name: option.authorName,
+          profilePhotoPath: option.authorProfilePhoto,
+        },
+        voteCount: votes.length,
+        hasVoted,
+        voters: votes.map(v => ({
+          id: v.userId,
+          name: v.userName,
+          profilePhotoPath: v.userProfilePhoto,
+        })),
+      });
+    }
+
+    return result;
+  }
+
+  async getVotingOption(optionId: string): Promise<TodoVotingOption | null> {
+    const [option] = await db
+      .select()
+      .from(todoVotingOptions)
+      .where(eq(todoVotingOptions.id, optionId))
+      .limit(1);
+    return option || null;
+  }
+
+  async createVotingOption(data: InsertTodoVotingOption): Promise<TodoVotingOptionWithDetails> {
+    const [option] = await db
+      .insert(todoVotingOptions)
+      .values(data)
+      .returning();
+
+    const [author] = await db
+      .select({ id: users.id, name: users.name, profilePhotoPath: users.profilePhotoPath })
+      .from(users)
+      .where(eq(users.id, option.authorId))
+      .limit(1);
+
+    return {
+      ...option,
+      author,
+      voteCount: 0,
+      hasVoted: false,
+      voters: [],
+    };
+  }
+
+  async deleteVotingOption(optionId: string): Promise<void> {
+    await db
+      .delete(todoVotingOptions)
+      .where(eq(todoVotingOptions.id, optionId));
+  }
+
+  async castVote(optionId: string, userId: string): Promise<void> {
+    await db
+      .insert(todoVotes)
+      .values({ optionId, userId })
+      .onConflictDoNothing();
+  }
+
+  async removeVote(optionId: string, userId: string): Promise<void> {
+    await db
+      .delete(todoVotes)
+      .where(
+        and(
+          eq(todoVotes.optionId, optionId),
+          eq(todoVotes.userId, userId)
+        )
+      );
   }
 }
 

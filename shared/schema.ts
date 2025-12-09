@@ -2327,3 +2327,75 @@ export type InsertTodoAiResearchQuery = z.infer<typeof insertTodoAiResearchQuery
 export type TodoAiResearchQueryWithAuthor = TodoAiResearchQuery & {
   requestedByUser: Pick<User, 'id' | 'name' | 'profilePhotoPath'>;
 };
+
+// ==========================================
+// Voting Template System
+// ==========================================
+
+// Voting Options - stores individual options that can be voted on
+export const todoVotingOptions = pgTable("todo_voting_options", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  assignmentId: varchar("assignment_id").references(() => todoTemplateAssignments.id, { onDelete: "cascade" }).notNull(),
+  authorId: varchar("author_id").references(() => users.id).notNull(),
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Votes - tracks individual votes cast by users
+export const todoVotes = pgTable("todo_votes", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  optionId: varchar("option_id").references(() => todoVotingOptions.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  uniqueVote: unique().on(table.optionId, table.userId), // Each user can only vote once per option
+}));
+
+// Voting Options Relations
+export const todoVotingOptionsRelations = relations(todoVotingOptions, ({ one, many }) => ({
+  assignment: one(todoTemplateAssignments, {
+    fields: [todoVotingOptions.assignmentId],
+    references: [todoTemplateAssignments.id],
+  }),
+  author: one(users, {
+    fields: [todoVotingOptions.authorId],
+    references: [users.id],
+  }),
+  votes: many(todoVotes),
+}));
+
+// Votes Relations
+export const todoVotesRelations = relations(todoVotes, ({ one }) => ({
+  option: one(todoVotingOptions, {
+    fields: [todoVotes.optionId],
+    references: [todoVotingOptions.id],
+  }),
+  user: one(users, {
+    fields: [todoVotes.userId],
+    references: [users.id],
+  }),
+}));
+
+// Voting Schemas and Types
+export const insertTodoVotingOptionSchema = createInsertSchema(todoVotingOptions).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertTodoVoteSchema = createInsertSchema(todoVotes).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type TodoVotingOption = typeof todoVotingOptions.$inferSelect;
+export type InsertTodoVotingOption = z.infer<typeof insertTodoVotingOptionSchema>;
+export type TodoVote = typeof todoVotes.$inferSelect;
+export type InsertTodoVote = z.infer<typeof insertTodoVoteSchema>;
+
+// Extended type for voting options with author and vote count
+export type TodoVotingOptionWithDetails = TodoVotingOption & {
+  author: Pick<User, 'id' | 'name' | 'profilePhotoPath'>;
+  voteCount: number;
+  hasVoted: boolean;
+  voters: Pick<User, 'id' | 'name' | 'profilePhotoPath'>[];
+};

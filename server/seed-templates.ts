@@ -116,6 +116,29 @@ const defaultTemplates = [
       }
     },
     sortOrder: 6
+  },
+  {
+    slug: "voting",
+    name: "Team Voting",
+    description: "Create polls and let team members vote on options. Great for decisions, prioritization, or quick polls.",
+    icon: "Vote",
+    category: "collaboration",
+    configSchema: {
+      type: "object",
+      properties: {
+        allowNewOptions: { 
+          type: "boolean", 
+          default: true,
+          description: "Allow anyone to add new voting options"
+        },
+        multipleVotes: {
+          type: "boolean",
+          default: false,
+          description: "Allow voting for multiple options"
+        }
+      }
+    },
+    sortOrder: 7
   }
 ];
 

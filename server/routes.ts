@@ -11478,6 +11478,146 @@ Make the content engaging, practical, and inspiring. Use specific examples and a
       next(error);
     }
   });
+
+  // ==========================================
+  // Voting Template API Endpoints
+  // ==========================================
+
+  // Get all voting options for an assignment
+  app.get("/api/todo-template-assignments/:assignmentId/voting-options", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { assignmentId } = req.params;
+      const options = await storage.getVotingOptions(assignmentId, user.id);
+      res.json(options);
+    } catch (error) {
+      console.error("Error fetching voting options:", error);
+      next(error);
+    }
+  });
+
+  // Create a new voting option
+  app.post("/api/todo-template-assignments/:assignmentId/voting-options", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { assignmentId } = req.params;
+      const { content } = req.body;
+      
+      if (!content || content.trim() === '') {
+        return res.status(400).json({ error: "Option content is required" });
+      }
+
+      // Get the template assignment to check permissions
+      const assignment = await storage.getTemplateAssignment(assignmentId);
+      if (!assignment) {
+        return res.status(404).json({ error: "Template assignment not found" });
+      }
+
+      // Check if allowNewOptions is enabled (default to true if not set)
+      const config = assignment.config as { allowNewOptions?: boolean } | null;
+      const allowNewOptions = config?.allowNewOptions !== false; // Default to true
+
+      // If allowNewOptions is false, only the todo owner can add options
+      if (!allowNewOptions) {
+        const parentTodo = await storage.getTodo(assignment.todoId);
+        if (parentTodo && parentTodo.createdBy !== user.id && assignment.appliedBy !== user.id) {
+          return res.status(403).json({ error: "Only the poll creator can add new options" });
+        }
+      }
+      
+      const option = await storage.createVotingOption({
+        assignmentId,
+        authorId: user.id,
+        content: content.trim(),
+      });
+      
+      res.json(option);
+    } catch (error) {
+      console.error("Error creating voting option:", error);
+      next(error);
+    }
+  });
+
+  // Delete a voting option (only by author or admin)
+  app.delete("/api/voting-options/:optionId", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { optionId } = req.params;
+      
+      // Get the option to verify ownership
+      const option = await storage.getVotingOption(optionId);
+      if (!option) {
+        return res.status(404).json({ error: "Voting option not found" });
+      }
+
+      // Only the author can delete their option
+      if (option.authorId !== user.id) {
+        return res.status(403).json({ error: "Only the option author can delete it" });
+      }
+      
+      await storage.deleteVotingOption(optionId);
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting voting option:", error);
+      next(error);
+    }
+  });
+
+  // Cast a vote for an option
+  app.post("/api/voting-options/:optionId/vote", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { optionId } = req.params;
+      
+      // Verify option exists
+      const option = await storage.getVotingOption(optionId);
+      if (!option) {
+        return res.status(404).json({ error: "Voting option not found" });
+      }
+
+      // Get the template assignment to check multipleVotes config
+      const assignment = await storage.getTemplateAssignment(option.assignmentId);
+      if (!assignment) {
+        return res.status(404).json({ error: "Template assignment not found" });
+      }
+
+      const config = assignment.config as { multipleVotes?: boolean } | null;
+      const multipleVotes = config?.multipleVotes === true; // Default to false (single choice)
+
+      // If single-choice mode, remove any existing votes from this user for other options
+      if (!multipleVotes) {
+        const existingOptions = await storage.getVotingOptions(option.assignmentId, user.id);
+        for (const existingOption of existingOptions) {
+          if (existingOption.hasVoted && existingOption.id !== optionId) {
+            await storage.removeVote(existingOption.id, user.id);
+          }
+        }
+      }
+      
+      await storage.castVote(optionId, user.id);
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error casting vote:", error);
+      next(error);
+    }
+  });
+
+  // Remove a vote from an option
+  app.delete("/api/voting-options/:optionId/vote", requireAuth, async (req, res, next) => {
+    try {
+      const user = req.user as User;
+      const { optionId } = req.params;
+      
+      await storage.removeVote(optionId, user.id);
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error removing vote:", error);
+      next(error);
+    }
+  });
   
   return httpServer;
 }

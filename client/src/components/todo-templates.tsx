@@ -20,7 +20,7 @@ import {
   Library, Loader2, GripVertical, Edit2, Save, ChevronDown, ChevronUp,
   Lightbulb, ArrowUpDown, Target, Zap, Shield, Globe, Send, ExternalLink, 
   Paperclip, RefreshCw, AlertCircle, ListChecks, ImagePlus, Presentation,
-  MoreVertical, Check, Merge, Skull, Undo2
+  MoreVertical, Check, Merge, Skull, Undo2, Vote
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -39,7 +39,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import type { TodoTemplate, TodoTemplateAssignmentWithTemplate, TodoIceIdeaWithAuthor, TodoAiResearchQueryWithAuthor, TodoFile } from "@shared/schema";
+import type { TodoTemplate, TodoTemplateAssignmentWithTemplate, TodoIceIdeaWithAuthor, TodoAiResearchQueryWithAuthor, TodoFile, TodoVotingOptionWithDetails } from "@shared/schema";
+import { Switch } from "@/components/ui/switch";
 
 interface TemplateLibraryDialogProps {
   todoId: string;
@@ -58,6 +59,7 @@ const iconMap: Record<string, any> = {
   ListChecks,
   ImagePlus,
   Presentation,
+  Vote,
 };
 
 const categoryColors: Record<string, string> = {
@@ -1824,6 +1826,285 @@ function ContentCreationTemplate({ assignment, todoId, onUpdate, onRemove }: Con
   );
 }
 
+// ==========================================
+// Voting Template Component
+// ==========================================
+
+interface VotingTemplateProps {
+  assignment: TodoTemplateAssignmentWithTemplate;
+  todoId: string;
+  onUpdate: (config: any) => void;
+  onRemove: () => void;
+}
+
+export function VotingTemplate({ assignment, todoId, onUpdate, onRemove }: VotingTemplateProps) {
+  const { toast } = useToast();
+  const [isExpanded, setIsExpanded] = useState(true);
+  const [newOptionText, setNewOptionText] = useState("");
+
+  const config = (assignment.config as { allowNewOptions?: boolean; multipleVotes?: boolean } | null) || {};
+  const allowNewOptions = config.allowNewOptions !== false;
+
+  const { data: options = [], isLoading } = useQuery<TodoVotingOptionWithDetails[]>({
+    queryKey: ["/api/todo-template-assignments", assignment.id, "voting-options"],
+    refetchInterval: 3000,
+  });
+
+  const createOptionMutation = useMutation({
+    mutationFn: async (content: string) => {
+      const res = await apiRequest("POST", `/api/todo-template-assignments/${assignment.id}/voting-options`, { content });
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todo-template-assignments", assignment.id, "voting-options"] });
+      setNewOptionText("");
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to add option",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteOptionMutation = useMutation({
+    mutationFn: async (optionId: string) => {
+      const res = await apiRequest("DELETE", `/api/voting-options/${optionId}`);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todo-template-assignments", assignment.id, "voting-options"] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to delete option",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const voteMutation = useMutation({
+    mutationFn: async ({ optionId, hasVoted }: { optionId: string; hasVoted: boolean }) => {
+      if (hasVoted) {
+        const res = await apiRequest("DELETE", `/api/voting-options/${optionId}/vote`);
+        return await res.json();
+      } else {
+        const res = await apiRequest("POST", `/api/voting-options/${optionId}/vote`);
+        return await res.json();
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/todo-template-assignments", assignment.id, "voting-options"] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to vote",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newOptionText.trim()) {
+      createOptionMutation.mutate(newOptionText.trim());
+    }
+  };
+
+  const totalVotes = options.reduce((sum, opt) => sum + opt.voteCount, 0);
+
+  return (
+    <Card className="border-green-200 dark:border-green-800">
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900/30">
+              <Vote className="h-4 w-4 text-green-600 dark:text-green-400" />
+            </div>
+            <div>
+              <CardTitle className="text-base">{assignment.template.name}</CardTitle>
+              <p className="text-xs text-muted-foreground">
+                {options.length} options · {totalVotes} votes
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setIsExpanded(!isExpanded)}
+            >
+              {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm">
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem 
+                  onClick={onRemove}
+                  className="text-destructive"
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Remove Template
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      </CardHeader>
+
+      {isExpanded && (
+        <CardContent className="space-y-4">
+          {/* Settings */}
+          <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+            <div className="flex items-center gap-2">
+              <Users className="h-4 w-4 text-muted-foreground" />
+              <span className="text-sm">Allow anyone to add options</span>
+            </div>
+            <Switch
+              checked={allowNewOptions}
+              onCheckedChange={(checked) => {
+                onUpdate({ ...config, allowNewOptions: checked });
+              }}
+              data-testid="switch-allow-new-options"
+            />
+          </div>
+
+          {/* Options List */}
+          {isLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : options.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              <Vote className="h-8 w-8 mx-auto mb-2 opacity-50" />
+              <p className="text-sm">No options yet. Add the first one!</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {options.map((option) => {
+                const percentage = totalVotes > 0 ? Math.round((option.voteCount / totalVotes) * 100) : 0;
+                
+                return (
+                  <div
+                    key={option.id}
+                    className={`relative p-3 rounded-lg border transition-all ${
+                      option.hasVoted 
+                        ? 'border-green-500 bg-green-50 dark:bg-green-900/20' 
+                        : 'border-border hover:border-primary/50'
+                    }`}
+                  >
+                    {/* Progress bar background */}
+                    <div 
+                      className="absolute inset-0 bg-green-100 dark:bg-green-900/30 rounded-lg transition-all"
+                      style={{ width: `${percentage}%` }}
+                    />
+                    
+                    <div className="relative flex items-center justify-between gap-3">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">{option.content}</p>
+                        <div className="flex items-center gap-2 mt-1">
+                          <span className="text-xs text-muted-foreground">
+                            by {option.author.name}
+                          </span>
+                          {option.voters.length > 0 && (
+                            <div className="flex -space-x-1">
+                              {option.voters.slice(0, 3).map((voter) => (
+                                <Avatar key={voter.id} className="h-5 w-5 border-2 border-background">
+                                  <AvatarImage src={voter.profilePhotoPath || undefined} />
+                                  <AvatarFallback className="text-[8px]">
+                                    {voter.name?.charAt(0) || '?'}
+                                  </AvatarFallback>
+                                </Avatar>
+                              ))}
+                              {option.voters.length > 3 && (
+                                <span className="text-xs text-muted-foreground ml-1">
+                                  +{option.voters.length - 3}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold min-w-[3rem] text-right">
+                          {option.voteCount} ({percentage}%)
+                        </span>
+                        <Button
+                          size="sm"
+                          variant={option.hasVoted ? "default" : "outline"}
+                          onClick={() => voteMutation.mutate({ optionId: option.id, hasVoted: option.hasVoted })}
+                          disabled={voteMutation.isPending}
+                          className="min-w-[80px]"
+                          data-testid={`button-vote-${option.id}`}
+                        >
+                          {voteMutation.isPending ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : option.hasVoted ? (
+                            <>
+                              <Check className="h-4 w-4 mr-1" />
+                              Voted
+                            </>
+                          ) : (
+                            "Vote"
+                          )}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => deleteOptionMutation.mutate(option.id)}
+                          disabled={deleteOptionMutation.isPending}
+                          className="text-muted-foreground hover:text-destructive"
+                          data-testid={`button-delete-option-${option.id}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Add New Option Form */}
+          <form onSubmit={handleSubmit} className="flex gap-2">
+            <Input
+              value={newOptionText}
+              onChange={(e) => setNewOptionText(e.target.value)}
+              placeholder="Add a new voting option..."
+              className="flex-1"
+              data-testid="input-new-voting-option"
+            />
+            <Button 
+              type="submit" 
+              size="sm"
+              disabled={!newOptionText.trim() || createOptionMutation.isPending}
+              data-testid="button-add-voting-option"
+            >
+              {createOptionMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <>
+                  <Plus className="h-4 w-4 mr-1" />
+                  Add
+                </>
+              )}
+            </Button>
+          </form>
+        </CardContent>
+      )}
+    </Card>
+  );
+}
+
 interface AppliedTemplatesPanelProps {
   todoId: string;
   assignments: TodoTemplateAssignmentWithTemplate[];
@@ -1950,6 +2231,16 @@ export function AppliedTemplatesPanel({ todoId, assignments }: AppliedTemplatesP
           case 'content-creation-framework':
             return (
               <ContentCreationTemplate
+                key={assignment.id}
+                assignment={assignment}
+                todoId={todoId}
+                onUpdate={handleUpdate}
+                onRemove={handleRemove}
+              />
+            );
+          case 'voting':
+            return (
+              <VotingTemplate
                 key={assignment.id}
                 assignment={assignment}
                 todoId={todoId}
