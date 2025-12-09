@@ -14,7 +14,7 @@ import { z } from "zod";
 import { scrypt, randomBytes, timingSafeEqual, createHmac } from "crypto";
 import { promisify } from "util";
 import * as QRCode from "qrcode";
-import { sendInvitationEmail, sendRingChallengeEmail } from "./email";
+import { sendInvitationEmail, sendRingChallengeEmail, sendTeamAddedEmail } from "./email";
 import { notifyFollowers } from "./follower-notifications";
 import { milestoneReminderScheduler } from "./milestone-reminder-scheduler";
 import { metricReminderScheduler } from "./metric-reminder-scheduler";
@@ -977,6 +977,29 @@ export function registerRoutes(app: Express): Server {
         teamId,
         userId,
       });
+      
+      // Send email notification to the added user (respecting their email preferences)
+      if (userToAdd.emailNotificationsEnabled !== false && userToAdd.username) {
+        const company = await storage.getCompany(currentUser.companyId);
+        const appUrl = `${req.protocol}://${req.get('host')}`;
+        
+        try {
+          await sendTeamAddedEmail(
+            userToAdd.username,
+            userToAdd.name || 'Team Member',
+            team.name,
+            currentUser.name || 'A team admin',
+            company?.name || 'Your Organization',
+            appUrl
+          );
+          console.log(`📧 Team added email sent to ${userToAdd.username} for team ${team.name}`);
+        } catch (emailError) {
+          console.error('Failed to send team added email:', emailError);
+          // Don't fail the request if email fails
+        }
+      } else {
+        console.log(`📧 Skipped team added email for ${userToAdd.username} - notifications disabled`);
+      }
       
       res.status(201).json({ message: "Member added successfully" });
     } catch (error) {

@@ -747,3 +747,105 @@ DayZero.TEAM`;
     html,
   });
 }
+
+export async function sendTeamAddedEmail(
+  userEmail: string,
+  userName: string,
+  teamName: string,
+  addedByName: string,
+  companyName: string,
+  appUrl: string
+): Promise<boolean> {
+  const subject = `You've been added to ${teamName} on DayZero.TEAM`;
+  
+  const htmlContent = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <style>
+            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+            .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+            .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; border-radius: 8px 8px 0 0; text-align: center; }
+            .header h1 { margin: 0; color: white; font-size: 24px; }
+            .content { padding: 30px; background-color: #f8f9fa; }
+            .highlight { 
+                background-color: white; 
+                padding: 20px; 
+                border-radius: 8px; 
+                margin: 20px 0;
+                border-left: 4px solid #667eea;
+            }
+            .button { 
+                display: inline-block; 
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                color: white; 
+                padding: 14px 28px; 
+                text-decoration: none; 
+                border-radius: 6px; 
+                margin: 20px 0;
+                font-weight: bold;
+            }
+            .footer { 
+                padding: 20px; 
+                text-align: center;
+                font-size: 12px; 
+                color: #666;
+                background-color: #f1f1f1;
+                border-radius: 0 0 8px 8px;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="header">
+                <h1>Welcome to the Team!</h1>
+            </div>
+            
+            <div class="content">
+                <p>Hi ${userName},</p>
+                
+                <p>Great news! <strong>${addedByName}</strong> has added you to the <strong>${teamName}</strong> team at ${companyName}.</p>
+                
+                <div class="highlight">
+                    <p style="margin: 0;"><strong>Team:</strong> ${teamName}</p>
+                    <p style="margin: 10px 0 0 0;"><strong>Organization:</strong> ${companyName}</p>
+                </div>
+                
+                <p>You now have access to all team resources, including:</p>
+                <ul>
+                    <li>Team goals and metrics</li>
+                    <li>Shared todos and projects</li>
+                    <li>Team meetings and discussions</li>
+                    <li>Scorecards and accountability tracking</li>
+                </ul>
+                
+                <div style="text-align: center;">
+                    <a href="${appUrl}" class="button">View Your Team</a>
+                </div>
+            </div>
+            
+            <div class="footer">
+                <p>This notification was sent by DayZero.TEAM</p>
+            </div>
+        </div>
+    </body>
+    </html>
+  `;
+  
+  const textContent = `Hi ${userName},
+
+Great news! ${addedByName} has added you to the ${teamName} team at ${companyName}.
+
+You now have access to all team resources, including team goals, shared todos, meetings, and scorecards.
+
+Visit ${appUrl} to view your team.
+
+- The DayZero.TEAM`;
+
+  return sendEmail({
+    to: userEmail,
+    subject,
+    html: htmlContent,
+    text: textContent,
+  });
+}
