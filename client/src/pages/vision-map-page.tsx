@@ -7,11 +7,12 @@ import Header from "@/components/layout/header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { Plus } from "lucide-react";
+import { Plus, Target } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { InsertVisionMap, VisionMap } from "@shared/schema";
 
@@ -22,6 +23,13 @@ export default function VisionMapPage() {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [newVisionMapName, setNewVisionMapName] = useState("");
   const [newVisionMapTeamId, setNewVisionMapTeamId] = useState<string | undefined>(undefined);
+  
+  const [isAddRockDialogOpen, setIsAddRockDialogOpen] = useState(false);
+  const [addRockQuarter, setAddRockQuarter] = useState<string>("Q1");
+  const [addRockYear, setAddRockYear] = useState<number>(new Date().getFullYear());
+  const [addRockYearLabel, setAddRockYearLabel] = useState<string>("Y1");
+  const [newRockTitle, setNewRockTitle] = useState("");
+  const [newRockDescription, setNewRockDescription] = useState("");
 
   const { data: visionMaps = [], isLoading: isLoadingVisionMaps } = useQuery<VisionMap[]>({
     queryKey: ["/api/vision-maps"],
@@ -98,6 +106,81 @@ export default function VisionMapPage() {
     createVisionMapMutation.mutate({
       name: newVisionMapName.trim(),
       teamId: newVisionMapTeamId || null,
+    });
+  };
+
+  const createRockMutation = useMutation({
+    mutationFn: async (data: { title: string; description?: string; dueDate: string; teamIds: string[] }) => {
+      const res = await apiRequest("POST", "/api/goals", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/vision-maps/quarterly-goals", String(addRockYear)] });
+      setIsAddRockDialogOpen(false);
+      setNewRockTitle("");
+      setNewRockDescription("");
+      toast({
+        title: "Success",
+        description: "Company rock added successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error?.message || "Failed to add company rock",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const openAddRockDialog = (quarter: string, year: number, yearLabel: string) => {
+    setAddRockQuarter(quarter);
+    setAddRockYear(year);
+    setAddRockYearLabel(yearLabel);
+    setNewRockTitle("");
+    setNewRockDescription("");
+    setIsAddRockDialogOpen(true);
+  };
+
+  const getQuarterEndDate = (quarter: string, year: number): string => {
+    const quarterEndMonths: Record<string, number> = {
+      Q1: 2, // March (0-indexed)
+      Q2: 5, // June
+      Q3: 8, // September
+      Q4: 11, // December
+    };
+    const month = quarterEndMonths[quarter] ?? 2;
+    const lastDay = new Date(year, month + 1, 0).getDate();
+    return new Date(year, month, lastDay).toISOString();
+  };
+
+  const handleAddRock = () => {
+    if (!newRockTitle.trim()) {
+      toast({
+        title: "Error",
+        description: "Please enter a title for the rock",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!selectedTeamId && (!teams || teams.length === 0)) {
+      toast({
+        title: "Error",
+        description: "No team available to assign the rock",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const teamId = selectedTeamId || teams?.[0]?.id;
+    if (!teamId) return;
+
+    createRockMutation.mutate({
+      title: newRockTitle.trim(),
+      description: newRockDescription.trim() || undefined,
+      dueDate: getQuarterEndDate(addRockQuarter, addRockYear),
+      teamIds: [teamId],
     });
   };
 
@@ -369,7 +452,17 @@ export default function VisionMapPage() {
                               </div>
                             </div>
                             <div className="space-y-4">
-                              <div className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">Company Rocks:</div>
+                              <div className="flex items-center justify-between mb-3">
+                                <div className="text-sm font-semibold text-gray-700 dark:text-gray-300">Company Rocks:</div>
+                                <button
+                                  onClick={() => openAddRockDialog(quarter, yearPlan.year, yearPlan.label)}
+                                  className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+                                  title="Add rock"
+                                  data-testid={`button-add-rock-${yearPlan.label}-${quarter}`}
+                                >
+                                  <Plus className="h-4 w-4" />
+                                </button>
+                              </div>
                               {(quarterlyGoalsByYear[yearPlan.label]?.[quarter as keyof QuarterlyGoalsData] || []).map((goal, goalIndex) => (
                                 <div key={goal.id} className="p-3 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-700 rounded">
                                   <div className="text-sm font-medium text-gray-800 dark:text-gray-100 mb-1">{goalIndex + 1}. {goal.title}</div>
@@ -386,7 +479,14 @@ export default function VisionMapPage() {
                                 </div>
                               ))}
                               {(quarterlyGoalsByYear[yearPlan.label]?.[quarter as keyof QuarterlyGoalsData] || []).length === 0 && (
-                                <div className="text-sm text-gray-500 dark:text-gray-400 italic">No company rocks assigned to this quarter</div>
+                                <div
+                                  onClick={() => openAddRockDialog(quarter, yearPlan.year, yearPlan.label)}
+                                  className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg cursor-pointer hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-50/50 dark:hover:bg-blue-900/20 transition-colors group"
+                                  data-testid={`empty-rocks-${yearPlan.label}-${quarter}`}
+                                >
+                                  <Target className="h-8 w-8 text-gray-400 dark:text-gray-500 group-hover:text-blue-500 dark:group-hover:text-blue-400 mb-2" />
+                                  <div className="text-sm text-gray-500 dark:text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-300">Click to add a rock</div>
+                                </div>
                               )}
                             </div>
                           </div>
@@ -431,7 +531,17 @@ export default function VisionMapPage() {
                                 </div>
                               </div>
                               <div className="space-y-4">
-                                <div className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">Company Rocks:</div>
+                                <div className="flex items-center justify-between mb-3">
+                                  <div className="text-sm font-semibold text-gray-700 dark:text-gray-300">Company Rocks:</div>
+                                  <button
+                                    onClick={() => openAddRockDialog(quarter, yearPlan.year, yearPlan.label)}
+                                    className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+                                    title="Add rock"
+                                    data-testid={`button-add-rock-mobile-${yearPlan.label}-${quarter}`}
+                                  >
+                                    <Plus className="h-4 w-4" />
+                                  </button>
+                                </div>
                                 {(quarterlyGoalsByYear[yearPlan.label]?.[quarter as keyof QuarterlyGoalsData] || []).map((goal, goalIndex) => (
                                   <div key={goal.id} className="p-3 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-700 rounded">
                                     <div className="text-sm font-medium text-gray-800 dark:text-gray-100 mb-1">{goalIndex + 1}. {goal.title}</div>
@@ -448,7 +558,14 @@ export default function VisionMapPage() {
                                   </div>
                                 ))}
                                 {(quarterlyGoalsByYear[yearPlan.label]?.[quarter as keyof QuarterlyGoalsData] || []).length === 0 && (
-                                  <div className="text-sm text-gray-500 dark:text-gray-400 italic">No company rocks assigned to this quarter</div>
+                                  <div
+                                    onClick={() => openAddRockDialog(quarter, yearPlan.year, yearPlan.label)}
+                                    className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg cursor-pointer hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-50/50 dark:hover:bg-blue-900/20 transition-colors group"
+                                    data-testid={`empty-rocks-mobile-${yearPlan.label}-${quarter}`}
+                                  >
+                                    <Target className="h-8 w-8 text-gray-400 dark:text-gray-500 group-hover:text-blue-500 dark:group-hover:text-blue-400 mb-2" />
+                                    <div className="text-sm text-gray-500 dark:text-gray-400 group-hover:text-blue-600 dark:group-hover:text-blue-300">Tap to add a rock</div>
+                                  </div>
                                 )}
                               </div>
                             </div>
@@ -537,6 +654,63 @@ export default function VisionMapPage() {
               data-testid="button-confirm-create"
             >
               {createVisionMapMutation.isPending ? "Creating..." : "Create Vision Map"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Rock Dialog */}
+      <Dialog open={isAddRockDialogOpen} onOpenChange={setIsAddRockDialogOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Target className="h-5 w-5 text-blue-600" />
+              Add Company Rock
+            </DialogTitle>
+            <DialogDescription>
+              Add a new rock (goal) for {addRockQuarter} {addRockYear} ({addRockYearLabel}).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="rock-title">Rock Title</Label>
+              <Input
+                id="rock-title"
+                placeholder="e.g., Launch new product, Increase revenue by 20%"
+                value={newRockTitle}
+                onChange={(e) => setNewRockTitle(e.target.value)}
+                data-testid="input-rock-title"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="rock-description">Description (optional)</Label>
+              <Textarea
+                id="rock-description"
+                placeholder="Describe the goal in more detail..."
+                value={newRockDescription}
+                onChange={(e) => setNewRockDescription(e.target.value)}
+                rows={3}
+                data-testid="input-rock-description"
+              />
+            </div>
+            <div className="text-sm text-gray-500 dark:text-gray-400">
+              <span className="font-medium">Due Date:</span> End of {addRockQuarter} {addRockYear}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setIsAddRockDialogOpen(false)}
+              data-testid="button-cancel-add-rock"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleAddRock}
+              disabled={createRockMutation.isPending}
+              data-testid="button-confirm-add-rock"
+            >
+              {createRockMutation.isPending ? "Adding..." : "Add Rock"}
             </Button>
           </DialogFooter>
         </DialogContent>
