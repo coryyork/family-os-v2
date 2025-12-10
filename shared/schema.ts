@@ -2380,6 +2380,24 @@ export const todoVotesRelations = relations(todoVotes, ({ one }) => ({
   }),
 }));
 
+// Public Votes Table (for anonymous/external voters on public polls)
+export const publicVotes = pgTable("public_votes", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  optionId: varchar("option_id").references(() => todoVotingOptions.id, { onDelete: "cascade" }).notNull(),
+  voterName: text("voter_name").notNull(),
+  voterHash: text("voter_hash").notNull(), // Hash of normalized voter name + token to prevent duplicate votes
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  uniquePublicVote: unique().on(table.optionId, table.voterHash), // Each voter can only vote once per option
+}));
+
+export const publicVotesRelations = relations(publicVotes, ({ one }) => ({
+  option: one(todoVotingOptions, {
+    fields: [publicVotes.optionId],
+    references: [todoVotingOptions.id],
+  }),
+}));
+
 // Voting Schemas and Types
 export const insertTodoVotingOptionSchema = createInsertSchema(todoVotingOptions).omit({
   id: true,
@@ -2391,10 +2409,17 @@ export const insertTodoVoteSchema = createInsertSchema(todoVotes).omit({
   createdAt: true,
 });
 
+export const insertPublicVoteSchema = createInsertSchema(publicVotes).omit({
+  id: true,
+  createdAt: true,
+});
+
 export type TodoVotingOption = typeof todoVotingOptions.$inferSelect;
 export type InsertTodoVotingOption = z.infer<typeof insertTodoVotingOptionSchema>;
 export type TodoVote = typeof todoVotes.$inferSelect;
 export type InsertTodoVote = z.infer<typeof insertTodoVoteSchema>;
+export type PublicVote = typeof publicVotes.$inferSelect;
+export type InsertPublicVote = z.infer<typeof insertPublicVoteSchema>;
 
 // Extended type for voting options with author and vote count
 export type TodoVotingOptionWithDetails = TodoVotingOption & {
