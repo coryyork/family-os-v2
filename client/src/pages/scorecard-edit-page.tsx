@@ -10,7 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowLeft, Plus, Trash2, Target, TrendingUp, Calendar, Hash, Percent, DollarSign, Clock, CheckCircle, ListPlus, Library } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Target, TrendingUp, Calendar, Hash, Percent, DollarSign, Clock, CheckCircle, ListPlus, Library, Lock, Users } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import { Scorecard, ScorecardLineItem, ScorecardLineItemAssignment, ScorecardEntry } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/use-auth";
@@ -45,6 +46,7 @@ export default function ScorecardEditPage() {
     orientation: "above",
     showInReports: true,
     isActive: true,
+    privateToTeam: false,
   });
   
   // Generate last 10 days
@@ -63,9 +65,9 @@ export default function ScorecardEditPage() {
     enabled: !!scorecardId,
   });
 
-  // Fetch user's line items
-  const { data: availableLineItems, isLoading: lineItemsLoading } = useQuery<ScorecardLineItem[]>({
-    queryKey: [`/api/users/${user?.id}/scorecard-line-items`],
+  // Fetch all accessible line items from the company (respects privateToTeam flag)
+  const { data: availableLineItems, isLoading: lineItemsLoading } = useQuery<(ScorecardLineItem & { teamName?: string })[]>({
+    queryKey: ['/api/company/accessible-scorecard-line-items'],
     enabled: !!user?.id,
   });
 
@@ -99,7 +101,7 @@ export default function ScorecardEditPage() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/users/${user?.id}/scorecard-line-items`] });
+      queryClient.invalidateQueries({ queryKey: ['/api/company/accessible-scorecard-line-items'] });
       queryClient.invalidateQueries({ queryKey: [`/api/scorecards/${scorecardId}/assignments`] });
       setNewLineItem({
         name: "",
@@ -109,6 +111,7 @@ export default function ScorecardEditPage() {
         orientation: "above",
         showInReports: true,
         isActive: true,
+        privateToTeam: false,
       });
       setShowAddLineItems(false);
       toast({ title: "Measurable created and added successfully" });
@@ -192,10 +195,22 @@ export default function ScorecardEditPage() {
     }
   };
 
+  // Filter line items by: search query, not already assigned, and matching period
   const filteredLineItems = availableLineItems?.filter(item => 
     item.title?.toLowerCase().includes(searchQuery.toLowerCase()) &&
-    !assignments?.some(a => a.lineItemId === item.id)
+    !assignments?.some(a => a.lineItemId === item.id) &&
+    item.periodInterval === scorecard?.period // Only show metrics with matching frequency
   );
+  
+  // Group filtered line items by team for better organization
+  const groupedLineItems = filteredLineItems?.reduce((groups, item) => {
+    const teamName = (item as any).teamName || 'No Team';
+    if (!groups[teamName]) {
+      groups[teamName] = [];
+    }
+    groups[teamName].push(item);
+    return groups;
+  }, {} as Record<string, typeof filteredLineItems>);
 
   const toggleLineItemSelection = (itemId: string) => {
     setSelectedLineItems(prev => 
@@ -216,7 +231,18 @@ export default function ScorecardEditPage() {
       toast({ title: "Name is required", variant: "destructive" });
       return;
     }
-    createAndAddLineItemMutation.mutate(newLineItem);
+    // Include the periodInterval from the scorecard and team info
+    const lineItemData = {
+      title: newLineItem.name,
+      description: newLineItem.description,
+      unitType: newLineItem.unit,
+      goalValue: newLineItem.goal,
+      orientationRule: newLineItem.orientation === "above" ? "greater_than_or_equal" : "less_than_or_equal",
+      periodInterval: scorecard?.period, // Match the scorecard frequency
+      teamId: scorecard?.teamId, // Associate with the scorecard's team
+      privateToTeam: newLineItem.privateToTeam,
+    };
+    createAndAddLineItemMutation.mutate(lineItemData as any);
   };
 
   if (scorecardLoading) {
@@ -464,50 +490,69 @@ export default function ScorecardEditPage() {
                     </TabsList>
                     
                     <TabsContent value="existing" className="space-y-4">
-                      <Input
-                        placeholder="Search existing measurables..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                      />
+                      <div className="space-y-2">
+                        <Input
+                          placeholder="Search existing measurables..."
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          Showing {scorecard.period} measurables from all accessible teams
+                        </p>
+                      </div>
                       
-                      {filteredLineItems && filteredLineItems.length > 0 ? (
-                        <div className="space-y-2 max-h-96 overflow-y-auto">
-                          {filteredLineItems.map((item) => (
-                            <div 
-                              key={item.id}
-                              className={`flex items-center space-x-3 p-3 rounded-lg border cursor-pointer transition-colors ${
-                                selectedLineItems.includes(item.id) 
-                                  ? "bg-primary/10 border-primary" 
-                                  : "hover:bg-muted/50"
-                              }`}
-                              onClick={() => toggleLineItemSelection(item.id)}
-                            >
-                              <Checkbox
-                                checked={selectedLineItems.includes(item.id)}
-                                onCheckedChange={() => toggleLineItemSelection(item.id)}
-                                onClick={(e) => e.stopPropagation()}
-                              />
-                              <div className="flex-1">
-                                <div className="flex items-center space-x-2">
-                                  {getUnitIcon(item.unitType || 'number')}
-                                  <span className="font-medium">{item.title}</span>
-                                </div>
-                                {item.description && (
-                                  <p className="text-sm text-muted-foreground mt-1">
-                                    {item.description}
-                                  </p>
-                                )}
-                                <div className="flex items-center space-x-3 mt-1">
-                                  <Badge variant="outline" className="text-xs">
-                                    {item.unitType}
-                                  </Badge>
-                                  {item.goalValue && (
-                                    <span className="text-xs text-muted-foreground">
-                                      Goal: {item.goalValue}
-                                    </span>
-                                  )}
-                                </div>
+                      {groupedLineItems && Object.keys(groupedLineItems).length > 0 ? (
+                        <div className="space-y-4 max-h-96 overflow-y-auto">
+                          {Object.entries(groupedLineItems).map(([teamName, items]) => (
+                            <div key={teamName} className="space-y-2">
+                              <div className="flex items-center space-x-2 text-sm font-medium text-muted-foreground">
+                                <Users className="h-4 w-4" />
+                                <span>{teamName}</span>
+                                <Badge variant="secondary" className="text-xs">
+                                  {items?.length || 0}
+                                </Badge>
                               </div>
+                              {items?.map((item) => (
+                                <div 
+                                  key={item.id}
+                                  className={`flex items-center space-x-3 p-3 rounded-lg border cursor-pointer transition-colors ml-4 ${
+                                    selectedLineItems.includes(item.id) 
+                                      ? "bg-primary/10 border-primary" 
+                                      : "hover:bg-muted/50"
+                                  }`}
+                                  onClick={() => toggleLineItemSelection(item.id)}
+                                >
+                                  <Checkbox
+                                    checked={selectedLineItems.includes(item.id)}
+                                    onCheckedChange={() => toggleLineItemSelection(item.id)}
+                                    onClick={(e) => e.stopPropagation()}
+                                  />
+                                  <div className="flex-1">
+                                    <div className="flex items-center space-x-2">
+                                      {getUnitIcon(item.unitType || 'number')}
+                                      <span className="font-medium">{item.title}</span>
+                                      {item.privateToTeam && (
+                                        <Lock className="h-3 w-3 text-muted-foreground" title="Private to team" />
+                                      )}
+                                    </div>
+                                    {item.description && (
+                                      <p className="text-sm text-muted-foreground mt-1">
+                                        {item.description}
+                                      </p>
+                                    )}
+                                    <div className="flex items-center space-x-3 mt-1">
+                                      <Badge variant="outline" className="text-xs">
+                                        {item.unitType}
+                                      </Badge>
+                                      {item.goalValue && (
+                                        <span className="text-xs text-muted-foreground">
+                                          Goal: {item.goalValue}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
                             </div>
                           ))}
                         </div>
@@ -516,7 +561,7 @@ export default function ScorecardEditPage() {
                           <p className="text-muted-foreground">
                             {searchQuery 
                               ? "No measurables found matching your search" 
-                              : "No existing measurables available. Try creating a new one."}
+                              : `No ${scorecard.period} measurables available. Try creating a new one.`}
                           </p>
                         </div>
                       )}
@@ -618,6 +663,23 @@ export default function ScorecardEditPage() {
                           </Select>
                         </div>
                         
+                        <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
+                          <div className="space-y-0.5">
+                            <div className="flex items-center space-x-2">
+                              <Lock className="h-4 w-4 text-muted-foreground" />
+                              <Label htmlFor="privateToTeam" className="font-medium">Private to Team</Label>
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                              When enabled, this metric can only be added to the team's scorecard
+                            </p>
+                          </div>
+                          <Switch
+                            id="privateToTeam"
+                            checked={newLineItem.privateToTeam}
+                            onCheckedChange={(checked) => setNewLineItem({ ...newLineItem, privateToTeam: checked })}
+                          />
+                        </div>
+                        
                         <div className="flex justify-end space-x-2 pt-4 border-t">
                           <Button
                             variant="outline"
@@ -630,6 +692,7 @@ export default function ScorecardEditPage() {
                                 orientation: "above",
                                 showInReports: true,
                                 isActive: true,
+                                privateToTeam: false,
                               });
                               setShowAddLineItems(false);
                             }}

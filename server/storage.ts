@@ -4934,15 +4934,17 @@ export class DatabaseStorage implements IStorage {
           name: users.name,
           email: users.username,
         },
+        teamName: teams.name,
       })
       .from(scorecardLineItems)
       .leftJoin(users, eq(scorecardLineItems.ownerId, users.id))
+      .leftJoin(teams, eq(scorecardLineItems.teamId, teams.id))
       .where(or(...conditions))
       .orderBy(desc(scorecardLineItems.createdAt));
     
     // For each line item, get the latest entry and scorecard assignments
     const lineItemsWithEntries = await Promise.all(
-      lineItemsWithOwner.map(async ({ lineItem, owner }) => {
+      lineItemsWithOwner.map(async ({ lineItem, owner, teamName }) => {
         const latestEntry = await db
           .select()
           .from(scorecardEntries)
@@ -4962,6 +4964,7 @@ export class DatabaseStorage implements IStorage {
           latestEntry: latestEntry || undefined,
           owner: owner || undefined,
           scorecardIds: assignments.map(a => a.scorecardId),
+          teamName: teamName || undefined,
         };
       })
     );
