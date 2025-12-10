@@ -117,8 +117,8 @@ const GOAL_STATUS_OPTIONS = [
   { value: 'cancelled', label: 'Cancelled', color: 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300' },
 ];
 
-// Compact Milestone Tracker Component
-function CompactMilestoneTracker({ milestones }: { milestones: GoalMilestone[] }) {
+// Compact Milestone Tracker Component with detailed info
+function CompactMilestoneTracker({ milestones, teamMembers = [] }: { milestones: GoalMilestone[]; teamMembers?: UserType[] }) {
   if (!milestones || milestones.length === 0) {
     return null;
   }
@@ -131,9 +131,19 @@ function CompactMilestoneTracker({ milestones }: { milestones: GoalMilestone[] }
     return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
   });
 
+  const getUserInitials = (name: string | null | undefined) => {
+    if (!name) return '?';
+    return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  };
+
+  const getOwner = (assigneeId: string | null | undefined) => {
+    if (!assigneeId) return null;
+    return teamMembers.find(m => m.id === assigneeId);
+  };
+
   return (
     <div className="mt-3 p-3 bg-gradient-to-r from-purple-50/50 to-cyan-50/50 dark:from-purple-950/20 dark:to-cyan-950/20 rounded-lg border border-purple-100 dark:border-purple-900/30">
-      <div className="flex items-center justify-between mb-2">
+      <div className="flex items-center justify-between mb-3">
         <span className="text-xs font-medium text-purple-700 dark:text-purple-300">
           Milestones: {completedCount} of {milestones.length}
         </span>
@@ -141,32 +151,94 @@ function CompactMilestoneTracker({ milestones }: { milestones: GoalMilestone[] }
           {Math.round((completedCount / milestones.length) * 100)}% complete
         </span>
       </div>
-      <div className="flex items-center gap-1">
-        {sortedMilestones.map((milestone, index) => (
-          <div key={milestone.id} className="flex items-center">
+      
+      {/* Detailed milestone list */}
+      <div className="space-y-2">
+        {sortedMilestones.map((milestone) => {
+          const owner = getOwner(milestone.assigneeId);
+          const isOverdue = milestone.dueDate && !milestone.completed && new Date(milestone.dueDate) < new Date();
+          
+          return (
             <div 
-              className={`w-5 h-5 rounded-full flex items-center justify-center transition-all ${
+              key={milestone.id} 
+              className={`flex items-start gap-3 p-2 rounded-lg transition-all ${
                 milestone.completed 
-                  ? 'bg-green-500 text-white' 
-                  : 'bg-gray-200 dark:bg-gray-700 text-gray-400'
+                  ? 'bg-green-50/50 dark:bg-green-950/20 border border-green-200/50 dark:border-green-800/30' 
+                  : isOverdue
+                  ? 'bg-red-50/50 dark:bg-red-950/20 border border-red-200/50 dark:border-red-800/30'
+                  : 'bg-white/50 dark:bg-gray-800/30 border border-gray-200/50 dark:border-gray-700/30'
               }`}
-              title={milestone.title}
             >
-              {milestone.completed ? (
-                <CheckCircle2 className="h-3 w-3" />
-              ) : (
-                <Circle className="h-2.5 w-2.5" />
-              )}
+              {/* Status indicator */}
+              <div 
+                className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5 ${
+                  milestone.completed 
+                    ? 'bg-green-500 text-white' 
+                    : isOverdue
+                    ? 'bg-red-500 text-white'
+                    : 'bg-gray-200 dark:bg-gray-700 text-gray-400'
+                }`}
+              >
+                {milestone.completed ? (
+                  <CheckCircle2 className="h-3 w-3" />
+                ) : (
+                  <Circle className="h-2.5 w-2.5" />
+                )}
+              </div>
+              
+              {/* Milestone details */}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex-1 min-w-0">
+                    <p className={`text-sm font-medium leading-tight ${
+                      milestone.completed ? 'text-muted-foreground line-through' : 'text-foreground'
+                    }`}>
+                      {milestone.title}
+                    </p>
+                    {milestone.description && (
+                      <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
+                        {milestone.description}
+                      </p>
+                    )}
+                  </div>
+                  
+                  {/* Owner avatar */}
+                  {owner && (
+                    <Avatar className="h-6 w-6 flex-shrink-0">
+                      <AvatarImage src={`/api/avatar/${owner.id}`} alt={owner.name || ''} />
+                      <AvatarFallback className="text-[10px] bg-primary/10 text-primary">
+                        {getUserInitials(owner.name)}
+                      </AvatarFallback>
+                    </Avatar>
+                  )}
+                </div>
+                
+                {/* Due date and owner name */}
+                <div className="flex items-center gap-3 mt-1.5">
+                  {milestone.dueDate && (
+                    <div className={`flex items-center gap-1 text-xs ${
+                      isOverdue && !milestone.completed
+                        ? 'text-red-600 dark:text-red-400 font-medium' 
+                        : 'text-muted-foreground'
+                    }`}>
+                      <Calendar className="h-3 w-3" />
+                      <span>
+                        {isOverdue && !milestone.completed ? 'Overdue: ' : 'Due '}
+                        {format(new Date(milestone.dueDate), 'MMM d, yyyy')}
+                      </span>
+                    </div>
+                  )}
+                  {owner && (
+                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <User className="h-3 w-3" />
+                      <span>{owner.name}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
-            {index < sortedMilestones.length - 1 && (
-              <div className={`w-4 h-0.5 mx-0.5 ${
-                milestone.completed 
-                  ? 'bg-gradient-to-r from-green-400 to-purple-400' 
-                  : 'bg-gray-200 dark:bg-gray-700'
-              }`} />
-            )}
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -422,7 +494,7 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
                                       </div>
                                     </CollapsibleTrigger>
                                     <CollapsibleContent>
-                                      <CompactMilestoneTracker milestones={goal.milestones || []} />
+                                      <CompactMilestoneTracker milestones={goal.milestones || []} teamMembers={teamMembers} />
                                     </CollapsibleContent>
                                   </Collapsible>
                                 )}
@@ -530,7 +602,7 @@ function GoalsSection({ goals, stats, teamMembers, teamId }: {
                                     </div>
                                   </CollapsibleTrigger>
                                   <CollapsibleContent>
-                                    <CompactMilestoneTracker milestones={goal.milestones || []} />
+                                    <CompactMilestoneTracker milestones={goal.milestones || []} teamMembers={teamMembers} />
                                   </CollapsibleContent>
                                 </Collapsible>
                               )}
