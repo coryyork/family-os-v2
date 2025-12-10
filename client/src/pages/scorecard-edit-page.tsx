@@ -196,11 +196,12 @@ export default function ScorecardEditPage() {
   };
 
   // Filter line items by: search query, not already assigned, and matching period
-  const filteredLineItems = availableLineItems?.filter(item => 
-    item.title?.toLowerCase().includes(searchQuery.toLowerCase()) &&
-    !assignments?.some(a => a.lineItemId === item.id) &&
-    item.periodInterval === scorecard?.period // Only show metrics with matching frequency
-  );
+  const filteredLineItems = availableLineItems?.filter(item => {
+    const titleMatch = !searchQuery || (item.title && item.title.toLowerCase().includes(searchQuery.toLowerCase()));
+    const notAssigned = !assignments?.some(a => a.lineItemId === item.id);
+    const periodMatch = item.periodInterval === scorecard?.period;
+    return titleMatch && notAssigned && periodMatch;
+  });
   
   // Group filtered line items by team for better organization
   const groupedLineItems = filteredLineItems?.reduce((groups, item) => {
