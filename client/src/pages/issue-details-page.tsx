@@ -816,6 +816,38 @@ export default function IssueDetailsPage() {
     },
   });
 
+  // Update issue title mutation
+  const updateIssueTitleMutation = useMutation({
+    mutationFn: async ({ title }: { title: string }) => {
+      const res = await apiRequest("PATCH", `/api/issues/${issueId}`, { title });
+      return await res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/issues", issueId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/teams", issue?.teamId, "issues"] });
+      setIsEditingTitle(false);
+      setEditedTitle(data.title || "");
+      toast({
+        title: "Success",
+        description: "Issue title updated successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update issue title",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Sync editedTitle when issue data changes (e.g. after refetch)
+  useEffect(() => {
+    if (issue?.title !== undefined && !isEditingTitle) {
+      setEditedTitle(issue.title || "");
+    }
+  }, [issue?.title, isEditingTitle]);
+
   // Sync editedDescription when issue data changes (e.g. after refetch)
   useEffect(() => {
     if (issue?.description !== undefined && !isEditingDescription) {
@@ -1146,9 +1178,98 @@ export default function IssueDetailsPage() {
               <div className="mb-6">
                 <div className="flex items-start gap-3 mb-2">
                   <Bug className="h-8 w-8 text-red-500 mt-1" />
-                  <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100" data-testid="text-issue-title">
-                    {issue.title}
-                  </h1>
+                  {isEditingTitle ? (
+                    <div className="flex-1 space-y-3">
+                      <Input
+                        value={editedTitle}
+                        onChange={(e) => setEditedTitle(e.target.value)}
+                        placeholder="Issue title..."
+                        className="text-2xl font-bold h-12"
+                        autoFocus
+                        data-testid="input-issue-title"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            const trimmedTitle = editedTitle.trim();
+                            if (trimmedTitle.length === 0) {
+                              toast({
+                                title: "Title required",
+                                description: "Please provide a title for the issue.",
+                                variant: "destructive",
+                              });
+                              return;
+                            }
+                            if (trimmedTitle === (issue.title || "").trim()) {
+                              setIsEditingTitle(false);
+                              return;
+                            }
+                            updateIssueTitleMutation.mutate({ title: trimmedTitle });
+                          }
+                          if (e.key === 'Escape') {
+                            setIsEditingTitle(false);
+                            setEditedTitle(issue.title || "");
+                          }
+                        }}
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            const trimmedTitle = editedTitle.trim();
+                            if (trimmedTitle.length === 0) {
+                              toast({
+                                title: "Title required",
+                                description: "Please provide a title for the issue.",
+                                variant: "destructive",
+                              });
+                              return;
+                            }
+                            if (trimmedTitle === (issue.title || "").trim()) {
+                              setIsEditingTitle(false);
+                              return;
+                            }
+                            updateIssueTitleMutation.mutate({ title: trimmedTitle });
+                          }}
+                          disabled={updateIssueTitleMutation.isPending}
+                          data-testid="button-save-title"
+                        >
+                          {updateIssueTitleMutation.isPending ? (
+                            <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                          ) : (
+                            <Save className="h-4 w-4 mr-2" />
+                          )}
+                          Save
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setIsEditingTitle(false);
+                            setEditedTitle(issue.title || "");
+                          }}
+                          disabled={updateIssueTitleMutation.isPending}
+                          data-testid="button-cancel-title"
+                        >
+                          <X className="h-4 w-4 mr-2" />
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div 
+                      className="group flex items-center gap-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 rounded-lg px-2 py-1 -mx-2 transition-colors flex-1"
+                      onClick={() => {
+                        setEditedTitle(issue.title || "");
+                        setIsEditingTitle(true);
+                      }}
+                      data-testid="text-issue-title"
+                    >
+                      <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">
+                        {issue.title}
+                      </h1>
+                      <Edit className="h-5 w-5 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
+                    </div>
+                  )}
                 </div>
                 <div className="ml-11">
                   {isEditingDescription ? (
