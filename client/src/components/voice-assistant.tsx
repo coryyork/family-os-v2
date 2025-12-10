@@ -52,8 +52,24 @@ export function VoiceAssistant() {
   // Store user ID in a ref to avoid effect re-runs when user object changes but ID stays the same
   const userIdRef = useRef<string | null>(null);
   
+  // Track previous values for debugging
+  const prevVoiceEnabledRef = useRef<boolean | null>(null);
+  
   useEffect(() => {
     const currentUserId = user?.id || null;
+    
+    // Debug: Log when effect runs and why
+    console.log('🔍 Voice effect running:', {
+      isVoiceEnabled,
+      prevVoiceEnabled: prevVoiceEnabledRef.current,
+      currentUserId,
+      prevUserId: userIdRef.current,
+      wsState: wsRef.current?.readyState,
+      voiceEnabledChanged: prevVoiceEnabledRef.current !== null && prevVoiceEnabledRef.current !== isVoiceEnabled,
+      userIdChanged: userIdRef.current !== null && userIdRef.current !== currentUserId
+    });
+    
+    prevVoiceEnabledRef.current = isVoiceEnabled;
     
     // Skip if user ID hasn't actually changed (prevents cleanup on user object reference changes)
     if (userIdRef.current === currentUserId && wsRef.current?.readyState === WebSocket.OPEN) {
@@ -393,6 +409,12 @@ export function VoiceAssistant() {
           console.log('✅ Session ready - enabling audio input in 200ms...');
           // Reset reconnection attempts on successful session
           reconnectAttemptRef.current = 0;
+          // Clear any pending reconnection timeout since session is now healthy
+          if (reconnectTimeoutRef.current) {
+            console.log('🔄 Clearing reconnection timeout - session healthy');
+            clearTimeout(reconnectTimeoutRef.current);
+            reconnectTimeoutRef.current = null;
+          }
           setTimeout(() => {
             sessionReadyRef.current = true;
             console.log('🎤 Audio input now enabled');
