@@ -1164,6 +1164,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
             sensors={sensors}
             collisionDetection={closestCenter}
             onDragEnd={handleDragEnd}
+            autoScroll={false}
           >
             <SortableContext
               items={selectedMembers.map(m => m.id)}
