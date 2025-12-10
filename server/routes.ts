@@ -3647,13 +3647,8 @@ export function registerRoutes(app: Express): Server {
         mentionedUserIds
       });
       
-      // Create an activity for the comment
-      await storage.createTodoActivity({
-        todoId,
-        userId: req.user!.id,
-        action: 'commented',
-        changes: JSON.stringify({ comment: content })
-      });
+      // Note: We no longer create a separate activity entry for comments
+      // since the comment itself appears in the activity feed, avoiding duplicate entries
       
       // Send notifications to mentioned users
       if (mentionedUserIds.length > 0) {
@@ -4663,13 +4658,8 @@ export function registerRoutes(app: Express): Server {
         mentionedUserIds
       });
       
-      // Create an activity for the comment
-      await storage.createIssueActivity({
-        issueId,
-        userId: req.user!.id,
-        action: 'commented',
-        changes: JSON.stringify({ comment: content })
-      });
+      // Note: We no longer create a separate activity entry for comments
+      // since the comment itself appears in the activity feed, avoiding duplicate entries
       
       // Send notifications to mentioned users
       if (mentionedUserIds.length > 0) {
