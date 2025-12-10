@@ -40,6 +40,7 @@ export default function VisionMapPage() {
   const [newRockDescription, setNewRockDescription] = useState("");
   
   const [visionStartYear, setVisionStartYear] = useState<number>(new Date().getFullYear());
+  const startYearInitializedRef = useRef(false); // Track if we've loaded from DB
 
   // 3-Year Vision state management
   const [threeYearData, setThreeYearData] = useState<ThreeYearPlanData>({
@@ -100,6 +101,12 @@ export default function VisionMapPage() {
             }
           }
         }
+        
+        // Load saved start year from Y1 annual (only on first load)
+        if (annual.label === "y1" && annual.year && !startYearInitializedRef.current) {
+          setVisionStartYear(annual.year);
+          startYearInitializedRef.current = true;
+        }
       });
       
       setThreeYearData(newData);
@@ -159,6 +166,77 @@ export default function VisionMapPage() {
       }
     }, 1500); // Save after 1.5 seconds of no typing
   }, [activeVisionMapId, save3YearMutation]);
+
+  // Save start year mutation - updates the year field on annuals
+  const saveStartYearMutation = useMutation({
+    mutationFn: async (startYear: number) => {
+      if (!activeVisionMapId || !visionMapDetails?.annuals) {
+        throw new Error("No vision map available");
+      }
+      
+      // Update each annual's year field based on the start year
+      const updates = visionMapDetails.annuals.map(async (annual, index) => {
+        let year: number | null = null;
+        if (annual.label === "y1") year = startYear;
+        else if (annual.label === "y2") year = startYear + 1;
+        else if (annual.label === "y3") year = startYear + 2;
+        // 'today' stays null
+        
+        return apiRequest("PATCH", `/api/vision-maps/annuals/${annual.id}`, { year });
+      });
+      
+      await Promise.all(updates);
+    },
+    onSuccess: () => {
+      setLastSaved(new Date());
+      queryClient.invalidateQueries({ queryKey: ["/api/vision-maps", activeVisionMapId] });
+      toast({
+        title: "Saved",
+        description: "Vision map start year updated successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Save failed",
+        description: error?.message || "Failed to save start year",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Combined save handler for the Save Changes button
+  const handleSaveChanges = useCallback(() => {
+    if (!activeVisionMapId) {
+      toast({
+        title: "No vision map",
+        description: "Please create a vision map first",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    setIsSaving(true);
+    
+    // Save both the 3-year data and the start year
+    Promise.all([
+      save3YearMutation.mutateAsync(threeYearData),
+      saveStartYearMutation.mutateAsync(visionStartYear),
+    ]).then(() => {
+      setLastSaved(new Date());
+      toast({
+        title: "Saved",
+        description: "All changes saved successfully",
+      });
+    }).catch((error) => {
+      toast({
+        title: "Save failed",
+        description: error?.message || "Failed to save changes",
+        variant: "destructive",
+      });
+    }).finally(() => {
+      setIsSaving(false);
+    });
+  }, [activeVisionMapId, threeYearData, visionStartYear, save3YearMutation, saveStartYearMutation, toast]);
 
   // Update field handler
   const updateThreeYearField = useCallback((
@@ -818,8 +896,20 @@ export default function VisionMapPage() {
                 <Plus className="h-4 w-4 mr-2" />
                 New Vision Map
               </Button>
-              <Button className="w-full sm:w-auto">
-                Save Changes
+              <Button 
+                className="w-full sm:w-auto"
+                onClick={handleSaveChanges}
+                disabled={isSaving || !activeVisionMapId}
+                data-testid="button-save-changes"
+              >
+                {isSaving ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  "Save Changes"
+                )}
               </Button>
               <Button variant="outline" className="w-full sm:w-auto">
                 Print
