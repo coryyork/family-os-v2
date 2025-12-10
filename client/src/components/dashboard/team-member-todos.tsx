@@ -1,11 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck, Plus, Send, Clock, AlertCircle, Users, ExternalLink, ChevronDown, ChevronUp } from "lucide-react";
+import { Settings, User, Calendar, CheckCircle2, Circle, Target, FolderOpen, AlertTriangle, TrendingUp, Zap, Cpu, Activity, CheckCheck, Plus, Send, Clock, AlertCircle, Users, ExternalLink, ChevronDown, ChevronUp, GripVertical } from "lucide-react";
 import { format, isToday, isYesterday, formatDistanceToNow, startOfDay, endOfDay, parseISO, isBefore, isSameDay } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import type { Todo, User as UserType, TeamMember, DashboardPreferences } from "@shared/schema";
@@ -18,6 +18,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
+import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from "@dnd-kit/core";
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, rectSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 
 type TeammateWithStats = UserType & {
   stats: {
@@ -85,16 +88,16 @@ const UserGoals = ({ userId }: { userId: string }) => {
   return (
     <div className="space-y-2">
       {(Array.isArray(userGoals) ? userGoals.slice(0, 3) : []).map((goal: any) => (
-        <div key={goal.id} className="flex items-center justify-between p-2 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors">
+        <div key={goal.id} className="flex items-start gap-2 p-2 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors">
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-medium truncate">{goal.title}</p>
+            <p className="text-xs font-medium leading-tight line-clamp-2">{goal.title}</p>
             {goal.dueDate && (
               <p className="text-[10px] text-muted-foreground mt-0.5">
                 Due: {format(new Date(goal.dueDate), "MMM d, yyyy")}
               </p>
             )}
           </div>
-          <Badge className={`text-[10px] px-2 py-0.5 ${getStatusColor(goal.status)}`}>
+          <Badge className={`text-[10px] px-2 py-0.5 flex-shrink-0 ${getStatusColor(goal.status)}`}>
             {getStatusLabel(goal.status)}
           </Badge>
         </div>
@@ -103,6 +106,132 @@ const UserGoals = ({ userId }: { userId: string }) => {
         <p className="text-[10px] text-muted-foreground text-center">+{userGoals.length - 3} more goals</p>
       )}
     </div>
+  );
+};
+
+// UserIssues component
+const UserIssues = ({ userId }: { userId: string }) => {
+  const { data: userIssues, isLoading } = useQuery({
+    queryKey: [`/api/users/${userId}/issues`],
+    enabled: !!userId,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  if (isLoading) {
+    return <div className="text-xs text-muted-foreground">Loading issues...</div>;
+  }
+
+  // Filter to only show open issues (not resolved or cancelled)
+  const openIssues = (userIssues || []).filter((issue: any) => 
+    issue.status !== 'resolved' && issue.status !== 'cancelled'
+  );
+
+  if (!openIssues || openIssues.length === 0) {
+    return <div className="text-xs text-muted-foreground italic">No open issues</div>;
+  }
+
+  const getPriorityColor = (priority: string) => {
+    switch (priority) {
+      case 'critical': return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300';
+      case 'high': return 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-300';
+      case 'medium': return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300';
+      case 'low': return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300';
+      default: return 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300';
+    }
+  };
+
+  const getPriorityLabel = (priority: string) => {
+    switch (priority) {
+      case 'critical': return 'Critical';
+      case 'high': return 'High';
+      case 'medium': return 'Medium';
+      case 'low': return 'Low';
+      default: return priority;
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      {openIssues.slice(0, 3).map((issue: any) => (
+        <div key={issue.id} className="flex items-start gap-2 p-2 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors">
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-medium leading-tight line-clamp-2">{issue.title}</p>
+            {issue.teamName && (
+              <p className="text-[10px] text-muted-foreground mt-0.5">
+                {issue.teamName}
+              </p>
+            )}
+          </div>
+          <Badge className={`text-[10px] px-2 py-0.5 flex-shrink-0 ${getPriorityColor(issue.priority)}`}>
+            {getPriorityLabel(issue.priority)}
+          </Badge>
+        </div>
+      ))}
+      {openIssues.length > 3 && (
+        <p className="text-[10px] text-muted-foreground text-center">+{openIssues.length - 3} more issues</p>
+      )}
+    </div>
+  );
+};
+
+// Sortable Member Card wrapper component
+interface SortableMemberCardProps {
+  id: string;
+  children: React.ReactNode;
+  memberName: string;
+  avatarUrl: string;
+  ringsNode: React.ReactNode;
+}
+
+const SortableMemberCard = ({ id, children, memberName, avatarUrl, ringsNode }: SortableMemberCardProps) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+    zIndex: isDragging ? 1000 : 1,
+  };
+
+  return (
+    <Card 
+      ref={setNodeRef} 
+      style={style} 
+      className={`p-4 hover:shadow-lg transition-shadow ${isDragging ? 'shadow-xl ring-2 ring-primary' : ''}`} 
+      data-testid={`player-card-${id}`}
+    >
+      {/* Profile Header with integrated drag handle */}
+      <div className="flex items-center gap-2 mb-4">
+        <div
+          {...attributes}
+          {...listeners}
+          className="cursor-grab active:cursor-grabbing p-1 rounded hover:bg-muted/50 transition-colors flex-shrink-0"
+          data-testid={`drag-handle-${id}`}
+        >
+          <GripVertical className="h-4 w-4 text-muted-foreground" />
+        </div>
+        <Avatar className="h-12 w-12 flex-shrink-0">
+          <AvatarImage src={avatarUrl} alt={memberName} />
+          <AvatarFallback className="bg-primary/10 text-primary font-medium text-lg">
+            {memberName.charAt(0).toUpperCase()}
+          </AvatarFallback>
+        </Avatar>
+        <div className="flex-1 min-w-0">
+          <h3 className="font-semibold text-base leading-tight line-clamp-2" data-testid={`text-member-name-${id}`}>
+            {memberName}
+          </h3>
+        </div>
+        {ringsNode}
+      </div>
+      {children}
+    </Card>
   );
 };
 
@@ -354,8 +483,31 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
     staleTime: 5 * 60 * 1000, // Cache for 5 minutes
   });
 
-  // Get todos for selected team members
-  const selectedMemberIds = preferences?.selectedTeamMemberIds || [];
+  // Local state for member order (enables instant drag-and-drop feedback)
+  // Initialize from cached preferences to avoid empty first render
+  const [localMemberOrder, setLocalMemberOrder] = useState<string[]>(() => {
+    const cachedPrefs = queryClient.getQueryData<DashboardPreferences>(["/api/dashboard/preferences"]);
+    return cachedPrefs?.selectedTeamMemberIds || [];
+  });
+
+  // Sync local order with preferences when preferences change (but not on every render)
+  const prevPreferencesRef = useRef<string[] | undefined>();
+  useEffect(() => {
+    const newIds = preferences?.selectedTeamMemberIds;
+    const prevIds = prevPreferencesRef.current;
+    // Update if preferences changed from server, or if local is empty and we have server data
+    const shouldUpdate = newIds && (
+      JSON.stringify(newIds) !== JSON.stringify(prevIds) ||
+      (localMemberOrder.length === 0 && newIds.length > 0)
+    );
+    if (shouldUpdate) {
+      prevPreferencesRef.current = newIds;
+      setLocalMemberOrder(newIds);
+    }
+  }, [preferences?.selectedTeamMemberIds, localMemberOrder.length]);
+
+  // Use local order for rendering (enables instant UI updates)
+  const selectedMemberIds = localMemberOrder;
   
   // Check if current user is in selected members
   const isCurrentUserSelected = user ? selectedMemberIds.includes(user.id) : false;
@@ -375,12 +527,12 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
     staleTime: 60000, // Cache for 1 minute to reduce API calls
   });
 
-  // Update preferences mutation
+  // Update preferences mutation with optimistic updates
   const updatePreferencesMutation = useMutation({
-    mutationFn: async (preferences: { selectedTeamMemberIds: string[] }) => {
+    mutationFn: async (newPrefs: { selectedTeamMemberIds: string[] }) => {
       const response = await fetch("/api/dashboard/preferences", {
         method: "PUT",
-        body: JSON.stringify(preferences),
+        body: JSON.stringify(newPrefs),
         headers: { "Content-Type": "application/json" },
       });
       if (!response.ok) {
@@ -388,7 +540,38 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
       }
       return response.json();
     },
-    onSuccess: () => {
+    onMutate: async (newPrefs) => {
+      // Cancel any outgoing refetches
+      await queryClient.cancelQueries({ queryKey: ["/api/dashboard/preferences"] });
+
+      // Snapshot the previous value
+      const previousPreferences = queryClient.getQueryData<DashboardPreferences>(["/api/dashboard/preferences"]);
+
+      // Optimistically update to the new value - create a completely new object
+      if (previousPreferences) {
+        const updatedPreferences: DashboardPreferences = {
+          id: previousPreferences.id,
+          userId: previousPreferences.userId,
+          selectedTeamMemberIds: [...newPrefs.selectedTeamMemberIds], // New array reference
+          scorecardOrder: previousPreferences.scorecardOrder ? [...previousPreferences.scorecardOrder] : null,
+          createdAt: previousPreferences.createdAt,
+          updatedAt: new Date(),
+        };
+        queryClient.setQueryData(["/api/dashboard/preferences"], updatedPreferences);
+      }
+
+      return { previousPreferences };
+    },
+    onError: (err, newPrefs, context) => {
+      // Rollback on error
+      if (context?.previousPreferences) {
+        queryClient.setQueryData(["/api/dashboard/preferences"], context.previousPreferences);
+        // Also rollback local state
+        setLocalMemberOrder(context.previousPreferences.selectedTeamMemberIds || []);
+      }
+    },
+    onSettled: () => {
+      // Sync with server
       queryClient.invalidateQueries({ queryKey: ["/api/dashboard/preferences"] });
       queryClient.invalidateQueries({ queryKey: ["/api/dashboard/team-todos"] });
       setIsSettingsOpen(false);
@@ -412,19 +595,60 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
     },
   });
 
+  // Drag-and-drop sensors
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8,
+      },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  // Handle drag end for reordering
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+
+    if (over && active.id !== over.id) {
+      const oldIndex = localMemberOrder.indexOf(active.id as string);
+      const newIndex = localMemberOrder.indexOf(over.id as string);
+
+      if (oldIndex !== -1 && newIndex !== -1) {
+        const newOrder = arrayMove(localMemberOrder, oldIndex, newIndex);
+        // Update local state immediately for instant UI feedback
+        setLocalMemberOrder(newOrder);
+        // Persist to server
+        updatePreferencesMutation.mutate({ selectedTeamMemberIds: newOrder });
+      }
+    }
+  };
+
   const handleMemberToggle = (memberId: string, checked: boolean) => {
-    const currentSelected = preferences?.selectedTeamMemberIds || [];
-    const newSelected = checked
-      ? [...currentSelected, memberId]
-      : currentSelected.filter(id => id !== memberId);
+    let newSelected: string[];
+    if (checked) {
+      // Add member if not already present (dedupe)
+      newSelected = localMemberOrder.includes(memberId) 
+        ? localMemberOrder 
+        : [...localMemberOrder, memberId];
+    } else {
+      newSelected = localMemberOrder.filter(id => id !== memberId);
+    }
     
+    // Update local state first for instant UI
+    setLocalMemberOrder(newSelected);
     updatePreferencesMutation.mutate({ selectedTeamMemberIds: newSelected });
   };
 
   const handleAddSelfToTeam = () => {
     if (user && !isCurrentUserSelected) {
-      const currentSelected = preferences?.selectedTeamMemberIds || [];
-      const newSelected = [...currentSelected, user.id];
+      // Dedupe before adding
+      const newSelected = localMemberOrder.includes(user.id)
+        ? localMemberOrder
+        : [...localMemberOrder, user.id];
+      // Update local state first for instant UI
+      setLocalMemberOrder(newSelected);
       updatePreferencesMutation.mutate({ selectedTeamMemberIds: newSelected });
       toast({
         title: "Added yourself to team view",
@@ -796,9 +1020,15 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
     return acc;
   }, {} as Record<string, Todo[]>) || {};
 
-  const selectedMembers = teamMembers?.filter(member => 
-    selectedMemberIds.includes(member.id)
-  ) || [];
+  // Sort selected members based on the order in preferences (preserves drag-and-drop order)
+  const selectedMembers = useMemo(() => {
+    if (!teamMembers) return [];
+    const memberMap = new Map(teamMembers.map(m => [m.id, m]));
+    // Maintain order from selectedMemberIds
+    return selectedMemberIds
+      .map(id => memberMap.get(id))
+      .filter((m): m is TeammateWithStats => m !== undefined);
+  }, [teamMembers, selectedMemberIds]);
 
   return (
     <Collapsible open={isExpanded} onOpenChange={setIsExpanded} className="block">
@@ -920,6 +1150,15 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
             </div>
           </div>
         ) : (
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+          >
+            <SortableContext
+              items={selectedMembers.map(m => m.id)}
+              strategy={rectSortingStrategy}
+            >
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" data-testid="list-member-todos">
             {selectedMembers.map((member) => {
               const memberTodos = todosByMember[member.id] || [];
@@ -944,31 +1183,31 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
               const completionRate = totalTasks > 0 ? (completedTodos / totalTasks) * 100 : 0;
               
               return (
-                <Card key={member.id} className="p-4 hover:shadow-lg transition-shadow" data-testid={`player-card-${member.id}`}>
-                  {/* Profile Header */}
-                  <div className="flex items-center gap-3 mb-4">
-                    <Avatar className="h-10 w-10">
-                      <AvatarImage src={`/api/avatar/${member.id}`} alt={member.name} />
-                      <AvatarFallback className="bg-primary/10 text-primary font-medium">
-                        {member.name.charAt(0).toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="flex-1 min-w-0">
-                      <h3 className="font-semibold text-base truncate" data-testid={`text-member-name-${member.id}`}>
-                        {member.name}
-                      </h3>
-                    </div>
-                    <MiniRings userId={member.id} />
-                  </div>
-
+                <SortableMemberCard 
+                  key={member.id} 
+                  id={member.id}
+                  memberName={member.name}
+                  avatarUrl={`/api/avatar/${member.id}`}
+                  ringsNode={<MiniRings userId={member.id} />}
+                >
                   {/* Goals Section */}
-                  <div className="mb-6">
+                  <div className="mb-4">
                     <div className="flex items-center gap-2 mb-3">
                       <Target className="h-4 w-4 text-purple-500" />
                       <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Goals</h4>
                       <span className="text-xs text-muted-foreground">({((member.stats?.goalsOnTrack || 0) + (member.stats?.goalsOffTrack || 0))} active)</span>
                     </div>
                     <UserGoals userId={member.id} />
+                  </div>
+
+                  {/* Issues Section */}
+                  <div className="mb-4">
+                    <div className="flex items-center gap-2 mb-3">
+                      <AlertTriangle className="h-4 w-4 text-orange-500" />
+                      <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Issues</h4>
+                      <span className="text-xs text-muted-foreground">({member.stats?.openIssues || 0} open)</span>
+                    </div>
+                    <UserIssues userId={member.id} />
                   </div>
 
                   {/* Todos Section */}
@@ -1102,9 +1341,9 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                 } opacity-0 group-active:opacity-100 group-active:animate-ping`} />
                               </button>
                               <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-1 group/title">
+                                <div className="flex items-start gap-1 group/title">
                                   <p 
-                                    className={`text-xs font-medium leading-tight line-clamp-1 cursor-pointer hover:underline transition-colors ${
+                                    className={`text-xs font-medium leading-tight line-clamp-2 cursor-pointer hover:underline transition-colors ${
                                       isOverdue ? 'text-black hover:text-gray-800' : 'hover:text-primary'
                                     }`}
                                     onClick={() => setLocation(`/todos/${todo.id}`)}
@@ -1112,7 +1351,7 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                                   >
                                     {todo.title}
                                   </p>
-                                  <ExternalLink className="h-2 w-2 text-muted-foreground/50 opacity-0 group-hover/title:opacity-100 transition-opacity" />
+                                  <ExternalLink className="h-2 w-2 text-muted-foreground/50 opacity-0 group-hover/title:opacity-100 transition-opacity flex-shrink-0 mt-0.5" />
                                 </div>
                                 {/* Due Date Display or Add Due Date */}
                                 <div className={`flex items-center gap-2 mt-0.5 ${
@@ -1339,10 +1578,12 @@ export default function TeamMemberTodos({ teamId }: TeamMemberTodosProps) {
                       </div>
                     )}
                   </div>
-                </Card>
+                </SortableMemberCard>
               );
             })}
           </div>
+            </SortableContext>
+          </DndContext>
         )}
           </CardContent>
         </CollapsibleContent>

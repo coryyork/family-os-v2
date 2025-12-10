@@ -2328,6 +2328,18 @@ export function registerRoutes(app: Express): Server {
     }
   });
 
+  // Get issues for a specific user (filtered by active company)
+  app.get("/api/users/:userId/issues", requireAuth, async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      const companyId = req.user!.companyId;
+      const issues = await storage.getUserAssignedIssues(userId, companyId);
+      res.json(issues);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Get user's full calendar data across all teams (filtered by active company)
   app.get("/api/users/calendar-data", requireAuth, async (req, res, next) => {
     try {
